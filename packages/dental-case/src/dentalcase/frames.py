@@ -3,8 +3,10 @@
 A transform is a 4×4 matrix, row-major, acting on column vectors `[x, y, z, 1]ᵀ`: `p_to = M · p_from` - the
 convention of dental-seg's `docs/conventions.md` §1, which dental-ct's fusion follows (`p_cbct = M · p_scan`). Only
 rigid transforms are taken: the last row `0 0 0 1`, an orthonormal rotation block with determinant +1, every entry a
-finite number. A scale is a separate number, never folded into the matrix. The arithmetic is plain Python floats:
-nothing here needs a library, and every step can be read.
+finite number. A scale is a separate number, never folded into the matrix: an edge with a scale (dental-face's fit of
+a face scan to the teeth, phase 4) acts as `p_to = scale · R · p_from + t`, and a path through it is composed with
+that scale and its exact inverse (`similarity`, `inverse_similarity`). The arithmetic is plain Python floats: nothing
+here needs a library, and every step can be read.
 
 Two tolerances, both engineering constants of the arithmetic and of the modules' rounding, not clinical numbers:
 
@@ -94,6 +96,20 @@ def inverse(m) -> tuple[tuple[float, ...], ...]:
     return tuple(tuple(Rt[i]) + (ti[i],) for i in range(3)) + ((0.0, 0.0, 0.0, 1.0),)
 
 
+def similarity(m, scale: float) -> tuple[tuple[float, ...], ...]:
+    """The 4×4 of `p_to = scale · R · p_from + t` for a rigid `m = [R|t]`: for composing a path, never stored."""
+    return tuple(tuple(scale * m[i][j] for j in range(3)) + (m[i][3],) for i in range(3)) + ((0.0, 0.0, 0.0, 1.0),)
+
+
+def inverse_similarity(m, scale: float) -> tuple[tuple[float, ...], ...]:
+    """The exact inverse of `similarity(m, scale)`: `p_from = Rᵀ (p_to − t) / scale`."""
+    R = [[m[i][j] for j in range(3)] for i in range(3)]
+    t = [m[i][3] for i in range(3)]
+    Rt = [[R[j][i] / scale for j in range(3)] for i in range(3)]
+    ti = [-sum(Rt[i][k] * t[k] for k in range(3)) for i in range(3)]
+    return tuple(tuple(Rt[i]) + (ti[i],) for i in range(3)) + ((0.0, 0.0, 0.0, 1.0),)
+
+
 def apply(m, p) -> tuple[float, float, float]:
     return tuple(m[i][0] * p[0] + m[i][1] * p[1] + m[i][2] * p[2] + m[i][3] for i in range(3))
 
@@ -137,7 +153,8 @@ def worst(levels) -> str:
 @dataclass(frozen=True)
 class Edge:
     """A transform from one frame to another, within one body. `checks`: check name -> its state (`passed`,
-    `failed`, or `not_assessed:<reason>`); `level`: derived from the checks by the registration, never an input."""
+    `failed`, or `not_assessed:<reason>`); `level`: derived from the checks by the registration, never an input;
+    `scale`: `p_to = scale · R · p_from + t` (1.0: a rigid edge)."""
     id: str
     frm: str
     to: str
@@ -146,10 +163,13 @@ class Edge:
     method: str
     checks: dict = field(default_factory=dict)
     level: str = "approximate"
+    scale: float = 1.0
 
     def __post_init__(self):
         if self.body not in BODIES:
             raise ValueError(f"an edge names one body of {BODIES}, not {self.body!r}")
+        if not _number(self.scale) or not math.isfinite(self.scale) or self.scale <= 0:
+            raise ValueError("an edge's scale is a finite number above zero")
         if self.level not in LEVELS[:2]:
             raise ValueError("an edge is geometric or approximate; a semantic link is no edge")
         object.__setattr__(self, "matrix", matrix(self.matrix))
@@ -194,17 +214,39 @@ class Graph:
         """The transform from the first frame of the path to its last (`p_last = M · p_first`)."""
         m = identity()
         for e, fwd in path:
-            m = compose(e.matrix if fwd else inverse(e.matrix), m)
+            if e.scale == 1.0:
+                step = e.matrix if fwd else inverse(e.matrix)
+            else:
+                step = similarity(e.matrix, e.scale) if fwd else inverse_similarity(e.matrix, e.scale)
+            m = compose(step, m)
         return m
 
     @staticmethod
     def path_level(path) -> str:
         return worst(e.level for e, _ in path)
 
+    def _closure_round(self, px, py, a: str, points_of) -> tuple[str, list, float | None]:
+        """(frame, its points, the closure error there) of the loop that goes from `a` along `px` and back along
+        `py`, measured at the first of its frames (by name) that holds points: how far one turn round the loop
+        moves them. (`a`, [], None) when none of its frames holds a point."""
+        walk = list(px) + [(e, not fwd) for e, fwd in reversed(py)]
+        starts, at = [], a
+        for i, (e, fwd) in enumerate(walk):
+            starts.append((at, i))
+            at = e.to if fwd else e.frm
+        for frame, i in sorted(starts):
+            pts = list(points_of(frame))
+            if pts:
+                return frame, pts, max_distance(self.compose_path(walk[i:] + walk[:i]), identity(), pts)
+        return a, [], None
+
     def cycles(self, points_of) -> list[dict]:
         """Every pair of different paths between two frames of one body: a cycle, and its closure error (mm) at the
         points `points_of(frame)` gives in the first frame (the data's own points; none, no number). Each cycle once,
-        by the edges only one of its two paths walks (what two paths share cancels out)."""
+        by the edges only one of its two paths walks (what two paths share cancels out). Where the first frame holds
+        no point of the data's own (a face scan's frame, phase 4), the loop is walked once round from the first of
+        its frames that does - along one path and back along the other - and measured there, in that frame's units
+        (`at`: the frame the closure was measured in); a loop none of whose frames holds a point has no number."""
         frames = sorted({f for e in self.edges for f in (e.frm, e.to)})
         seen, out = set(), []
         for body in BODIES:
@@ -217,9 +259,11 @@ class Graph:
                             if not key or key in seen:
                                 continue
                             seen.add(key)
-                            pts = list(points_of(a))
-                            err = max_distance(self.compose_path(ps[x]), self.compose_path(ps[y]), pts) \
-                                if pts else None
+                            pts, at = list(points_of(a)), a
+                            if pts:
+                                err = max_distance(self.compose_path(ps[x]), self.compose_path(ps[y]), pts)
+                            else:
+                                at, pts, err = self._closure_round(ps[x], ps[y], a, points_of)
                             out.append({"body": body, "from": a, "to": b, "edges": sorted(key),
-                                        "closure_mm": err, "points": len(pts)})
+                                        "closure_mm": err, "points": len(pts), "at": at})
         return out

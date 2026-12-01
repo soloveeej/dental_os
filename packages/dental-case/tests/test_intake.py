@@ -121,11 +121,13 @@ def test_an_answer_settles_a_question_and_a_wrong_one_does_not(inbox, tmp_path):
     sha = lambda name: hashlib.sha256(samples()[name]).hexdigest()
     report = _run(inbox, tmp_path / "case", answers={
         sha("upper.stl"): {"role": "intraoral_scan_upper", "study": "scan-upper"},
-        sha("face.obj"): {"role": "face_scan"},
+        sha("face.obj"): {"role": "face_scan"},                     # a raw mesh is no face scan (phase 4, Д-94)
         sha("ceph.png"): {"role": "cbct"}})                         # a PNG cannot be a CBCT
     by = {e["sha256"]: e for e in report["files"]}
     assert by[sha("upper.stl")]["fate"] == "input" and by[sha("upper.stl")]["study_key"] == "scan-upper"
-    assert by[sha("face.obj")]["fate"] == "attachment" and by[sha("face.obj")]["role"] == "face_scan"
+    face = by[sha("face.obj")]
+    assert (face["fate"], face["reason"]) == ("question", "face_scan_not_imported")
+    assert "face_scan" not in face["candidates"] and "role" not in face
     assert (by[sha("ceph.png")]["fate"], by[sha("ceph.png")]["reason"]) == ("question", "answer_not_a_candidate")
 
 

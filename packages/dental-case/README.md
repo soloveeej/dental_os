@@ -8,15 +8,17 @@ every automatic result is a draft until the clinician confirms it.
 ## What it is
 
 The platform brings the outputs of the analysis modules of this repository — `dental-seg`, `dental-ct`,
-`dental-ceph`, `dental-tmj-mri`, `dental-photo` and, later, the face scan package `dental-face` — into one
+`dental-ceph`, `dental-tmj-mri`, `dental-photo` and the face scan package `dental-face` — into one
 versioned JSON document per case. The document refers to each module output by its file and sha256, never
 rewrites it, and says for every output the platform can show either where it comes from or why it is not
 assessed. Phase 2 placed the case in one coordinate system (`docs/phase2.md`: dental-ct's fusions of the scans with
 the CBCT, their checks, the links and their levels, the tooth map). Phase 3 (`docs/phase3.md`) adds what the viewer
 shows - the 3D scene of the reference CBCT, the modules' own words and how each checked its input, the confirmation
 queue - and the clinician's decisions of the platform's level, served by `dentalcase serve` to the viewer
-`apps/patient-viewer`; later phases add specialty lenses and the target state (`docs/brief/patient-avatar-prompt-v1.0.md`,
-sections 5–7 and 12).
+`apps/patient-viewer`. Phase 4 (`docs/phase4.md`) adds the face scan: dental-face's imported scans and its
+registrations with the upper jaw's scan and between states, their checks, each scan's scale (never assumed), its link
+to the avatar and the approximate layer the clinician turns on. Later phases add specialty lenses and the target state
+(`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12).
 
 ## Where things are
 
@@ -33,13 +35,13 @@ sections 5–7 and 12).
 | Glossary uk/en | `src/dentalcase/glossary.yaml` |
 | The module hazards and the platform's control for each | `docs/hazards-inherited.csv` |
 
-## The code (phases 1a, 1b)
+## The code
 
 | Part | File |
 | --- | --- |
 | Case document schema; reference parser (`validate`, `load`, `case_sha256`) | `src/dentalcase/schemas/case.schema.json`, `case.py` |
 | Closed vocabularies (null reasons, statuses, modalities, …) | `src/dentalcase/vocab.py` |
-| Read-only adapters of the five modules; copies of their schemas | `adapters.py`, `module_schemas/` |
+| Read-only adapters of the six modules; copies of their schemas | `adapters.py`, `module_schemas/` |
 | dental-ct contract (format names, key sets; its v0.2 outputs have no schema) | `ct_contract.yaml` |
 | Module review status → display status | `status_map.yaml` |
 | Capability matrix (approved 25.11.2026) and its evaluation | `capabilities.yaml`, `capabilities.py` |
@@ -60,6 +62,7 @@ sections 5–7 and 12).
 | The platform's review layer: the clinician's decisions, the hash-chained journal (phase 3) | `review.py` |
 | What the 3D view draws and lists (phase 3) | `scene.py` |
 | The viewer's local server on 127.0.0.1 and its access log; the command line (phase 3) | `serve.py`, `access_log.py`, `cli.py` |
+| The face scan: dental-face's registrations observed and derived - checks, identity, side, level, each scan's scale, its link (phase 4) | `faces.py` |
 
 A case folder holds the module files under names the intake gives them (`modules/<study>/<module>-<n>.json`,
 `inputs/<study>/…`, `attachments/<study>-<n>.<ext>`) and the orchestrator gives what its runs wrote
@@ -67,8 +70,9 @@ A case folder holds the module files under names the intake gives them (`modules
 `run_state.json`, the derived `manifest.json` and `case.json`; earlier versions stay in `versions/<sha256>.json`;
 `run.lock` and `case.lock` are the empty files of the locks. Phase 3 adds `views/<study>/…` (dental-ct's reports and
 surfaces, named after their result), `review/journal.jsonl` with its head (the clinician's decisions) and
-`access/log.jsonl` with its head (the server's requests). `intake_private_mapping.csv` (original names) never
-leaves the clinic computer. After every intake, declaration and run the manifest and the case are made again.
+`access/log.jsonl` with its head (the server's requests). A face scan (phase 4) is dental-face's result under
+`modules/<study>/dental-face-<n>.json` and the surface it names under `attachments/<study>-<n>.ply`.
+`intake_private_mapping.csv` (original names) never leaves the clinic computer. After every intake, declaration and run the manifest and the case are made again.
 
 ```python
 from dentalcase import declare, intake, orchestrate, roles
@@ -106,12 +110,14 @@ python3 -I packages/dental-case/scripts/breakages_phase1a.py .           # delib
 python3 -I packages/dental-case/scripts/breakages_phase1b.py .           # the same for phase 1b (~40 minutes)
 python3 -I packages/dental-case/scripts/breakages_phase2.py .            # the same for phase 2 (~1.5 hours; in a copy)
 python3 -I packages/dental-case/scripts/breakages_phase3.py .            # the same for phase 3 (~1.5 hours; in a copy)
+python3 -I packages/dental-case/scripts/breakages_phase4.py .            # the same for phase 4 (~1.5 hours; in a copy)
 uv run python packages/dental-case/scripts/make_demo_case.py /tmp/demo   # a synthetic case to open in the viewer
 uv run dentalcase serve /tmp/demo/case --viewer apps/patient-viewer/web --actor clinician:dr-demo
 uv run dentalcase verify-logs /tmp/demo/case                             # the review journal and the access log
 ```
 
-Every breakage script runs in a copy of the tree (docs/STATUS.md says how), never in the working tree.
+Every breakage script runs in a copy of the tree (docs/STATUS.md says how), never in the working tree; with
+`--check` a script only looks for its texts and compiles each breakage - nothing is changed, nothing runs.
 
 The fixture script runs the modules' own commands; its `dental-photo` part needs that package's environment
 (`cd packages/dental-photo && uv venv && uv pip install -e ".[dev]"`).

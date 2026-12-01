@@ -7,7 +7,9 @@ It never writes to the file and never interprets a finding: statuses, blocks, wa
 carried as the module's own codes, verbatim (`field=value`). The only translation is the review status, through
 `status_map.yaml`, and one rule per module that says when the module itself withholds its whole result
 (`whole_result_blocked`): dental-ct's own fail-safe `is_blocked()` (analysis/pipeline.py), dental-seg's deferred
-labelling, dental-ceph's contradicted profile side, dental-tmj-mri's non-diagnostic study.
+labelling, dental-ceph's contradicted profile side, dental-tmj-mri's non-diagnostic study. dental-face (phase 4)
+has no review and no rule that withholds its result: a scan it cannot read it refuses at its own import, a
+registration that did not converge says so (`registered=false`) and gives no transform.
 
 The module's own words about its result as a whole travel with it verbatim as `module_notices` (decisions Д-48,
 Д-63): its disclaimer or intended use, what it did not assess or limited, the rules it switched off, its warnings and
@@ -38,7 +40,7 @@ from jsonschema import Draft202012Validator
 
 from . import frames as FR
 
-MODULES = ("dental-seg", "dental-ct", "dental-ceph", "dental-tmj-mri", "dental-photo")
+MODULES = ("dental-seg", "dental-ct", "dental-ceph", "dental-tmj-mri", "dental-photo", "dental-face")
 RESULT_FIELDS = ("kind", "format", "format_version", "module_version", "subject", "synthetic",
                  "source_review_status", "review", "mode", "refusal", "whole_result_blocked", "module_blocks",
                  "module_contradictions", "contents", "laterality", "module_dates", "observations", "module_notices",
@@ -627,6 +629,121 @@ def _ceph(doc: dict) -> _Out:
     return o
 
 
+# ------------------------------------------------------------------------------------------------ dental-face
+FACE_FORMATS = {"face_scan.v1": "face_scan", "face_registration.v1": "face_registration"}
+FACE_FIT_NUMBERS = ("used_fraction", "residual_median", "residual_p95", "residual_rms", "extent_rms", "stability")
+
+
+def _number(v, where: str) -> float:
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+        raise Refused("schema_invalid", where)
+    return float(v)
+
+
+def _face(doc: dict) -> _Out:
+    """dental-face's two files (phase 4; decisions Д-94, Д-95): an imported face scan (`face_scan.v1`) and a
+    registration of one with the upper jaw's scan or with another face scan (`face_registration.v1`). Both are
+    research use only by the module's own constant. A person's id the module records (who declared the scanner's
+    calibration) stays in its file: the case keeps the role."""
+    module = doc.get("module")
+    if not isinstance(module, dict) or module.get("name") != "dental-face":
+        raise Refused("unknown_format", code("module", "missing"))
+    fmt = doc.get("format")
+    if not isinstance(fmt, str) or not fmt.startswith(("face_scan.", "face_registration.")):
+        raise Refused("unknown_format", code("format", fmt))
+    if fmt not in FACE_FORMATS:
+        raise Refused("unknown_version", code("format", fmt))
+    _schema_check("dental-face", f"{fmt}.schema.json", doc)
+    kind = FACE_FORMATS[fmt]
+    o = _Out()
+    o.set("kind", kind)
+    o.set("format", "dental-face/" + kind)
+    o.set("format_version", fmt)
+    o.set("module_version", module["version"])
+    case_id = ref(doc["case_id"], "case_id")
+    study = doc["study_id"] if kind == "face_scan" else doc["moving"]["study_id"]
+    o.set("subject", {"pseudonym": case_id, "study_ref": ref(study, "study_id")})
+    o.set("synthetic", doc["synthetic"])
+    o.set("source_review_status", None, "not_provided_by_module", fmt)     # the module has no review of its own
+    o.set("review", "unreviewed")
+    o.set("mode", "research")                   # `research_use_only: true` is a constant of its schema
+    o.set("refusal", None, "not_applicable")
+    o.set("whole_result_blocked", False)
+    o.set("module_contradictions", None, "not_provided_by_module", fmt)
+    o.set("laterality", None, "not_provided_by_module", fmt)
+    o.set("module_dates", [])                   # dental-face reads and writes no date
+    if kind == "face_scan":
+        q, scale, surface = doc["quality"], doc["scale"], doc["surface"]
+        blocks = [code("quality.flags", f) for f in q["flags"]]
+        blocks += [code("quality.not_assessed", x["check"]) for x in q["not_assessed"]]
+        if scale["status"] != "declared_calibration":
+            blocks.append(code("scale.status", scale["status"]))
+        o.set("module_blocks", sorted(set(blocks)))
+        facts = q["facts"]
+        contents = [code("state", doc["state"]), code("source.class", doc["source"]["class"]),
+                    code("input.type", doc["input"]["type"]), code("scale.status", scale["status"]),
+                    code("surface.units", surface["units"])]     # its counts are numbers of `observations`
+        if isinstance(scale.get("declared_by"), dict):
+            contents.append(code("scale.declared_by.role", scale["declared_by"].get("role")))
+        # its counted facts (Д-93), a length to two decimals of the file's own unit
+        contents += [code("quality.facts." + name, round(v, 2) if isinstance(v, float) else v)
+                     for name, v in sorted(facts.items())]
+        o.set("contents", contents)
+        o.set("observations", {"face_state": doc["state"], "surface_sha256": surface["sha256"],
+                               "surface_vertices": surface["vertices"], "surface_triangles": surface["triangles"],
+                               "scale_declared": scale["status"] == "declared_calibration"})
+        o.set("module_notices", _notice("notices", uk=doc["notices"]["uk"], en=doc["notices"]["en"])
+              + _notice("quality_advice", uk=[a["uk"] for a in q["advice"]], en=[a["en"] for a in q["advice"]]))
+        o.set("quality_check", "own_rules")     # its counted facts and flags; what it does not assess it lists
+        return o
+    g = face_geometry(doc)
+    blocks = [] if g["registered"] else [code("registered", False), code("reason", g["reason"])]
+    o.set("module_blocks", blocks)
+    o.set("contents", [code("kind", g["kind"]), code("method", g["method"]),
+                       code("moving.state", g["moving_state"]), code("fixed.kind", g["fixed_kind"]),
+                       code("region.name", (g["region"] or {}).get("name")), code("start.kind", g["start"]["kind"]),
+                       code("scale_estimated", g["scale_estimated"]), code("mirror.verdict", g["mirror"]["verdict"])])
+    o.set("observations", {"registration_kind": g["kind"], "registered": g["registered"],
+                           "moving_surface_sha256": g["moving_surface_sha256"], "fixed_sha256": g["fixed_sha256"]})
+    o.set("module_notices", _notice("notices", uk=doc["notices"]["uk"], en=doc["notices"]["en"]))
+    o.set("quality_check", "not_applicable")    # derived from a face scan's result: that one checked the scan
+    return o
+
+
+def face_geometry(doc: dict) -> dict:
+    """What the platform reads of a `face_registration.v1` file: its two inputs by their sha256, its method and
+    start, whether it registered and, when it did, its rigid matrix, its scale apart and the numbers of its fit - a
+    registered file without any of them is refused (a fit the platform cannot check is no fit)."""
+    moving, fixed, fit, mirror, start = doc["moving"], doc["fixed"], doc["fit"], doc["mirror"], doc["start"]
+    registered = doc["registered"] is True
+    region = doc.get("region")
+    out = {"kind": doc["kind"], "method": doc["method"], "registered": registered,
+           "reason": None if registered else str(doc["reason"]),
+           "moving_state": moving["state"], "moving_surface_sha256": moving["surface_sha256"],
+           "fixed_kind": fixed["kind"],
+           "fixed_sha256": fixed["mesh_sha256"] if fixed["kind"] == "intraoral_scan" else fixed["surface_sha256"],
+           "fixed_state": fixed.get("state"),
+           "region": None if region is None else {"name": str(region["name"]), "spheres": region["spheres"],
+                                                  "triangles": region["triangles"]},
+           "start": {"kind": start["kind"], "pairs": start["pairs"]},
+           "scale_estimated": doc["scale_estimated"] is True,
+           "matrix": None, "scale": None, "fit": None,
+           "mirror": {"verdict": mirror["verdict"], "mirrored_registered": mirror["mirrored_registered"] is True,
+                      "cost_given": None if mirror["cost_given"] is None else _number(mirror["cost_given"],
+                                                                                    "mirror.cost_given"),
+                      "cost_mirrored": None if mirror["cost_mirrored"] is None else _number(
+                          mirror["cost_mirrored"], "mirror.cost_mirrored")}}
+    if registered:
+        out["matrix"] = _rigid(doc["transform_moving_to_fixed"], "transform_moving_to_fixed")
+        out["scale"] = _number(doc["scale_moving_to_fixed"], "scale_moving_to_fixed")
+        if out["scale"] <= 0 or (not out["scale_estimated"] and out["scale"] != 1.0):
+            raise Refused("schema_invalid", "scale_moving_to_fixed")      # a rigid fit has the scale 1 exactly
+        out["fit"] = {"points_used": fit["points_used"], "near_points": fit["near_points"],
+                      **{k: _number(fit[k], "fit." + k) for k in FACE_FIT_NUMBERS},
+                      "iterations": fit["iterations"], "converged": fit["converged"] is True}
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ dental-tmj-mri
 def _tmj(doc: dict) -> _Out:
     version = doc.get("schema_version")
@@ -953,7 +1070,11 @@ def planner_geometry(doc: dict) -> dict:
 
 
 def geometry(module: str, raw: bytes) -> dict | None:
-    """The geometry the registration reads of an accepted dental-ct file (fusion, scan-frame or planner), or None."""
+    """The geometry the registration reads of an accepted dental-ct file (fusion, scan-frame or planner) or of an
+    accepted dental-face registration, or None."""
+    if module == "dental-face":
+        doc = json.loads(raw.decode("utf-8"))
+        return face_geometry(doc) if doc.get("format") == "face_registration.v1" else None
     if module != "dental-ct":
         return None
     doc = json.loads(raw.decode("utf-8"))
@@ -971,13 +1092,14 @@ def geometry(module: str, raw: bytes) -> dict | None:
 
 
 _READERS = {"dental-seg": _seg, "dental-ct": _ct, "dental-ceph": _ceph, "dental-tmj-mri": _tmj,
-            "dental-photo": _photo}
+            "dental-photo": _photo, "dental-face": _face}
 # what makes a file look like another module's (wrong_module)
 _OWN = {"dental-seg": lambda d: str(d.get("schema", "")).startswith("dental-seg"),
         "dental-ct": lambda d: str(d.get("schema_version", "")).startswith(CT_PREFIXES),
         "dental-ceph": lambda d: isinstance(d.get("module"), dict) and d["module"].get("name") == "dental-ceph",
         "dental-tmj-mri": lambda d: ("joints" in d and "study" in d) or "null_means" in d,
-        "dental-photo": lambda d: "analysis_id" in d and "doctor_review" in d}
+        "dental-photo": lambda d: "analysis_id" in d and "doctor_review" in d,
+        "dental-face": lambda d: isinstance(d.get("module"), dict) and d["module"].get("name") == "dental-face"}
 
 
 def read(module: str, path) -> Read:

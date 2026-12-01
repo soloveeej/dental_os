@@ -133,6 +133,48 @@
    "sha256": "380d21c4985fca60c5cdbb8e11d3389fc00dcc076acbfe00b871ef8889a52d3d",
    "how": "dentalceph phantom --pairs ; dentalceph measure",
    "variant": "no_age"
+  },
+  {
+   "module": "dental-face",
+   "file": "dental-face/retractor/face_scan.json",
+   "sha256": "7d0c183a2b5a723ea474a507f1aaa1c70d878a8576727e90e7fed08084e351d1",
+   "how": "dentalface phantom --step 6 (the synthetic head; its own import of each state)",
+   "variant": "state retractor, scale unverified"
+  },
+  {
+   "module": "dental-face",
+   "file": "dental-face/retractor/face.ply",
+   "sha256": "3bcc7a5585e98a2c8dde14c4a62b5090e6055082ac638b93c97dea9cbc5bf8fe",
+   "how": "dentalface phantom --step 6 (the synthetic head; its own import of each state): the surface that import wrote",
+   "variant": "state retractor, surface"
+  },
+  {
+   "module": "dental-face",
+   "file": "dental-face/rest/face_scan.json",
+   "sha256": "8605d26a6f72e30993dee6faa5ae24273f212178258d76e7157a6280290a73cb",
+   "how": "dentalface phantom --step 6 (the synthetic head; its own import of each state)",
+   "variant": "state rest, scale unverified"
+  },
+  {
+   "module": "dental-face",
+   "file": "dental-face/rest/face.ply",
+   "sha256": "a7c32e6a36f1d62420734b01915349f897da6dd43014ca6e1396047a36e22219",
+   "how": "dentalface phantom --step 6 (the synthetic head; its own import of each state): the surface that import wrote",
+   "variant": "state rest, surface"
+  },
+  {
+   "module": "dental-face",
+   "file": "dental-face/smile/face_scan.json",
+   "sha256": "ec8a28d4b3f9f5ce005d2054aeb655df393b4eac1ada1e0ae639e7ec30f0b782",
+   "how": "dentalface phantom --step 6 (the synthetic head; its own import of each state)",
+   "variant": "state smile, scale unverified"
+  },
+  {
+   "module": "dental-face",
+   "file": "dental-face/smile/face.ply",
+   "sha256": "b773689145dfbf7a7ac9d6508deb71b348271812f59d40da01ed7ec288ad524b",
+   "how": "dentalface phantom --step 6 (the synthetic head; its own import of each state): the surface that import wrote",
+   "variant": "state smile, surface"
   }
  ]
 }

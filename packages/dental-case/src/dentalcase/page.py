@@ -12,7 +12,10 @@ level carries «наближено — не для вимірів», a geometric
 «сторону не підтверджено» (brief 5.3-5.5). A stale case document (built from other data files, glossary or
 parameters: `case.stale`) is refused: its derived parts are not trusted until it is made again. Every word comes
 from the glossary (Ukrainian, or English); module and platform codes are shown as codes. No external URL, script,
-style sheet or font: the page opens without network. The 3D viewer comes with phase 3.
+style sheet or font: the page opens without network. The 3D viewer comes with phase 3. Phase 4: each face scan's
+frame with its scale («масштаб не перевірено» unless an independent reference confirms millimetres), each
+registration of a face scan with the upper jaw's scan or with another face scan - dental-face's own numbers as
+codes, the platform's checks, outcomes and level - and each face scan's link.
 """
 from __future__ import annotations
 
@@ -78,7 +81,8 @@ def _phase2(doc: dict, t, lang: str, day, params) -> list[str]:
     parts = [f"<h2>{t('page_frames')}</h2>", _table(head, [
         [f"<code>{html.escape(f['frame_id'])}</code> {t('frame_kind_' + f['kind'])}"
          + (f" · {t('system_' + f['system'])}" if f.get("system") else ""),
-         t("frame_state_" + f["state"]), _codes(f["defined_by"])] for f in doc["frames"]], lang)]
+         t("frame_state_" + f["state"]) + (f" · {t('face_scale_' + f['scale'])}" if "scale" in f else ""),
+         _codes(f["defined_by"])] for f in doc["frames"]], lang)]
     rows = []
     for r in doc["registrations"]:
         checks = "<br>".join(f"{t('check_' + c['check'])}: {t('check_state_' + c['state'])} {_codes(c['codes'])}"
@@ -112,6 +116,28 @@ def _phase2(doc: dict, t, lang: str, day, params) -> list[str]:
                      checks + ("<br>" + "<br>".join(fit + apart + marked) if fit or apart or marked else "")])
     parts += [f"<h2>{t('page_registrations')}</h2>", _table(head, rows, lang)]
     rows = []
+    for r in doc["face_registrations"]:     # phase 4: dental-face's numbers as its codes, then the platform's checks
+        mv = r["module_values"]
+        values = [f"registered={str(mv['registered']).lower()}", f"start.kind={mv['start']['kind']}",
+                  f"mirror.verdict={mv['mirror']['verdict']}"]
+        if mv["region"] is not None:
+            values.append(f"region.name={mv['region']['name']}")
+        if mv["registered"]:
+            values += [f"scale={mv['scale']}", f"scale_estimated={str(mv['scale_estimated']).lower()}"] + [
+                f"fit.{k}={mv['fit'][k]}" for k in ("residual_median", "residual_p95", "used_fraction", "stability",
+                                                    "points_used")]
+        else:
+            values.append(f"reason={mv['reason']}")
+        checks = "<br>".join(f"{t('check_' + c['check'])}: {t('check_state_' + c['state'])} {_codes(c['codes'])}"
+                             for c in r["checks"])
+        rows.append([f"<code>{html.escape(r['face_registration_id'])}</code> {t('face_pair_' + r['kind'])}: "
+                     f"<code>{html.escape(r['face_study'])}</code> → "
+                     + (f"<code>{html.escape(r['with_study'])}</code>" if r["with_study"] else t("page_none")),
+                     _level(r["level"], t) + " · " + t("side_" + r["side"])
+                     + "".join(" · " + t("mark_" + m) for m in r["marks"]) + " · " + t("identity_" + r["identity"]),
+                     checks + "<br>" + _codes(values)])
+    parts += [f"<h2>{t('page_face_registrations')}</h2>", _table(head, rows, lang)]
+    rows = []
     for x in doc["links"]:
         detail = " · ".join(t("link_reason_" + why) for why in x["reasons"])
         if x.get("placed_as_in"):
@@ -120,7 +146,8 @@ def _phase2(doc: dict, t, lang: str, day, params) -> list[str]:
                 f"</code>: {t('mandible_' + p['mandible_state'])}"
         rows.append([f"<code>{html.escape(x['link_id'])}</code>",
                      _level(x["level"], t, bool(x["path"])) + " · " + t("link_side_" + x["side"])
-                     + (" · " + t("identity_" + x["identity"]) if "identity" in x else ""),
+                     + (" · " + t("identity_" + x["identity"]) if "identity" in x else "")
+                     + (" · " + t("face_scale_" + x["scale"]) if "scale" in x else ""),
                      detail + " " + _codes(x["path"])])
     parts += [f"<h2>{t('page_links')}</h2>", _table(head, rows, lang)]
     regs = {r["registration_id"]: r for r in doc["registrations"]}
@@ -150,7 +177,10 @@ def _phase2(doc: dict, t, lang: str, day, params) -> list[str]:
     parts.append(f"<p>{t('page_layers_day')}: <code>{int(day)}</code></p>")
     rows = []
     for x in registration.layers_on(doc, int(day), params):
-        name = t("layer_" + x["layer"]) if x["layer"].startswith("crowns_") else t(x["layer"])
+        if x["layer"].startswith("face_scan_"):         # a face scan's layer is per state
+            name = t("face_scan") + " · " + t("face_state_" + x["layer"][len("face_scan_"):])
+        else:
+            name = t("layer_" + x["layer"]) if x["layer"].startswith("crowns_") else t(x["layer"])
         if x["study_key"]:
             state = f"<code>{html.escape(x['study_key'])}</code> · {t('page_layer_age')}: <code>{x['age_days']}</code>"
         else:

@@ -10,6 +10,7 @@ import pytest
 
 from dentalcase import build, case, synthetic
 from phantom_cases import fov, fused, germ, scans  # noqa: F401 - the phase 2 phantom cases, made once per session
+from phantom_faces import face_case, heads  # noqa: F401 - the phase 4 phantom faces, made once per session
 
 DATA = Path(__file__).parent / "data"
 MODULE_FIXTURES = DATA / "modules"

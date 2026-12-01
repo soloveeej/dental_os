@@ -13,6 +13,11 @@ PLT-REV-01, PLT-REV-02, PLT-H10, PLT-H14).
   case changed never gets another file under an old id: the review of 01.12), and only one the platform takes: a
   surface to the page's script; a report through a one-time ticket bound to that sha256, so that it opens in a
   sandboxed frame under its own content security policy (no script, nothing loaded but its inline images and styles).
+  A face scan's surface (phase 4) is served the same way and no other: by its view id and sha256, on 127.0.0.1,
+  and only to a token whose role may be shown a face (`roles`: `view_face` - the clinician and the assistant, as
+  dental-photo's `image.read`; decision Д-102): a face is a biometric identifier (brief 10; PLT-SEC-03). For any
+  other role the scene offers no face scan and a face pair's evidence names no surface. Nothing of a face goes
+  into the access log but the view's id.
 - Every request goes into the access log by the name of its route, never the address it asked for (a path may hold
   anything); HEAD is answered on the page's files only; a request body is JSON of a stated length up to `MAX_BODY`;
   a connection that sends nothing for `TIMEOUT` seconds is closed.
@@ -34,7 +39,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import access_log, capabilities, case, confirmations, manifest, params as P, registration, review, roles, scene
+from . import (access_log, capabilities, case, confirmations, manifest, params as P, registration, review, roles,
+               scene, views)
 
 HOST = "127.0.0.1"
 TICKET_SECONDS = 120
@@ -151,14 +157,24 @@ class CaseServer:
         self.httpd.server_close()
 
     # -------------------------------------------------------------------------------------------- evidence
-    def evidence_of(self, doc: dict, kind: str, subject: dict) -> dict:
+    def evidence_of(self, doc: dict, kind: str, subject: dict, faces: bool = True) -> dict:
         """What the clinician sees before deciding on a subject (brief 5.8): the results it rests on and their
         reports, the platform's own checks with their codes, the links and the contradictions it is part of, and the
-        decision in force on it."""
+        decision in force on it. `faces`: whether the one who asks may be shown a face (`roles`: `view_face`) - if
+        not, a face pair's evidence names no surface."""
         res = {r["result_id"]: r for r in doc["module_results"]}
+        surfaces: list = []
         if kind == "result_use":
             ids = [r["result_id"] for r in doc["module_results"] if r["sha256"] == subject["result_sha256"]]
             regs = []
+        elif review.is_face_pair(subject):
+            # a face scan's pair (phase 4): dental-face's values as written, the two surfaces to look at before
+            # deciding (each alone, in its own frame); no tooth number is in them
+            regs = [{**r, "numbers_withheld": [], "teeth": []} for r in review.pair_registrations(doc, subject)]
+            ids = sorted({r["result_id"] for r in regs} | {v for r in regs for v in r["pairing"].values() if v})
+            studies = (subject["face_study"], subject["with_study"])
+            surfaces = [v["view_id"] for v in doc["views"] if faces and v["role"] == "surface" and v["accepted"]
+                        and v["structure"] == views.FACE_STRUCTURE and v["study_key"] in studies]
         else:
             regs = review.pair_registrations(doc, subject)
             ids = sorted({r["result_id"] for r in regs} | {v for r in regs for v in r["pairing"].values() if v})
@@ -179,11 +195,17 @@ class CaseServer:
             regs = shown
         reports = [v["view_id"] for v in doc["views"] if v["result_id"] in ids and v["role"] == "report"
                    and v["accepted"]]
-        links = [x for x in doc["links"] if kind != "result_use" and x["link_id"] ==
-                 f"scan:{subject['scan_study']}:{subject['jaw']}"]
+        if kind == "result_use":
+            wanted: tuple = ()
+        elif review.is_face_pair(subject):
+            wanted = (f"face:{subject['face_study']}", f"face:{subject['with_study']}",
+                      f"scan:{subject['with_study']}:upper")
+        else:
+            wanted = (f"scan:{subject['scan_study']}:{subject['jaw']}",)
+        links = [x for x in doc["links"] if x["link_id"] in wanted]
         key = review.subject_key(kind, subject)
         return {"kind": kind, "subject": subject, "basis": review.basis(doc, kind, subject),
-                "results": [res[i] for i in ids], "reports": reports,
+                "results": [res[i] for i in ids], "reports": reports, "surfaces": surfaces,
                 "registrations": regs, "links": links,
                 "contradictions": [c for c in doc["contradictions"] if set(c["sources"]) & set(ids)],
                 "decision": next((d for d in doc["review"]["decisions"]
@@ -393,7 +415,8 @@ def _handler(server: CaseServer):
                 doc = server.doc()
                 return 200, {"actor": {"role": actor.role, "id": actor.id}, "case_id": doc["case_id"],
                              "case_version": doc["case_version"], "case_sha256": case.case_sha256(doc),
-                             "may_decide": roles.may(actor, "review_finding")}, "session"
+                             "may_decide": roles.may(actor, "review_finding"),
+                             "may_view_face": roles.may(actor, "view_face")}, "session"
             if method == "GET" and path == "/api/case":
                 roles.require(actor, "view_case")
                 return 200, server.doc(), "case"
@@ -408,7 +431,8 @@ def _handler(server: CaseServer):
                 day = (q.get("day") or [""])[0]
                 if day and not re.fullmatch(r"-?[0-9]{1,6}", day):
                     raise Refusal(400, "day")
-                return 200, scene.scene(server.doc(), int(day) if day else None, server.params), "scene"
+                return 200, scene.scene(server.doc(), int(day) if day else None, server.params,
+                                        faces=roles.may(actor, "view_face")), "scene"
             if method == "GET" and path == "/api/evidence":
                 roles.require(actor, "view_case")
                 doc = server.doc()
@@ -425,12 +449,15 @@ def _handler(server: CaseServer):
                     raise Refusal(404, "subject_not_in_case")
                 with server._lock:
                     server.evidence.add((actor.id, key, case.case_sha256(doc)))
-                return 200, server.evidence_of(doc, kind, subject), key
+                return 200, server.evidence_of(doc, kind, subject, faces=roles.may(actor, "view_face")), key
             m = re.fullmatch(r"/api/views/(v[0-9]{1,5})/([0-9a-f]{64})", path)
             if method == "GET" and m:
                 roles.require(actor, "view_case")
-                v, raw = self._view(m.group(1), "surface", m.group(2))
-                return 200, (raw, "model/stl"), v["view_id"]
+                v, raw = self._view(m.group(1), "surface", m.group(2), actor)
+                # dental-ct's surface is an STL; a face scan's the PLY dental-face wrote
+                return 200, (raw, "application/octet-stream" if v["structure"] == views.FACE_STRUCTURE
+                             else "model/stl"), \
+                    v["view_id"]
             m = re.fullmatch(r"/api/views/(v[0-9]{1,5})/([0-9a-f]{64})/ticket", path)
             if method == "POST" and m:
                 roles.require(actor, "view_case")
@@ -469,14 +496,19 @@ def _handler(server: CaseServer):
                              "access": server.log.problems()}, "logs"
             raise Refusal(404, "not_found")
 
-        def _view(self, view_id: str, role: str, sha256: str) -> tuple[dict, bytes]:
+        def _view(self, view_id: str, role: str, sha256: str, actor: roles.Actor | None = None) -> tuple[dict, bytes]:
             """The view and its bytes, read once: the bytes served are the bytes whose sha256 was checked, and that
-            sha256 is the one the page asked for (a view id names another file once the case changed)."""
+            sha256 is the one the page asked for (a view id names another file once the case changed). A face
+            scan's surface is read only for an actor who may be shown a face (`view_face`; decision Д-102)."""
             v = next((v for v in server.doc()["views"] if v["view_id"] == view_id), None)
             if v is None or v["sha256"] != sha256:
                 raise Refusal(409, "case_changed")          # the page's view is not the case's now: show it again
             if v["role"] != role or not v["accepted"]:
                 raise Refusal(404, "view_not_found")
+            if v["structure"] == views.FACE_STRUCTURE:
+                if actor is None:
+                    raise roles.PermissionDenied("view_face", "nobody")
+                roles.require(actor, "view_face")
             raw = (server.case_dir / v["path"]).read_bytes()
             if hashlib.sha256(raw).hexdigest() != v["sha256"]:
                 raise Refusal(409, "view_changed")          # the file is not what the case named: never served

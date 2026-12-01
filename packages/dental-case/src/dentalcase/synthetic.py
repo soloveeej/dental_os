@@ -13,6 +13,12 @@ unconfirmed orientation, a small field of view of one jaw); the cephalogram with
 only intraoral or only extraoral ones, or none (the photo module's failed result); the face-scan states; and a
 damaged file at intake.
 
+The face scan (phase 4) is dental-face's own synthetic head - a parametric surface, not a person's face - as its
+import wrote it: the result (`face_scan.v1`) and the surface it names, in the state asked for; `unknown` is the
+surface without its result (the study's state is its result's own, so there is none). The head's teeth are the
+package's own arch: no scan of the phase 1a fixtures holds them, and a registration with the teeth comes with the
+phantom cases of the tests (tests/phantom_faces.py), made by the modules on dental-ct's phantom.
+
 The synthetic adult is one person where the modules state it: 29 years and female, as the photo module's own
 example patient, with the cephalogram measured at 29. Where the modules' own examples come from different
 synthetic people, the case says so and phase 1a does not hide it: the module pseudonyms differ (identity
@@ -56,8 +62,8 @@ VARIANTS = {"jaws": ("both", "upper", "lower"), "bite": (True, False), "clinical
             "damaged": (False, True),
             "ct": tuple(CT), "ceph": ("adult", "no_age"), "photo": tuple(PHOTOS),
             "face_state": vocab.FACE_SCAN_STATES}
-# a tiny synthetic surface: three vertices, one face (the face-scan package comes with phase 4)
-FACE_OBJ = "# synthetic face scan placeholder (dental-case), not a face\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
+FACE_STATES = ("rest", "smile", "retractor")        # the states dental-face's fixtures hold
+MODULE_FOLDERS = ("dental-seg/", "dental-ct/", "dental-ceph/", "dental-tmj-mri/", "dental-photo/", "dental-face/")
 
 
 def all_combinations() -> list[tuple[str, ...]]:
@@ -96,9 +102,12 @@ def manifest(modalities, *, jaws: str = "both", bite: bool = True, clinical: str
     if "photo" in modalities:
         add("photo", "photo", "dental-photo", [PHOTOS[photo]])
     if "face_scan" in modalities:
-        files.append((FACE_OBJ, "attachments/face-scan-1.obj"))
-        studies.append({"study_key": "face-scan", "modality": "face_scan", "results": [],
-                        "attachments": ["attachments/face-scan-1.obj"], "face_scan_state": face_state})
+        # dental-face's import of its synthetic head: the result and the surface it names; `unknown`: the surface
+        # of the rest scan without its result
+        state = face_state if face_state in FACE_STATES else "rest"
+        files.append((f"dental-face/{state}/face.ply", "attachments/face-scan-1.ply"))
+        add("face-scan", "face_scan", "dental-face", [f"dental-face/{state}/face_scan.json"] if
+            face_state in FACE_STATES else [], attachments=["attachments/face-scan-1.ply"])
     for kind in attachments:
         key = f"att-{kind.replace('_', '-')}"
         files.append((f"synthetic attachment {kind}\n", f"attachments/{key}-1.bin"))
@@ -135,7 +144,7 @@ def lay_out(out_dir, modalities, *, fixtures: Path = FIXTURES, link: bool = Fals
     for src, dst in files:
         target = out_dir / dst
         target.parent.mkdir(parents=True, exist_ok=True)
-        if src.startswith(("dental-seg/", "dental-ct/", "dental-ceph/", "dental-tmj-mri/", "dental-photo/")):
+        if src.startswith(MODULE_FOLDERS):
             if link:
                 target.symlink_to((fixtures / src).resolve())
             else:

@@ -2,11 +2,11 @@
 # architecture ready for `product`). The case builder refuses a module result of a module outside the active
 # profile and a face scan where the profile has none. What a profile may hold is checked by tests/test_profiles.py
 # against this file, models/registry.yaml and docs/decisions.md - not by agreement.
-version: 0.1.0
+version: 0.2.0             # 0.2.0 (phase 4): dental-face in personal_research
 profiles:
   personal_research:
     meaning: "every module, the owner's clinic, local only (decision Р-3)"
-    modules: [dental-seg, dental-ct, dental-ceph, dental-tmj-mri, dental-photo]
+    modules: [dental-seg, dental-ct, dental-ceph, dental-tmj-mri, dental-photo, dental-face]
     face_scan: true             # only in this profile and only locally (decision Р-6)
     attachment_kinds: [panoramic, periapical, msct, jaw_tracking, other]
     models: any_registered      # any model recorded in models/registry.yaml

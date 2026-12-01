@@ -44,3 +44,7 @@ modules:
       approved: confirmed
       approved_with_changes: confirmed_with_changes
       rejected: rejected
+  dental-face:
+    fields: {}                  # dental-face 0.1.0 has no review of its results: each is shown as unreviewed
+    source: "packages/dental-face/README.md; its schemas hold no review status"
+    map: {}

@@ -68,8 +68,8 @@ M = [
  ("build: a result the clinician does not use still taken", "build.py",
   '            if read.accepted and not refusal and read.sha256 in not_used:', '            if False:', REV),
  ("build: a stored 0.5 version refused instead of kept", "build.py",
-  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5")', 'EARLIER_SCHEMAS = ("dental-case/0.4",)',
-  (T + "test_build.py",)),
+  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6")',
+  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.6")', (T + "test_build.py",)),
  # adapters.py: the modules' own words about their results (Д-48, Д-63) and their quality checks (Д-64)
  ("words: dental-ceph's disclaimer left out", "adapters.py",
   '_notice("disclaimer_uk", uk=[doc["disclaimer_uk"]])', '_notice("disclaimer_uk", uk=[])', ADP),
@@ -295,8 +295,8 @@ M = [
  ("queue: a stale stop not asked again", "confirmations.py",
   '        if d["state"] != "stale" or d["answer"] not in review.STOPS:', '        if True:', QUEUE + REV),
  ('queue: two stale stops of one pair under one id', 'confirmations.py',
-  '                     detail=f"{s_[\'jaw\']}:{s_[\'cbct_study\']}:{d[\'kind\']}",      # a pair may hold both kinds\' stops',
-  '                     detail=f"{s_[\'jaw\']}:{s_[\'cbct_study\']}",      # a pair may hold both kinds\' stops', REV),
+  '                     f"{s_[\'jaw\']}:{s_[\'cbct_study\']}:{d[\'kind\']}",      # a pair may hold both kinds\' stops',
+  '                     f"{s_[\'jaw\']}:{s_[\'cbct_study\']}",      # a pair may hold both kinds\' stops', REV),
  ("queue: a stale stop's answers not the layer's", 'confirmations.py',
   '        item["answers"] = [a for a in review.KINDS[d["kind"]] if a == "revoked" or review.asked(doc, d["kind"], s_, a)]',
   '        item["answers"] = list(review.KINDS[d["kind"]])', REV),
@@ -333,14 +333,22 @@ M = [
  ("queue: a declaration the case awaits not asked", "confirmations.py",
   '        if m and why["reason"] == "awaiting_clinician":', '        if False:', QUEUE),
  ("queue: a pair the platform found inconsistent not asked its cause", "confirmations.py",
-  '        if any(ch["state"] == "failed" for ch in identity_checks) and', '        if False and', QUEUE),
+  '                ("pair_identity", tuple(sorted(subject.items()))) not in applied:\n'
+  '            out.append(_item("platform", "pair_cause", study_key=scan, detail=detail,',
+  '                False:\n'
+  '            out.append(_item("platform", "pair_cause", study_key=scan, detail=detail,', QUEUE),
  ("queue: a stopped pair asked its identity or side", "confirmations.py",
   '        if "awaiting_clinician" not in stops or stops & {"pair_inconsistent", "laterality_conflict"}:',
   '        if "awaiting_clinician" not in stops:', QUEUE),
  ("queue: a pair's identity not asked", "confirmations.py",
-  '        if any(g["identity"] == "not_assessed" for g in regs):', '        if False:', QUEUE),
+  '        if any(g["identity"] == "not_assessed" for g in regs):\n'
+  '            codes = sorted({c for ch in identity_checks for c in ch["codes"]})',
+  '        if False:\n            codes = sorted({c for ch in identity_checks for c in ch["codes"]})', QUEUE),
  ("queue: a pair's side not asked", "confirmations.py",
-  '        if any(g["side"] == "laterality_not_cross_checked" for g in regs):', '        if False:', QUEUE),
+  '        if any(g["side"] == "laterality_not_cross_checked" for g in regs):\n'
+  '            codes = sorted({c for g in regs for c in registration.side_state(g["checks"])[1]}',
+  '        if False:\n'
+  '            codes = sorted({c for g in regs for c in registration.side_state(g["checks"])[1]}', QUEUE),
  ("queue: an unresolved contradiction not asked", "confirmations.py",
   '        if c["resolved"]:\n            continue', '        if True:\n            continue', QUEUE),
  ("queue: the installation's decisions counted as the case's requests", "confirmations.py",
@@ -360,7 +368,8 @@ M = [
   '    frame_key = by[0].split(":", 1)[1] if state == "defined" else None',
   '    frame_key = by[0].split(":", 1)[1] if by else None', SCENE),
  ("scene: a study not drawn left out of the list", "scene.py",
-  '        if key == drawn_key and drawn:\n            continue', '        if key != drawn_key or drawn:\n            continue', SCENE),
+  '        if (key == drawn_key and drawn) or key in in_place:\n            continue',
+  '        if (key != drawn_key or drawn) or key in in_place:\n            continue', SCENE),
  ("scene: the canal not marked", "scene.py",
   '        marks.append({"mark": "canal_on_slices_only"', '        (lambda m: None)({"mark": "canal_on_slices_only"', SCENE),
  ("scene: the day's reason not given", "scene.py",
@@ -391,8 +400,9 @@ M = [
  ("server: a file changed on disk served", "serve.py",
   '            if hashlib.sha256(raw).hexdigest() != v["sha256"]:', '            if False:', SERVE),
  ("server: a view read again after its check", "serve.py",
-  '                return 200, (raw, "model/stl"), v["view_id"]',
-  '                return 200, ((server.case_dir / v["path"]).read_bytes(), "model/stl"), v["view_id"]', SERVE),
+  '                return 200, (raw, "application/octet-stream" if v["structure"] == views.FACE_STRUCTURE',
+  '                return 200, ((server.case_dir / v["path"]).read_bytes(), "application/octet-stream" '
+  'if v["structure"] == views.FACE_STRUCTURE', SERVE),
  ('server: a view the builder did not take served', 'serve.py',
   '            if v["role"] != role or not v["accepted"]:',
   '            if v["role"] != role:', SERVE),
@@ -513,15 +523,16 @@ M = [
  ("page: the patient seen from behind", "apps/patient-viewer/web/viewer.js",
   'add(new Vector3(0, -1.9 * size, 0.15 * size));', 'add(new Vector3(0, 1.9 * size, 0.15 * size));', BROWSER),
  ("page: more surfaces drawn than the scene lists", "apps/patient-viewer/web/viewer.js",
-  'layer.surfaces.map((s) =>\n      api(', 'layer.surfaces.concat(layer.surfaces.slice(0, 1)).map((s) =>\n      api(', BROWSER),
+  'layer.surfaces.map((s) =>\n        api(', 'layer.surfaces.concat(layer.surfaces.slice(0, 1)).map((s) =>\n        api(',
+  BROWSER),
  ("page: a surface asked for by its view id alone", "apps/patient-viewer/web/viewer.js",
   '      api(`/api/views/${s.view_id}/${s.sha256}`).then(', '      api(`/api/views/${s.view_id}`).then(', BROWSER),
  ("page: a partial scene drawn", "apps/patient-viewer/web/viewer.js",
-  '    const fetched = await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>\n'
-  '      api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf })))));',
-  '    const fetched = (await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>\n'
-  '      api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf }), () => null)))))'
-  '.filter(Boolean);', BROWSER),
+  '      Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>\n'
+  '        api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf }))))),',
+  '      Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>\n'
+  '        api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf }), () => null))))'
+  '.then((xs) => xs.filter(Boolean)),', BROWSER),
  ("page: the scene drawn mirrored", "apps/patient-viewer/web/viewer.js",
   '      group.name = layer.layer;', '      group.name = layer.layer;\n      group.scale.x = -1;', BROWSER),
  ("page: the case not shown again after a refusal", "apps/patient-viewer/web/viewer.js",

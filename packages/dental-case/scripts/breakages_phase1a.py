@@ -3,8 +3,9 @@ the fast suite runs (`-k "not every_combination"`, stopping at the first failure
 longer), and the file is restored. Every one must be caught.
 
     python3 -I packages/dental-case/scripts/breakages_phase1a.py .      # from the repository root, ~2 minutes
+    python3 -I packages/dental-case/scripts/breakages_phase1a.py . --check    # the texts and their syntax only
 
-Stop it only with Ctrl-C (SIGINT): the file is restored in `finally`, which a SIGTERM or `timeout` would skip.
+Run it in a copy of the tree, never in the working tree (docs/STATUS.md). Stop it only with Ctrl-C (SIGINT): the file is restored in `finally`, which a SIGTERM or `timeout` would skip.
 """
 import pathlib, subprocess, sys
 ROOT = pathlib.Path(sys.argv[1]); SRC = ROOT / "packages/dental-case/src/dentalcase"
@@ -31,12 +32,15 @@ M = [
  ("result-level contradictions ignored", "capabilities.py",
   '                     if c["withholds"] == "result" and set(c["sources"]) & ids]', '                     if False]'),
 ]
+CHECK = "--check" in sys.argv[2:]          # the texts and their syntax only: nothing is changed, nothing runs
 rows = []
 for name, f, old, new in M:
     p = SRC / f; orig = p.read_text(encoding="utf-8")
     assert orig.count(old) == 1, name
     if f.endswith(".py"):         # a breakage must still be code: an error from its own syntax is no catch
         compile(orig.replace(old, new), f, "exec")
+    if CHECK:
+        continue
     p.write_text(orig.replace(old, new), encoding="utf-8")
     try:
         r = subprocess.run(["uv", "run", "pytest", "packages/dental-case/tests", "-q", "-x", "-p", "no:cacheprovider",
@@ -47,4 +51,5 @@ for name, f, old, new in M:
     rows.append((name, "caught" if ("failed" in last or "error" in last) else "NOT CAUGHT", last))
 for row in rows:
     print(" | ".join(row))
-print(f"{sum(r[1] == 'caught' for r in rows)} of {len(rows)} caught")
+print(f"{len(M)} breakages: texts found, syntax holds" if CHECK else
+      f"{sum(r[1] == 'caught' for r in rows)} of {len(rows)} caught")

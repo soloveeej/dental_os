@@ -53,7 +53,17 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   with the user at the workstation**; glossary 0.5.0 stays a draft until then.
 - **Phase 4** (the face scan; the brief, section 12): design 01.12 (`docs/phase4.md`, decisions Д-88…Д-99), before
   any code. The user repeated the standing instruction on 01.12 after the report of phase 3: the formative check of
-  phase 3 is deferred, not replaced (Д-87), and the work goes on.
+  phase 3 is deferred, not replaced (Д-87), and the work goes on. Built 01.12-02.12 (`docs/phase4.md`, section 9;
+  decisions Д-100…Д-111): the package `packages/dental-face` (geometry-only import, the scale never assumed, counted
+  quality facts, the two registrations, the synthetic head); case document 0.7.0 - dental-face's results through the
+  adapter and the intake, `faces.py` (the registrations observed and derived: checks, identity, side, level, each
+  scan's scale, its link, the contradictions), the review layer's face pairs, the queue, the capability rows, nine
+  pending parameters (none set), the scene's placed and alone face scans, a face shown to the clinician and the
+  assistant only; the viewer's approximate layer and the scan alone; the guard's rule and the repository test for face
+  surfaces; `scripts/breakages_phase4.py` (121). The runs before the commits, on the working tree: the package suite
+  722 passed (every combination with it), dental-face 97, the viewer's tests 22 (11 in headless Chrome), the
+  repository tests 90; the texts of every earlier breakage script checked (15 moved with the code and were updated;
+  every script has `--check` now). **Not yet done: the breakages run, the independent review, its fixes, the gate.**
 
 ## What exists
 
@@ -77,7 +87,10 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   `scripts/make_demo_case.py` (a synthetic case the modules made, to open in the viewer); the viewer
   `apps/patient-viewer` (its own README).
 - `docs/hazards-inherited.csv`: the 111 hazards of the module registers with the platform's control for each.
-- Tests: see the latest gate record (`docs/gates/phase-3.md`, "Commands and results").
+- Phase 4: `packages/dental-face` (its own README); `faces.py`; the adapter and the copies of dental-face's two
+  result schemas; `tests/phantom_faces.py` (the heads the tests make with dental-face's own commands);
+  `scripts/breakages_phase4.py`; glossary 0.6.0 draft; the demo case with three face scans; the viewer's face layers.
+- Tests: see the latest gate record (`docs/gates/phase-3.md`, "Commands and results"; phase 4's follows its review).
 
 ## Open questions (all for the user)
 
@@ -94,11 +107,11 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 4, step 1 of `docs/phase4.md` ("Order of work"): the package `packages/dental-face` (mesh reading and writing,
-quality, the fit, import, the two registrations, the synthetic head, schemas, CLI, its tests); then the repository's
-part (workspace member, `CLAUDE.md`, `docs/architecture.md`, the guard and contract tests), the platform's (case
-document 0.7.0, the adapter, the intake, `faces.py`, the review layer's face pairs, the queue, the page), the viewer's
-(the face study; the approximate layers of brief 5.3), the deliberate breakages, the independent review and the gate.
+Phase 4, step 5 of `docs/phase4.md` ("Order of work"): run `scripts/breakages_phase4.py` in a copy (every one must be
+caught; a control no test holds gets its test), the independent review by a separate agent, its fixes and the
+re-check, the final runs in fresh copies (the package suites, the viewer, the repository tests, every breakage
+script), the gate record `docs/gates/phase-4.md`, the Project notes. Then phase 5 (the lenses: a specification
+before code for each; no thresholds of their own).
 Open beside it: the formative check of phase 3 with the user at the workstation (`docs/gates/phase-3.md`, "The
 formative check"; deferred by the user's instruction of 01.12, Д-87) - each of its findings becomes a decision and a
 fix, and glossary 0.5.0 is approved after it. Still open with the module chats: ЗК-01…ЗК-21, none sent (ЗК-18: a
@@ -109,9 +122,12 @@ in git): its step is `blocked: no_registered_model` until the user's registered 
 real dental-ct: `DENTAL_CASE_PHASE2_CACHE=<folder>` keeps the made scans and cases between runs (the deliberate
 breakages need it; a folder made by another `make_phantom_scans.py` is refused); the viewer's browser tests need
 Playwright and Chrome (system `python3`). Run the breakages in a copy of the tree, never in the working tree, and stop
-them only with Ctrl-C (SIGINT). The copy needs its own environment (`uv sync --all-packages` in it) or
-`PYTHONPATH=<copy>/packages/dental-case/src`: the working tree's environment installs `dentalcase` from the working
-tree, and the copy's tests would then import code no breakage touched.
+them only with Ctrl-C (SIGINT); to see whether a script's texts still apply, give it `--check` (it changes and runs
+nothing) - a script started without it in the working tree edits the source while it runs. The copy needs its own environment (`uv sync --all-packages` in it) or
+`PYTHONPATH=<copy>/packages/dental-case/src:<copy>/packages/dental-face/src`: the working tree's environment
+installs `dentalcase` and `dentalface` from the working tree, and the copy's tests would then import code no breakage
+touched (the tests of the face scan also start `dentalface` as a command; it inherits the same `PYTHONPATH` and so
+runs the copy's code - check `dentalface.__file__` in the copy before a run).
 
 ## Session log
 
@@ -198,3 +214,7 @@ tree, and the copy's tests would then import code no breakage touched.
 - 2026-12-01: the user's instruction repeated after the report of phase 3 (Д-87: the formative check deferred, not
   replaced); the open facts of Р-7 answered (Д-88); phase 4 design (`docs/phase4.md`, Д-89…Д-99), before any code
   (commit `case:`).
+- 2026-12-01…02: phase 4 built - `packages/dental-face` (commits `face:` dd98171, 6e08757), the workspace and the
+  rules (commit `root:` 9b4e67c), the platform's part (case document 0.7.0, `faces.py`, the face's permission, the
+  docs as built, Д-100…Д-111; commit `case:`), the viewer's (commit `viewer:`), the guard and the repository tests
+  (commit `root:`). The breakages run, the independent review and the gate follow.

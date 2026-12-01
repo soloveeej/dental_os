@@ -1,0 +1,88 @@
+{
+ "format": "face_scan.v1",
+ "module": {
+  "name": "dental-face",
+  "version": "0.1.0.dev0"
+ },
+ "research_use_only": true,
+ "intended_use": "Research use only - not for clinical decision-making",
+ "case_id": "SYNTHPT1",
+ "study_id": "face-smile",
+ "synthetic": true,
+ "state": "smile",
+ "source": {
+  "class": "other"
+ },
+ "input": {
+  "type": "stl",
+  "sha256": "12df501470cd729c3c27688328dba230184ef53b46047ee6d13695445d1b6295"
+ },
+ "surface": {
+  "file": "face.ply",
+  "sha256": "b773689145dfbf7a7ac9d6508deb71b348271812f59d40da01ed7ec288ad524b",
+  "vertices": 791,
+  "triangles": 1460,
+  "extent": [
+   163.1966094970703,
+   101.50313377380371,
+   214.05719757080078
+  ],
+  "mean_edge": 8.32542193015307,
+  "units": "as_exported"
+ },
+ "scale": {
+  "status": "unverified",
+  "declared_by": null,
+  "factor_to_mm": null
+ },
+ "quality": {
+  "facts": {
+   "holes": 0,
+   "largest_hole_length": 0.0,
+   "parts": 1,
+   "open_boundaries": 0,
+   "edges_of_more_than_two_triangles": 0,
+   "triangles_without_area": 0,
+   "vertices_in_no_triangle": 0
+  },
+  "flags": [],
+  "advice": [],
+  "not_assessed": [
+   {
+    "check": "hair_or_beard",
+    "reason": "no_method"
+   },
+   {
+    "check": "glasses",
+    "reason": "no_method"
+   },
+   {
+    "check": "eyes_closed",
+    "reason": "no_method"
+   },
+   {
+    "check": "motion",
+    "reason": "no_method"
+   },
+   {
+    "check": "texture_seams",
+    "reason": "texture_not_read"
+   }
+  ]
+ },
+ "notices": {
+  "uk": [
+   "Лише для досліджень — не для клінічних рішень.",
+   "Прочитано лише геометрію: текстури, кольори, назви й коментарі файла не збережено.",
+   "Масштаб не перевірено: файл не називає одиниць, а міліметри підтверджує лише незалежний еталон. Без нього — лише показ, без вимірів.",
+   "Модуль не перевіряє волосся й бороду, окуляри, заплющені очі та рух під час сканування (методу немає), а також шви текстури (текстура не читається) — перегляньте скан самі."
+  ],
+  "en": [
+   "Research use only — not for clinical decision-making.",
+   "Geometry only was read: the file's textures, colours, names and comments are not kept.",
+   "The scale is not verified: the file names no unit, and only an independent reference confirms millimetres. Without one: display only, no measurements.",
+   "The module does not check hair and beard, glasses, closed eyes or motion during the scan (it has no method), nor texture seams (the texture is not read) — look at the scan yourself."
+  ]
+ },
+ "params_sha256": "a3bf6e67ba7d08f3045b6e883db33141e04b644c87262bafc09936b4b302afb7"
+}

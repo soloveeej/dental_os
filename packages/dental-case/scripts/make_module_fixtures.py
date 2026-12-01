@@ -12,6 +12,11 @@ approach of the repository test `tests/test_seg_ct_fusion.py` (CONV-10) - becaus
 git. `fixtures.json` records how each file was made and its sha256. The repository test
 `tests/test_case_contracts.py` checks that the modules still write what these fixtures hold.
 
+The face scans (phase 4) are dental-face's own synthetic head - a parametric surface, not a person's face
+(`dentalface phantom`, at a coarse step so that the three surfaces stay small) - each state as its import wrote it:
+the result and the surface, byte for byte. They are the only face surfaces in git (decision Д-97): the repository
+test `tests/test_face_surfaces.py` makes the head again and holds every committed surface to it.
+
 This is a development script, not part of the package: it imports the modules (the package itself never does).
 """
 from __future__ import annotations
@@ -72,6 +77,25 @@ def record(made: list, module: str, src: Path, name: str, how: str, variant: str
     dst.write_bytes(data if data.endswith(b"\n") else data + b"\n")
     made.append({"module": module, "file": f"{module}/{name}", "sha256": sha256(dst), "how": how,
                  "variant": variant})
+
+
+FACE_STEP = "6"         # the head's grid step in millimetres: coarse, to keep the committed surfaces small
+FACE_STATES = ("retractor", "rest", "smile")
+
+
+def face_scans(made: list, work: Path) -> None:
+    """dental-face's synthetic head in its three states, each imported by the module: the result and the surface it
+    wrote (a binary file: copied as it is)."""
+    face = work / "face"
+    run("dentalface", "phantom", str(face), "--step", FACE_STEP, "--case-id", PATIENT)
+    how = f"dentalface phantom --step {FACE_STEP} (the synthetic head; its own import of each state)"
+    for state in FACE_STATES:
+        record(made, "dental-face", face / state / "face_scan.json", f"{state}/face_scan.json", how,
+               f"state {state}, scale unverified")
+        dst = made_out[0] / "dental-face" / state / "face.ply"
+        shutil.copyfile(face / state / "face.ply", dst)
+        made.append({"module": "dental-face", "file": f"dental-face/{state}/face.ply", "sha256": sha256(dst),
+                     "how": how + ": the surface that import wrote", "variant": f"state {state}, surface"})
 
 
 def seg_from_phantom(made: list, ct_dir: Path, work: Path) -> None:
@@ -229,6 +253,7 @@ def generate(out: Path, everything: bool = False, photo: bool = True) -> list[di
             run("dentalceph", "measure", str(lm), "--out", str(ceph / variant))
             record(made, "dental-ceph", ceph / variant / "ceph" / f"{PATIENT}_ceph.json", f"{variant}/ceph.json",
                    f"dentalceph phantom --pairs {' '.join(extra)}; dentalceph measure", variant)
+        face_scans(made, work)
     if not everything:
         for m in [m for m in made if m["file"].startswith(NOT_COMMITTED)]:
             (out / m["file"]).unlink()

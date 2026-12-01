@@ -1,0 +1,600 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "dental-face/face_registration.v1",
+ "title": "dental-face: a face scan registered with the upper jaw's scan (face_to_scan) or with a face scan of another state (face_to_face)",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "module",
+  "research_use_only",
+  "intended_use",
+  "kind",
+  "method",
+  "case_id",
+  "synthetic",
+  "moving",
+  "fixed",
+  "region",
+  "start",
+  "registered",
+  "reason",
+  "formula",
+  "transform_moving_to_fixed",
+  "scale_moving_to_fixed",
+  "scale_estimated",
+  "fit",
+  "mirror",
+  "notices",
+  "params_sha256"
+ ],
+ "properties": {
+  "format": {
+   "const": "face_registration.v1"
+  },
+  "module": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "version"
+   ],
+   "properties": {
+    "name": {
+     "const": "dental-face"
+    },
+    "version": {
+     "type": "string",
+     "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([.-]?[a-z0-9]+)*$"
+    }
+   }
+  },
+  "research_use_only": {
+   "const": true
+  },
+  "intended_use": {
+   "const": "Research use only - not for clinical decision-making"
+  },
+  "case_id": {
+   "type": "string",
+   "pattern": "^(?=[0-9]{0,7}[A-Z])[A-Z0-9]{8}$"
+  },
+  "synthetic": {
+   "type": "boolean"
+  },
+  "notices": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "uk",
+    "en"
+   ],
+   "properties": {
+    "uk": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     },
+     "maxItems": 12
+    },
+    "en": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     },
+     "maxItems": 12
+    }
+   }
+  },
+  "params_sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "kind": {
+   "enum": [
+    "face_to_scan",
+    "face_to_face"
+   ]
+  },
+  "method": {
+   "enum": [
+    "retracted_face_scan_teeth",
+    "stable_region"
+   ]
+  },
+  "moving": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "study_id",
+    "state",
+    "surface_sha256"
+   ],
+   "properties": {
+    "study_id": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "state": {
+     "enum": [
+      "rest",
+      "smile",
+      "retractor"
+     ]
+    },
+    "surface_sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   }
+  },
+  "fixed": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "jaw",
+      "mesh_sha256",
+      "units"
+     ],
+     "properties": {
+      "kind": {
+       "const": "intraoral_scan"
+      },
+      "jaw": {
+       "const": "upper"
+      },
+      "mesh_sha256": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      },
+      "units": {
+       "const": "mm"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "study_id",
+      "state",
+      "surface_sha256"
+     ],
+     "properties": {
+      "kind": {
+       "const": "face_scan"
+      },
+      "study_id": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+      },
+      "state": {
+       "enum": [
+        "rest",
+        "smile",
+        "retractor"
+       ]
+      },
+      "surface_sha256": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      }
+     }
+    }
+   ]
+  },
+  "region": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "name",
+      "source",
+      "spheres",
+      "sha256",
+      "triangles"
+     ],
+     "properties": {
+      "name": {
+       "enum": [
+        "forehead_glabella"
+       ]
+      },
+      "source": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 400
+      },
+      "spheres": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "sha256": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      },
+      "triangles": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    }
+   ]
+  },
+  "start": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "pairs",
+    "pairs_sha256",
+    "pairs_rms_after_fit"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "picked_pairs",
+      "already_aligned"
+     ]
+    },
+    "pairs": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "integer",
+       "minimum": 0
+      }
+     ]
+    },
+    "pairs_sha256": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      }
+     ]
+    },
+    "pairs_rms_after_fit": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "number"
+      }
+     ]
+    }
+   }
+  },
+  "registered": {
+   "type": "boolean"
+  },
+  "reason": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "enum": [
+      "too_few_points",
+      "not_converged",
+      "points_coincide",
+      "points_degenerate"
+     ]
+    }
+   ]
+  },
+  "formula": {
+   "type": "string"
+  },
+  "transform_moving_to_fixed": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+       "type": "number"
+      }
+     }
+    }
+   ]
+  },
+  "scale_moving_to_fixed": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "number",
+     "exclusiveMinimum": 0
+    }
+   ]
+  },
+  "fit": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "points_used",
+    "near_points",
+    "used_fraction",
+    "residual_median",
+    "residual_p95",
+    "residual_rms",
+    "extent_rms",
+    "stability",
+    "band_start",
+    "band_final",
+    "iterations",
+    "converged",
+    "units"
+   ],
+   "properties": {
+    "points_used": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "near_points": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "used_fraction": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "number"
+      }
+     ]
+    },
+    "residual_median": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "number"
+      }
+     ]
+    },
+    "residual_p95": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "number"
+      }
+     ]
+    },
+    "residual_rms": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "number"
+      }
+     ]
+    },
+    "extent_rms": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "number"
+      }
+     ]
+    },
+    "band_start": {
+     "type": "number"
+    },
+    "band_final": {
+     "type": "number"
+    },
+    "iterations": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "converged": {
+     "type": "boolean"
+    },
+    "units": {
+     "const": "fixed_surface"
+    },
+    "stability": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "number"
+      }
+     ]
+    }
+   }
+  },
+  "mirror": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "verdict",
+    "cost_given",
+    "cost_mirrored",
+    "mirrored_registered",
+    "ratio"
+   ],
+   "properties": {
+    "verdict": {
+     "enum": [
+      "given_fits_better",
+      "mirrored_copy_fits_better",
+      "undetermined"
+     ]
+    },
+    "cost_given": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "number"
+      }
+     ]
+    },
+    "cost_mirrored": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "number"
+      }
+     ]
+    },
+    "mirrored_registered": {
+     "type": "boolean"
+    },
+    "ratio": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "exclusiveMaximum": 1
+    }
+   }
+  },
+  "scale_estimated": {
+   "type": "boolean",
+   "description": "false: the fit was rigid, the scale is 1 by the fit's own rule (two face scans)"
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "registered": {
+      "const": true
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "reason": {
+      "type": "null"
+     },
+     "transform_moving_to_fixed": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+       "type": "array",
+       "minItems": 4,
+       "maxItems": 4,
+       "items": {
+        "type": "number"
+       }
+      }
+     },
+     "scale_moving_to_fixed": {
+      "type": "number",
+      "exclusiveMinimum": 0
+     }
+    }
+   },
+   "else": {
+    "properties": {
+     "transform_moving_to_fixed": {
+      "type": "null"
+     },
+     "scale_moving_to_fixed": {
+      "type": "null"
+     },
+     "reason": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "face_to_scan"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "method": {
+      "const": "retracted_face_scan_teeth"
+     },
+     "region": {
+      "type": "null"
+     },
+     "moving": {
+      "properties": {
+       "state": {
+        "const": "retractor"
+       }
+      }
+     },
+     "fixed": {
+      "properties": {
+       "kind": {
+        "const": "intraoral_scan"
+       }
+      }
+     },
+     "scale_estimated": {
+      "const": true
+     }
+    }
+   },
+   "else": {
+    "properties": {
+     "method": {
+      "const": "stable_region"
+     },
+     "region": {
+      "type": "object"
+     },
+     "fixed": {
+      "properties": {
+       "kind": {
+        "const": "face_scan"
+       }
+      }
+     },
+     "scale_estimated": {
+      "const": false
+     }
+    }
+   }
+  }
+ ]
+}

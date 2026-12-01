@@ -59,8 +59,14 @@ def test_the_full_case(doc):
     assert out["crowns_gingiva_numbering"]["assessment"] == "available"
     assert out["crowns_gingiva_numbering"]["platform_blocks"] == []          # adult, declared: numbers shown
     assert out["roots_bone_canal_sinus_airway"]["assessment"] == "available"
-    assert out["face_3d"] == {"output_id": "face_3d", "assessment": "not_assessed", "reason": "no_module",
-                              "codes": ["planned=dental-face"]}
+    # phase 4: the face scan of the fixtures is dental-face's synthetic head, shown with its scale not verified;
+    # nothing registers it with the teeth (no scan of these fixtures holds the head's teeth)
+    face = out["face_3d"]
+    assert (face["assessment"], face["sources"], face["mode"], face["review"]) == (
+        "available", ["dental-face:1"], "research", "unreviewed")
+    assert face["platform_blocks"] == ["face=face-scan:scale=unverified"] and "scale_unverified" in face["notices"]
+    assert out["face_with_teeth"] == {"output_id": "face_with_teeth", "assessment": "not_assessed",
+                                      "reason": "data_missing", "codes": ["no_result=face_registration"]}
     # phase 2: the fixture's fusion was made with dental-ct's own phantom crowns, no dental-seg document: the case
     # holds no scan the fusion read, so no jaw is placed and nothing of the merge is shown
     merged = out["roots_bone_merged_with_crowns"]

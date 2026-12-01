@@ -3,9 +3,13 @@
 The manifest names the case, its studies and, for each study, the module output files and attachments that
 belong to it, and the clinician's declarations. Identity comes from the manifest (brief 4.3); its cross-checks
 come with phase 2 (PLT-ID-01). Paths are relative to the case folder and are names the intake made from the
-study key, the module and a number (`modules/cbct/dental-ct-1.json`, `attachments/face-scan-1.obj`), or names the
+study key, the module and a number (`modules/cbct/dental-ct-1.json`, `attachments/face-scan-1.ply`), or names the
 orchestrator made for what its runs wrote (`modules/cbct/dental-ct-run-1.json`): an export's own file name never
 enters the case document (privacy rule 4).
+
+A face scan (phase 4): the study's state is its accepted `face_scan` result's own - never the manifest's; the surface
+dental-face wrote is the study's attachment that result names by sha256, and only then a file for display (decisions
+Д-94, Д-95).
 
 `write(case_dir, doc)` keeps every earlier version: a new input is a new case version that names the previous
 one by its sha256, and a stored version is never overwritten (PLT-CASE-03). Writes are atomic and one at a time
@@ -25,18 +29,22 @@ from pathlib import Path
 
 import yaml
 
-from . import __version__, adapters, capabilities, case, locks, params as P, registration, review, views, vocab
+from . import __version__, adapters, capabilities, case, faces, locks, params as P, registration, review, views, vocab
 
 MODULE_PATH = re.compile(r"modules/(?P<study>[a-z][a-z0-9_-]{0,63})/(?:with-(?P<partner>[a-z][a-z0-9_-]{0,63})/)?"
-                         r"(?P<module>dental-(?:seg|ct|ceph|tmj-mri|photo))(?:-run)?-[0-9]{1,4}\.json")
+                         r"(?P<module>dental-(?:seg|ct|ceph|tmj-mri|photo|face))(?:-run)?-[0-9]{1,4}\.json")
 ATTACHMENT_PATH = re.compile(r"attachments/(?P<study>[a-z][a-z0-9_-]{0,63})-[0-9]{1,4}\.[a-z0-9]{1,8}"
                              r"(\.[a-z0-9]{1,4})?")         # both matched whole (fullmatch)
 VIEW_PATH = re.compile(r"views/(?P<study>[a-z][a-z0-9_-]{0,63})/(?:with-(?P<partner>[a-z][a-z0-9_-]{0,63})/)?"
                        r"dental-ct-run-(?P<n>[0-9]{1,4})-(?:report\.html|surface-(?P<structure>[a-z][a-z0-9_]{0,40})"
                        r"\.stl)")                    # matched whole (fullmatch); the schema's view_path
 MANIFEST_KEYS = {"case_id", "synthetic", "studies", "clinical_input", "review"}
-STUDY_KEYS = {"study_key", "modality", "attachment_kind", "face_scan_state", "results", "attachments"}
+STUDY_KEYS = {"study_key", "modality", "attachment_kind", "results", "attachments"}
 PER_STUDY = ("dentition_stage", "age_at_study", "mandible_state", "days_from_anchor")   # declared per study
+# what the case waits for of a face scan is its day alone (decision Д-101; brief 5.8: no needless request): no
+# output of a face scan reads the dentition stage, the age or the mandible's state - they may be declared, and are
+# not asked for
+NOT_AWAITED = {"face_scan": ("dentition_stage", "age_at_study", "mandible_state")}
 LOCK = "case.lock"
 WRITE_WAIT = 30.0          # seconds a write of the case waits for another one (a write takes far less)
 
@@ -208,13 +216,31 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
             rec["given"] = sorted((dict(x) for x in spec.get("given", [])), key=lambda x: (x["role"], x["sha256"]))
             results.append(rec)
             ids.append(rid)
-        attachments = [{"path": p, "sha256": hashlib.sha256((case_dir / p).read_bytes()).hexdigest()}
-                       for p in s.get("attachments", [])]
         modality = s["modality"]
+        attachments, face_state = [], None
+        scans = [r for r in results[len(results) - len(ids):] if r["accepted"] and r["kind"] == "face_scan"]
+        for p in s.get("attachments", []):
+            raw_a = (case_dir / p).read_bytes()
+            digest = hashlib.sha256(raw_a).hexdigest()
+            attachments.append({"path": p, "sha256": digest})
+            # a face scan's surface (Д-94): the attachment an accepted face_scan result of the study names by its
+            # sha256 - shown only as dental-face wrote it, with exactly the counts that result names
+            named = next((r for r in scans if r["observations"]["surface_sha256"] == digest), None)
+            if modality == "face_scan" and named is not None:
+                problem = views.face_surface_problem(raw_a, named["observations"]["surface_vertices"],
+                                                     named["observations"]["surface_triangles"])
+                j = len(shown)
+                shown.append({"view_id": f"v{j + 1}", "study_key": key, "result_id": named["result_id"],
+                              "role": "surface", "path": p, "sha256": digest, "structure": views.FACE_STRUCTURE,
+                              "frame_id": f"face:{key}", "accepted": problem is None, "problem": problem})
+                if problem is None:
+                    nulls[f"/views/{j}/problem"] = {"reason": "not_applicable"}
+        if modality == "face_scan":
+            face_state = faces.study_state(results, key)     # the accepted result's own (Д-95), never the manifest's
         studies.append({"study_key": key, "modality": modality,
                         "attachment_kind": s.get("attachment_kind") if modality == "attachment" else None,
                         "days_from_anchor": None, "mandible_state": "unknown",
-                        "face_scan_state": s.get("face_scan_state", "unknown") if modality == "face_scan" else None,
+                        "face_scan_state": face_state,
                         "result_ids": ids, "attachments": attachments})
         if modality != "attachment":
             nulls[f"/studies/{i_study}/attachment_kind"] = {"reason": "not_applicable"}
@@ -234,7 +260,9 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
                 continue
             per_study[name][s["study_key"]] = declared.get(s["study_key"])
             if per_study[name][s["study_key"]] is None:
-                nulls[f"/clinical_input/{name}/{s['study_key']}"] = {"reason": "awaiting_clinician"}
+                nulls[f"/clinical_input/{name}/{s['study_key']}"] = {"reason": "awaiting_clinician"} \
+                    if name not in NOT_AWAITED.get(s["modality"], ()) else \
+                    {"reason": "not_applicable", "codes": [f"modality={s['modality']}"]}
     for i_study, s in enumerate(studies):
         # the study's date and mandible state are the clinician's declarations (П-17, П-18): a module's own date is a
         # field of its result, compared with the declaration (capabilities.contradictions), never taken over it
@@ -260,7 +288,8 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
         "synthetic": bool(manifest["synthetic"]),
         "studies": studies, "module_results": results, "clinical_input": clinical_input,
         "outputs": [], "contradictions": [],
-        "frames": [], "transforms": [], "registrations": [], "cycles": [], "links": [], "tooth_map": [],
+        "frames": [], "transforms": [], "registrations": [], "face_registrations": [], "cycles": [], "links": [],
+        "tooth_map": [],
         "views": shown,
         "review": {"decisions": [dict(d, state="not_applicable") for d in rv["decisions"]],   # registration.apply
                    "journal_head": rv["journal_head"]},                                    # derives each state
@@ -286,6 +315,13 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
     for i, n in enumerate(reg_nulls):
         nulls.update({f"/registrations/{i}/{k}": v for k, v in n.items()})
     for i, n in enumerate(edge_nulls):
+        nulls.update({f"/transforms/{i}/{k}": v for k, v in n.items()})
+    face_regs, face_edges, face_nulls, face_edge_nulls = faces.observe(results, geometry)
+    doc["face_registrations"] = face_regs
+    doc["transforms"] = edges + face_edges
+    for i, n in enumerate(face_nulls):
+        nulls.update({f"/face_registrations/{i}/{k}": v for k, v in n.items()})
+    for i, n in enumerate(face_edge_nulls, start=len(edges)):
         nulls.update({f"/transforms/{i}/{k}": v for k, v in n.items()})
     doc["contradictions"] = capabilities.contradictions(doc)     # from what was observed, nothing derived
     registration.apply(doc, params)     # then everything derived: a contradiction stops, withholds what it names
@@ -330,7 +366,7 @@ def write(case_dir, doc: dict) -> dict:
 # the case document's earlier schemas whose versions a write keeps as they are (a case made with phase 2's code, or
 # with the first code of phase 3 - 0.5, before `quality_check` - is made again with this one: its last version
 # stays, unread, under versions/; Д-59, Д-64)
-EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5")
+EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6")
 
 
 def _stored(current: Path) -> dict:
@@ -376,7 +412,7 @@ def changed_inputs(case_dir, doc: dict) -> list[str]:
     recorded += [(a["path"], a["sha256"]) for s in doc["studies"] for a in s["attachments"]]
     recorded += [(v["path"], v["sha256"]) for v in doc["views"]]
     changed = []
-    for path, digest in recorded:
+    for path, digest in dict.fromkeys(recorded):       # a face scan's surface is an attachment and a view: once
         f = case_dir / path
         if not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != digest:
             changed.append(path)

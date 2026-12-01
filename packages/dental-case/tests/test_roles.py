@@ -20,6 +20,16 @@ def test_the_admin_makes_no_clinical_decision_and_the_patient_sees_no_finding():
     assert roles.PERMISSIONS["review_finding"] == ("clinician",)
 
 
+def test_a_face_is_shown_to_the_treating_roles_only():
+    """A face scan's surface is a biometric identifier (brief 10; PLT-SEC-03; decision Д-102): the clinician and the
+    assistant, as dental-photo's `image.read` - never an auditor (who reads the case and the logs), an admin or,
+    before phase 7, the patient role."""
+    assert roles.PERMISSIONS["view_face"] == ("clinician", "assistant")
+    assert set(roles.PERMISSIONS["view_face"]) < set(roles.PERMISSIONS["view_case"])
+    for role in ("auditor", "admin", "patient"):
+        assert not roles.may(roles.Actor(role, "x"), "view_face")
+
+
 def test_an_assistants_declaration_needs_the_clinicians_confirmation():
     clinician, assistant = roles.Actor("clinician", "c"), roles.Actor("assistant", "s")
     assert roles.declared_by(clinician) == "clinician"

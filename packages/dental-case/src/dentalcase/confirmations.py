@@ -32,6 +32,14 @@ section 0):
 | dental-photo | a view the model or the assistant named | `images[].view_source` | `POST /v1/analyses/{analysis_id}/review` (an override: once an analysis exists, `PATCH /v1/images/{image_id}` answers 409 `USE_REVIEW`, `api/openapi.yaml`) |
 | dental-photo | a parity not determined | `images[].parity` | `POST /v1/analyses/{analysis_id}/review` (the same) |
 
+| dental-face | a retractor scan not registered with the upper jaw's scan of the case | no `face_registration` of it with a scan | `dentalface register-teeth` (the person picks the pairs) |
+| dental-face | a scan of another state not registered with a face scan of the case | no `face_registration` of it with a face scan | `dentalface register-states` (the person marks the region) |
+
+A face scan's pair (phase 4) is asked as a scan's is - its cause when the platform found it inconsistent, its identity
+and its side where a decision lifts the wait - and only where that places the scan: its other end is placed already
+and the scan itself is not (a pair behind a scan whose own jaw waits is asked once that jaw is placed). A face scan
+whose scale is not verified is no request: it is shown so («масштаб не перевірено») and stays for display only.
+
 Not asked (decision Д-68): dental-ct's proposal to renumber CBCT teeth by a scan (`numbering_proposal.changes`, its
 `--confirm-renumbering`, R-FUS-01). The brief keeps renumbering by a scan off (5.3) and makes a difference of numbers a
 contradiction (5.2, 5.6): the case's `tooth_numbering` contradiction is the item, and an analysis renumbered from a
@@ -42,7 +50,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import registration, review
+from . import faces, registration, review
 
 MODULE_TOOLS = {
     "seg_labels_not_reviewed": ("tools", "dental-seg tools/labeler.html; dentalseg import-v1"),
@@ -55,8 +63,11 @@ MODULE_TOOLS = {
     "photo_review_pending": ("api", "POST /v1/analyses/{analysis_id}/review"),
     "photo_view_unconfirmed": ("api", "POST /v1/analyses/{analysis_id}/review"),
     "photo_parity_undetermined": ("api", "POST /v1/analyses/{analysis_id}/review"),
+    "face_teeth_registration_missing": ("command", "dentalface register-teeth"),
+    "face_states_registration_missing": ("command", "dentalface register-states"),
 }
-PLATFORM_WHAT = ("declaration_missing", "pair_identity", "pair_cause", "pair_side", "decision_stale", "contradiction")
+PLATFORM_WHAT = ("declaration_missing", "pair_identity", "pair_cause", "pair_side", "decision_stale", "contradiction",
+                 "face_pair_identity", "face_pair_cause", "face_pair_side")
 WHAT = tuple(MODULE_TOOLS) + PLATFORM_WHAT
 INSTALLATION_WHAT = ("ct_thresholds_not_approved",)
 _VIEW_SOURCE = re.compile(r"images\.(?P<view>[A-Za-z0-9_.:-]+)\.view_source=(?P<source>[a-z_]+)")
@@ -174,19 +185,23 @@ def items(doc: dict) -> list[dict]:
                               and ch["state"] != "passed" for c in ch["codes"]})
             out.append(_item("platform", "pair_side", study_key=scan, detail=detail, codes=codes,
                              decision={"kind": "pair_side", "subject": subject}, evidence=ev))
+    out += _face_items(doc, applied, links)
     # a stop whose results changed still stops (Д-69): the clinician looks again - revokes it or decides anew; a
     # cause the queue asks anew already is not asked twice
-    asked_cause = {json.dumps(i["decision"]["subject"], sort_keys=True) for i in out if i["what"] == "pair_cause"}
+    asked_cause = {json.dumps(i["decision"]["subject"], sort_keys=True) for i in out
+                   if i["what"] in ("pair_cause", "face_pair_cause")}
     for d in doc["review"]["decisions"]:
         if d["state"] != "stale" or d["answer"] not in review.STOPS:
             continue
         s_ = d["subject"]
         if d["kind"] == "pair_identity" and json.dumps(s_, sort_keys=True) in asked_cause:
             continue
-        regs = pairs.get((s_["scan_study"], s_["jaw"], s_["cbct_study"]), [])
+        regs = review.pair_registrations(doc, s_)
         ev = [g["result_id"] for g in regs] + [k for g in regs for k in g["pairing"].values() if k]
-        item = _item("platform", "decision_stale", study_key=s_["scan_study"],
-                     detail=f"{s_['jaw']}:{s_['cbct_study']}:{d['kind']}",      # a pair may hold both kinds' stops
+        face = review.is_face_pair(s_)
+        item = _item("platform", "decision_stale", study_key=s_["face_study"] if face else s_["scan_study"],
+                     detail=f"{s_['with_study']}:{d['kind']}" if face else
+                     f"{s_['jaw']}:{s_['cbct_study']}:{d['kind']}",      # a pair may hold both kinds' stops
                      codes=[f"decision={d['decision_id']}", f"answer={d['answer']}"],
                      decision={"kind": d["kind"], "subject": s_}, evidence=ev)
         # the answers the layer takes on it now: revoke it, or decide anew what the case asks (review.asked)
@@ -203,6 +218,77 @@ def items(doc: dict) -> list[dict]:
                          decision={"kind": "result_use", "subjects": [{"result_sha256": res[s]["sha256"]}
                                                                       for s in sources],
                                    "declaration": "clinical_input" in c["sources"]}))
+    return out
+
+
+def _face_items(doc: dict, applied: set, links: dict) -> list[dict]:
+    """The face scans' requests (phase 4): the module's own - a registration nobody made yet, with dental-face's
+    command - then the platform's, pair by pair, as a scan's."""
+    out = []
+    frames = {f["frame_id"]: f for f in doc["frames"]}
+    regs_of: dict = {}
+    for g in doc["face_registrations"]:
+        regs_of.setdefault(g["face_study"], []).append(g)
+    upper_scans = sorted(f["study_key"] for f in doc["frames"] if f["kind"] == "scan" and f.get("jaw") == "upper"
+                         and f["state"] == "defined")
+    face_studies = [s for s in doc["studies"] if s["modality"] == "face_scan"
+                    and frames.get(f"face:{s['study_key']}", {}).get("state") == "defined"]
+    retractors = [s["study_key"] for s in face_studies if s["face_scan_state"] == "retractor"]
+    for s in face_studies:
+        key, state = s["study_key"], s["face_scan_state"]
+        mine = regs_of.get(key, [])
+        ev = sorted(r["result_id"] for r in faces.face_scans(doc["module_results"]) if r["study_key"] == key)
+        if state == "retractor" and upper_scans and not any(g["kind"] == "face_to_scan" for g in mine):
+            out.append(_item("dental-face", "face_teeth_registration_missing", study_key=key,
+                             codes=[f"scan={k}" for k in upper_scans],
+                             tool=MODULE_TOOLS["face_teeth_registration_missing"], evidence=ev))
+        others = [k for k in retractors if k != key]
+        # a scan of another state reaches the teeth through a retractor scan: asked while it is tied to no face scan
+        # either way
+        tied = any(g["kind"] == "face_to_face" for g in mine) or any(
+            g["kind"] == "face_to_face" and g["with_study"] == key for g in doc["face_registrations"])
+        if state in ("rest", "smile") and others and not tied:
+            out.append(_item("dental-face", "face_states_registration_missing", study_key=key,
+                             codes=[f"face_scan={k}" for k in others],
+                             tool=MODULE_TOOLS["face_states_registration_missing"], evidence=ev))
+    pairs: dict = {}
+    for g in doc["face_registrations"]:
+        if g["with_study"] is not None:
+            pairs.setdefault((g["face_study"], g["with_study"]), []).append(g)
+    for (face_study, with_study), regs in pairs.items():
+        subject = {"face_study": face_study, "with_study": with_study}
+        ev = [g["result_id"] for g in regs] + [k for g in regs for k in g["pairing"].values() if k]
+        ev += [v["view_id"] for v in doc["views"] if v["accepted"] and v["role"] == "surface"
+               and v["study_key"] in (face_study, with_study) and v["structure"] == "face"]
+        identity_checks = [ch for g in regs for ch in g["checks"] if ch["check"] == "face_identity"]
+        if any(ch["state"] == "failed" for ch in identity_checks) and \
+                ("pair_identity", tuple(sorted(subject.items()))) not in applied:
+            out.append(_item("platform", "face_pair_cause", study_key=face_study, detail=with_study,
+                             codes=sorted({c for ch in identity_checks if ch["state"] == "failed" for c in ch["codes"]}),
+                             decision={"kind": "pair_identity", "subject": subject}, evidence=ev))
+        # a confirmation is asked where it places a scan: the pair has an edge, nothing stops it for good, its other
+        # end is placed and the scan itself is not (Д-57; a pair behind a jaw that waits is asked once the jaw is in)
+        stopped = any(g["identity"] == "pair_inconsistent" or g["side"] == "laterality_conflict" for g in regs) \
+            or any(faces.stopped_by_contradiction(doc, g) for g in regs)
+        placed = {k: bool((links.get(k) or {}).get("path")) for k in (
+            f"face:{face_study}", f"face:{with_study}", f"scan:{with_study}:upper")}
+        here = placed[f"face:{face_study}"]
+        if regs[0]["kind"] == "face_to_scan":       # the scan's own jaw is placed, the face scan not yet
+            wanted = placed[f"scan:{with_study}:upper"] and not here
+        else:                                       # one of the two face scans is placed: the pair places the other
+            wanted = here != placed[f"face:{with_study}"]
+        if stopped or not any(g["transform_id"] for g in regs) or not wanted:
+            continue
+        if any(g["identity"] == "not_assessed" for g in regs):
+            out.append(_item("platform", "face_pair_identity", study_key=face_study, detail=with_study,
+                             codes=sorted({c for ch in identity_checks for c in ch["codes"]}),
+                             decision={"kind": "pair_identity", "subject": subject}, evidence=ev))
+        if any(g["side"] == "laterality_not_cross_checked" for g in regs):
+            codes = sorted({c for g in regs for ch in g["checks"] if ch["check"] == "face_mirror"
+                            and ch["state"] != "passed" for c in ch["codes"]}
+                           | {m for g in regs for m in g["marks"]})
+            out.append(_item("platform", "face_pair_side", study_key=face_study, detail=with_study, codes=codes,
+                             decision={"kind": "pair_side", "subject": subject}, evidence=ev))
     return out
 
 

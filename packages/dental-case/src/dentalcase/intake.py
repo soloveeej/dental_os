@@ -20,6 +20,13 @@ anonymiser's sidecar (`ct_volume.*`), dental-ceph's landmarks file (`dentalceph-
 label map, a record, a sidecar) joins the study the answer names, never one guessed from names: two files are one
 study only because the clinician says so (brief 10, hazard 1). A study holds one modality.
 
+A face scan (phase 4; decision Д-94) enters only as dental-face's import made it: its result (`face_scan.v1`, a
+module's output) and the surface that result names by sha256 - a PLY with exactly dental-face's header and size
+(`views.face_counts`), kept as the study's attachment. A raw STL, OBJ or PLY is no candidate for a face scan: a
+scanner's export may carry names in its comments and textures, and `dentalface import` reads the geometry alone. A
+surface of dental-face whose result is not in the case waits as a question (`face_result_missing`) and is taken by
+the intake that brings the result.
+
 Phase 1b takes synthetic cases only (brief, rule 9): there is nothing to de-identify, and the platform never
 de-identifies by itself (PLT-ING-02). The clinician's declarations do not come with the intake: `declare.py`.
 """
@@ -35,19 +42,22 @@ import re
 import struct
 from pathlib import Path
 
-from . import adapters, build, manifest, review, roles, vocab
+from . import adapters, build, manifest, review, roles, views, vocab
 
 SCHEMA = "dental-case/intake/0.2"      # 0.2: batches, marks, answered_by (phase 1b review)
 EXT = {"dicom": "dcm", "nifti": "nii", "nifti_gz": "nii.gz", "stl": "stl", "ply": "ply", "obj": "obj",
+       "face_surface": "ply",
        "module_output": "json", "module_input": "json", "json": "json", "jpeg": "jpg", "png": "png", "tiff": "tif",
        "pdf": "pdf", "zip": "zip", "unknown": "bin"}
 IMAGE_ROLES = ["photo", "ceph", "attachment:panoramic", "attachment:periapical", "attachment:other"]
 CANDIDATES = {"dicom": ["cbct", "tmj_mri", "ceph", "attachment:panoramic", "attachment:periapical", "attachment:msct"],
               "nifti": ["cbct", "cbct_labels", "tmj_mri", "attachment:msct"],
               "nifti_gz": ["cbct", "cbct_labels", "tmj_mri", "attachment:msct"],
-              "stl": ["intraoral_scan_upper", "intraoral_scan_lower", "face_scan", "attachment:other"],
-              "ply": ["intraoral_scan_upper", "intraoral_scan_lower", "face_scan", "attachment:other"],
-              "obj": ["intraoral_scan_upper", "intraoral_scan_lower", "face_scan", "attachment:other"],
+              "stl": ["intraoral_scan_upper", "intraoral_scan_lower", "attachment:other"],
+              "ply": ["intraoral_scan_upper", "intraoral_scan_lower", "attachment:other"],
+              "obj": ["intraoral_scan_upper", "intraoral_scan_lower", "attachment:other"],
+              # a surface dental-face's import wrote: a face scan with the result that names it, never without
+              "face_surface": ["face_scan", "attachment:other"],
               "jpeg": IMAGE_ROLES, "png": IMAGE_ROLES, "tiff": IMAGE_ROLES,
               "pdf": ["attachment:other"], "json": ["attachment:jaw_tracking", "attachment:other"]}
 QUARANTINE = {"zip": "archive_not_unpacked", "unknown": "type_unknown"}   # archives: the modules' own imports unpack
@@ -100,7 +110,7 @@ def file_type(raw: bytes) -> str:
     if head[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
         return "zip"
     if head[:4] in (b"ply\n", b"ply\r"):
-        return "ply"
+        return "face_surface" if views.face_counts(raw) is not None else "ply"
     stripped = head.lstrip()
     if stripped[:5].lower() == b"solid" and b"facet" in head:
         return "stl"
@@ -113,12 +123,18 @@ def file_type(raw: bytes) -> str:
             return "unknown"
         # a module's own input first: dental-ct's records carry its `ct_` prefix as its outputs do
         return "module_input" if module_input_role(doc) else "module_output" if _module_of(doc) else "json"
+    # an OBJ: every line of its first part begins with a word of the format, a vertex among them, and the file
+    # holds a face line somewhere (a scan's faces come after tens of megabytes of vertices: the first part of a
+    # large file holds none, and its last line may be cut)
+    if len(raw) > len(head):
+        head = head[:head.rfind(b"\n") + 1]
     try:
         text = head.decode("utf-8")
     except UnicodeDecodeError:
         return "unknown"
     lines = [ln.split(maxsplit=1)[0] for ln in text.splitlines() if ln.strip()]
-    if "v" in lines and "f" in lines and all(w in _OBJ_WORDS or w.startswith("#") for w in lines):
+    if "v" in lines and all(w in _OBJ_WORDS or w.startswith("#") for w in lines) and (
+            "f" in lines or b"\nf " in raw or b"\nf\t" in raw):
         return "obj"
     return "unknown"
 
@@ -264,6 +280,19 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
         return key
 
     used: set[str] = set()
+    # the surfaces dental-face's results name (decision Д-94), by sha256 -> the result's group: of the case's earlier
+    # batches here, of this inbox as its results come (a surface is placed once every file of the inbox is seen)
+    face_named: dict[str, tuple] = {}
+
+    def name_surface(read: adapters.Read, group: tuple) -> None:
+        if read.accepted and read.fields["kind"] == "face_scan":
+            face_named.setdefault(read.fields["observations"]["surface_sha256"], group)
+
+    for e in entries:
+        if e["fate"] == "module_result" and e.get("module") == "dental-face":
+            read = adapters.read("dental-face", case_dir / e["path"])
+            ref = (read.fields.get("subject") or {}) if read.accepted else {}
+            name_surface(read, ("dental-face", ref.get("study_ref") or ref.get("pseudonym") or e["sha256"]))
 
     def place(e: dict, kind: str, raw: bytes) -> None:
         """The fate of study data (not a module output) by its candidate roles and the answer for it."""
@@ -272,9 +301,14 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
         answer = answers.get(e["sha256"]) or {}
         if answer:
             used.add(e["sha256"])
+        if kind == "face_surface":
+            _place_face_surface(e, answer)
+            return
         role = answer.get("role") if answer.get("role") in candidates else (
             candidates[0] if len(candidates) == 1 else None)
         reason = "answer_not_a_candidate" if answer.get("role") and role is None else None
+        if answer.get("role") == "face_scan" and kind in ("stl", "ply", "obj"):
+            reason = "face_scan_not_imported"       # a raw mesh: `dentalface import` reads its geometry first
         key = None
         if role is not None and role in NEEDS_STUDY and not answer.get("study"):
             role, reason = None, "study_not_named"
@@ -300,6 +334,40 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
         if answer.get("role") == role:
             e["answered_by"] = answered_by
 
+    def _place_face_surface(e: dict, answer: dict) -> None:
+        """A surface dental-face's import wrote: a face scan in the study of the result that names it by sha256 - the
+        result's own study, whatever an answer says of the surface; without such a result a question
+        (`face_result_missing`), unless the clinician answers that it is another attachment."""
+        for k in ("role", "study_key", "path", "candidates", "reason", "answered_by"):
+            e.pop(k, None)
+        group = face_named.get(e["sha256"])
+        if group is not None:
+            if group not in groups:
+                groups[group] = study_for("face_scan", None)
+            key = groups[group]
+            if studies.get(key, ("face_scan", None))[0] == "face_scan" and key not in contested:
+                studies.setdefault(key, ("face_scan", None))
+                e.update(fate="attachment", role="face_scan", study_key=key,
+                         path=f"attachments/{key}-{next_n('att:' + key)}.ply")
+                if answer.get("role") not in (None, "face_scan") or answer.get("study") not in (None, key):
+                    used.discard(e["sha256"])       # an answer that says otherwise is reported as not applied
+                return
+            e.update(fate="question", candidates=CANDIDATES["face_surface"], path=f"pending/p-{e['n']}.ply",
+                     reason="study_of_another_modality")
+            return
+        if answer.get("role") == "attachment:other":
+            key = study_for("attachment:other", answer.get("study"))
+            if key in contested or studies.get(key, ("attachment", "other")) != ("attachment", "other"):
+                e.update(fate="question", candidates=CANDIDATES["face_surface"], path=f"pending/p-{e['n']}.ply",
+                         reason="study_of_another_modality")
+                return
+            studies.setdefault(key, ("attachment", "other"))
+            e.update(fate="attachment", role="attachment:other", study_key=key,
+                     path=f"attachments/{key}-{next_n('att:' + key)}.ply", answered_by=answered_by)
+            return
+        e.update(fate="question", candidates=CANDIDATES["face_surface"], path=f"pending/p-{e['n']}.ply",
+                 reason="face_result_missing")
+
     # an answer may settle a question of an earlier batch: the file is copied to its place now and leaves pending/
     # only once the new report is stored, so that an intake stopped half-way leaves the old report true
     moved: list[tuple[int, str, str]] = []
@@ -313,7 +381,8 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
                 moved.append((e["n"], pending, e["path"]))
                 e["settled_in_batch"] = batch
 
-    mapping = []
+    new: list[tuple[dict, str]] = []            # this batch's entries with the names their files came under
+    deferred: list[tuple[dict, bytes]] = []     # dental-face's surfaces: placed once every result of the inbox is seen
     n0 = max((e["n"] for e in entries), default=0)
     for n, path in enumerate(sorted(p for p in inbox.rglob("*") if p.is_file()), start=n0 + 1):
         raw = path.read_bytes()
@@ -337,6 +406,7 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
             if (read.rejection or {}).get("code") == "clinic_study_without_protocol":
                 marks.append("clinic_result")       # a module's result of a clinic study: a sign of clinic data
             group = (module, ref.get("study_ref") or ref.get("pseudonym") or digest)
+            name_surface(read, group)
             modality = MODALITY_OF_MODULE[module]
             answer = answers.get(digest) or {}
             asked = answer.get("study")
@@ -359,6 +429,8 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
                      path=f"modules/{key}/{module}-{next_n('mod:' + key + module)}.json")
             if key == asked:
                 e["answered_by"] = answered_by
+        elif kind == "face_surface":
+            deferred.append((e, raw))
         else:
             place(e, kind, raw)
         if marks:
@@ -367,8 +439,24 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
             build._atomic_write(case_dir / e["path"], raw)       # the bytes that were hashed, not a second read
         seen.setdefault(digest, n)
         entries.append(e)
-        mapping.append({"n": n, "original": rel, "intake": e.get("path") or (
-            f"duplicate of {seen[digest]}" if e["fate"] == "duplicate" else e["fate"])})
+        new.append((e, rel))
+    for e, raw in deferred:
+        place(e, "face_surface", raw)
+        build._atomic_write(case_dir / e["path"], raw)
+    # a surface of an earlier batch that waited for its result (`face_result_missing`) is taken by the intake that
+    # brings the result
+    for e in entries:
+        if e["fate"] == "question" and e["type"] == "face_surface" and e.get("batch", 1) < batch \
+                and e["sha256"] in face_named:
+            pending = e["path"]
+            raw = (case_dir / pending).read_bytes()
+            place(e, "face_surface", raw)
+            if e["fate"] != "question":
+                build._atomic_write(case_dir / e["path"], raw)
+                moved.append((e["n"], pending, e["path"]))
+                e["settled_in_batch"] = batch
+    mapping = [{"n": e["n"], "original": rel, "intake": e.get("path") or (
+        f"duplicate of {e['of']}" if e["fate"] == "duplicate" else e["fate"])} for e, rel in new]
     not_applied = []                            # an answer that settled nothing is said, not dropped
     held = {e["sha256"]: e for e in entries if e["fate"] in ("module_result", "input", "attachment")}
     for digest, answer in sorted(answers.items()):

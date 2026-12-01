@@ -14,19 +14,24 @@ from __future__ import annotations
 # 0.5.0 (phase 3): the files for display (`views`: dental-ct's reports and surfaces, Д-47), the modules' own words with
 # their results (`module_notices`, Д-48), the clinician's decisions of the platform's review layer (`review`, Д-50): a
 # pair's identity and side may be `confirmed_by_clinician`, a result `rejected_by_clinician`.
-SCHEMA = "dental-case/0.6"
-SCHEMA_VERSION = "0.6.0"
+# 0.7.0 (phase 4): the face scan - dental-face's results (`face_scan`, `face_registration`), a face study's state
+# from its result, the frames `face:<study>` with their scale, the registrations of a face scan with the upper jaw's
+# scan and with another face scan (`face_registrations`), their edges among the transforms (a scale of their own),
+# the link of every face study, the face surface among the views (faces.py; decisions Д-94…Д-96).
+SCHEMA = "dental-case/0.7"
+SCHEMA_VERSION = "0.7.0"
 
-# The six modalities of brief section 4.1 that a module (or, for the face scan, a planned package) analyses.
+# The six modalities of brief section 4.1 that a module analyses.
 MODALITIES = ("intraoral_scan", "cbct", "ceph", "tmj_mri", "photo", "face_scan")
 # Data the platform keeps as attachments without analysis (decision Р-11).
 ATTACHMENT_KINDS = ("panoramic", "periapical", "msct", "jaw_tracking", "other")
 MODULE_OF_MODALITY = {"intraoral_scan": "dental-seg", "cbct": "dental-ct", "ceph": "dental-ceph",
-                      "tmj_mri": "dental-tmj-mri", "photo": "dental-photo", "face_scan": None}
+                      "tmj_mri": "dental-tmj-mri", "photo": "dental-photo", "face_scan": "dental-face"}
 # What a file is for at intake (brief 4.2): a role that names a modality is the study's own data (an intraoral scan
 # with its jaw, which dental-seg needs in the scan's name); a part is a file a module needs beside them - dental-ct:
 # the label map, its phantom record, the anonymiser's sidecar; dental-ceph: the landmarks file. An attachment's role
-# is `attachment:<kind>`. `intraoral_scan` alone is the role of a dental-seg result.
+# is `attachment:<kind>`. `intraoral_scan` alone is the role of a dental-seg result; `face_scan` is the role of
+# dental-face's results and of the surface its import wrote (taken only with the result that names it: Д-94).
 ROLE_MODALITY = {"intraoral_scan": "intraoral_scan", "intraoral_scan_upper": "intraoral_scan",
                  "intraoral_scan_lower": "intraoral_scan", "cbct": "cbct", "cbct_labels": "cbct",
                  "cbct_record": "cbct", "cbct_sidecar": "cbct", "ceph": "ceph", "ceph_landmarks": "ceph",
@@ -35,7 +40,9 @@ ROLE_MODALITY = {"intraoral_scan": "intraoral_scan", "intraoral_scan_upper": "in
 # in glossary words). A file not taken stays in the inbox only: its bytes never enter the case folder.
 INTAKE_FATES = ("module_result", "input", "attachment", "question", "duplicate", "quarantine", "refused")
 INTAKE_REASONS = ("answer_not_a_candidate", "study_not_named", "study_of_another_modality", "archive_not_unpacked",
-                  "type_unknown", "private_table", "identifier_suspect")
+                  "type_unknown", "private_table", "identifier_suspect",
+                  "face_scan_not_imported",     # a raw mesh answered as a face scan: `dentalface import` comes first
+                  "face_result_missing")        # a surface dental-face wrote whose result is not in the case
 
 # Why a value is null. Each reason has a glossary term (`glossary.yaml`, id = the reason).
 NULL_REASONS = (
@@ -80,7 +87,7 @@ FACE_SCAN_STATES = ("rest", "smile", "retractor", "unknown")
 ASSESSMENTS = ("available", "not_assessed")
 SEXES = ("female", "male", "unspecified")
 NOTICES = ("not_validated_notice", "automated_result_notice", "research_mode", "synthetic_data", "numbers_withheld",
-           "approximate_link", "limits_not_validated")
+           "approximate_link", "limits_not_validated", "scale_unverified")
 CONTRADICTION_TOPICS = ("dentition_stage", "age", "identity", "laterality", "tooth_presence", "date",
                         "tooth_numbering")
 WITHHOLDS = ("numbers", "result", "date", "link")   # what an unresolved contradiction withholds (date: the study's
@@ -92,7 +99,10 @@ GIVEN_ROLES = ("cbct", "cbct_labels", "cbct_record", "scan_mesh", "scan_document
 # Phase 2: one coordinate system (registration.py; docs/phase2.md). Every value has a glossary term.
 LEVELS = ("geometric", "approximate", "semantic")       # frames.LEVELS: from the best to the worst (brief 5.3)
 REGISTRATION_CHECKS = ("common_teeth", "scan_document", "scan_hashes", "mirror_excluded", "cbct_side", "residual",
-                       "identity", "time", "arithmetic")
+                       "identity", "time", "arithmetic",
+                       # of a face scan's registration (phase 4; faces.py)
+                       "face_inputs", "face_state", "face_region", "face_scale", "face_mirror", "face_fit",
+                       "face_identity")
 CHECK_STATES = ("passed", "failed", "not_assessed")
 # brief 5.4: a contradiction of the sides blocks; no asymmetric feature both studies show (or no arbiter whose side its
 # own module confirms) is `laterality_not_cross_checked`; `mirror_not_excluded` is a mark of the pair beside it
@@ -107,12 +117,27 @@ LINK_REASONS = ("semantic_in_v1", "not_implemented_in_this_version", "no_registr
                 "patient_frame_ambiguous", "side_not_confirmed", "other_cbct_defines_patient_frame",
                 "occlusion_not_verified", "scan_frames_ambiguous", "pair_inconsistent", "laterality_conflict",
                 "awaiting_clinician", "contradiction_unresolved", "no_result", "whole_result_withheld",
-                "no_analysis")
+                "no_analysis",
+                # of a face study (phase 4): two surfaces in one study; no registration that reaches a scan's upper
+                # jaw; registered only with a scan whose own jaw is not placed
+                "face_frames_ambiguous", "face_not_registered", "scan_not_placed")
 LINK_SIDES = ("confirmed", "not_confirmed") + SIDE_STATES
-FRAME_KINDS = ("study", "scan", "canonical_arch", "patient", "named_system")
+FRAME_KINDS = ("study", "scan", "canonical_arch", "patient", "named_system", "face_scan")
 FRAME_STATES = ("defined", "not_defined", "ambiguous", "not_available", "not_settled")
 NAMED_SYSTEMS = ("occlusal_plane", "frankfort_horizontal", "natural_head_position", "ceph_reference_3d")
-FRAME_CONVENTIONS = ("lps", "scan_as_exported", "seg_canonical_upper", "seg_canonical_lower")
+FRAME_CONVENTIONS = ("lps", "scan_as_exported", "seg_canonical_upper", "seg_canonical_lower", "face_as_exported")
+FRAME_UNITS = ("mm", "as_exported")         # a face scan's own units are millimetres only where its scale is verified
+# Phase 4: the face scan (faces.py; docs/phase4.md). A face scan's scale: verified by an independent reference (the
+# declared passport calibration of the scanner, or the teeth within the platform's tolerance), contradicted by the
+# teeth, or neither (brief 8: «міліметри не припускаються»).
+FACE_SCALE_STATES = ("verified", "unverified", "mismatch")
+FACE_PAIR_KINDS = ("face_to_scan", "face_to_face")
+FACE_METHODS = ("retracted_face_scan_teeth", "stable_region")       # dental-face's own names of its two methods
+FACE_REGIONS = ("forehead_glabella",)       # the stable regions the platform knows, each with its source (Д-92)
+FACE_START_KINDS = ("picked_pairs", "already_aligned")
+FACE_MIRROR_VERDICTS = ("given_fits_better", "mirrored_copy_fits_better", "undetermined")    # dental-ct's words
+TRANSFORM_METHODS = ("dental-ct_fusion", "dental-face_teeth", "dental-face_region")
+TRANSFORM_UNITS = ("mm", "fixed_as_exported")   # the units of an edge's shift and residual: its `to` frame's
 # Why the platform did not accept a module's file (the adapters and the profile).
 REJECTION_CODES = ("not_json", "unknown_format", "unknown_version", "schema_invalid", "unexpected_keys",
                    "missing_keys", "unknown_status", "wrong_module", "clinic_study_without_protocol",
@@ -122,7 +147,8 @@ PROFILES = ("personal_research", "product")
 
 # Phase 3: the files for display (decision Д-47) and the platform's review layer (review.py; Д-50).
 VIEW_ROLES = ("report", "surface")
-VIEW_PROBLEMS = ("structure", "header", "size", "not_text", "not_html", "active_content")    # views.py (Д-58)
+VIEW_PROBLEMS = ("structure", "header", "size", "not_text", "not_html", "active_content",    # views.py (Д-58)
+                 "content")         # a face surface whose numbers are no surface (phase 4)
 DECISION_KINDS = ("pair_identity", "pair_side", "result_use")
 DECISION_ANSWERS = ("same_patient", "another_patient", "mirrored_file", "anatomy_changed", "side_agrees",
                     "side_disagrees", "not_used", "revoked")
@@ -169,12 +195,14 @@ GLOSSARY_PREFIX = {
     "LINK_SIDES": "link_side_", "FRAME_KINDS": "frame_kind_", "FRAME_STATES": "frame_state_",
     "NAMED_SYSTEMS": "system_", "VIEW_ROLES": "view_", "DECISION_KINDS": "decision_",
     "DECISION_ANSWERS": "answer_", "DECISION_STATES": "decision_state_", "QUALITY_CHECKS": "quality_",
-    "VIEW_PROBLEMS": "view_problem_",
-}
+    "VIEW_PROBLEMS": "view_problem_", "FACE_SCALE_STATES": "face_scale_", "FACE_PAIR_KINDS": "face_pair_",
+    "FACE_REGIONS": "face_region_",
+}   # dental-face's own names of its methods, starts and mirror verdicts are shown as its codes, as written
 
 # Kinds of module result the adapters accept (one per accepted format).
 RESULT_KINDS = ("scan_segmentation", "cbct_analysis", "cbct_fusion", "cbct_planner_lps", "cbct_planner_scan_frame",
-                "ceph_analysis", "tmj_findings", "tmj_flags", "photo_analysis")
+                "ceph_analysis", "tmj_findings", "tmj_flags", "photo_analysis", "face_scan", "face_registration")
 MODALITY_OF_KIND = {"scan_segmentation": "intraoral_scan", "cbct_analysis": "cbct", "cbct_fusion": "cbct",
                     "cbct_planner_lps": "cbct", "cbct_planner_scan_frame": "cbct", "ceph_analysis": "ceph",
-                    "tmj_findings": "tmj_mri", "tmj_flags": "tmj_mri", "photo_analysis": "photo"}
+                    "tmj_findings": "tmj_mri", "tmj_flags": "tmj_mri", "photo_analysis": "photo",
+                    "face_scan": "face_scan", "face_registration": "face_scan"}

@@ -86,8 +86,8 @@ def test_a_module_matrix_rounded_to_six_decimals_is_still_rigid():
     assert not F.is_rigid(off)
 
 
-def edge(i, frm, to, m, body="cranium", level="geometric"):
-    return F.Edge(i, frm, to, body, m, "test", {}, level)
+def edge(i, frm, to, m, body="cranium", level="geometric", scale=1.0):
+    return F.Edge(i, frm, to, body, m, "test", {}, level, scale)
 
 
 def test_an_edge_is_rigid_within_one_body_between_two_frames():
@@ -130,6 +130,64 @@ def test_a_cycle_that_closes_has_no_error_and_one_that_does_not_has_its_own():
     assert cyc["closure_mm"] == pytest.approx(0.5, abs=1e-9)
     assert F.Graph([edge("ab", "a", "b", A), edge("bc", "b", "c", B), edge("ac", "a", "c", moved)]).cycles(
         lambda f: [])[0]["closure_mm"] is None
+
+
+def test_an_edge_with_a_scale_is_composed_with_it_and_undone_exactly():
+    """Phase 4: dental-face's fit of a face scan to the teeth is a similarity - its scale a number apart, never in
+    the matrix; a path through such an edge applies it, and walks it backwards by its exact inverse."""
+    s = 1.05
+    m, back = F.similarity(A, s), F.inverse_similarity(A, s)
+    assert F.is_rigid(A) and not F.is_rigid(m)                      # the stored matrix stays rigid
+    for p in POINTS:
+        rotated = [F.apply(A, p)[i] - A[i][3] for i in range(3)]              # R · p
+        assert F.apply(m, p) == pytest.approx([s * rotated[i] + A[i][3] for i in range(3)])    # s · R · p + t
+        assert F.apply(back, F.apply(m, p)) == pytest.approx(p, abs=1e-9)
+    g = F.Graph([edge("fs", "face", "scan", A, scale=s), edge("sc", "scan", "ct", B)])
+    [path] = g.paths("face", "ct", "cranium")
+    assert F.max_distance(F.Graph.compose_path(path), F.compose(B, m), POINTS) < 1e-9
+    [home] = g.paths("ct", "face", "cranium")
+    assert F.max_distance(F.compose(F.Graph.compose_path(home), F.Graph.compose_path(path)), F.identity(),
+                          POINTS) < 1e-9
+    assert F.max_distance(F.Graph.compose_path(path), F.compose(B, A), POINTS) > 1.0     # not the rigid parts alone
+    for bad in (0.0, -1.0, math.inf, math.nan, True):
+        with pytest.raises(ValueError):
+            edge("e", "a", "b", A, scale=bad)
+
+
+def test_a_cycle_whose_first_frame_holds_no_point_is_measured_at_one_that_does():
+    """A face scan's frame holds no point of the data's own: a loop through it is walked from the scan it passes."""
+    s = 0.1                                                           # a face file in centimetres
+    to_scan = F.compose(F.inverse(B), A)                              # a -> ct -> b, as a rigid transform of the scans
+    face_a = rot((0, 1, 0), 12.0, (5.0, 0.0, -2.0))
+    # the face placed on scan a by `face_a` at scale s; on scan b exactly where scan a's edge puts it
+    Sa = F.similarity(face_a, s)
+    Sb = F.compose(to_scan, Sa)
+    R = tuple(tuple(Sb[i][j] / s for j in range(3)) + (Sb[i][3],) for i in range(3)) + ((0.0, 0.0, 0.0, 1.0),)
+    assert F.is_rigid(R)
+    closing = [edge("fa", "face:f", "scan:a", face_a, scale=s), edge("fb", "face:f", "scan:b", R, scale=s),
+               edge("a", "scan:a", "study:ct", A), edge("b", "scan:b", "study:ct", B)]
+    points = lambda f: POINTS if f.startswith("scan:") else []   # noqa: E731
+    # the one loop of four edges, found from the face frame (it sorts first): measured at the first scan it passes
+    [cyc] = F.Graph(closing).cycles(points)
+    assert (cyc["edges"], cyc["from"], cyc["at"], cyc["points"]) == (["a", "b", "fa", "fb"], "face:f", "scan:a", 3)
+    assert cyc["closure_mm"] < 1e-6
+    # half a millimetre off in one face edge: the loop shows it, in the scan's millimetres
+    off = F.compose(rot((0, 0, 1), 0.0, (0.5, 0.0, 0.0)), R)
+    moved = [closing[0], edge("fb", "face:f", "scan:b", off, scale=s), closing[2], closing[3]]
+    assert F.Graph(moved).cycles(points)[0]["closure_mm"] == pytest.approx(0.5, abs=1e-6)
+    # each edge's own scale is applied: with one of the two left out the same loop is far off (with both left out it
+    # would close again - a scale common to both face edges cancels round the loop)
+    one = [edge("fa", "face:f", "scan:a", face_a), closing[1], closing[2], closing[3]]
+    assert F.Graph(one).cycles(points)[0]["closure_mm"] > 1.0
+    # a loop found between two frames without points is measured at a third that has them; one with none has no number
+    g, h = rot((1, 0, 0), 20.0, (1.0, 2.0, 3.0)), rot((0, 0, 1), -40.0, (0.0, 5.0, 0.0))
+    tri = [edge("gs", "face:g", "scan:a", g), edge("hs", "face:h", "scan:a", h),
+           edge("gh", "face:g", "face:h", F.compose(F.inverse(h), g))]
+    [cyc] = F.Graph(tri).cycles(points)
+    assert (cyc["from"], cyc["to"], cyc["at"], cyc["points"]) == ("face:g", "face:h", "scan:a", 3)
+    assert cyc["closure_mm"] < 1e-9
+    [cyc] = F.Graph(tri).cycles(lambda f: [])
+    assert (cyc["at"], cyc["points"], cyc["closure_mm"]) == ("face:g", 0, None)
 
 
 def test_a_cycle_never_crosses_the_bodies():

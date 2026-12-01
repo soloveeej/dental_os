@@ -19,6 +19,11 @@ Three kinds, one decision at a time, by a clinician (`roles.PERMISSIONS["review_
 decide its level (with the shipped parameters approximate). The platform never marks a module's result reviewed: that
 is the module's own tool (brief 5.8).
 
+A pair is a scan's jaw with a CBCT, or - phase 4 - a face scan with the study it is registered with: a scan visit
+(its upper jaw) or another face scan (`{"face_study", "with_study"}`; decision Д-96). The two kinds of pair decision
+mean the same for it. Between two face scans the platform never assesses the identity itself (brief 10): the pair
+always waits for the clinician's `same_patient`.
+
 Each decision is bound to its basis - the sha256 of the results it is about. When they change, the decision is
 `stale` and shown so: a stale confirmation is never applied (the pair waits again), a stale stop - a cause named, a side
 that disagrees - still stops until the clinician revokes it or decides again, and the queue asks for it (decision
@@ -88,10 +93,24 @@ class DecisionRefused(ValueError):
 
 
 # ------------------------------------------------------------------------------------------------ subjects and bases
+def is_face_pair(subject: dict) -> bool:
+    return "face_study" in subject
+
+
 def subject_key(kind: str, subject: dict) -> str:
     if kind == "result_use":
         return f"result_use:{subject['result_sha256']}"
+    if is_face_pair(subject):       # `/` is in no study key: never the key of a scan's pair
+        return f"{kind}:face_pair/{subject['face_study']}/{subject['with_study']}"
     return f"{kind}:{subject['scan_study']}:{subject['jaw']}:{subject['cbct_study']}"
+
+
+def pair_key(subject: dict) -> tuple:
+    """The pair of a subject as the registrations name it: (scan study, jaw, CBCT study), or for a face scan
+    ("face", face study, the study it is registered with) - `faces.pair_of`."""
+    if is_face_pair(subject):
+        return ("face", subject["face_study"], subject["with_study"])
+    return (subject["scan_study"], subject["jaw"], subject["cbct_study"])
 
 
 def _subject_ok(kind: str, subject) -> bool:
@@ -100,20 +119,40 @@ def _subject_ok(kind: str, subject) -> bool:
     if kind == "result_use":
         return set(subject) == {"result_sha256"} and isinstance(subject["result_sha256"], str) \
             and _SHA.fullmatch(subject["result_sha256"]) is not None
+    if set(subject) == {"face_study", "with_study"}:
+        return all(isinstance(subject[k], str) and _KEY.fullmatch(subject[k]) for k in ("face_study", "with_study")) \
+            and subject["face_study"] != subject["with_study"]
     return set(subject) == {"scan_study", "jaw", "cbct_study"} and subject["jaw"] in ("upper", "lower") \
         and all(isinstance(subject[k], str) and _KEY.fullmatch(subject[k]) for k in ("scan_study", "cbct_study"))
 
 
 def pair_registrations(doc: dict, subject: dict) -> list[dict]:
-    """The registrations of the pair (two fusions of one pair are one pair: registration.links)."""
+    """The registrations of the pair (two fusions of one pair are one pair: registration.links; so are two
+    registrations of one face scan with one study)."""
+    if is_face_pair(subject):
+        return [r for r in doc["face_registrations"] if r["face_study"] == subject["face_study"]
+                and r["with_study"] == subject["with_study"]]
     return [r for r in doc["registrations"] if r["scan_study"] == subject["scan_study"] and r["jaw"] == subject["jaw"]
             and r["cbct_study"] == subject["cbct_study"]]
 
 
+def registration_id(reg: dict) -> str:
+    return reg["face_registration_id"] if "face_registration_id" in reg else reg["registration_id"]
+
+
+def platform_side(reg: dict) -> str:
+    """The side of a registration by the platform's own checks, before any decision."""
+    from . import faces as F
+    from . import registration as R
+
+    return (F.side_state if "face_registration_id" in reg else R.side_state)(reg["checks"])[0]
+
+
 def basis(doc: dict, kind: str, subject: dict) -> list[str]:
     """The sha256 of the results the subject is about, as the document holds them now: of a pair, every result its
-    registrations rest on (the fusion, the scan's document, the CBCT's analysis, the planner files); of a result, its
-    own. Empty when the document holds none of them."""
+    registrations rest on (the fusion, the scan's document, the CBCT's analysis, the planner files; of a face pair
+    the registration, the face scan placed and the scan's document or the other face scan); of a result, its own.
+    Empty when the document holds none of them."""
     sha = {r["result_id"]: r["sha256"] for r in doc["module_results"]}
     if kind == "result_use":
         return [subject["result_sha256"]] if subject["result_sha256"] in sha.values() else []
@@ -451,17 +490,15 @@ def asked(doc: dict, kind: str, subject: dict, answer: str) -> bool:
     for the clinician (the identity not assessed, the side not cross-checked, by the registration's own checks) and
     the pair is not stopped - by those checks, or by the clinician's stop of the other kind; not used only for a
     result the platform takes. A cause, a disagreement and a revocation are always taken."""
-    from . import registration as R
-
     if kind == "result_use":
         return answer != "not_used" or any(r["sha256"] == subject["result_sha256"] and r["accepted"]
                                            for r in doc["module_results"])
     regs = pair_registrations(doc, subject)
-    idents = [next(c for c in r["checks"] if c["check"] == "identity")["state"] for r in regs]
-    sides = [R.side_state(r["checks"])[0] for r in regs]
+    idents = [next(c for c in r["checks"] if c["check"] in ("identity", "face_identity"))["state"] for r in regs]
+    sides = [platform_side(r) for r in regs]
     # Д-57: a pair stopped asks for neither - by the platform's own checks, or by the clinician's stop of the other kind
     # in force (a cause named stops its side, a side that disagrees its identity: the re-check of 01.12)
-    pair = pair_decisions(doc).get((subject["scan_study"], subject["jaw"], subject["cbct_study"]), {})
+    pair = pair_decisions(doc).get(pair_key(subject), {})
     stopped = "failed" in idents or "laterality_conflict" in sides or \
         any(d["answer"] in STOPS for k, d in pair.items() if k != kind)
     if answer == "same_patient":
@@ -499,16 +536,16 @@ def withdrawn(review: dict) -> dict:
 
 
 def pair_decisions(doc: dict) -> dict:
-    """{(scan_study, jaw, cbct_study): {kind: decision}} of the pair decisions in force: those whose basis still
-    holds, and every stop whatever its basis (a stale cause or disagreement stops until it is revoked: Д-69)."""
+    """{pair: {kind: decision}} of the pair decisions in force - a pair as `pair_key` names it: (scan_study, jaw,
+    cbct_study), or ("face", face_study, with_study) - those whose basis still holds, and every stop whatever its
+    basis (a stale cause or disagreement stops until it is revoked: Д-69)."""
     out: dict = {}
     for d in doc["review"]["decisions"]:
         if d["kind"] == "result_use":
             continue
         if basis(doc, d["kind"], d["subject"]) != d["basis"] and d["answer"] not in STOPS:
             continue
-        s = d["subject"]
-        out.setdefault((s["scan_study"], s["jaw"], s["cbct_study"]), {})[d["kind"]] = d
+        out.setdefault(pair_key(d["subject"]), {})[d["kind"]] = d
     return out
 
 
@@ -546,9 +583,9 @@ def states(doc: dict, platform: dict) -> list[str]:
             if d["answer"] in CAUSES or d["answer"] == "side_disagrees":
                 out.append("applied")
             elif d["kind"] == "pair_identity":
-                out.append("applied" if any(platform[r["registration_id"]][0] == "not_assessed" for r in regs)
+                out.append("applied" if any(platform[registration_id(r)][0] == "not_assessed" for r in regs)
                            else "not_applicable")
             else:
-                out.append("applied" if any(platform[r["registration_id"]][1] == "laterality_not_cross_checked"
+                out.append("applied" if any(platform[registration_id(r)][1] == "laterality_not_cross_checked"
                                             for r in regs) else "not_applicable")
     return out

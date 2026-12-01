@@ -29,6 +29,10 @@ PERMISSIONS = {
     "declare_clinical_input": ("clinician", "assistant"),  # an assistant's declaration needs the clinician's confirmation
     "run": ("clinician", "assistant"),                     # start the orchestrator
     "view_case": ("clinician", "assistant", "auditor"),    # the case, its findings and statuses
+    # a face scan's surface - a biometric identifier that is never de-identified (brief 10; PLT-SEC-03, PLT-H10):
+    # the treating roles only, as dental-photo's `image.read` (its API: doctor, assistant); an auditor reads the
+    # case's records and the logs, never the face itself (decision Д-102)
+    "view_face": ("clinician", "assistant"),
     "view_own_processing": ("patient",),                   # own files and processing state only (Р-2)
     "read_logs": ("auditor", "admin"),
     "manage_installation": ("admin",),

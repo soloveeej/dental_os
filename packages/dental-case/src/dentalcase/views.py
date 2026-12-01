@@ -12,6 +12,12 @@ A view is a module's own file, shown as it is and used in no calculation:
   the mental foramen or a canal's continuation never (R-SEG-13; dental-ct's `NO_SURFACE`): such a file is not taken
   even if one appeared.
 
+- `surface` of a face scan (phase 4, decision Д-94) - the file dental-face's import wrote: a PLY with exactly its
+  header (binary little-endian, the vertices as doubles, the triangles as 32-bit indices, nothing else: no comment,
+  no texture, no colour, no name), of exactly the size the header says, whose every coordinate is a finite number
+  and every index a vertex. The platform takes it only with the accepted `face_scan` result that names its sha256
+  and its counts; a raw export of a scanner is never a view.
+
 `report_sections(html)` takes the parts of dental-ct's report that hold its caveats (`dentalct.report` at
 0.2.0.dev11): its banners (`class='banner'`: research use only, the first version without uncertainty intervals, the
 numbering blocked by rule 3.6), its disclaimers (`class='disc'`: a decision-support tool, its quality checks not run,
@@ -25,8 +31,11 @@ date or a run of five digits is `redacted`).
 """
 from __future__ import annotations
 
+import array
+import math
 import re
 import struct
+import sys
 from html.parser import HTMLParser
 
 from . import adapters
@@ -45,6 +54,12 @@ _FORBIDDEN = re.compile(rb"<\s*(script|iframe|frame|object|embed|link|base|form|
                         rb"|\b(?:src|href|action|formaction|poster|background|srcset)\s*=\s*['\"]?\s*(?!data:)(?:[a-z][a-z0-9+.-]*:|//)",
                         re.I)
 MAX_LINE = 2000
+# dental-face's own surface file (its meshio.OWN_HEADER, held to it by the repository test tests/test_case_contracts.py)
+FACE_HEADER = re.compile(rb"ply\nformat binary_little_endian 1\.0\nelement vertex ([1-9][0-9]{0,9})\n"
+                         rb"property double x\nproperty double y\nproperty double z\n"
+                         rb"element face ([1-9][0-9]{0,9})\nproperty list uchar int vertex_indices\nend_header\n")
+FACE_STRUCTURE = "face"
+_VERTEX, _TRIANGLE = 24, 13         # bytes: three doubles; a count byte and three 32-bit indices
 
 
 def structure_of(raw: bytes) -> str | None:
@@ -64,6 +79,54 @@ def surface_problem(raw: bytes, structure: str) -> str | None:
     n = struct.unpack("<I", raw[80:84])[0]
     if n < 1 or len(raw) != 84 + 50 * n:
         return "size"
+    return None
+
+
+def face_counts(raw: bytes) -> tuple[int, int] | None:
+    """(vertices, triangles) when `raw` has exactly dental-face's header and exactly the size it says, else None."""
+    m = FACE_HEADER.match(raw[:512])
+    if m is None:
+        return None
+    n, k = int(m.group(1)), int(m.group(2))
+    return (n, k) if len(raw) == m.end() + _VERTEX * n + _TRIANGLE * k else None
+
+
+def face_surface_problem(raw: bytes, vertices: int | None = None, triangles: int | None = None) -> str | None:
+    """Why `raw` is not a surface dental-face's import wrote (None when it is): `header` (not exactly its header),
+    `size` (not the size the header says, or not the counts its result names), `content` (a coordinate that is not
+    a finite number, a face that is not a triangle, an index that is no vertex). Read whole: the page draws only a
+    file every number of which is a surface's."""
+    m = FACE_HEADER.match(raw[:512])
+    if m is None:
+        return "header"
+    n, k = int(m.group(1)), int(m.group(2))
+    if len(raw) != m.end() + _VERTEX * n + _TRIANGLE * k or (vertices is not None and n != vertices) \
+            or (triangles is not None and k != triangles):
+        return "size"
+    start = m.end()
+    coords = array.array("d")
+    coords.frombytes(raw[start:start + _VERTEX * n])
+    if sys.byteorder != "little":
+        coords.byteswap()
+    # one pass in C: the sum of a surface's coordinates is a finite number; with a NaN or an infinity among them it
+    # is not (nor with coordinates so large that their sum overflows: no surface either)
+    if not math.isfinite(sum(coords)):
+        return "content"
+    faces = raw[start + _VERTEX * n:]
+    if set(faces[0::_TRIANGLE]) != {3}:
+        return "content"
+    index_bytes = bytearray(12 * k)
+    for i in range(12):
+        index_bytes[i::12] = faces[1 + i::_TRIANGLE]
+    index = array.array("i")
+    if index.itemsize != 4:                 # a platform whose C int is not 32 bits: read them one by one
+        index = array.array("l", (struct.unpack_from("<i", index_bytes, 4 * j)[0] for j in range(3 * k)))
+    else:
+        index.frombytes(bytes(index_bytes))
+        if sys.byteorder != "little":
+            index.byteswap()
+    if min(index) < 0 or max(index) >= n:
+        return "content"
     return None
 
 

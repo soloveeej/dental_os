@@ -30,7 +30,11 @@ M = [
   '    if not all(math.isfinite(x) for r in m for x in r):\n        return ["not_finite"]',
   '    if False:\n        return ["not_finite"]', [T + "test_frames.py"]),
  ("frames: the inverse made the transpose of the whole matrix", "frames.py",
+  '    Rt = [[R[j][i] for j in range(3)] for i in range(3)]\n'
+  '    ti = [-sum(Rt[i][k] * t[k] for k in range(3)) for i in range(3)]\n'
   '    return tuple(tuple(Rt[i]) + (ti[i],) for i in range(3)) + ((0.0, 0.0, 0.0, 1.0),)',
+  '    Rt = [[R[j][i] for j in range(3)] for i in range(3)]\n'
+  '    ti = [-sum(Rt[i][k] * t[k] for k in range(3)) for i in range(3)]\n'
   '    return tuple(tuple(m[j][i] for j in range(4)) for i in range(4))', [T + "test_frames.py"]),
  ("frames: a module's round trip given the forward matrix twice", "frames.py",
   '    P = compose(back, forward)', '    P = compose(forward, forward)', [T + "test_adapters.py"] + REG),
@@ -51,7 +55,8 @@ M = [
   '                state, codes = "not_assessed", ["param_not_set:cycle_closure_mm", f"closure_mm={err}"]',
   '                state, codes = "passed", ["param_not_set:cycle_closure_mm", f"closure_mm={err}"]', REG),
  ("registration: a cycle does not lower its registration (review C3)", "registration.py",
-  '            d["level"] = FR.worst([d["level"], levels[reg["transform_id"]]])', '            pass', REG),
+  '            d["level"] = FR.worst([d["level"], levels[reg["transform_id"]]])\n        d["teeth"] = [',
+  '            pass\n        d["teeth"] = [', REG),
  ("registration: a cycle closed at the other body's teeth", "registration.py",
   '            pts += [tuple(p) for f, p in sorted(obs.get("tooth_centroids", {}).items()) if jaw_of(int(f)) == want]',
   '            pts += [tuple(p) for f, p in sorted(obs.get("tooth_centroids", {}).items())]', REG),
@@ -61,7 +66,7 @@ M = [
   '                     "level": "geometric" if all(c["state"] == "passed" for c in checks if c["check"] != "time")'
   ' else "approximate"})', REG),
  ("registration: a level written in the document is not compared", "registration.py",
-  '            if reg.get(k) != dr[k]:', '            if False:', REG),
+  '        for k in DERIVED:\n            if reg.get(k) != dr[k]:', '        for k in DERIVED:\n            if False:', REG),
  # each condition of the geometric scan <-> CBCT link (section 5)
  ('section 5: fewer than three common teeth pass', 'registration.py',
   '        out.append(_check("common_teeth", "passed" if n >= MIN_COMMON_TEETH else "failed", f"common_teeth={n}",',
@@ -473,8 +478,8 @@ M = [
   '                          if c["withholds"] == "link" and set(c["sources"]) & ids]',
   '            on_result += []', REG),
  ('section 9: the tooth inventory read without the link contradictions', 'capabilities.py',
-  '        if row.get("reads_links"):       # a contradiction across a registration withholds what reads the links',
-  '        if "cbct_fusion" in row["kinds"]:       # a contradiction across a registration withholds what reads the links', REG),
+  '        if row.get("reads_links") or row.get("reads_face_links"):',
+  '        if "cbct_fusion" in row["kinds"] or row.get("reads_face_links"):', REG),
  ("section 9: a CBCT's age contradiction leaves its fusion shown", "capabilities.py",
   '    if r["kind"] != "cbct_analysis":\n        return []', '    if True:\n        return []', REG),
  ("section 9: a jaw short of geometric not marked on the output", "capabilities.py",
@@ -484,8 +489,8 @@ M = [
   '        if capped:\n            codes.append(f"{rid}:teeth_approximate={capped}")',
   '        if False:\n            codes.append(f"{rid}:teeth_approximate={capped}")', REG),
  ("section 9: the merge shown with no jaw placed", "capabilities.py",
-  '            if why_not is not None:\n                out.append(_not(row, why_not, *limits))\n                continue',
-  '            if False:\n                out.append(_not(row, why_not, *limits))\n                continue',
+  '            limits, levels, why_not = _registration_limits(doc, ids)\n            if why_not is not None:',
+  '            limits, levels, why_not = _registration_limits(doc, ids)\n            if False:',
   [T + "test_capabilities.py"] + REG),
  # the parser
  ("parser: the structure of the registrations not checked", "case.py",

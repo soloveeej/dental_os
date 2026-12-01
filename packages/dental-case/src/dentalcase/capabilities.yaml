@@ -16,10 +16,14 @@
 # their words are the approved ones.
 # 0.3.0 (the check of phase 2's fixes, 01.12.2026): `reads_tooth_map` - the output that reads the tooth map names what
 # the map leaves out (decision Д-38); the rows and their words are the approved ones.
-version: 0.3.0
+# 0.4.0 (phase 4, 01.12.2026, under the user's instruction of 30.11.2026 repeated on 01.12): the two face rows no
+# longer wait for a module - dental-face gives the face scan (`face_scan`) and its registrations
+# (`face_registration`); `reads_face_frames` - the row names each face scan's scale and surface; `reads_face_links` -
+# the row is shown only for the face scans the avatar places. The rows and their words are the approved ones.
+version: 0.4.0
 status: approved
 approved: {by: user, date: 2026-11-25, record: docs/decisions.md}
-platform_phase_now: 2        # phase 2 (one coordinate system): from 2026-11-30 (docs/decisions.md)
+platform_phase_now: 4        # phase 4 (the face scan): from 2026-12-01 (docs/decisions.md)
 outputs:
   - id: crowns_gingiva_numbering
     requires: [intraoral_scan]
@@ -59,11 +63,15 @@ outputs:
                          "images.view_type=eo_frontal_rest"]
   - id: face_3d
     requires: [face_scan]
-    no_module: "dental-face, planned for platform phase 4"
+    kinds: [face_scan]
+    platform_phase: 4
+    reads_face_frames: true      # each face scan's surface and scale: «масштаб не перевірено» without a reference
   - id: face_with_teeth
     requires: [face_scan, intraoral_scan]
     improves: [photo]
-    no_module: "dental-face, planned for platform phase 4"
+    kinds: [face_registration]
+    platform_phase: 4
+    reads_face_links: true       # shown only for the face scans the avatar places (faces.links)
   - id: teeth_inventory_across_modalities
     requires: [intraoral_scan]
     improves: [cbct, photo]

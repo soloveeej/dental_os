@@ -20,11 +20,17 @@ Nothing here corrects a module: a side, a number or a fit is the module's, and t
 checks of its links hold. Every number a check needs is a parameter (`params.yaml`); unset, its check is
 `not_assessed` with `param_not_set`, never `passed`. A signal the platform cannot read fails closed (decision Р-14:
 a false merge is worse than an unnecessary refusal).
+
+Phase 4 adds the face scan (`faces.py`): dental-face's registrations of a face scan with the upper jaw's scan and
+with another face scan are observed and derived there; here their edges join the graph (each with its scale), their
+frames the register, and each face study gets its link - through the upper jaw's scan, never past a scan whose own
+jaw is not placed.
 """
 from __future__ import annotations
 
 import math
 
+from . import faces as FACES
 from . import frames as FR
 from . import review as REV
 from . import vocab
@@ -561,17 +567,21 @@ def patient_frame(doc: dict) -> tuple[str, list[str]]:
     return ("not_defined" if not cands else "ambiguous"), [f"study:{k}" for k in cands]
 
 
-def frame_register(doc: dict) -> list[dict]:
+def frame_register(doc: dict, scales: dict | None = None) -> list[dict]:
     """Every frame of the case (docs/phase2.md, section 1): each study's own (defined by its accepted results), each
     scan's (per jaw, as exported) and its dental-seg canonical arch frame (`not_settled` while dental-seg did not
-    settle the scan's orientation), the patient frame, and the named systems - the occlusal planes dental-ct gives in
+    settle the scan's orientation), each face scan's (as exported, with its scale: `scales`, faces.scale_states -
+    unverified when not given), the patient frame, and the named systems - the occlusal planes dental-ct gives in
     a CBCT, dental-ceph's `reference_3d` (a system of the mid-sagittal plane: two dimensions), the Frankfort
     horizontal and natural head position, which no module gives in 3D."""
     out = []
     acc = [r for r in doc["module_results"] if r["accepted"]]
+    face_frames = {f["study_key"]: f for f in FACES.frames(doc, scales or {})}
     for s in doc["studies"]:
         key = s["study_key"]
         mine_all = [r for r in acc if r["study_key"] == key]
+        if key in face_frames:
+            out.append(face_frames[key])
         if s["modality"] in ("cbct", "tmj_mri"):
             out.append({"frame_id": f"study:{key}", "kind": "study", "study_key": key, "convention": "lps",
                         "units": "mm", "state": "defined" if mine_all else "not_defined",
@@ -639,11 +649,14 @@ def _points(doc: dict, frame: str, body: str) -> list:
 def cycles(doc: dict, params) -> list[dict]:
     """The cycles of the graph and their closure checks (docs/phase2.md, section 1), per body at that body's own
     points: above the bound, or with the bound unset, no edge of a cycle is geometric. The parser refuses an edge the
-    graph cannot take before this runs (`structure_problems`): an error here is never silenced."""
+    graph cannot take before this runs (`structure_problems`): an error here is never silenced. A cycle through a
+    face scan's frame (phase 4) is composed with each face edge's scale and measured at the points of the scan or
+    the CBCT it passes; one between face scans alone has no point to measure at and is not assessed."""
     bound = params.value("cycle_closure_mm")
     out = []
     for body in FR.BODIES:
-        graph = FR.Graph([FR.Edge(t["transform_id"], t["from"], t["to"], t["body"], t["matrix"], t["method"])
+        graph = FR.Graph([FR.Edge(t["transform_id"], t["from"], t["to"], t["body"], t["matrix"], t["method"],
+                                  scale=t["scale"])
                           for t in doc["transforms"] if t["body"] == body])
         for c in graph.cycles(lambda f: _points(doc, f, body)):
             err = None if c["closure_mm"] is None else round(c["closure_mm"], 6)
@@ -653,6 +666,8 @@ def cycles(doc: dict, params) -> list[dict]:
                 state, codes = "not_assessed", ["param_not_set:cycle_closure_mm", f"closure_mm={err}"]
             else:
                 state, codes = ("passed" if err <= bound else "failed"), [f"closure_mm={err}"]
+            if err is not None and c["at"] != c["from"]:        # measured at another frame of the loop (a face
+                codes.append(f"measured_at={c['at']}")          # scan's frame holds no point of the data's own)
             out.append({"body": c["body"], "from": c["from"], "to": c["to"], "transforms": c["edges"],
                         "points": c["points"], "state": state, "codes": codes})
     return out
@@ -666,7 +681,8 @@ def derive(doc: dict, params) -> dict:
     (review.decided: a confirmation where the platform's value waits for it, a cause or a disagreement always stops; the
     checks and the level stay the platform's, so a confirmation never makes a link geometric); the cycles and the
     transforms' levels; each registration's level, never above its transform's; its teeth's levels, never above their
-    jaw's; the links, with the contradictions the document holds."""
+    jaw's; the links, with the contradictions the document holds. The face scans' registrations are derived by
+    `faces.derive` (their checks, outcomes, levels, and each face scan's scale) and weighed with the same decisions."""
     decisions = REV.pair_decisions(doc) if doc.get("review") else {}
     regs, platform = [], {}
     for reg in doc["registrations"]:
@@ -682,11 +698,16 @@ def derive(doc: dict, params) -> dict:
         regs.append({"checks": checks, "side": side, "marks": marks, "tooth_reasons": tr, "identity": identity,
                      "level": "geometric" if all(c["state"] == "passed" for c in checks) else "approximate"})
     by_reg = {r["registration_id"]: d for r, d in zip(doc["registrations"], regs)}
+    # the face scans' registrations (phase 4): their checks and outcomes by the same rules of decision
+    face = FACES.derive(doc, params, decisions)
+    by_face = {r["face_registration_id"]: d for r, d in zip(doc["face_registrations"], face["registrations"])}
+    platform.update(face["platform"])
     cyc = cycles(doc, params)
     in_open_cycle = {t for c in cyc if c["state"] != "passed" for t in c["transforms"]}
     levels = {}
     for t in doc["transforms"]:
-        lv = by_reg[t["registration_id"]]["level"] if t["registration_id"] in by_reg else "approximate"
+        own = by_reg.get(t["registration_id"]) or by_face.get(t["registration_id"])
+        lv = own["level"] if own else "approximate"
         levels[t["transform_id"]] = "approximate" if t["transform_id"] in in_open_cycle else lv
     for reg, d in zip(doc["registrations"], regs):
         if reg["transform_id"] in levels:
@@ -694,8 +715,13 @@ def derive(doc: dict, params) -> dict:
         d["teeth"] = [{"state": "not_registered" if why else "placed", "reasons": why, "marks": marks,
                        "level": "semantic" if why else ("approximate" if capped else d["level"])}
                       for why, marks, capped in d.pop("tooth_reasons")]
-    return {"registrations": regs, "transform_levels": levels, "cycles": cyc, "frames": frame_register(doc),
-            "links": links(doc, levels, by_reg), "tooth_map": tooth_map(doc, by_reg), "platform": platform}
+    for reg, d in zip(doc["face_registrations"], face["registrations"]):
+        if reg["transform_id"] in levels:
+            d["level"] = FR.worst([d["level"], levels[reg["transform_id"]]])
+    return {"registrations": regs, "face_registrations": face["registrations"], "transform_levels": levels,
+            "cycles": cyc, "frames": frame_register(doc, face["scales"]),
+            "links": links(doc, levels, by_reg, by_face, face["scales"]), "tooth_map": tooth_map(doc, by_reg),
+            "platform": platform, "face_scales": face["scales"]}
 
 
 DERIVED = ("checks", "side", "marks", "identity", "level")      # the derived fields of a registration
@@ -710,6 +736,8 @@ def apply(doc: dict, params) -> dict:
         reg.update({k: dr[k] for k in DERIVED})
         for t, dt in zip(reg["teeth"], dr["teeth"]):
             t.update(dt)
+    for reg, dr in zip(doc["face_registrations"], d["face_registrations"]):
+        reg.update({k: dr[k] for k in FACES.DERIVED})
     for t in doc["transforms"]:
         t["level"] = d["transform_levels"][t["transform_id"]]
     for k in ("cycles", "frames", "links", "tooth_map"):
@@ -732,6 +760,10 @@ def derived_problems(doc: dict, params) -> list[str]:
         for t, dt in zip(reg["teeth"], dr["teeth"]):
             if any(t.get(k) != dt[k] for k in DERIVED_TOOTH):
                 out.append(f"registration {reg['registration_id']}: tooth {t['fdi']} is not as derived")
+    for reg, dr in zip(doc["face_registrations"], d["face_registrations"]):
+        for k in FACES.DERIVED:
+            if reg.get(k) != dr[k]:
+                out.append(f"face registration {reg['face_registration_id']}: its {k} is not the derived one")
     for t in doc["transforms"]:
         if t.get("level") != d["transform_levels"].get(t["transform_id"]):
             out.append(f"transform {t['transform_id']}: its level is not the derived one")
@@ -787,18 +819,24 @@ def structure_problems(doc: dict) -> list[str]:
         if tid in ids:
             out.append(f"duplicate transform: {tid}")
         ids.add(tid)
+        bad = FR.problems(t["matrix"])
+        if bad:
+            out.append(f"transform {tid}: not a rigid transform ({', '.join(bad)})")
+        if t["method"] in FACES.METHOD.values():      # an edge of a face scan's registration: faces.py's rules
+            continue
         reg = regs.get(t["registration_id"])
         if reg is None or reg["transform_id"] != tid or t["from"] != f"scan:{reg['scan_study']}:{reg['jaw']}" \
                 or t["to"] != f"study:{reg['cbct_study']}" or t["body"] != reg["body"] \
                 or t["source"] != {"result_id": reg["result_id"], "pointer": f"/{reg['jaw']}/transform_scan_to_cbct"}:
             out.append(f"transform {tid}: not the edge of its registration")
-        bad = FR.problems(t["matrix"])
-        if bad:
-            out.append(f"transform {tid}: not a rigid transform ({', '.join(bad)})")
+        # dental-ct's edge is rigid, in millimetres, with the crown fit as its residual (the schema takes a face
+        # scan's edge too: the two are told apart here)
+        if t["scale"] != 1.0 or t["units"] != "mm" or t["residual"].get("kind") != "crown_fit":
+            out.append(f"transform {tid}: a fusion's edge is rigid, in millimetres, with its crown fit")
     for reg in doc["registrations"]:
         if reg["transform_id"] is not None and reg["transform_id"] not in ids:
             out.append(f"registration {reg['registration_id']}: its transform is missing")
-    return out
+    return out + FACES.structure_problems(doc)
 
 
 def _stopped_by_contradiction(doc: dict, reg: dict) -> bool:
@@ -828,7 +866,7 @@ IDENTITY_WORST = ("pair_inconsistent", "not_assessed", "confirmed_by_clinician",
 SIDE_WORST = ("laterality_conflict", "laterality_not_cross_checked", "confirmed_by_clinician", "agrees")
 
 
-def links(doc: dict, levels: dict, by_reg: dict) -> list[dict]:
+def links(doc: dict, levels: dict, by_reg: dict, by_face: dict | None = None, scales: dict | None = None) -> list[dict]:
     """The link of every dataset to the avatar (brief 5.3, 4.3, 5.4): a CBCT that defines the patient frame is in it;
     a scan's jaw is placed through its edge to that CBCT with the edge's level, its side and identity outcomes and
     the mandible state of the CBCT it stands in - unless its pair is stopped: a pair the modules contradict
@@ -837,7 +875,9 @@ def links(doc: dict, levels: dict, by_reg: dict) -> list[dict]:
     second CBCT, a photo, a cephalogram, an MRI are semantic in v1; the two jaws of one scan visit are a semantic pair
     «оклюзію не перевірено» (no edge between the scans: section 3). Every registration of the jaw with the patient
     frame's CBCT (two fusions of one pair are one pair) is weighed: the link is stopped when any of them is, and it
-    names the worst identity and side among them; it is placed through the best edge."""
+    names the worst identity and side among them; it is placed through the best edge. A face study is linked through
+    the upper jaw of a scan that is itself placed (`faces.links`; `by_face`: face registration id -> its derived
+    fields, `scales`: the face scans' scales)."""
     state, by = patient_frame(doc)
     patient = by[0] if state == "defined" else None
     studies = {s["study_key"]: s for s in doc["studies"]}
@@ -925,9 +965,10 @@ def links(doc: dict, levels: dict, by_reg: dict) -> list[dict]:
             out.append({"link_id": f"study:{key}", "study_key": key, "level": "semantic", "path": [],
                         "side": "not_confirmed", "reasons": ["semantic_in_v1"]})
         elif m == "face_scan":
-            out.append({"link_id": f"study:{key}", "study_key": key, "level": "semantic", "path": [],
-                        "side": "not_confirmed", "reasons": ["not_implemented_in_this_version"]})
-    return out
+            out.append({"face_study": key})         # its place in the order: linked once the scans' links are known
+    scan_links = {x["link_id"]: x for x in out if "link_id" in x}
+    face_links = {x["study_key"]: x for x in FACES.links(doc, levels, by_face or {}, scan_links, scales or {})}
+    return [face_links[x["face_study"]] if "face_study" in x else x for x in out]
 
 
 def tooth_map(doc: dict, by_reg: dict) -> list[dict]:
@@ -1023,6 +1064,8 @@ def layers_on(doc: dict, day: int, params) -> list[dict]:
         names = [f"crowns_{j}" for j in JAWS if any(
             r["accepted"] and r["study_key"] == key and (r["observations"] or {}).get("jaw") == j
             for r in doc["module_results"])] if m == "intraoral_scan" else [m]
+        if m == "face_scan":        # a layer per state: the scans of one visit - rest, smile, retractor - do not tie
+            names = [f"face_scan_{s['face_scan_state']}"]
         for name in names:
             layers.setdefault(name, []).append(s)
     out = []

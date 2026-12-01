@@ -37,3 +37,68 @@ params:
     unit: days
     source: null
     used_by: "time: a layer older than this at the chosen date is flagged (section 8)"
+  # Phase 4: the face scan (docs/phase4.md, section 4; decisions Д-90, Д-96). None is set: no source gives the
+  # accuracy of dental-face's fits on people, and the scans that could measure it are the clinic's.
+  face_scale_tolerance:
+    status: pending
+    value: null
+    unit: ratio
+    source: null
+    used_by: "face scan <-> upper scan: dental-face's scale factor from the teeth within this of 1 confirms that the
+      face scan's units are millimetres; outside it the scale is a mismatch (brief 8)"
+  face_teeth_fit_median_mm:
+    status: pending
+    value: null
+    unit: mm
+    source: null
+    used_by: "face scan <-> upper scan: the median distance of the points dental-face used to the scan at most this
+      for a geometric link; above it, an inconsistency of the pair"
+  face_teeth_fit_p95_mm:
+    status: pending
+    value: null
+    unit: mm
+    source: null
+    used_by: "face scan <-> upper scan: the 95th percentile of those distances at most this; above it, an
+      inconsistency of the pair"
+  face_states_fit_median_mm:
+    status: pending
+    value: null
+    unit: mm
+    source: null
+    used_by: "face scan <-> face scan within the named region: the median distance of the points used at most this
+      for a geometric link (both scans' scales verified)"
+  face_states_fit_p95_mm:
+    status: pending
+    value: null
+    unit: mm
+    source: null
+    used_by: "face scan <-> face scan within the named region: the 95th percentile of those distances at most this"
+  face_fit_min_used_fraction:
+    status: pending
+    value: null
+    unit: ratio
+    source: null
+    used_by: "a face scan's registration: the share of the points near the fixed surface that the fit could use at
+      least this (dental-face's residuals are of the points within its final band only: a fit that leaves many
+      near points outside it is no fit of the whole region); below it, an inconsistency of a pair with the teeth"
+  face_fit_min_stability:
+    status: pending
+    value: null
+    unit: ratio
+    source: null
+    used_by: "a face scan's registration: dental-face's stability of the fit (the smallest over the largest
+      singular value of its rigid system) at least this for a geometric link - near zero the region lets the
+      surfaces slide on each other and a small residual says little (a forehead: measured below 0.1 on the
+      synthetic head)"
+  face_scan_max_gap_days:
+    status: pending
+    value: null
+    unit: days
+    source: null
+    used_by: "face scan <-> upper scan: the days between the two studies at most this for a geometric link (brief 4.4)"
+  face_states_max_gap_days:
+    status: pending
+    value: null
+    unit: days
+    source: null
+    used_by: "face scan <-> face scan: the days between the two scans at most this for a geometric link"

@@ -28,7 +28,7 @@ from typing import Any, Iterator
 
 from jsonschema import Draft202012Validator
 
-from . import adapters, capabilities, params as P, registration, review, vocab
+from . import adapters, capabilities, faces, params as P, registration, review, views, vocab
 
 
 class CaseError(ValueError):
@@ -99,6 +99,10 @@ def problems(doc: Any, derived: bool = True, params=None) -> list[str]:
             out.append(f"study {s['study_key']}: an attachment has a kind and no module results")
         if s["modality"] != "attachment" and s["attachment_kind"] is not None:
             out.append(f"study {s['study_key']}: only an attachment has an attachment kind")
+        # a face scan's state is its accepted result's own (Д-95); no other study has one
+        want = faces.study_state(doc["module_results"], s["study_key"]) if s["modality"] == "face_scan" else None
+        if s["face_scan_state"] != want:
+            out.append(f"study {s['study_key']}: its face scan state is not its accepted result's")
     ci = doc["clinical_input"]
     for s in doc["studies"]:
         # a study's day and mandible state are the clinician's declarations (П-17, П-18), nothing else
@@ -192,10 +196,29 @@ def derived_problems(doc: dict, params=None) -> list[str]:
     return out
 
 
+def _face_view_problems(doc: dict, v: dict, r: dict | None) -> list[str]:
+    """A face scan's surface among the views (Д-94): the attachment of its face study that the accepted `face_scan`
+    result it names holds by sha256, in that study's own frame, shown exactly when it has no problem of its kind."""
+    study = next((s for s in doc["studies"] if s["study_key"] == v["study_key"]), None)
+    if r is None or not r["accepted"] or r["kind"] != "face_scan" or r["study_key"] != v["study_key"] \
+            or study is None or study["modality"] != "face_scan" \
+            or (r["observations"] or {}).get("surface_sha256") != v["sha256"] \
+            or {"path": v["path"], "sha256": v["sha256"]} not in study["attachments"]:
+        return [f"view {v['view_id']}: not the surface an accepted face scan result of its study names"]
+    out = []
+    if v["role"] != "surface" or v["structure"] != views.FACE_STRUCTURE or v["frame_id"] != f"face:{v['study_key']}":
+        out.append(f"view {v['view_id']}: a face scan's surface names the face and its own study's frame")
+    if v["accepted"] != (v["problem"] is None) or (v["problem"] is not None and v["problem"] not in (
+            "header", "size", "content")):
+        out.append(f"view {v['view_id']}: shown exactly when it has no problem of its kind")
+    return out
+
+
 def _view_problems(doc: dict, by_id: dict) -> list[str]:
     """The files for display (Д-47): numbered in order; each of a result of its own study that is accepted or that the
     clinician decided not to use (Д-71), named after that result; a surface in its CBCT study's own frame, a report
-    with neither structure nor frame."""
+    with neither structure nor frame. A face scan's surface by its own rules (`_face_view_problems`); every accepted
+    face scan result's surface among its study's attachments is a view, once."""
     from .build import VIEW_PATH
 
     out = []
@@ -204,6 +227,9 @@ def _view_problems(doc: dict, by_id: dict) -> list[str]:
         g = VIEW_PATH.fullmatch(v["path"])
         if v["view_id"] != f"v{n}":
             out.append(f"view {v['view_id']}: the views are numbered v1, v2, … in order")
+        if v["path"].startswith("attachments/"):
+            out += _face_view_problems(doc, v, r)
+            continue
         taken = r is not None and (r["accepted"] or (r["rejection"] or {}).get("code") == "rejected_by_clinician")
         if not taken or r["module"] != "dental-ct" or r["study_key"] != v["study_key"]:
             out.append(f"view {v['view_id']}: not of a dental-ct result of its study that is taken or withdrawn")
@@ -221,6 +247,17 @@ def _view_problems(doc: dict, by_id: dict) -> list[str]:
                 ("not_text", "not_html", "active_content") if v["role"] == "report" else ("structure", "header",
                                                                                          "size"))):
             out.append(f"view {v['view_id']}: shown exactly when it has no problem of its kind")
+    shown = [(v["study_key"], v["path"]) for v in doc["views"] if v["path"].startswith("attachments/")]
+    if len(shown) != len(set(shown)):
+        out.append("a face scan's surface is a view once")
+    for s in doc["studies"]:
+        if s["modality"] != "face_scan":
+            continue
+        named = {r["observations"]["surface_sha256"] for r in faces.face_scans(doc["module_results"])
+                 if r["study_key"] == s["study_key"]}
+        for a in s["attachments"]:
+            if a["sha256"] in named and (s["study_key"], a["path"]) not in shown:
+                out.append(f"study {s['study_key']}: the surface its accepted result names is not among the views")
     return out
 
 

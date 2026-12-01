@@ -14,13 +14,13 @@ from importlib import resources
 
 import yaml
 
-from . import registration, vocab
+from . import faces, registration, vocab
 
 # the platform's own code names (all other codes are the modules' own, after a result id); each has a glossary
 # term `code_<name>` (tests/test_package.py)
 PLATFORM_CODES = ("missing", "missing_any", "planned", "module", "platform_phase", "no_result", "synthetic",
                   "no_registered_model", "contradiction", "clinical_input.dentition_stage",
-                  "clinical_input.age_at_study", "scan_segmentation", "registration", "withheld_by_module")
+                  "clinical_input.age_at_study", "scan_segmentation", "registration", "withheld_by_module", "face")
 
 
 @lru_cache(maxsize=None)
@@ -179,6 +179,7 @@ def contradictions(doc: dict) -> list[dict]:
     # tooth presence, numbering, side across a registration (phase 2) - none from a result one of these withholds
     held = {s for c in found if c["withholds"] in ("result", "numbers") for s in c["sources"]}
     found += registration.contradictions(doc, held)
+    found += faces.contradictions(doc)       # a face scan whose mirrored copy fits better (phase 4)
     return [{"contradiction_id": f"c{i}", "topic": c["topic"], "sources": c["sources"], "codes": c["codes"],
              "withholds": c["withholds"], "resolved": False} for i, c in enumerate(found, start=1)]
 
@@ -255,7 +256,8 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
         on_result = [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
                      if c["withholds"] == "result" and set(c["sources"]) & ids]
         on_result += [f"{r['result_id']}:{c}" for r in good for c in (r["module_contradictions"] or [])]
-        if row.get("reads_links"):       # a contradiction across a registration withholds what reads the links
+        if row.get("reads_links") or row.get("reads_face_links"):
+            # a contradiction across a registration withholds what reads the links
             on_result += [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
                           if c["withholds"] == "link" and set(c["sources"]) & ids]
         if on_result:
@@ -295,6 +297,13 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
             if why_not is not None:
                 out.append(_not(row, why_not, *limits))
                 continue
+        unscaled = False
+        if row.get("reads_face_frames") or row.get("reads_face_links"):
+            # the face scans (phase 4): their surfaces and scales; the scans the avatar places, each one's level
+            limits, levels, unscaled, why_not = _face_limits(doc, links_read=bool(row.get("reads_face_links")))
+            if why_not is not None:
+                out.append(_not(row, why_not, *limits))
+                continue
         validation = _strictest_validation([validation_of[(r["module"], r["module_version"] or "unknown")]
                                             for r in good])
         mode = "clinical" if all(r["mode"] == "clinical" for r in good) else "research"
@@ -314,6 +323,8 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
             notices.append("approximate_link")
         if "geometric" in levels:
             notices.append("limits_not_validated")      # brief 5.5: the bounds of the residuals are not validated
+        if unscaled:
+            notices.append("scale_unverified")          # brief 8: display only, no measurement in millimetres
         out.append({"output_id": row["id"], "assessment": "available",
                     "sources": sorted(ids), "review": review, "validation": validation, "mode": mode,
                     "module_blocks": sorted({f"{r['result_id']}:{b}" for r in good for b in r["module_blocks"]}),
@@ -399,6 +410,59 @@ def _registration_limits(doc: dict, ids: set) -> tuple[list[str], set, str | Non
     if toothless:       # the jaws placed hold no tooth anybody may join to its root: each says why
         return codes, levels, "no_tooth_registered"
     return codes, levels, "data_missing"
+
+
+def _face_limits(doc: dict, links_read: bool) -> tuple[list[str], set, bool, str | None]:
+    """(codes, levels of the placed face scans, whether a scale is not verified, why nothing is shown or None) of
+    the face scans (docs/phase4.md, section 5). Per face study, as codes `face=<study>:…`: a scale not verified
+    (`scale=unverified`, `scale=mismatch`); for the scan itself (`links_read` false) a surface the case does not hold
+    or the platform did not take (`surface=missing`, `surface=<problem>`) and a frame that is not defined - with no
+    surface taken at all, nothing is shown (`data_missing`); for the merge with the teeth (`links_read`) each scan's
+    link: placed short of the geometric level `level=`, not placed `link=` with its reasons - with no face scan
+    placed, the first of these that holds: `contradiction_unresolved`, `awaiting_clinician` (a pair waits for the
+    clinician or is stopped by its inconsistency or its side), else `data_missing`."""
+    frames = {f["study_key"]: f for f in doc["frames"] if f["kind"] == "face_scan"}
+    links = {x["study_key"]: x for x in doc["links"] if x["link_id"].startswith("face:")}
+    surfaces = {}
+    for v in doc["views"]:
+        if v["role"] == "surface" and v["structure"] == "face":
+            surfaces.setdefault(v["study_key"], []).append(v)
+    codes, levels, unscaled, stopped, shown = [], set(), False, set(), 0
+    for key in sorted(frames):
+        f, link = frames[key], links[key]
+        own = surfaces.get(key, [])
+        if not links_read:
+            if f["state"] != "defined":
+                codes.append(f"face={key}:frame={f['state']}")
+            if not own:
+                codes.append(f"face={key}:surface=missing")
+            codes += [f"face={key}:surface={v['problem']}" for v in own if not v["accepted"]]
+            if f["state"] == "defined" and any(v["accepted"] for v in own):
+                shown += 1
+                if f["scale"] != "verified":
+                    codes.append(f"face={key}:scale={f['scale']}")
+                    unscaled = True
+            continue
+        if not link["path"]:
+            codes += [f"face={key}:link={w}" for w in link["reasons"]]
+            stopped |= set(link["reasons"])
+            continue
+        shown += 1
+        levels.add(link["level"])
+        if link["level"] != "geometric":
+            codes.append(f"face={key}:level={link['level']}")
+        if f["scale"] != "verified":
+            codes.append(f"face={key}:scale={f['scale']}")
+            unscaled = True
+    if shown:
+        return codes, levels, unscaled, None
+    if not links_read:
+        return codes, levels, unscaled, "data_missing"
+    if "contradiction_unresolved" in stopped:
+        return codes, levels, unscaled, "contradiction_unresolved"
+    if stopped & {"awaiting_clinician", "pair_inconsistent", "laterality_conflict"}:
+        return codes, levels, unscaled, "awaiting_clinician"
+    return codes, levels, unscaled, "data_missing"
 
 
 def _not(row: dict, reason: str, *codes: str) -> dict:

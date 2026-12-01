@@ -1,0 +1,102 @@
+{
+ "format": "face_scan.v1",
+ "module": {
+  "name": "dental-face",
+  "version": "0.1.0.dev0"
+ },
+ "research_use_only": true,
+ "intended_use": "Research use only - not for clinical decision-making",
+ "case_id": "SYNTHPT1",
+ "study_id": "face-retractor",
+ "synthetic": true,
+ "state": "retractor",
+ "source": {
+  "class": "other"
+ },
+ "input": {
+  "type": "obj",
+  "sha256": "86f385d27ec9559fceb518c858f5b3b7f06bf61fb548d9d14983d2f89ee7eac0"
+ },
+ "surface": {
+  "file": "face.ply",
+  "sha256": "3bcc7a5585e98a2c8dde14c4a62b5090e6055082ac638b93c97dea9cbc5bf8fe",
+  "vertices": 2987,
+  "triangles": 4152,
+  "extent": [
+   171.4317817,
+   87.55606333,
+   211.088479
+  ],
+  "mean_edge": 3.380353185607541,
+  "units": "as_exported"
+ },
+ "scale": {
+  "status": "unverified",
+  "declared_by": null,
+  "factor_to_mm": null
+ },
+ "quality": {
+  "facts": {
+   "holes": 96,
+   "largest_hole_length": 215.24834582011655,
+   "parts": 62,
+   "open_boundaries": 0,
+   "edges_of_more_than_two_triangles": 0,
+   "triangles_without_area": 0,
+   "vertices_in_no_triangle": 0
+  },
+  "flags": [
+   "holes_present",
+   "separate_parts"
+  ],
+  "advice": [
+   {
+    "code": "holes_present",
+    "uk": "На поверхні є діри (96): перезніміть ділянки, яких бракує.",
+    "en": "The surface has holes (96): rescan the areas that are missing."
+   },
+   {
+    "code": "separate_parts",
+    "uk": "Поверхня складається з окремих частин (62): приберіть сторонні фрагменти в програмі сканера або перезніміть.",
+    "en": "The surface is in separate parts (62): remove stray fragments in the scanner's software or rescan."
+   }
+  ],
+  "not_assessed": [
+   {
+    "check": "hair_or_beard",
+    "reason": "no_method"
+   },
+   {
+    "check": "glasses",
+    "reason": "no_method"
+   },
+   {
+    "check": "eyes_closed",
+    "reason": "no_method"
+   },
+   {
+    "check": "motion",
+    "reason": "no_method"
+   },
+   {
+    "check": "texture_seams",
+    "reason": "texture_not_read"
+   }
+  ]
+ },
+ "notices": {
+  "uk": [
+   "Лише для досліджень — не для клінічних рішень.",
+   "Прочитано лише геометрію: текстури, кольори, назви й коментарі файла не збережено.",
+   "Масштаб не перевірено: файл не називає одиниць, а міліметри підтверджує лише незалежний еталон. Без нього — лише показ, без вимірів.",
+   "Модуль не перевіряє волосся й бороду, окуляри, заплющені очі та рух під час сканування (методу немає), а також шви текстури (текстура не читається) — перегляньте скан самі."
+  ],
+  "en": [
+   "Research use only — not for clinical decision-making.",
+   "Geometry only was read: the file's textures, colours, names and comments are not kept.",
+   "The scale is not verified: the file names no unit, and only an independent reference confirms millimetres. Without one: display only, no measurements.",
+   "The module does not check hair and beard, glasses, closed eyes or motion during the scan (it has no method), nor texture seams (the texture is not read) — look at the scan yourself."
+  ]
+ },
+ "params_sha256": "a3bf6e67ba7d08f3045b6e883db33141e04b644c87262bafc09936b4b302afb7"
+}

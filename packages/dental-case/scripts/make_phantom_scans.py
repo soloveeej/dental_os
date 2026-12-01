@@ -30,7 +30,11 @@ Run from the repository root:
   - `lower_only`: the case's lower jaw alone, moved by another transform: a visit of one jaw;
   - `germ_right`: the crowns of the germ phantom (no 38: it is not erupted), for the second CBCT;
   - `moved`: the case's lower jaw with two crowns moved between the studies by known amounts along each tooth's own
-    buccal direction (`MOVED`: 43 by 0.8 mm, 33 by 2.0 mm), for the third CBCT with the `right` visit.
+    buccal direction (`MOVED`: 43 by 0.8 mm, 33 by 2.0 mm), for the third CBCT with the `right` visit;
+  - `wide`: the case's upper jaw with its arch made wider (`WIDE`: every crown's distance from the midline, in the
+    CBCT's frame, times 1.10) under the `right` visit's transform: another arch form - the teeth of another
+    anatomy for the face scan's tests (platform phase 4), where a scan that only lacks some teeth would not do (a
+    face scan's fit with the teeth reads the shape of the arch, never which teeth are there).
 
 The grid is 0.7 mm (dental-ct's analysis takes seconds there); at it the mirror check still tells the asymmetric
 lower jaw (measured 30.11.2026: the mirrored copy fits several times worse). `made.json` records how every file was
@@ -61,11 +65,13 @@ VARIANTS = {          # variant: (visit number, labels status, anatomy, transfor
     "lower_only": (5, "labeled", "case", 17, ("lower",)),
     "germ_right": (1, "labeled", "germ", 7, ("upper", "lower")),     # a visit of the second CBCT's case
     "moved": (2, "labeled", "case", 19, ("lower",)),                  # a visit of the third CBCT's case
+    "wide": (6, "labeled", "case", 7, ("upper",)),                    # another arch form, for the face scan's tests
 }
 CBCTS = {"case": ("cbct", "phantom-asym"), "germ": ("cbct-germ", "phantom-germ"),     # anatomy: folder, file stem
          "fov": ("cbct-fov", "phantom-fov")}
 MOVED = {43: 0.8, 33: 2.0}     # test data: the crowns of `moved` moved this far (mm) along the tooth's buccal direction
 FOV_TOP = 0.1                  # test data: the top of the third CBCT's volume (mm), below the upper crowns' tips
+WIDE = 1.10                    # test data: the factor of `wide`'s distances from the midline (x of the CBCT's frame)
 BIN = Path(sys.executable).parent
 
 
@@ -138,6 +144,8 @@ def main(argv=None) -> int:
                 V = np.asarray(V, float)
                 if variant == "moved" and fdi in MOVED:       # moved in the CBCT's frame, then by the scan's transform
                     V = V + T[:3, :3] @ (MOVED[fdi] * phantoms[anatomy].teeth[fdi].b)
+                if variant == "wide":                         # back to the CBCT's frame, widened across, and again
+                    V = (((V - T[:3, 3]) @ T[:3, :3]) * np.array([WIDE, 1.0, 1.0])) @ T[:3, :3].T + T[:3, 3]
                 Vs.append(V)
                 Fs.append(np.asarray(F) + off)
                 labels.append(np.full(len(V), fdi))
@@ -184,7 +192,8 @@ def main(argv=None) -> int:
                     f"dentalseg import-v1 --status {status}")
                    + ("; reflected x -> -x, numbers moved to the other side" if variant == "mirrored" else "")
                    + ("; the MOVED crowns moved along their buccal direction before the transform"
-                      if variant == "moved" else "")}
+                      if variant == "moved" else "")
+                   + (f"; every vertex's x in the CBCT's frame times {WIDE}" if variant == "wide" else "")}
     (out / "made.json").write_text(json.dumps(made, indent=1) + "\n", encoding="utf-8")
     return 0
 

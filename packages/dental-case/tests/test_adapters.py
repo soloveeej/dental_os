@@ -1,4 +1,4 @@
-"""The five read-only adapters on the modules' own outputs (PLT-ADP-01…04).
+"""The read-only adapters, one per module, on the modules' own outputs (PLT-ADP-01…04).
 
 Each fixture is accepted by its module's adapter; a changed format, version or status, another module's file
 and a file that is not JSON are refused with their codes; the modules' blocks and refusals reach the result
@@ -16,7 +16,8 @@ from dentalcase import adapters, vocab
 
 from conftest import MODULE_FIXTURES, fixtures_index
 
-KIND = {"dental-seg": "scan_segmentation", "dental-ceph": "ceph_analysis", "dental-photo": "photo_analysis"}
+KIND = {"dental-seg": "scan_segmentation", "dental-ceph": "ceph_analysis", "dental-photo": "photo_analysis",
+        "dental-face": "face_scan"}
 CT_KIND = {"analysis.json": "cbct_analysis", "planner.json": "cbct_planner_lps", "fusion.json": "cbct_fusion",
            "planner_scan_frame.json": "cbct_planner_scan_frame"}
 
@@ -30,7 +31,10 @@ def _kind(entry: dict) -> str:
     return KIND[entry["module"]]
 
 
-@pytest.mark.parametrize("entry", fixtures_index(), ids=lambda e: e["file"])
+JSON_FIXTURES = [e for e in fixtures_index() if e["file"].endswith(".json")]     # beside them, the face surfaces
+
+
+@pytest.mark.parametrize("entry", JSON_FIXTURES, ids=lambda e: e["file"])
 def test_every_fixture_is_accepted_by_its_adapter(entry):
     r = adapters.read(entry["module"], MODULE_FIXTURES / entry["file"])
     assert r.accepted, r.rejection
@@ -98,6 +102,15 @@ def _rejection(module, path) -> str:
     ("dental-photo", "dental-photo/mvp-case-example.json", lambda d: d.update(schema_version="1.3.0"), "unknown_version"),
     # the version before days_from_anchor (photo 0.3.0, schema 1.2.0; photo audit P2-01): refused, not read
     ("dental-photo", "dental-photo/mvp-case-example.json", lambda d: d.update(schema_version="1.1.0"), "unknown_version"),
+    # dental-face (phase 4): another version of its format, a file of another format of its own, a state it does not
+    # write, a study id that reads as a date
+    ("dental-face", "dental-face/rest/face_scan.json", lambda d: d.update(format="face_scan.v2"), "unknown_version"),
+    ("dental-face", "dental-face/rest/face_scan.json", lambda d: d.update(format="face_pairs.v1"), "unknown_format"),
+    ("dental-face", "dental-face/rest/face_scan.json", lambda d: d.update(state="unknown"), "schema_invalid"),
+    ("dental-face", "dental-face/rest/face_scan.json", lambda d: d.update(research_use_only=False), "schema_invalid"),
+    ("dental-face", "dental-face/rest/face_scan.json", lambda d: d.update(operator="demo"), "schema_invalid"),
+    ("dental-face", "dental-face/rest/face_scan.json", lambda d: d.update(study_id="face-2090-03-01"), "identifier_suspect"),
+    ("dental-face", "dental-face/rest/face_scan.json", lambda d: d["surface"].update(sha256="x"), "schema_invalid"),
 ])
 def test_a_changed_file_is_refused_with_its_code(tmp_path, module, fixture, edit, code):
     assert _rejection(module, _edited(tmp_path, fixture, edit)) == code
@@ -116,6 +129,8 @@ def test_a_file_that_is_not_json_is_refused(tmp_path, module):
     ("dental-photo", "dental-tmj-mri/tmj_findings.synthetic.json"),
     ("dental-ceph", "dental-photo/mvp-case-example.json"),
     ("dental-tmj-mri", "dental-ct/research/fusion.json"),
+    ("dental-face", "dental-ceph/adult/ceph.json"),
+    ("dental-ceph", "dental-face/retractor/face_scan.json"),
 ])
 def test_another_modules_file_is_refused(module, fixture):
     assert _rejection(module, MODULE_FIXTURES / fixture) == "wrong_module"
@@ -515,6 +530,8 @@ def test_each_result_says_how_its_module_checked_the_quality_of_its_input():
         assert q("dental-ct", f"dental-ct/{f}") == "not_checked", f        # dental-ct 0.2.0.dev11 runs no quality check
     for f in ("research/fusion.json", "research/planner.json", "research/planner_scan_frame.json", "blocked/planner.json"):
         assert q("dental-ct", f"dental-ct/{f}") == "not_applicable", f
+    # dental-face counts the surface's defects by its own rules, and lists what it does not assess
+    assert q("dental-face", "dental-face/retractor/face_scan.json") == "own_rules"
 
     def ran(d):
         d["qa"]["status"] = "ok"

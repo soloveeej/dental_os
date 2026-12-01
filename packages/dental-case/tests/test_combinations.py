@@ -26,7 +26,7 @@ DIMENSIONS = {"intraoral_scan": [{"jaws": "both", "bite": True}, {"jaws": "both"
 NUMBERED = {r["id"] for r in capabilities.matrix()["outputs"] if r.get("needs_clinical")}
 FIXTURE_NAMES = {e["file"].rsplit("/", 1)[1]
                  for e in json.loads((MODULE_FIXTURES / "fixtures.json").read_text())["files"]}
-RESULT_ID = re.compile(r"^dental-(?:seg|ct|ceph|tmj-mri|photo):[0-9]+:")
+RESULT_ID = re.compile(r"^dental-(?:seg|ct|ceph|tmj-mri|photo|face):[0-9]+:")
 
 
 def platform_or_module(c: str) -> bool:
@@ -86,8 +86,13 @@ def check(doc: dict, combo: tuple, v: dict) -> None:
         # inventory not placed (phase 2: `:link=`, `:level=`, `:teeth_...=`), each with its notice
         limits = [c for c in o["platform_blocks"]
                   if c.startswith("registration=") and re.search(r":(link|level|teeth_[a-z_]+)=", c)]
+        # phase 4: what the platform says of each face scan (its scale, its surface, its frame, its link's level)
+        limits += [c for c in o["platform_blocks"]
+                   if c.startswith("face=") and re.search(r":(scale|surface|frame|link|level)=", c)]
         withheld = [c for c in o["platform_blocks"] if c not in limits]
         assert ("numbers_withheld" in o["notices"]) == bool(withheld)
+        assert ("scale_unverified" in o["notices"]) == any(c.startswith("face=") and ":scale=" in c
+                                                           for c in o["platform_blocks"])
         assert ("approximate_link" in o["notices"]) == any(c.endswith(":level=approximate") or ":teeth_approximate=" in c
                                                            for c in o["platform_blocks"])
     assert capabilities.clinical_view(doc) == []                  # nothing is validated on the clinic's data
@@ -96,8 +101,18 @@ def check(doc: dict, combo: tuple, v: dict) -> None:
     for r in doc["module_results"]:
         assert r["path"].rsplit("/", 1)[1] not in FIXTURE_NAMES   # the intake's names, never an export's own
     if "face_scan" in combo:
+        # phase 4: the state is the accepted result's own; the surface is shown only with the result that names it
         face = next(s for s in doc["studies"] if s["modality"] == "face_scan")
-        assert face["face_scan_state"] == v["face_state"] and face["result_ids"] == []
+        with_result = v["face_state"] in synthetic.FACE_STATES
+        accepted = [r for r in doc["module_results"] if r["study_key"] == face["study_key"] and r["accepted"]]
+        assert face["face_scan_state"] == (v["face_state"] if with_result and accepted else "unknown")
+        assert len(face["result_ids"]) == (1 if with_result else 0) and len(face["attachments"]) == 1
+        shown = [x for x in doc["views"] if x["study_key"] == face["study_key"]]
+        assert len(shown) == len(accepted) and all(x["accepted"] and x["structure"] == "face" for x in shown)
+        frame = next(f for f in doc["frames"] if f["frame_id"] == f"face:{face['study_key']}")
+        assert frame["scale"] == "unverified" and frame["state"] == ("defined" if accepted else "not_defined")
+        link = next(x for x in doc["links"] if x["link_id"] == f"face:{face['study_key']}")
+        assert link["level"] == "semantic" and link["reasons"] == ["face_not_registered" if accepted else "no_result"]
 
 
 def test_every_combination_and_sub_variant_gives_a_valid_case(tmp_path):
@@ -119,7 +134,7 @@ def test_every_combination_and_sub_variant_gives_a_valid_case(tmp_path):
         seen |= {o.get("reason") for o in doc["outputs"]}
         shutil.rmtree(where)
     # every path of assess() but the clinician's rejection was taken (that one: test_capabilities)
-    assert seen >= {None, "data_missing", "no_module", "not_available_in_module_version",
+    assert seen >= {None, "data_missing", "not_available_in_module_version",
                     "not_implemented_in_this_version", "result_not_accepted", "module_refused", "module_blocked",
                     "contradiction_unresolved"}
 
