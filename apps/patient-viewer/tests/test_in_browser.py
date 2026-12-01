@@ -314,6 +314,25 @@ def test_a_stop_gone_stale_offers_the_answers_the_layer_takes_and_says_it_still_
     assert report["errors"] == [] and report["failed"] == []
 
 
+def test_a_mode_the_module_writes_is_shown_as_it_says_and_allows_nothing(tmp_path):
+    """Brief 5.5 and its check before each gate («є тест із виходом dental-ct у режимі clinical»; Д-80): dental-ct's
+    output in clinical mode is shown as its file says it, «сам нічого не дозволяє», beside «не валідовано — не для
+    клінічних рішень»; a module that writes no mode says so. Its CBCT has no surface: the schema, no side marked."""
+    case_dir = tmp_path / "case"
+    doc = synthetic.make_case(case_dir, ("cbct", "ceph"), ct="clinical_mode")
+    assert {r["module"]: r["mode"] for r in doc["module_results"] if r["accepted"]} == {"dental-ct": "clinical",
+                                                                                      "dental-ceph": None}
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))
+    try:
+        report = _check(served.url, tmp_path / "shots", "--schema")
+    finally:
+        served.close()
+    for word in ("mode_clinical_in_file", "mode_not_given", "not_validated_notice"):
+        assert _word(word) in report["caveats"], word
+    assert report["schema_caption"] == _word("viewer_schema") and report["side_labels_hidden"] is True
+    assert report["errors"] == [] and report["failed"] == []
+
+
 def test_without_3d_data_the_page_shows_the_schema(tmp_path):
     case_dir = tmp_path / "case"
     synthetic.make_case(case_dir, ("photo", "tmj_mri"))
@@ -327,3 +346,4 @@ def test_without_3d_data_the_page_shows_the_schema(tmp_path):
     assert _all_words_shown(case.load(case_dir / "case.json"), report["caveats"]) == []
     assert _word("quality_headers_only") in report["caveats"] and _word("quality_own_rules") in report["caveats"]
     assert report["drawn"] == 0 and report["canvas_hidden"] is True and report["errors"] == [] and report["failed"] == []
+    assert report["side_labels_hidden"] is True

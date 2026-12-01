@@ -102,6 +102,9 @@ def main(argv=None) -> int:
             report["schema_caption"] = page.inner_text("#schema .schema-caption")
             report["caveats"] = page.inner_text("#caveats")
             report["canvas_hidden"] = page.evaluate("document.getElementById('canvas').hidden")
+            # no mark of the patient's sides without a scene whose side dental-ct confirms (brief 5.4)
+            report["side_labels_hidden"] = page.evaluate(
+                "document.getElementById('side-right').hidden && document.getElementById('side-left').hidden")
             page.screenshot(path=str(out / "schema.png"))
             browser.close()
             print(json.dumps(report))
