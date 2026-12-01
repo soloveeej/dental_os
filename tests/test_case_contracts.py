@@ -80,6 +80,15 @@ def test_the_fixtures_copied_from_module_examples_are_still_the_examples():
         assert (CASE / "tests/data/modules" / e["file"]).read_bytes() == (COPIED[e["module"]] / name).read_bytes(), name
 
 
+def test_the_mri_words_the_platform_carries_are_the_modules_own():
+    """dental-tmj-mri writes its red-flags notice in its report, not in its findings: the platform carries the words
+    of the module's report glossary (dental-case Д-63, the review of 01.12)."""
+    glossary = yaml.safe_load((ROOT / "packages/dental-tmj-mri/src/tmjmri/report/glossary.yaml").read_text(
+        encoding="utf-8"))
+    entry = glossary["entries"]["ui.red_flags_not_assessed"]
+    assert {"uk": entry["uk"], "en": entry["en"]} == adapters().TMJ_RED_FLAGS_NOT_ASSESSED
+
+
 def test_every_review_status_dental_ct_writes_has_a_display_status():
     written = set()
     for p in (ROOT / "packages/dental-ct/src/dentalct").rglob("*.py"):
