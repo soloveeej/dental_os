@@ -1,0 +1,371 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "dental-face/face_scan.v1",
+ "title": "dental-face: an imported face scan (geometry only; research use only)",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "module",
+  "research_use_only",
+  "intended_use",
+  "case_id",
+  "study_id",
+  "synthetic",
+  "state",
+  "source",
+  "input",
+  "surface",
+  "scale",
+  "quality",
+  "notices",
+  "params_sha256"
+ ],
+ "properties": {
+  "format": {
+   "const": "face_scan.v1"
+  },
+  "module": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "version"
+   ],
+   "properties": {
+    "name": {
+     "const": "dental-face"
+    },
+    "version": {
+     "type": "string",
+     "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([.-]?[a-z0-9]+)*$"
+    }
+   }
+  },
+  "research_use_only": {
+   "const": true
+  },
+  "intended_use": {
+   "const": "Research use only - not for clinical decision-making"
+  },
+  "case_id": {
+   "type": "string",
+   "pattern": "^(?=[0-9]{0,7}[A-Z])[A-Z0-9]{8}$"
+  },
+  "synthetic": {
+   "type": "boolean"
+  },
+  "notices": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "uk",
+    "en"
+   ],
+   "properties": {
+    "uk": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     },
+     "maxItems": 12
+    },
+    "en": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     },
+     "maxItems": 12
+    }
+   }
+  },
+  "params_sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "study_id": {
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+  },
+  "state": {
+   "enum": [
+    "rest",
+    "smile",
+    "retractor"
+   ]
+  },
+  "source": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "class"
+   ],
+   "properties": {
+    "class": {
+     "enum": [
+      "face_scanner",
+      "phone",
+      "other"
+     ]
+    }
+   }
+  },
+  "input": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "type",
+    "sha256"
+   ],
+   "properties": {
+    "type": {
+     "enum": [
+      "stl",
+      "obj",
+      "ply"
+     ]
+    },
+    "sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   }
+  },
+  "surface": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "file",
+    "sha256",
+    "vertices",
+    "triangles",
+    "extent",
+    "mean_edge",
+    "units"
+   ],
+   "properties": {
+    "file": {
+     "const": "face.ply"
+    },
+    "sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "vertices": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "triangles": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "extent": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "mean_edge": {
+     "type": "number",
+     "minimum": 0
+    },
+    "units": {
+     "const": "as_exported"
+    }
+   }
+  },
+  "scale": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "status",
+    "declared_by",
+    "factor_to_mm"
+   ],
+   "description": "unverified unless the scanner's passport calibration is declared at import; the teeth as a reference are a registration's part",
+   "oneOf": [
+    {
+     "properties": {
+      "status": {
+       "const": "unverified"
+      },
+      "declared_by": {
+       "type": "null"
+      },
+      "factor_to_mm": {
+       "type": "null"
+      }
+     }
+    },
+    {
+     "properties": {
+      "status": {
+       "const": "declared_calibration"
+      },
+      "factor_to_mm": {
+       "const": 1.0
+      },
+      "declared_by": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "role",
+        "id"
+       ],
+       "properties": {
+        "role": {
+         "type": "string",
+         "pattern": "^[a-z][a-z_]{0,31}$"
+        },
+        "id": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "properties": {
+    "status": {},
+    "declared_by": {},
+    "factor_to_mm": {}
+   }
+  },
+  "quality": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "facts",
+    "flags",
+    "advice",
+    "not_assessed"
+   ],
+   "properties": {
+    "facts": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "holes",
+      "largest_hole_length",
+      "parts",
+      "open_boundaries",
+      "edges_of_more_than_two_triangles",
+      "triangles_without_area",
+      "vertices_in_no_triangle"
+     ],
+     "properties": {
+      "holes": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "largest_hole_length": {
+       "type": "number",
+       "minimum": 0
+      },
+      "parts": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "open_boundaries": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "edges_of_more_than_two_triangles": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "triangles_without_area": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "vertices_in_no_triangle": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    "flags": {
+     "type": "array",
+     "uniqueItems": true,
+     "items": {
+      "enum": [
+       "holes_present",
+       "separate_parts",
+       "edges_of_more_than_two_triangles",
+       "triangles_without_area",
+       "open_boundaries"
+      ]
+     }
+    },
+    "advice": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "code",
+       "uk",
+       "en"
+      ],
+      "properties": {
+       "code": {
+        "enum": [
+         "holes_present",
+         "separate_parts",
+         "edges_of_more_than_two_triangles",
+         "triangles_without_area",
+         "open_boundaries"
+        ]
+       },
+       "uk": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400
+       },
+       "en": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400
+       }
+      }
+     }
+    },
+    "not_assessed": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "check",
+       "reason"
+      ],
+      "properties": {
+       "check": {
+        "enum": [
+         "hair_or_beard",
+         "glasses",
+         "eyes_closed",
+         "motion",
+         "texture_seams"
+        ]
+       },
+       "reason": {
+        "enum": [
+         "no_method",
+         "texture_not_read"
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

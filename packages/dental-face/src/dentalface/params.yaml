@@ -1,0 +1,23 @@
+# The numbers of dental-face that change a result (0.1.0). Each is an engineering choice of the algorithm, tried on
+# the package's synthetic head only - none is a clinical threshold, and none was validated on scans of people.
+# The platform's bounds (what residual is acceptable, what scale counts as millimetres) are not here: they are the
+# platform's parameters, set by the user with a source.
+schema: dental-face/params/0.1
+status: "engineering choice (dental-face 0.1.0): tried on the synthetic head, not validated on scans of people"
+parameters:
+  max_vertices: {value: 5000000, what: "a scan with more vertices is refused (too_large)"}
+  max_triangles: {value: 10000000, what: "a scan with more triangles is refused (too_large)"}
+  pairs_min: {value: 3, what: "the fewest picked pairs a start is made of (three points fix a rigid pose)"}
+  pairs_min_spread_ratio: {value: 0.05, what: "the pairs' second principal spread over the first, below which they are taken as collinear"}
+  band_start_fraction: {value: 0.10, what: "the band of the first iteration, a fraction of the fixed surface's RMS radius"}
+  band_final_fraction: {value: 0.03, what: "the band of the last iterations and of the residuals, a fraction of the fixed surface's RMS radius"}
+  band_shrink: {value: 0.7, what: "the band's factor from one iteration to the next until it is final"}
+  max_iterations: {value: 200, what: "the most closest-point evaluations of one fit (every step tried counts)"}
+  tolerance_fraction: {value: 0.00001, what: "the fit stops when its points move by less than this fraction of the fixed surface's RMS radius"}
+  min_points: {value: 200, what: "a fit with fewer points in its band is no registration (too_few_points)"}
+  max_points: {value: 30000, what: "the most points an iteration uses (an even subsample, seeded)"}
+  closest_k: {value: 6, what: "the nearest vertices whose triangles are searched for the closest point"}
+  mirror_ratio: {value: 0.8, what: "one copy fits better than the other when its cost is below this share of the other's"}
+  mirror_shift_steps: {value: 41, what: "the shifts tried along each principal axis when the mirrored copy is placed"}
+  mirror_shift_range: {value: 0.5, what: "the farthest shift tried, a share of the matched region's extent along the axis"}
+  seed: {value: 0, what: "the seed of the subsamples"}

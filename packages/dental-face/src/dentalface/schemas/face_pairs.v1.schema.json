@@ -1,0 +1,57 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "dental-face/face_pairs.v1",
+ "title": "dental-face: pairs of points a person picked on two surfaces, bound to the two files by their sha256",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "moving_sha256",
+  "fixed_sha256",
+  "pairs"
+ ],
+ "properties": {
+  "format": {
+   "const": "face_pairs.v1"
+  },
+  "moving_sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "fixed_sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "pairs": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 64,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "moving",
+     "fixed"
+    ],
+    "properties": {
+     "moving": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "fixed": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     }
+    }
+   }
+  }
+ }
+}
