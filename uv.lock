@@ -18,6 +18,7 @@ members = [
     "dental-case",
     "dental-ceph",
     "dental-ct",
+    "dental-face",
     "dental-os",
     "dental-seg",
     "dental-tmj-mri",
@@ -804,6 +805,34 @@ requires-dist = [
     { name = "trimesh", specifier = ">=4.0" },
 ]
 provides-extras = ["train", "mesh", "dev"]
+
+[[package]]
+name = "dental-face"
+version = "0.1.0.dev0"
+source = { editable = "packages/dental-face" }
+dependencies = [
+    { name = "jsonschema" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pyyaml" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jsonschema", specifier = ">=4.18" },
+    { name = "numpy", specifier = ">=1.24" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
+    { name = "pyyaml", specifier = ">=6.0,<7" },
+    { name = "scipy", specifier = ">=1.10" },
+]
+provides-extras = ["dev"]
 
 [[package]]
 name = "dental-os"

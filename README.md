@@ -10,7 +10,10 @@
 | `packages/dental-ceph` | аналіз бокової ТРГ: точки → аналізи → норми → невизначеність → JSON (`dentalceph`) | 0.11.0.dev30, етап 2 з 5 (кроки 1–5; аудит 17.11 — `packages/dental-ceph/docs/audit_17_11.md`) — стан у `packages/dental-ceph/README.md` |
 | `packages/dental-tmj-mri` | МРТ СНЩС, підтримка рішень, research use only (`tmjmri`) | етапи 0 і 1, етап R частини 1–3 (ADR-0024) — `packages/dental-tmj-mri/docs/plan.md`, `docs/gates/` |
 | `packages/dental-photo` | аналіз інтра- й екстраоральних фото, підтримка рішень (`photoanalysis`) | MVP, етап 1, 0.3.0 (аудит 17.11: 0.2.0 — P0-01 і P1; 0.3.0 — дні від якоря пацієнта, читання dental-seg 2.0, журнал доступу з головою); на реальних знімках не запускався; власне середовище, Python ≥ 3.12 — стан у `packages/dental-photo/README.md` |
-| `dental-core`, `dental-plan`, `apps/` | спільне ядро, планувальник, веб-інструменти | заплановано |
+| `packages/dental-case` | платформа «Цифровий пацієнт» (робоча назва): один документ кейсу над виходами модулів — прийом, адаптери, системи координат, перевірки ідентичності, боку й часу, черга підтверджень, шар перегляду лікаря; research use only (`dentalcase`) | фази 0–2 закриті, фаза 3 зроблена (ворота чекають формативної перевірки з користувачем), фаза 4 триває — `packages/dental-case/docs/STATUS.md` |
+| `packages/dental-face` | 3D-скан обличчя: прийом лише геометрії, масштаб без припущень, факти якості, суміщення із зубами й між станами; research use only (`dentalface`) | 0.1.0.dev0 (01.12.2026), перевірено лише на синтетичній голові — `packages/dental-face/README.md` |
+| `apps/patient-viewer` | переглядач кейсу: статична сторінка й three.js без мережі, яку віддає `dentalcase serve` на 127.0.0.1 | фаза 3 платформи — `apps/patient-viewer/README.md` |
+| `dental-core`, `dental-plan`, `apps/` (решта) | спільне ядро, планувальник, веб-інструменти | заплановано |
 
 Архітектура, напрям залежностей, контракти між пакетами й правила для даних — `docs/architecture.md`.
 Правила роботи для Claude — `CLAUDE.md`.
