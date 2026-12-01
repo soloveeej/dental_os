@@ -180,10 +180,11 @@ module's original.
   model — still importing no module code; the same test holds the options of those commands, the dental-ct
   commands that take a mode, and the scan names dental-seg takes. From phase 2 (30.11.2026) it also runs dental-ct's
   fusion once per scan visit, `analyze ... --scan <folder>` (never `--renumber-from-scan`), the folder holding each
-  jaw's mesh beside the dental-seg document of that mesh (`<scan id>.<ext>`, `<scan id>.json`: dental-ct reads the
-  per-vertex labels of a labelled mesh), and keeps the run's fusion and scan-frame planner; it reads dental-ct's
-  transforms as written and derives the levels of its links (`packages/dental-case/docs/phase2.md`). Its decisions
-  and requirements: `packages/dental-case/docs/`.
+  jaw's one mesh beside the dental-seg document of that mesh (`<scan id>.<ext>`, `<scan id>.json`: dental-ct reads the
+  per-vertex labels of a labelled mesh; only a PLY is fused, the one format both modules read vertex for vertex
+  alike - dental-seg welds an STL, and a reader may split an OBJ's vertex by its texture coordinates), and keeps the
+  run's fusion and scan-frame planner; it reads dental-ct's transforms as written and derives the levels of its links
+  (`packages/dental-case/docs/phase2.md`). Its decisions and requirements: `packages/dental-case/docs/`.
 
 ## Data and weights
 
