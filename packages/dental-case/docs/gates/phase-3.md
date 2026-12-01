@@ -4,6 +4,9 @@ Status: **built and checked; open until the formative check with the user at the
 that needs the user (the standing instruction of 2026-11-30 replaces the user's confirmation of a gate, not a check
 made with the user: `docs/phase3.md`). Glossary 0.5.0 stays a draft until then, since the check may change its words.
 Written 2026-12-01, after the independent review, its fixes, the re-check of the fixes, its fixes and the final runs.
+On 2026-12-01 (20:34) the user, told that the check is the one thing open, repeated the instruction to go on to the end:
+the check is deferred, not replaced (Д-87) - the work goes on to phase 4, this criterion stays open, and the check's
+findings are handled when the user makes it.
 
 ## Criteria (step 0b, section 8; `docs/gates/README.md`)
 
@@ -12,7 +15,7 @@ Written 2026-12-01, after the independent review, its fixes, the re-check of the
 | Every layer in 3D is a reference data set or geometric | `scene.py` (Д-46, Д-61, Д-75): the accepted surfaces dental-ct wrote of the CBCT that defines the patient frame, from its analysis that neither its module nor a contradiction withholds - nothing else; every other study listed with its link's level and reasons; with the shipped parameters no scan is geometric (Д-31). `tests/test_scene.py`; in a headless Chrome the page draws exactly the scene's surfaces, each asked for by its sha256, all of them or none, never mirrored (the patient's right structures on the screen's left), the scene of the day chosen (`apps/patient-viewer/tests/test_in_browser.py`) | done |
 | The modules' caveats on every screen | every module's own words about its result (Д-48, Д-63, Д-70, Д-79), its codes, review status, validation state, mode (Д-80) and how it checked its input (Д-64) stand on the caveats panel with its data; the browser test holds every line of every accepted result's words on the screen, on the demo case and on a case without 3D data | done |
 | The confirmation queue holds every confirmation the modules wait for | `confirmations.py` (Д-49, Д-57, Д-62, Д-68, Д-69, Д-78, Д-85): every waiting status of each module's own outputs and of every synthetic variant, each with the module's own tool as its documents name it; the platform's own requests (a declaration missing, a pair's identity, side or cause, a stop gone stale, a contradiction); what waits for the user per installation apart, not counted; `tests/test_confirmations.py` | done |
-| A formative check with the user at the workstation | needs the user: how to run it - below | open |
+| A formative check with the user at the workstation | not run: needs the user (how to run it - below); deferred by the user's instruction of 01.12, not replaced (Д-87) | open |
 | Independent review by a separate agent | 19 findings (the queue, the server, the review layer, the modules' words, the scene, the viewer, the tests), all fixed - Д-68…Д-80 | done |
 | Re-check of the fixes | 1 major, 12 minor findings and 5 nits (9 of the 19 fixes verified, 10 incomplete), all fixed - Д-81…Д-86 | done |
 | The list of deliberate breakages "N of N" | `scripts/breakages_phase3.py`: 206 of 206 caught (205 on `5cf941b`, the 206th on `66350d9`, below); the earlier phases' on the same code: phase 2 190 of 190, phase 1a 12 of 12, phase 1b 51 of 51 | done |

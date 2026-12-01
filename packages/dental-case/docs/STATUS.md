@@ -51,6 +51,9 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   skipped in the copy and 83 passed in the working tree, the breakages of phase 3 206 of 206, of phase 2 190 of 190, of
   1a 12 of 12, of 1b 51 of 51. Gate record `docs/gates/phase-3.md`: built and checked, **open until the formative check
   with the user at the workstation**; glossary 0.5.0 stays a draft until then.
+- **Phase 4** (the face scan; the brief, section 12): design 01.12 (`docs/phase4.md`, decisions Д-88…Д-99), before
+  any code. The user repeated the standing instruction on 01.12 after the report of phase 3: the formative check of
+  phase 3 is deferred, not replaced (Д-87), and the work goes on.
 
 ## What exists
 
@@ -91,24 +94,24 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-The formative check of phase 3 with the user at the workstation: how to run it is in `docs/gates/phase-3.md` ("The
-formative check": the demo case, `dentalcase serve`, seven tasks thought aloud, the questions after them). Each of its
-findings becomes a decision and a fix, held by a test and a breakage; then the gate closes and glossary 0.5.0 is
-approved. Then phase 4, «Скан обличчя» (the brief, section 12: a new package, the scale check, quality control, the
-chosen technique of registration, data protection; the user may change the order of phases 4-6): it needs the facts of
-Р-7 (the phone model; whether a face scan with lip retractors is acceptable; the MetiSmile export formats the clinic
-uses), and a face stays on the clinic's computer (the brief, section 10) - synthetic data only until the user decides.
-Still open with the module chats: ЗК-01…ЗК-21, none sent (ЗК-18: a dental-ct command that checks a phantom record
-without analysing the volume; ЗК-19: an STL scan's document as dental-ct can read it; ЗК-20: tell a tooth missing from
-one out of a partial field of view; ЗК-21: dental-ct's section images from `analyze`, or a slice export, for the CBCT's
-2D view). dental-seg needs model weights to run `predict` (none are in git): its step is `blocked: no_registered_model`
-until the user's registered weights are there. The tests run the real dental-ct: `DENTAL_CASE_PHASE2_CACHE=<folder>`
-keeps the made scans and cases between runs (the deliberate breakages need it; a folder made by another
-`make_phantom_scans.py` is refused); the viewer's browser tests need Playwright and Chrome (system `python3`). Run the
-breakages in a copy of the tree, never in the working tree, and stop them only with Ctrl-C (SIGINT). The copy needs its
-own environment (`uv sync --all-packages` in it) or `PYTHONPATH=<copy>/packages/dental-case/src`: the working tree's
-environment installs `dentalcase` from the working tree, and the copy's tests would then import code no breakage
-touched.
+Phase 4, step 1 of `docs/phase4.md` ("Order of work"): the package `packages/dental-face` (mesh reading and writing,
+quality, the fit, import, the two registrations, the synthetic head, schemas, CLI, its tests); then the repository's
+part (workspace member, `CLAUDE.md`, `docs/architecture.md`, the guard and contract tests), the platform's (case
+document 0.7.0, the adapter, the intake, `faces.py`, the review layer's face pairs, the queue, the page), the viewer's
+(the face study; the approximate layers of brief 5.3), the deliberate breakages, the independent review and the gate.
+Open beside it: the formative check of phase 3 with the user at the workstation (`docs/gates/phase-3.md`, "The
+formative check"; deferred by the user's instruction of 01.12, Д-87) - each of its findings becomes a decision and a
+fix, and glossary 0.5.0 is approved after it. Still open with the module chats: ЗК-01…ЗК-21, none sent (ЗК-18: a
+dental-ct command that checks a phantom record without analysing the volume; ЗК-19: an STL scan's document as dental-ct
+can read it; ЗК-20: tell a tooth missing from one out of a partial field of view; ЗК-21: dental-ct's section images
+from `analyze`, or a slice export, for the CBCT's 2D view). dental-seg needs model weights to run `predict` (none are
+in git): its step is `blocked: no_registered_model` until the user's registered weights are there. The tests run the
+real dental-ct: `DENTAL_CASE_PHASE2_CACHE=<folder>` keeps the made scans and cases between runs (the deliberate
+breakages need it; a folder made by another `make_phantom_scans.py` is refused); the viewer's browser tests need
+Playwright and Chrome (system `python3`). Run the breakages in a copy of the tree, never in the working tree, and stop
+them only with Ctrl-C (SIGINT). The copy needs its own environment (`uv sync --all-packages` in it) or
+`PYTHONPATH=<copy>/packages/dental-case/src`: the working tree's environment installs `dentalcase` from the working
+tree, and the copy's tests would then import code no breakage touched.
 
 ## Session log
 
@@ -192,3 +195,6 @@ touched.
   breakage (commits `viewer:` edc0c36, `case:` 796401d); the phase in `docs/architecture.md` (commit `root:` 66350d9);
   the final runs in fresh copies (above, "Phase"); the gate record `docs/gates/phase-3.md` - open until the formative
   check with the user (commit `case:`).
+- 2026-12-01: the user's instruction repeated after the report of phase 3 (Д-87: the formative check deferred, not
+  replaced); the open facts of Р-7 answered (Д-88); phase 4 design (`docs/phase4.md`, Д-89…Д-99), before any code
+  (commit `case:`).
