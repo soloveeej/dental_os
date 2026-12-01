@@ -308,9 +308,11 @@ def plan_fusions(case_dir, steps: list[dict], env: Environment | None = None,
     took it, beside the dental-seg document of that very mesh (its `provenance.input_sha256`), `<scan id>.<ext>` and
     `<scan id>.json` - the files and their sha256 the platform records, and dental-ct records what it read. A document
     a person labelled (`labeled`, `reviewed`) is taken before the module's own (`auto`, `draft`); two of one kind for
-    one mesh are ambiguous. dental-seg welds an STL's vertices and its labels then number the welded ones, which
-    dental-ct does not read (`scan_mesh_welded`). The fusion runs with every jaw of the visit or not at all; never
-    with `--renumber-from-scan`."""
+    one mesh are ambiguous, and so are two meshes of one jaw in one visit (no rule picks one). dental-ct reads a mesh
+    by its own reader and dental-seg's labels by vertex: only a PLY is read alike by both - dental-seg welds an STL's
+    vertices (`scan_mesh_welded`), and an OBJ's reader may split a vertex by its texture coordinates
+    (`scan_mesh_format`). The fusion runs with every jaw of the visit or not at all; never with
+    `--renumber-from-scan`."""
     case_dir = Path(case_dir)
     env = env or default_environment()
     rep = manifest.report(case_dir)
@@ -337,9 +339,15 @@ def plan_fusions(case_dir, steps: list[dict], env: Environment | None = None,
                                    [f"step={ct}/dental-ct:{plain['state'] if plain else 'none'}"], version=version,
                                    partner=sk, inputs=[{"path": e["path"], "sha256": e["sha256"]} for e in ct_files]))
                 continue
-            meshes = {JAWS[e["role"]]: e for e in inputs_of[sk] if e["role"] in JAWS}
+            per_jaw: dict[str, list[dict]] = {}
+            for e in inputs_of[sk]:
+                if e["role"] in JAWS:
+                    per_jaw.setdefault(JAWS[e["role"]], []).append(e)
             docs = _scan_documents(case_dir, rep, sk, by_name.get(f"{sk}/dental-seg"))
-            staged, codes, ambiguous, welded = {}, [], False, False
+            staged, codes, ambiguous, unread = {}, [], False, False
+            codes += [f"scan_mesh.{jaw}={len(es)}" for jaw, es in sorted(per_jaw.items()) if len(es) > 1]
+            ambiguous = bool(codes)
+            meshes = {jaw: es[0] for jaw, es in per_jaw.items() if len(es) == 1}
             for jaw, mesh in sorted(meshes.items()):
                 mine = [(f, r) for f, r in docs if r.accepted and not r.fields["whole_result_blocked"]
                         and r.fields["observations"].get("jaw") == jaw
@@ -353,12 +361,15 @@ def plan_fusions(case_dir, steps: list[dict], env: Environment | None = None,
                     ambiguous = True
                 elif pick[0][1].fields["observations"].get("mesh_welded"):
                     codes.append(f"scan_mesh_welded.{jaw}=true")
-                    welded = True
+                    unread = True
+                elif pick[0][1].fields["observations"].get("mesh_format") != "ply":
+                    codes.append(f"scan_mesh_format.{jaw}={pick[0][1].fields['observations'].get('mesh_format')}")
+                    unread = True
                 else:
                     staged[jaw] = (mesh, pick[0][0])
             seg = by_name.get(f"{sk}/dental-seg")
-            if codes or not meshes:
-                reason = "inputs_ambiguous" if ambiguous else "not_implemented_in_this_version" if welded else \
+            if codes or not per_jaw:
+                reason = "inputs_ambiguous" if ambiguous else "not_implemented_in_this_version" if unread else \
                     "dependency_not_done"
                 if reason == "dependency_not_done" and seg is not None:
                     codes.append(f"step={sk}/dental-seg:{seg['state']}")
@@ -586,7 +597,12 @@ def _judge(case_dir: Path, step: dict, steps: list[dict] | None = None) -> None:
                     outputs=[])
         return
     reads = [adapters.read_bytes(step["module"], (case_dir / o["path"]).read_bytes()) for o in step["outputs"]]
-    if not any(r.accepted for r in reads):
+    if step["partner"] and not all(r.accepted for r in reads):
+        # a fusion run is its fusion and its planner file in the scan's frame: a refused one leaves the other
+        # without its pair, so the step is no fusion of the case
+        step.update(state="failed", reasons=["results_not_accepted"],
+                    codes=sorted({r.rejection["code"] for r in reads if not r.accepted}))
+    elif not any(r.accepted for r in reads):
         step.update(state="failed", reasons=["results_not_accepted"],
                     codes=sorted({r.rejection["code"] for r in reads}))
     elif all(r.accepted and r.fields.get("whole_result_blocked") for r in reads):

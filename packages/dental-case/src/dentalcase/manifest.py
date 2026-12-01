@@ -7,8 +7,8 @@
 `manifest.json` is derived from them and never edited by hand. `refresh()` makes the manifest and the case again
 after every change of a source (an intake, a declaration, a run), so that the stored case is never older than its
 sources (hazard PLT-H04). The results of a run count only while what the run started from is unchanged - the inputs
-of the studies, the marks of a clinic study the intake found, and the declarations (its `basis`): after a change
-they stay out of the case until the orchestrator runs again and finds them still holding.
+of the studies, the marks of a clinic study the intake found, and the declarations its steps read (its `basis`):
+after a change they stay out of the case until the orchestrator runs again and finds them still holding.
 """
 from __future__ import annotations
 
@@ -54,17 +54,22 @@ def clinic_marks(rep: dict) -> list[str]:
     return sorted(marks)
 
 
+RUN_DECLARATIONS = ("dentition_stage", "age_at_study")    # what the steps wait for and their commands carry
+
+
 def basis(case_dir) -> str:
     """sha256 of what a run starts from: every input with its study, role and sha256, the clinic marks of the case,
-    and the declarations as stored."""
+    and the declarations the steps read (the dentition stage and the age at each study). A study's day, its mandible
+    state or the sex change no module's run: the case is made again from them (`refresh`), its runs stay."""
+    from . import declare
+
     case_dir = Path(case_dir)
     rep = report(case_dir) or {"files": []}
     inputs = sorted((e["study_key"], e["role"], e["type"], e["path"], e["sha256"]) for e in rep["files"]
                     if e.get("fate") == "input")
-    path = case_dir / "declarations.json"
-    decl = path.read_bytes() if path.is_file() else b""
+    decl = declare.load(case_dir)
     data = json.dumps({"inputs": inputs, "marks": clinic_marks(rep),
-                       "declarations": hashlib.sha256(decl).hexdigest()}, sort_keys=True)
+                       "declarations": {k: decl[k] for k in RUN_DECLARATIONS}}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 

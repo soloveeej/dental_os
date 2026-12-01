@@ -226,6 +226,7 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
         nulls.update({f"/transforms/{i}/{k}": v for k, v in n.items()})
     registration.apply(doc, params)
     doc["contradictions"] = capabilities.contradictions(doc)
+    registration.apply_links(doc, params)       # a contradiction stops the link of what it names
     doc["outputs"] = capabilities.assess(doc, validation_of)
     doc["null_reasons"] = dict(sorted(nulls.items()))
     return case.validate(doc, derived=False, params=params)    # its derived parts were derived just above

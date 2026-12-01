@@ -9,7 +9,9 @@
 # scan's numbering proposal (P1-01, P1-02); the scan-frame file has a name of its own, `planner_scan_frame.v1` (P2-12;
 # step 0a request 02). The new keys are optional in the formats files written before the change also carry; the new
 # format requires them. The platform keeps its own validation state.
-version: 0.2.0
+# 0.3.0 (phase 2 review, 01.12.2026): a fusion of one jaw (dental-ct leaves out the other jaw's key) and the planner
+# file of a study with a withheld quadrant (its `not_assessed`) are dental-ct's own outputs and are read.
+version: 0.3.0
 study_kinds: [clinic, phantom, public, unvalidated]          # dentalct/ids.py
 # phase 1a takes synthetic and open data only (brief, rule 9); a clinic study, or a study id of no known form
 # (`unvalidated`), waits for the R-SEC-10 protocol register (decision Г-5, request ЗК-17)
@@ -25,9 +27,11 @@ formats:
     optional: [blocked, not_assessed, research_use_only, validation]
   ct_fusion.v0.2:
     kind: cbct_fusion
-    required: [boundary_estimated, case_id, cbct_teeth, lower, patient_pseudo_id, provenance, scan_teeth,
-               schema_version, study_id, study_kind, upper]
-    optional: [numbering_not_assessed, numbering_proposal, qa, research_use_only, scan_inputs, validation]
+    # a jaw's key is there only when the scan holds teeth of that jaw (fusion.fuse: one jaw is a fusion too)
+    required: [boundary_estimated, case_id, cbct_teeth, patient_pseudo_id, provenance, scan_teeth, schema_version,
+               study_id, study_kind]
+    optional: [lower, numbering_not_assessed, numbering_proposal, qa, research_use_only, scan_inputs, upper,
+               validation]
   planner_export.v1:
     # one name, three files: told apart by coordinate_system, or by status when the export is not assessable
     variants:
@@ -35,7 +39,8 @@ formats:
         kind: cbct_planner_lps
         required: [case_id, coordinate_system, frames, patient_pseudo_id, provenance, review, schema_version,
                    study_id, study_kind, teeth]
-        optional: [qa, research_use_only, validation]
+        # not_assessed: the quadrants dental-ct withholds (an adult with a sign: pipeline.planner_export)
+        optional: [not_assessed, qa, research_use_only, validation]
       "intra-oral scan (as exported), millimetres":
         # files written before dental-ct named the scan-frame file planner_scan_frame.v1 (below)
         kind: cbct_planner_scan_frame

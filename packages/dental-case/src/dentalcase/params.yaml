@@ -22,6 +22,12 @@ params:
     unit: mm
     source: null
     used_by: "scan <-> CBCT: dental-ct's crown_fit_p95_mm of a jaw at most this for a geometric link (section 5)"
+  scan_cbct_max_gap_days:
+    status: pending
+    value: null
+    unit: days
+    source: null
+    used_by: "scan <-> CBCT: the days between the two studies at most this for a geometric link (brief 4.4; section 8)"
   max_layer_age_days:
     status: pending
     value: null

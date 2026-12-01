@@ -316,11 +316,15 @@
                 },
                 "input_sha256": {"$ref": "#/$defs/sha256"},
                 "mesh_welded": {"type": "boolean"},
+                "units_mm": {"type": "boolean"},
+                "mesh_format": {"enum": ["stl", "ply", "obj", "off", "3mf", "other"]},
                 "mirror_flags": {"type": "array", "items": {"enum": ["possibly_mirrored", "chirality_conflict"]}},
                 "orientation_settled": {"type": "boolean"},
                 "image_sha256": {"$ref": "#/$defs/sha256"},
                 "labels_sha256": {"$ref": "#/$defs/sha256"},
                 "teeth_below_plane": {"$ref": "#/$defs/fdi_list"},
+                "numbering_withheld": {"$ref": "#/$defs/fdi_list"},
+                "jaws": {"type": "array", "items": {"enum": ["upper", "lower"]}, "uniqueItems": true},
                 "occlusal_planes": {"type": "array", "items": {"enum": ["upper", "lower"]}},
                 "reference_3d": {"const": true}
               }
@@ -594,6 +598,7 @@
             "cbct_side",
             "residual",
             "identity",
+            "time",
             "arithmetic"
           ]
         },
@@ -617,6 +622,7 @@
         "transform_id",
         "checks",
         "side",
+        "marks",
         "identity",
         "level"
       ],
@@ -647,6 +653,7 @@
             "scan_teeth",
             "cbct_teeth",
             "numbering_disagreements",
+            "withheld_segments",
             "crown_fit_median_mm",
             "crown_fit_p95_mm",
             "handedness",
@@ -673,6 +680,11 @@
                 "required": ["scan", "cbct"],
                 "properties": {"scan": {"$ref": "#/$defs/fdi"}, "cbct": {"$ref": "#/$defs/fdi"}}
               }
+            },
+            "withheld_segments": {
+              "type": "array",
+              "items": {"enum": ["upper_right", "upper_left", "lower_right", "lower_left"]},
+              "uniqueItems": true
             },
             "crown_fit_median_mm": {"oneOf": [{"type": "null"}, {"type": "number"}]},
             "crown_fit_p95_mm": {"oneOf": [{"type": "null"}, {"type": "number"}]},
@@ -714,7 +726,7 @@
                     "problems"
                   ],
                   "properties": {
-                    "teeth_checked": {"type": "integer", "minimum": 0},
+                    "teeth_checked": {"$ref": "#/$defs/fdi_list"},
                     "worst_point_mm": {"type": "number"},
                     "worst_round_trip_rotation": {"type": "number"},
                     "worst_round_trip_translation_mm": {"type": "number"},
@@ -739,6 +751,7 @@
               "residual_median_mm",
               "flags",
               "cbct_tooth",
+              "limited",
               "state",
               "reasons",
               "marks",
@@ -753,21 +766,29 @@
               "residual_median_mm": {"oneOf": [{"type": "null"}, {"type": "number"}]},
               "flags": {"type": "array", "items": {"enum": ["crown_fit", "moved", "unknown"]}},
               "cbct_tooth": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/fdi"}]},
-              "state": {"enum": ["placed", "not_registered"]},
-              "reasons": {
-                "type": "array",
-                "items": {
-                  "enum": ["crown_fit", "crown_on_other_tooth", "not_in_cbct", "module_flag_unknown", "no_tooth_transform"]
-                }
+              "limited": {
+                "oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}],
+                "description": "what dental-ct limits of the tooth's registration in the scan's frame, in its codes (a text it does not know: unknown)"
               },
-              "marks": {"type": "array", "items": {"enum": ["moved"]}},
+              "state": {"enum": ["placed", "not_registered"]},
+              "reasons": {"type": "array", "items": {"enum": [
+                  "crown_fit",
+                  "crown_on_other_tooth",
+                  "crown_on_no_tooth",
+                  "not_in_cbct",
+                  "module_flag_unknown",
+                  "no_tooth_transform",
+                  "numbering_withheld"
+                ]}},
+              "marks": {"type": "array", "items": {"enum": ["moved", "limited_by_module"]}},
               "level": {"enum": ["geometric", "approximate", "semantic"]}
             }
           }
         },
         "transform_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/transform_id"}]},
         "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
-        "side": {"enum": ["agrees", "laterality_conflict", "mirror_not_excluded", "laterality_not_cross_checked"]},
+        "side": {"enum": ["agrees", "laterality_conflict", "laterality_not_cross_checked"]},
+        "marks": {"type": "array", "items": {"enum": ["mirror_not_excluded"]}},
         "identity": {"enum": ["consistent", "pair_inconsistent", "not_assessed"]},
         "level": {"enum": ["geometric", "approximate"]}
       },
@@ -832,7 +853,7 @@
       "properties": {
         "frame_id": {"$ref": "#/$defs/frame_id"},
         "kind": {"enum": ["study", "scan", "canonical_arch", "patient", "named_system"]},
-        "state": {"enum": ["defined", "not_defined", "ambiguous", "not_available"]},
+        "state": {"enum": ["defined", "not_defined", "ambiguous", "not_available", "not_settled"]},
         "defined_by": {"type": "array", "items": {"oneOf": [{"$ref": "#/$defs/result_id"}, {"$ref": "#/$defs/frame_id"}]}},
         "study_key": {"$ref": "#/$defs/study_key"},
         "jaw": {"enum": ["upper", "lower"]},
@@ -876,10 +897,10 @@
             "not_confirmed",
             "agrees",
             "laterality_conflict",
-            "mirror_not_excluded",
             "laterality_not_cross_checked"
           ]
         },
+        "identity": {"enum": ["consistent", "pair_inconsistent", "not_assessed"]},
         "placed_as_in": {
           "type": "object",
           "additionalProperties": false,
@@ -901,7 +922,12 @@
               "side_not_confirmed",
               "other_cbct_defines_patient_frame",
               "occlusion_not_verified",
-              "scan_frames_ambiguous"
+              "scan_frames_ambiguous",
+              "pair_inconsistent",
+              "laterality_conflict",
+              "awaiting_clinician",
+              "contradiction_unresolved",
+              "no_result"
             ]
           }
         }

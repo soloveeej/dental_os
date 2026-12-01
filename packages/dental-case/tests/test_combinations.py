@@ -85,7 +85,7 @@ def check(doc: dict, combo: tuple, v: dict) -> None:
         # a merged output short of the geometric level (phase 2), each with its notice
         withheld = [c for c in o["platform_blocks"] if not c.startswith("registration=")]
         assert ("numbers_withheld" in o["notices"]) == bool(withheld)
-        assert ("approximate_link" in o["notices"]) == any(c.endswith(":level=approximate")
+        assert ("approximate_link" in o["notices"]) == any(c.endswith(":level=approximate") or ":teeth_approximate=" in c
                                                            for c in o["platform_blocks"])
     assert capabilities.clinical_view(doc) == []                  # nothing is validated on the clinic's data
     if v["clinical"] == "none":

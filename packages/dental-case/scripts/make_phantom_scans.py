@@ -4,10 +4,14 @@ Run from the repository root:
 
     uv run python packages/dental-case/scripts/make_phantom_scans.py OUT [--spacing 0.7]
 
-- The CBCT: dental-ct's phantom (`dentalct.synthetic.make_phantom`) missing its own teeth (18, 28, 48, 46 and 36) and,
-  besides, 34 and 35: an asymmetric lower arch, the asymmetry dental-ct's mirror check reads; the upper arch stays
-  symmetric (18 and 28), where the check cannot tell (docs/phase2.md, section 11). Written as `dentalct phantom`
+- The CBCT (`cbct/`): dental-ct's phantom (`dentalct.synthetic.make_phantom`) missing its own teeth (18, 28, 48, 46
+  and 36) and, besides, 34 and 35: an asymmetric lower arch, the asymmetry dental-ct's mirror check reads; the upper
+  arch stays symmetric (18 and 28), where the check cannot tell (docs/phase2.md, section 11). Its 38 is erupted
+  (`impacted=None`): every tooth of the CBCT is a crown of the scans of its anatomy. Written as `dentalct phantom`
   writes a phantom (`cli.cmd_phantom`): the volume, its label map and the phantom's orientation record.
+- A second CBCT (`cbct-germ/`), of another case: the same phantom with dental-ct's own impacted 38 (below the occlusal
+  plane, no crown in a scan) and a successor germ beyond the root of 44 (`germs=(44,)`): dental-ct withholds the
+  numbers of that quadrant for an adult with such a sign (its rule 3.6).
 - The scans, one scan visit per variant: the phantom's crowns as an intraoral scanner sees them (`ios_crowns`),
   moved by a known rigid transform (`random_rigid`) and joined into one mesh per jaw (PLY), each with its dental-seg
   2.0 document written by dental-seg's own command `dentalseg import-v1` from a labels file that holds the
@@ -19,7 +23,9 @@ Run from the repository root:
   - `right_auto`: the same meshes, status auto;
   - `mirrored`: the right meshes reflected (x -> -x, the faces turned) with every number moved to the other side
     (16 -> 26) - what dental-ct's `mirrored_scan` calls a mirrored export carrying mirrored numbering;
-  - `other`: the crowns of another phantom (14 and 24 missing, 34 and 35 present): another anatomy.
+  - `other`: the crowns of another phantom (14 and 24 missing, 34 and 35 present): another anatomy;
+  - `lower_only`: the case's lower jaw alone, moved by another transform: a visit of one jaw;
+  - `germ_right`: the crowns of the germ phantom (no 38: it is not erupted), for the second CBCT.
 
 The grid is 0.7 mm (dental-ct's analysis takes seconds there); at it the mirror check still tells the asymmetric
 lower jaw (measured 30.11.2026: the mirrored copy fits several times worse). `made.json` records how every file was
@@ -41,12 +47,15 @@ from pathlib import Path
 PATIENT = "SYNTHPT1"
 CASE_MISSING = (18, 28, 48, 46, 36, 34, 35)
 OTHER_MISSING = (18, 28, 48, 46, 36, 14, 24)
-VARIANTS = {          # variant: (visit number, labels status, anatomy, transform seed)
-    "right": (1, "labeled", "case", 7),
-    "right_auto": (2, "auto", "case", 13),
-    "mirrored": (3, "labeled", "case", 7),
-    "other": (4, "labeled", "other", 11),
+VARIANTS = {          # variant: (visit number, labels status, anatomy, transform seed, jaws)
+    "right": (1, "labeled", "case", 7, ("upper", "lower")),
+    "right_auto": (2, "auto", "case", 13, ("upper", "lower")),
+    "mirrored": (3, "labeled", "case", 7, ("upper", "lower")),
+    "other": (4, "labeled", "other", 11, ("upper", "lower")),
+    "lower_only": (5, "labeled", "case", 17, ("lower",)),
+    "germ_right": (1, "labeled", "germ", 7, ("upper", "lower")),     # a visit of the second CBCT's case
 }
+CBCTS = {"case": ("cbct", "phantom-asym"), "germ": ("cbct-germ", "phantom-germ")}   # anatomy: folder, file stem
 BIN = Path(sys.executable).parent
 
 
@@ -79,24 +88,27 @@ def main(argv=None) -> int:
     made: dict = {"made_by": "packages/dental-case/scripts/make_phantom_scans.py", "spacing_mm": a.spacing,
                   "patient": PATIENT, "cbct": {}, "variants": {}}
 
-    phantoms = {"case": make_phantom(PhantomConfig(spacing=a.spacing, missing=CASE_MISSING)),
-                "other": make_phantom(PhantomConfig(spacing=a.spacing, missing=OTHER_MISSING))}
-    ct = out / "cbct"
-    ct.mkdir(exist_ok=True)
-    vol, lab = ct / "phantom-asym_cbct.nii.gz", ct / "phantom-asym_cbct_labels.nii.gz"
-    ph = phantoms["case"]
-    write_image(ph.raw(), vol)
-    write_image(ph.labels, lab)
-    record = OQ.phantom_record_path(vol)
-    write_json(record, OQ.phantom_record(study_id_from_path(vol).study_id, PV.image_digest(read_image(vol)),
-                                         PV.image_digest(sitk.ReadImage(str(lab)))))
-    made["cbct"] = {"missing": list(CASE_MISSING),
-                    "how": "dentalct.synthetic.make_phantom(PhantomConfig(spacing, missing)); its record as "
-                           "dentalct phantom writes it",
-                    "files": {p.name: sha256(p) for p in (vol, lab, record)}}
+    phantoms = {"case": make_phantom(PhantomConfig(spacing=a.spacing, missing=CASE_MISSING, impacted=None)),
+                "other": make_phantom(PhantomConfig(spacing=a.spacing, missing=OTHER_MISSING, impacted=None)),
+                "germ": make_phantom(PhantomConfig(spacing=a.spacing, missing=CASE_MISSING, germs=(44,)))}
+    for anatomy, (folder, stem) in CBCTS.items():
+        ct = out / folder
+        ct.mkdir(exist_ok=True)
+        vol, lab = ct / f"{stem}_cbct.nii.gz", ct / f"{stem}_cbct_labels.nii.gz"
+        ph = phantoms[anatomy]
+        write_image(ph.raw(), vol)
+        write_image(ph.labels, lab)
+        record = OQ.phantom_record_path(vol)
+        write_json(record, OQ.phantom_record(study_id_from_path(vol).study_id, PV.image_digest(read_image(vol)),
+                                             PV.image_digest(sitk.ReadImage(str(lab)))))
+        made["cbct" if anatomy == "case" else f"cbct_{anatomy}"] = {
+            "missing": list(CASE_MISSING), "impacted": ph.config.impacted, "germs": list(ph.config.germs),
+            "how": "dentalct.synthetic.make_phantom(PhantomConfig(spacing, missing, impacted, germs)); its record "
+                   "as dentalct phantom writes it",
+            "files": {p.name: sha256(p) for p in (vol, lab, record)}}
 
     crowns_of: dict = {}
-    for variant, (visit, status, anatomy, seed) in VARIANTS.items():
+    for variant, (visit, status, anatomy, seed, jaws) in VARIANTS.items():
         T = random_rigid(np.random.default_rng(seed), 25, 30)
         key = (anatomy, seed)
         if key not in crowns_of:
@@ -106,7 +118,7 @@ def main(argv=None) -> int:
         d.mkdir(parents=True, exist_ok=True)
         files = {}
         ids = {}
-        for jaw in ("upper", "lower"):
+        for jaw in jaws:
             Vs, Fs, labels, off = [], [], [], 0
             for fdi, (V, F) in sorted(crowns[jaw].items()):
                 Vs.append(np.asarray(V, float))
@@ -147,7 +159,7 @@ def main(argv=None) -> int:
             ids[jaw] = sid
         made["variants"][variant] = {
             "visit": visit, "status": status, "anatomy": anatomy, "missing": list(
-                CASE_MISSING if anatomy == "case" else OTHER_MISSING),
+                OTHER_MISSING if anatomy == "other" else CASE_MISSING),
             "scan_ids": ids, "files": files,
             "true_transform_cbct_to_scan": None if variant == "mirrored" else T.tolist(),
             "how": ("ios_crowns of the phantom, moved by random_rigid(default_rng(seed), 25, 30), joined per jaw; "

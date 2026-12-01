@@ -299,3 +299,86 @@ def test_a_tooth_flag_the_platform_does_not_know_is_never_read_as_none():
     geo = adapters.fusion_geometry(json.loads((MODULE_FIXTURES / "dental-ct/research/fusion.json").read_text()))
     assert {f for j in geo["jaws"].values() for t in j["teeth"].values() for f in t["flags"]} <= {"crown_fit", "moved"}
     assert adapters._flag("something new") == "unknown" and adapters._flag("crown fit 0.9 mm > 0.5 mm") == "crown_fit"
+
+
+def _seg_obs(edit) -> dict:
+    r = _edited_doc("dental-seg", "dental-seg/scan_lower_ortho.json", edit)
+    assert r.accepted, r.rejection
+    return r.fields["observations"]
+
+
+def test_dental_segs_units_format_orientation_and_mirror_flags_are_read_as_written():
+    """What the registration fails closed on is the document's own record: its mesh in millimetres as dental-seg found
+    it, the mesh's format, the orientation dental-seg settled, its signs of a mirrored scan."""
+    plain = _seg_obs(lambda d: None)
+    assert (plain["units_mm"], plain["mesh_format"], plain["orientation_settled"], plain["mirror_flags"]) == \
+        (True, "ply", True, [])
+    assert _seg_obs(lambda d: d["frames"]["orientation"].update(uncertain=True))["orientation_settled"] is False
+    assert _seg_obs(lambda d: d["frames"]["orientation"].update(cues_agree=False))["orientation_settled"] is False
+    flag = {"code": "possibly_mirrored", "target": "scan", "severity": "review", "reason": "the arch reads mirrored"}
+    assert _seg_obs(lambda d: d["quality"]["flags"].append(flag))["mirror_flags"] == ["possibly_mirrored"]
+    assert _seg_obs(lambda d: d["mesh"].update(format="obj"))["mesh_format"] == "obj"
+    assert _seg_obs(lambda d: d["mesh"].update(scale_to_mm=0.1))["units_mm"] is False
+    assert _seg_obs(lambda d: d["mesh"].update(units_detected=None, scale_to_mm=None))["units_mm"] is False
+
+
+def _ct_raw(fixture: str) -> dict:
+    return json.loads((MODULE_FIXTURES / "dental-ct/research" / fixture).read_text(encoding="utf-8"))
+
+
+def test_dental_cts_mirror_signs_and_withheld_quadrants_are_read_as_written():
+    raw = _ct_raw("fusion.json")
+    raw["lower"]["handedness"].update(dental_seg_flag=True, possibly_mirrored=True)
+    raw["numbering_not_assessed"] = ["lower_right"]
+    hand = adapters.fusion_geometry(raw)["jaws"]["lower"]["handedness"]
+    assert hand["dental_seg_flag"] is True and hand["possibly_mirrored"] is True
+    assert adapters.fusion_geometry(raw)["withheld_segments"] == ["lower_right"]
+    r = adapters.read_bytes("dental-ct", json.dumps(raw).encode())
+    assert r.accepted and "numbering_not_assessed=lower_right" in r.fields["module_blocks"]
+    raw["numbering_not_assessed"] = ["lower_middle"]                 # no quadrant of dental-ct's words
+    r = adapters.read_bytes("dental-ct", json.dumps(raw).encode())
+    assert not r.accepted and r.rejection["code"] == "schema_invalid"
+
+
+def test_a_fusion_of_one_jaw_and_a_planner_with_a_withheld_quadrant_are_read():
+    """dental-ct writes a jaw's key only when the scan holds teeth of that jaw, and its planner file names the teeth
+    it withholds (`not_assessed`): both are its own outputs (contract 0.3.0)."""
+    raw = _ct_raw("fusion.json")
+    del raw["upper"]
+    r = adapters.read_bytes("dental-ct", json.dumps(raw).encode())
+    assert r.accepted and r.fields["observations"]["jaws"] == ["lower"]
+    assert set(adapters.fusion_geometry(raw)["jaws"]) == {"lower"}
+    lps = _ct_raw("planner.json")
+    lps["not_assessed"] = {"teeth.41": ["no_class:primary_tooth"]}
+    assert adapters.read_bytes("dental-ct", json.dumps(lps).encode()).accepted
+
+
+def test_dental_cts_scan_warnings_and_limited_registrations_are_screened_not_copied():
+    raw = _ct_raw("fusion.json")
+    raw["scan_inputs"][0]["warnings"] = ["status:auto", "something dental-ct says one day"]
+    assert adapters.fusion_geometry(raw)["scan_inputs"][0]["warnings"] == ["status:auto", "unknown_warning"]
+    sf = _ct_raw("planner_scan_frame.json")
+    key = sorted(sf["teeth"])[0]
+    sf["teeth"][key]["limited"] = {"registration": ["low_confidence", "param_pending:fusion_moved_flag", "new words"]}
+    got = adapters.scan_frame_geometry(sf)["teeth"][int(key)]["limited_registration"]
+    assert got == sorted(["low_confidence", "param_pending:fusion_moved_flag", "unknown"])
+    sf["teeth"][key]["limited"] = {"registration": "low_confidence"}
+    with pytest.raises(adapters.Refused):
+        adapters.scan_frame_geometry(sf)
+
+
+def test_the_analysis_says_which_numbers_dental_ct_withholds_and_which_teeth_are_below_the_plane():
+    raw = _ct_raw("analysis.json")
+    eruption = raw["structures"]["eruption"]
+    # dental-ct lists a tooth there with its depth below the occlusal plane; an entry without one is not below it
+    other = next(str(t) for t in sorted(int(f) for f in raw["teeth"]) if str(t) not in eruption)
+    eruption[other] = {"tip_below_plane_mm": None, "status": None}
+    below = sorted(int(f) for f, e in eruption.items() if (e or {}).get("tip_below_plane_mm") is not None)
+    obs = adapters.read_bytes("dental-ct", json.dumps(raw).encode()).fields["observations"]
+    assert obs["teeth_below_plane"] == below and int(other) not in below and below
+    assert obs["numbering_withheld"] == []
+    a, b = (str(t) for t in obs["teeth"][:2])
+    raw["teeth"][a]["not_assessed"] = {"numbering": ["no_class:primary_tooth"]}
+    raw["teeth"][b]["limited"] = {"numbering": ["tooth_out_of_place"]}
+    obs = adapters.read_bytes("dental-ct", json.dumps(raw).encode()).fields["observations"]
+    assert obs["numbering_withheld"] == sorted([int(a), int(b)])

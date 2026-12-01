@@ -44,6 +44,32 @@ def test_vocabularies_equal_the_schema_enums():
     assert set(vocab.MODALITY_OF_KIND.values()) <= set(vocab.MODALITIES)
 
 
+def test_the_phase_2_vocabularies_equal_the_schema_enums():
+    reg = D["registration"]["properties"]
+    tooth = reg["teeth"]["items"]["properties"]
+    assert _enum(D["check"]["properties"]["check"]) == list(vocab.REGISTRATION_CHECKS)
+    assert _enum(D["check"]["properties"]["state"]) == list(vocab.CHECK_STATES)
+    assert _enum(reg["side"]) == list(vocab.SIDE_STATES)
+    assert _enum(reg["marks"]["items"]) == list(vocab.REGISTRATION_MARKS)
+    assert _enum(reg["identity"]) == list(vocab.IDENTITY_STATES)
+    assert _enum(tooth["state"]) == list(vocab.TOOTH_STATES)
+    assert _enum(tooth["reasons"]["items"]) == list(vocab.TOOTH_REASONS)
+    assert _enum(tooth["marks"]["items"]) == list(vocab.TOOTH_MARKS)
+    assert _enum(tooth["level"]) == list(vocab.LEVELS)
+    link = D["link"]["properties"]
+    assert _enum(link["side"]) == list(vocab.LINK_SIDES)
+    assert _enum(link["reasons"]["items"]) == list(vocab.LINK_REASONS)
+    assert _enum(link["identity"]) == list(vocab.IDENTITY_STATES)
+    assert _enum(link["level"]) == list(vocab.LEVELS)
+    frame = D["frame"]["properties"]
+    assert _enum(frame["kind"]) == list(vocab.FRAME_KINDS)
+    assert _enum(frame["state"]) == list(vocab.FRAME_STATES)
+    assert _enum(frame["system"]) == list(vocab.NAMED_SYSTEMS)
+    assert _enum(frame["convention"]) == list(vocab.FRAME_CONVENTIONS)
+    given = D["module_result"]["properties"]["given"]["oneOf"][1]["items"]["properties"]
+    assert _enum(given["role"]) == list(vocab.GIVEN_ROLES)
+
+
 def test_the_schema_refuses_unknown_fields_everywhere():
     """PLT-CASE-01: every object of the schema is closed."""
     open_objects = []

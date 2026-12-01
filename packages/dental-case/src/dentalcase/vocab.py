@@ -88,19 +88,24 @@ GIVEN_ROLES = ("cbct", "cbct_labels", "cbct_record", "scan_mesh", "scan_document
 # Phase 2: one coordinate system (registration.py; docs/phase2.md). Every value has a glossary term.
 LEVELS = ("geometric", "approximate", "semantic")       # frames.LEVELS: from the best to the worst (brief 5.3)
 REGISTRATION_CHECKS = ("common_teeth", "scan_document", "scan_hashes", "mirror_excluded", "cbct_side", "residual",
-                       "identity", "arithmetic")
+                       "identity", "time", "arithmetic")
 CHECK_STATES = ("passed", "failed", "not_assessed")
-SIDE_STATES = ("agrees", "laterality_conflict", "mirror_not_excluded", "laterality_not_cross_checked")
+# brief 5.4: a contradiction of the sides blocks; no asymmetric feature both studies show (or no arbiter whose side its
+# own module confirms) is `laterality_not_cross_checked`; `mirror_not_excluded` is a mark of the pair beside it
+SIDE_STATES = ("agrees", "laterality_conflict", "laterality_not_cross_checked")
+REGISTRATION_MARKS = ("mirror_not_excluded",)
 IDENTITY_STATES = ("consistent", "pair_inconsistent", "not_assessed")
 TOOTH_STATES = ("placed", "not_registered")
-TOOTH_REASONS = ("crown_fit", "crown_on_other_tooth", "not_in_cbct", "module_flag_unknown", "no_tooth_transform")
-TOOTH_MARKS = ("moved",)
+TOOTH_REASONS = ("crown_fit", "crown_on_other_tooth", "crown_on_no_tooth", "not_in_cbct", "module_flag_unknown",
+                 "no_tooth_transform", "numbering_withheld")
+TOOTH_MARKS = ("moved", "limited_by_module")
 LINK_REASONS = ("semantic_in_v1", "not_implemented_in_this_version", "no_registration", "patient_frame_not_defined",
                 "patient_frame_ambiguous", "side_not_confirmed", "other_cbct_defines_patient_frame",
-                "occlusion_not_verified", "scan_frames_ambiguous")
+                "occlusion_not_verified", "scan_frames_ambiguous", "pair_inconsistent", "laterality_conflict",
+                "awaiting_clinician", "contradiction_unresolved", "no_result")
 LINK_SIDES = ("confirmed", "not_confirmed") + SIDE_STATES
 FRAME_KINDS = ("study", "scan", "canonical_arch", "patient", "named_system")
-FRAME_STATES = ("defined", "not_defined", "ambiguous", "not_available")
+FRAME_STATES = ("defined", "not_defined", "ambiguous", "not_available", "not_settled")
 NAMED_SYSTEMS = ("occlusal_plane", "frankfort_horizontal", "natural_head_position", "ceph_reference_3d")
 FRAME_CONVENTIONS = ("lps", "scan_as_exported", "seg_canonical_upper", "seg_canonical_lower")
 # Why the platform did not accept a module's file (the adapters and the profile).
@@ -142,7 +147,8 @@ GLOSSARY_PREFIX = {
     "ASSESSMENTS": "", "REJECTION_CODES": "rejection_", "PROFILES": "profile_", "WITHHOLDS": "withholds_",
     "STEP_STATES": "step_", "STEP_REASONS": "step_reason_", "INTAKE_REASONS": "intake_reason_",
     "INTAKE_FATES": "fate_", "LEVELS": "level_", "REGISTRATION_CHECKS": "check_", "CHECK_STATES": "check_state_",
-    "SIDE_STATES": "side_", "IDENTITY_STATES": "identity_", "TOOTH_STATES": "tooth_state_",
+    "SIDE_STATES": "side_", "REGISTRATION_MARKS": "mark_", "IDENTITY_STATES": "identity_",
+    "TOOTH_STATES": "tooth_state_",
     "TOOTH_REASONS": "tooth_reason_", "TOOTH_MARKS": "tooth_mark_", "LINK_REASONS": "link_reason_",
     "LINK_SIDES": "link_side_", "FRAME_KINDS": "frame_kind_", "FRAME_STATES": "frame_state_",
     "NAMED_SYSTEMS": "system_",

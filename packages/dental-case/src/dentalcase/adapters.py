@@ -271,7 +271,12 @@ def _seg(doc: dict) -> _Out:
     o.set("laterality", {"source_status": side + [code("frames.side_table_version", table)], "side_confirmed": None})
     o.nulls["laterality.side_confirmed"] = {"reason": "not_provided_by_module", "codes": ["dental-seg/2.0"]}
     o.set("module_dates", [])           # the scan's day is in the anonymiser's manifest.csv
-    obs = {"jaw": doc["jaw"], "mesh_welded": bool((doc.get("mesh") or {}).get("welded")),
+    mesh = doc.get("mesh") or {}
+    obs = {"jaw": doc["jaw"], "mesh_welded": bool(mesh.get("welded")),
+           # millimetres as dental-seg itself detected them, at scale 1 (brief 5.3: «одиниці — мм»)
+           "units_mm": mesh.get("units_detected") == "mm" and mesh.get("scale_to_mm") in (1, 1.0)
+           and mesh.get("rescaled") is not True,
+           "mesh_format": mesh.get("format") if mesh.get("format") in ("stl", "ply", "obj", "off", "3mf") else "other",
            "mirror_flags": sorted({f["code"] for f in flags if f["code"] in SEG_MIRROR_FLAGS}),
            "orientation_settled": orient.get("uncertain") is False and orient.get("cues_agree") is not False}
     teeth = sorted({t["fdi"] for t in doc["teeth"] if isinstance(t, dict) and _tooth(t.get("fdi"))})
@@ -413,7 +418,7 @@ def _ct(doc: dict) -> _Out:
     elif fmt == "ct_fusion.v0.2":
         jaws = []
         for jaw in ("upper", "lower"):
-            part = doc[jaw]
+            part = doc.get(jaw)
             if part is None:
                 continue
             if not isinstance(part, dict):
@@ -422,6 +427,9 @@ def _ct(doc: dict) -> _Out:
             if "error" in part:
                 blocks.append(code(f"{jaw}.error", "present"))
             blocks += [code(f"{jaw}.numbering_disagreements", str(d)) for d in part.get("numbering_disagreements", [])]
+        # the quadrants whose numbers dental-ct withholds (an adult with a sign, rule 3.6): their teeth are not
+        # registered by number (its scan-frame file leaves them out)
+        blocks += [code("numbering_not_assessed", seg) for seg in _segments(doc.get("numbering_not_assessed"))]
         o.set("whole_result_blocked", not jaws or all(code(f"{j}.error", "present") in blocks for j in jaws))
     elif doc.get("status") == "not_assessable":
         o.set("whole_result_blocked", True)
@@ -449,6 +457,10 @@ def _ct(doc: dict) -> _Out:
             obs[name] = inputs[name]
     if fmt == "ct_analysis.v0.2":
         obs["teeth"] = _teeth_keys(doc["teeth"], "teeth")
+        # the teeth whose numbers dental-ct does not assess or limits (its rule 3.6 for a quadrant with a sign)
+        obs["numbering_withheld"] = [t for t in obs["teeth"] if "numbering" in (
+            (doc["teeth"][str(t)] or {}).get("not_assessed") or {}) or "numbering" in (
+            (doc["teeth"][str(t)] or {}).get("limited") or {})]
         eruption = ((doc.get("structures") or {}).get("eruption") or {})
         obs["teeth_below_plane"] = [t for t in _teeth_keys(eruption, "structures.eruption")
                                     if (eruption.get(str(t)) or {}).get("tip_below_plane_mm") is not None]
@@ -460,6 +472,7 @@ def _ct(doc: dict) -> _Out:
                                   for t in obs["teeth"] if (doc["teeth"][str(t)] or {}).get("crown_center") is not None}
     elif fmt == "ct_fusion.v0.2":
         fusion_geometry(doc)            # a transform that is not rigid refuses the file here
+        obs["jaws"] = sorted(j for j in ("upper", "lower") if isinstance(doc.get(j), dict))
     elif fmt == "planner_scan_frame.v1" or (fmt == "planner_export.v1" and doc.get("coordinate_system") == SCAN_FRAME):
         scan_frame_geometry(doc)        # likewise
     elif fmt == "planner_export.v1" and doc.get("teeth") is not None:
@@ -678,6 +691,25 @@ def _ints(v, where: str) -> list[int]:
     return sorted(v)
 
 
+# dental-ct's warning codes of a scan input (fusion.SCAN_WARNINGS): any other text is kept as `unknown_warning`,
+# never as written (it could carry anything) and never as a crash
+SCAN_WARNINGS = ("no_document", "status:auto", "status:draft", "status_unknown", "orientation_uncertain",
+                 "seg_possibly_mirrored", "crowns_without_faces")
+# dental-ct's codes of a tooth's limited registration in the scan's frame (fusion.export_scan_frame)
+LIMITED = ("low_confidence", "possibly_mirrored", "handedness_undetermined")
+_PENDING = re.compile(r"^param_pending:[a-z][a-z0-9_]{0,63}$")
+
+
+def _segments(v) -> list[str]:
+    """dental-ct's quadrants in words (qa.dentition.segment_of: `lower_right`)."""
+    if v is None:
+        return []
+    ok = {f"{j}_{s}" for j in ("upper", "lower") for s in ("left", "right")}
+    if not isinstance(v, list) or not all(x in ok for x in v):
+        raise Refused("schema_invalid", "numbering_not_assessed")
+    return sorted(set(v))
+
+
 def _scan_entries(entries, where: str) -> list[dict]:
     if not isinstance(entries, list):
         raise Refused("schema_invalid", where)
@@ -697,7 +729,7 @@ def _scan_entries(entries, where: str) -> list[dict]:
         if not isinstance(warnings, list) or not all(isinstance(w, str) for w in warnings):
             raise Refused("schema_invalid", f"{where}.warnings")
         out.append({"files_sha256": sorted(files), "documents": sorted(docs, key=lambda d: d["sha256"]),
-                    "warnings": sorted(set(warnings))})
+                    "warnings": sorted({w if w in SCAN_WARNINGS else "unknown_warning" for w in warnings})})
     return out
 
 
@@ -759,7 +791,8 @@ def fusion_geometry(doc: dict) -> dict:
                          "state": hand["state"], "possibly_mirrored": hand.get("possibly_mirrored") is True,
                          "dental_seg_flag": hand.get("dental_seg_flag") is True},
                      "teeth": teeth}
-    return {"scan_inputs": entries, "scan_inputs_files": sorted(e["files_sha256"] for e in entries), "jaws": jaws}
+    return {"scan_inputs": entries, "scan_inputs_files": sorted(e["files_sha256"] for e in entries), "jaws": jaws,
+            "withheld_segments": _segments(doc.get("numbering_not_assessed"))}
 
 
 def _tooth_points(t: dict, where: str) -> dict:
@@ -777,8 +810,14 @@ def scan_frame_geometry(doc: dict) -> dict:
     teeth = {}
     for k in _teeth_keys(doc.get("teeth") or {}, "teeth"):
         t = doc["teeth"][str(k)]
+        reg = ((t.get("limited") or {}).get("registration")) or []
+        if not isinstance(reg, list):
+            raise Refused("schema_invalid", "teeth.limited.registration")
         teeth[k] = {"transform_cbct_to_scan": _rigid(t["transform_cbct_to_scan"], "teeth.transform_cbct_to_scan"),
-                    "points": _tooth_points(t, "teeth")}
+                    "points": _tooth_points(t, "teeth"),
+                    # what dental-ct limits of the tooth's registration in the scan's frame (low confidence, ...)
+                    "limited_registration": sorted({x if x in LIMITED or (isinstance(x, str) and _PENDING.match(x))
+                                                    else "unknown" for x in reg})}
     return {"scan_inputs": sorted(e["files_sha256"] for e in entries), "teeth": teeth}
 
 

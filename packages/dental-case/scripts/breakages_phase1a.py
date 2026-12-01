@@ -16,7 +16,7 @@ M = [
   'on_result += [f"{r[\'result_id\']}:{c}" for r in good for c in (r["module_contradictions"] or [])]', 'pass'),
  ("identifier screening off", "adapters.py",
   '    if not _REF.match(text) or suspect(text):\n        raise Refused("identifier_suspect", where)', '    pass'),
- ("derived checks off", "case.py", '    if derived and not out:\n        out += derived_problems(doc)', '    pass'),
+ ("derived checks off", "case.py", '    if derived and not out:\n        out += derived_problems(doc, params)', '    pass'),
  ("synthetic-only rule ignored", "capabilities.py", 'if row.get("available_only_synthetic"):', 'if False:'),
  ("labels renumbered from the scan accepted", "adapters.py",
   '    if (prov.get("inputs") or {}).get("labels_renumbered_from_scan"):', '    if False:'),

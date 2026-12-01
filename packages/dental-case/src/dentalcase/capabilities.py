@@ -243,7 +243,7 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
         on_result = [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
                      if c["withholds"] == "result" and set(c["sources"]) & ids]
         on_result += [f"{r['result_id']}:{c}" for r in good for c in (r["module_contradictions"] or [])]
-        if "cbct_fusion" in row["kinds"]:       # a contradiction across a registration withholds the merged output
+        if row.get("reads_links"):       # a contradiction across a registration withholds what reads the links
             on_result += [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
                           if c["withholds"] == "link" and set(c["sources"]) & ids]
         if on_result:
@@ -261,18 +261,13 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
                          if c["withholds"] == "numbers" and set(c["sources"]) & ids]
         limits, levels = [], set()
         if "cbct_fusion" in row["kinds"]:
-            # the registration of each jaw (phase 2): what keeps it from the geometric level, in the platform's codes
-            for reg in doc["registrations"]:
-                if reg["result_id"] not in ids:
-                    continue
-                levels.add(reg["level"])
-                rid = f"registration={reg['registration_id']}"
-                if reg["level"] != "geometric":
-                    limits.append(f"{rid}:level={reg['level']}")
-                if reg["side"] != "agrees":
-                    limits.append(f"{rid}:side={reg['side']}")
-                if reg["identity"] != "consistent":
-                    limits.append(f"{rid}:identity={reg['identity']}")
+            # the registration of each jaw (phase 2): the jaws the avatar places, what keeps each from the geometric
+            # level, and why each other one is not placed, in the platform's codes; with no jaw placed, nothing of
+            # the merge is shown
+            limits, levels, why_not = _registration_limits(doc, ids)
+            if why_not is not None:
+                out.append(_not(row, why_not, *limits))
+                continue
         validation = _strictest_validation([validation_of[(r["module"], r["module_version"] or "unknown")]
                                             for r in good])
         mode = "clinical" if all(r["mode"] == "clinical" for r in good) else "research"
@@ -297,6 +292,49 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
                     "module_blocks": sorted({f"{r['result_id']}:{b}" for r in good for b in r["module_blocks"]}),
                     "platform_blocks": withheld + limits, "notices": notices})
     return out
+
+
+def _registration_limits(doc: dict, ids: set) -> tuple[list[str], set, str | None]:
+    """(codes, levels of the placed jaws, why nothing is shown or None) of the registrations of the fusions `ids`. A
+    placed jaw short of the geometric level is `level=`; a geometric jaw with teeth capped below it (dental-ct limits
+    their registration, or finds their position different) `teeth_approximate=`; teeth «не суміщено»
+    `teeth_not_registered=`; a jaw not placed `link=` with its link's reasons. Nothing placed: the merge is not shown
+    - `contradiction_unresolved` when a contradiction stops a link, `awaiting_clinician` when a link waits for the
+    clinician or the modules contradict the pair, else `data_missing` (no transform, no patient frame: the codes
+    say which)."""
+    regs = sorted((r for r in doc["registrations"] if r["result_id"] in ids), key=lambda r: r["registration_id"])
+    placed = {x["path"][0]: x for x in doc["links"] if x["path"]}
+    scan_links = {x["link_id"]: x for x in doc["links"]}
+    codes, levels, stopped = [], set(), set()
+    for reg in regs:
+        rid = f"registration={reg['registration_id']}"
+        link = placed.get(reg["transform_id"])
+        if link is None:
+            if reg["transform_id"] is None:
+                why = ["transform_null"]
+            else:
+                own = scan_links.get(f"scan:{reg['scan_study']}:{reg['jaw']}") or {"reasons": [], "path": []}
+                why = own["reasons"] if not own["path"] else ["placed_by_another_registration"]
+                stopped |= set(own["reasons"])
+            codes += [f"{rid}:link={w}" for w in why]
+            continue
+        levels.add(link["level"])
+        if link["level"] != "geometric":
+            codes.append(f"{rid}:level={link['level']}")
+        capped = sum(t["state"] == "placed" and t["level"] != link["level"] for t in reg["teeth"])
+        if capped:
+            codes.append(f"{rid}:teeth_approximate={capped}")
+            levels.add("approximate")
+        apart = sum(t["state"] == "not_registered" for t in reg["teeth"])
+        if apart:
+            codes.append(f"{rid}:teeth_not_registered={apart}")
+    if levels:
+        return codes, levels, None
+    if "contradiction_unresolved" in stopped:
+        return codes, levels, "contradiction_unresolved"
+    if stopped & {"awaiting_clinician", "pair_inconsistent", "laterality_conflict"}:
+        return codes, levels, "awaiting_clinician"
+    return codes, levels, "data_missing"
 
 
 def _not(row: dict, reason: str, *codes: str) -> dict:
