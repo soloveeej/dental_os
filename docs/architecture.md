@@ -191,7 +191,13 @@ module's original.
   dental-ct's transforms as written and derives the levels of its links, comparing no number dental-ct withholds and
   no tooth out of what dental-ct's inventory assesses, and taking no pair for one patient while its crown fit is not
   assessed - with the shipped parameters, which set no bound, every pair waits for the clinician
-  (`packages/dental-case/docs/phase2.md`). Its decisions and requirements: `packages/dental-case/docs/`.
+  (`packages/dental-case/docs/phase2.md`). From phase 3 (01.12.2026) the study step also runs dental-ct's own `meshes`
+  (one surface per structure, none of a canal) and keeps its reports, which the case names by sha256 as files for
+  display; `dentalcase serve` serves the case on 127.0.0.1 to `apps/patient-viewer`, lists what the case waits for
+  with each module's own tool (the confirmation queue), and takes the clinician's decisions of the platform's level -
+  a pair's identity and side, whether a result is used - one at a time, after their evidence, into a hash-chained
+  journal; a module's own confirmation stays the module's tool's (`packages/dental-case/docs/phase3.md`). Its
+  decisions and requirements: `packages/dental-case/docs/`.
 
 ## Data and weights
 
