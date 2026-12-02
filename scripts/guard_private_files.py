@@ -83,19 +83,24 @@ FACE_SURFACE_HEADER = re.compile(rb"ply\nformat binary_little_endian 1\.0\neleme
                                  rb"element face [1-9][0-9]{0,9}\nproperty list uchar int vertex_indices\nend_header\n")
 ROOT = Path(__file__).resolve().parents[1]
 FACE_FIXTURE_INDEX = "packages/dental-case/tests/data/modules/fixtures.json"
-
-
-def synthetic_face_surfaces(root: Path = ROOT) -> set[str]:
-    """The sha256 of every surface of the synthetic head the fixtures index lists (none when it cannot be read)."""
-    try:
-        files = json.loads((root / FACE_FIXTURE_INDEX).read_text(encoding="utf-8"))["files"]
-        return {e["sha256"] for e in files if e["module"] == "dental-face" and e["file"].endswith(".ply")}
-    except (OSError, ValueError, KeyError, TypeError):
-        return set()
+# The only face surfaces git holds: the synthetic head's (`dentalface phantom --step 6 --case-id SYNTHPT1`), each by
+# its path and its sha256 - written here, not read from a list. A surface let through because a list names it would
+# pass together with its own new line in that list, in one commit (the review of platform phase 4, R4-15): a new
+# synthetic surface needs a change of this guard, which a person reads. tests/test_face_surfaces.py makes the head
+# again and holds these lines, the fixtures index and the files to one another.
+SYNTHETIC_FACE_SURFACES = {
+    "packages/dental-case/tests/data/modules/dental-face/rest/face.ply":
+        "a7c32e6a36f1d62420734b01915349f897da6dd43014ca6e1396047a36e22219",
+    "packages/dental-case/tests/data/modules/dental-face/retractor/face.ply":
+        "5c97cf1cfbc4b07158ee10c881bf0fe3e7bb62922c65e1523196d6390a123be7",
+    "packages/dental-case/tests/data/modules/dental-face/smile/face.ply":
+        "b773689145dfbf7a7ac9d6508deb71b348271812f59d40da01ed7ec288ad524b",
+}
 
 
 def check_face_surface(path_str: str, root: Path = ROOT) -> str | None:
-    """A reason when the file *path_str* is a face scan's surface that is not one of the synthetic head's."""
+    """A reason when the file *path_str* is a face scan's surface that is not one of the synthetic head's: let
+    through only at its own path under *root* (the repository) and with its own sha256."""
     try:
         with open(path_str, "rb") as fh:
             if not FACE_SURFACE_HEADER.match(fh.read(512)):
@@ -104,11 +109,15 @@ def check_face_surface(path_str: str, root: Path = ROOT) -> str | None:
             digest = hashlib.sha256(fh.read()).hexdigest()
     except OSError:
         return None
-    if digest in synthetic_face_surfaces(root):
+    try:
+        where = Path(path_str).resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        where = None
+    if where is not None and SYNTHETIC_FACE_SURFACES.get(where) == digest:
         return None
     return (f"{PurePosixPath(path_str.replace(chr(92), '/'))}: a face scan's surface (dental-face's own file) - a "
-            f"face is a biometric identifier and never enters git; only the synthetic head's surfaces listed in "
-            f"{FACE_FIXTURE_INDEX} are fixtures")
+            f"face is a biometric identifier and never enters git; only the synthetic head's three surfaces are "
+            f"fixtures, each at its own path with its own sha256 (SYNTHETIC_FACE_SURFACES in this guard)")
 
 
 def content_findings(text: str) -> list[tuple[int, str]]:

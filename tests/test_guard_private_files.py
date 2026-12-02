@@ -198,10 +198,17 @@ def test_a_face_surface_is_refused_wherever_it_lies_and_whatever_its_name(tmp_pa
 
 
 def test_the_synthetic_heads_surfaces_are_the_only_face_surfaces_let_through(tmp_path):
+    """Each of the three by its own path and its own sha256, written in the guard itself; the fixtures index lists
+    the same three."""
+    import json
+    import shutil
+
     index = guard.ROOT / guard.FACE_FIXTURE_INDEX
-    listed = [e for e in __import__("json").loads(index.read_text(encoding="utf-8"))["files"]
+    listed = [e for e in json.loads(index.read_text(encoding="utf-8"))["files"]
               if e["module"] == "dental-face" and e["file"].endswith(".ply")]
-    assert len(listed) == 3 and guard.synthetic_face_surfaces() == {e["sha256"] for e in listed}
+    base = index.parent.relative_to(guard.ROOT).as_posix()
+    assert len(listed) == 3
+    assert {f"{base}/{e['file']}": e["sha256"] for e in listed} == guard.SYNTHETIC_FACE_SURFACES
     for e in listed:
         f = index.parent / e["file"]
         assert guard.check(str(f)) is None, e["file"]
@@ -212,6 +219,38 @@ def test_the_synthetic_heads_surfaces_are_the_only_face_surfaces_let_through(tmp
         changed.parent.mkdir(parents=True, exist_ok=True)
         changed.write_bytes(bytes(raw))
         assert guard.check(str(changed))
-    # without the index nothing is let through
-    assert guard.synthetic_face_surfaces(tmp_path) == set()
+        # the same bytes at another path of the repository: a copy of a fixture is no fixture
+        assert guard.check_face_surface(str(f), root=guard.ROOT) is None
+        copy = tmp_path / "copy.ply"
+        shutil.copyfile(f, copy)
+        assert guard.check(str(copy)) and guard.check_face_surface(str(copy), root=tmp_path)
+    # the same file under another root is not at its own path
     assert guard.check_face_surface(str(index.parent / listed[0]["file"]), root=tmp_path)
+
+
+def test_a_new_face_surface_does_not_pass_by_listing_itself(tmp_path):
+    """The review of phase 4, R4-15: a surface added to the fixtures index in the same commit is still refused -
+    the guard reads no list a commit can change; it holds the three surfaces itself."""
+    import json
+    import shutil
+
+    index = guard.ROOT / guard.FACE_FIXTURE_INDEX
+    root = tmp_path / "repo"
+    data = root / index.parent.relative_to(guard.ROOT)
+    shutil.copytree(index.parent / "dental-face", data / "dental-face")
+    record = json.loads(index.read_text(encoding="utf-8"))
+    kept = data / "dental-face" / "rest" / "face.ply"
+    assert guard.check_face_surface(str(kept), root=root) is None
+    new = data / "dental-face" / "a_person" / "face.ply"
+    new.parent.mkdir()
+    raw = bytearray(kept.read_bytes())
+    raw[-9] ^= 1                                   # another surface
+    new.write_bytes(bytes(raw))
+    record["files"].append({"module": "dental-face", "file": "dental-face/a_person/face.ply",
+                            "sha256": __import__("hashlib").sha256(bytes(raw)).hexdigest(), "how": "x",
+                            "variant": "x"})
+    (data / "fixtures.json").write_text(json.dumps(record), encoding="utf-8")
+    assert guard.check_face_surface(str(new), root=root)
+    # nor by taking a fixture's place: the path is the fixture's, the bytes are not
+    kept.write_bytes(bytes(raw))
+    assert guard.check_face_surface(str(kept), root=root)

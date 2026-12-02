@@ -808,7 +808,7 @@ provides-extras = ["train", "mesh", "dev"]
 
 [[package]]
 name = "dental-face"
-version = "0.1.0.dev0"
+version = "0.1.0.dev1"
 source = { editable = "packages/dental-face" }
 dependencies = [
     { name = "jsonschema" },

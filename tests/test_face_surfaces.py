@@ -4,7 +4,8 @@ A face is a biometric identifier that is never de-identified: no person's face s
 face scan are surfaces of dental-face's synthetic head - a parametric surface, made by `dentalface phantom`. These
 tests hold that together:
   * every file of the repository that is in dental-face's own surface format - tracked or not yet, whatever its
-    name - is listed in dental-case's fixtures index with its sha256;
+    name - is listed in dental-case's fixtures index with its sha256, and written in the guard itself by its path
+    and that sha256 (the guard reads no list a commit could change together with a surface);
   * each listed surface is the head `dentalface phantom` makes now, with the options the index records: the same
     bytes, or (another platform's arithmetic) the same triangles and the same points within a micrometre;
   * the header the guard, the platform and the viewer take as dental-face's surface is dental-face's own.
@@ -73,6 +74,7 @@ def test_every_face_surface_of_the_repository_is_a_listed_fixture():
     for digest, name in found.items():
         assert name == f"{INDEX.parent.relative_to(ROOT).as_posix()}/{listed[digest]}"
         assert guard.check(str(ROOT / name)) is None
+    assert guard.SYNTHETIC_FACE_SURFACES == {name: digest for digest, name in found.items()}
 
 
 @pytest.fixture(scope="module")

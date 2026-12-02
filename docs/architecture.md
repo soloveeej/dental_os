@@ -17,7 +17,7 @@ are changed in one place together with every consumer.
 | `packages/dental-plan` | — | **Planned.** Blocks 3–6: target setup, staging, biomechanical validation, export/QA; no torch | — |
 | `packages/dental-photo` | `photoanalysis` / `photoanalysis` | Intraoral/extraoral photo analysis, MVP stage 1 (project name `photo-analysis`; spec and state in the project doc `claude/photo-analysis.md`) | `photo-analysis-mvp-v0.1.0.zip` (30.10.2026), snapshot (no history existed), imported 17.11.2026; outside the uv workspace (Environments) |
 | `packages/dental-case` | `dentalcase` / — | Digital patient platform (working name «Цифровий пацієнт»), research use only: one case document over the outputs of the modules — intake, read-only adapters, coordinate frames and transforms, identity / side / time checks, contradictions, validation state, orchestrator, review queue, API. Reads module outputs as files, imports no module code. State in `packages/dental-case/docs/STATUS.md` | new, 25.11.2026 (the user's decision of that day, step 0b of the platform brief) |
-| `packages/dental-face` | `dentalface` / `dentalface` | 3D face scan (platform phase 4, research use only): geometry-only import of an STL, OBJ or PLY with a declared state, the scale never assumed, counted quality facts, registration with the upper jaw's scan by the teeth and between states within a region named from a source; a synthetic head for the tests. Local only (dental-ct R-FUS-07, R-ANON-02): no network code, no pod script, no scan in git. State in its `README.md` | new, 01.12.2026 |
+| `packages/dental-face` | `dentalface` / `dentalface` | 3D face scan (platform phase 4, research use only): geometry-only import of an STL, OBJ or PLY with a declared state - registered in the clinic's shared ID table (`dentalface import --ids`), the scale never assumed (a calibration is a clinician's declaration, with the file's unit), counted quality facts, registration with the upper jaw's scan by the teeth and between states within a region named from a source, whose size it reports; a synthetic head for the tests. Local only (dental-ct R-FUS-07, R-ANON-02): no network code, no pod script, no scan in git. State in its `README.md` | new, 01.12.2026 |
 | `apps/patient-viewer` | — / — | The viewer of a case (platform phase 3, research use only): a static page and a bundled three.js (MIT) that `dentalcase serve` serves on 127.0.0.1 - the 3D scene of the reference CBCT, the modules' caveats, the confirmation queue, the clinician's decisions; later the lenses and the target state. Reads only what the server gives (the case document, its files by sha256); computes no measurement. `apps/patient-viewer/README.md` | new, 01.12.2026 |
 | `apps/` (rest) | — | **Planned.** Web tools: the labeler (today `packages/dental-seg/tools/labeler.html`), the planner UI | — |
 
@@ -99,9 +99,9 @@ module's original.
   P2-06).
 - **Case IDs** — one pseudonymous table shared by all modules (`ids.csv`: `anon_id, jaw, case,
   source, sha256, anonymized_at, anchor_date`; one row per anonymised file, `jaw` = its tag: `upper`,
-  `lower2`, `cbct`, `ceph2`, `photo2` …). The private tables (`scans_private.csv`, `cbct_private.csv`,
-  `ceph_private.csv`, `photos_private.csv`, any `*mapping*.csv`) never leave the clinic Mac and are blocked from
-  the repository by `.gitignore` and `scripts/guard_private_files.py`.
+  `lower2`, `cbct`, `ceph2`, `photo2`, `face2` …). The private tables (`scans_private.csv`, `cbct_private.csv`,
+  `ceph_private.csv`, `photos_private.csv`, `faces_private.csv`, any `*mapping*.csv`) never leave the clinic Mac
+  and are blocked from the repository by `.gitignore` and `scripts/guard_private_files.py`.
 - **Anchor date** (R-ANON-07, the user's decision of 08.11.2026) — every module counts a study's days
   from one date per patient, so that the interval between a scan, a CBCT and a cephalogram is right
   whichever module wrote them and in whatever order the archives arrive:
@@ -114,8 +114,9 @@ module's original.
     and never edited or moved;
   - `days_from_anchor` = study date − anchor in whole days: negative for an older study found later,
     empty without a date. Outputs: `manifest.csv` (scans), `manifest_cbct.csv` and the volume
-    sidecar `ct_volume.v3` (CBCT), `manifest_ceph.csv` (cephalograms), `manifest_photo.csv` (photos). The
-    anchor date itself stays in `ids.csv`, in the clinic;
+    sidecar `ct_volume.v3` (CBCT), `manifest_ceph.csv` (cephalograms), `manifest_photo.csv` (photos),
+    `manifest_face.csv` and each `face_scan.json` (face scans). The anchor date itself stays in `ids.csv`, in the
+    clinic;
   - an anchor row without a readable date or ID, two different anchors of one patient, or an anchor
     date on a file row stop every module before it writes anything;
   - one run at a time writes `ids.csv`: every tool holds `ids.csv.lock` next to the table for its
@@ -136,14 +137,23 @@ module's original.
     rules before the decisions of 08.11.2026 evening) are refused by every reader until `dentalct
     migrate` rewrites them in the clinic; a table without the `anchor_date` column gets it once;
   - each package keeps its own copy of these rules (files only, no imports); the repository test
-    `tests/test_anchor_contract.py` holds the copies to the same results and checks the intervals of
-    one patient anonymised by the four modules separately (dental-photo's standalone `photoanalysis/deid.py`
-    is loaded by its path: the package is outside the workspace).
+    `tests/test_anchor_contract.py` holds the five copies to the same results and checks the intervals of
+    one patient whose studies the five modules registered separately (dental-photo's standalone
+    `photoanalysis/deid.py` is loaded by its path: the package is outside the workspace).
   - `dental-photo` joined on 25.11.2026 (photo audit P2-01): `photoanalysis import` de-identifies the clinic's
     photos into the share folder (`<ID>_photo.jpg`, `photo2` …; JPEG data kept bit for bit, metadata replaced by
     the orientation and technical tags) with `manifest_photo.csv`, and its result counts `days_from_anchor`
     (schema 1.2.0). `dental-tmj-mri` does not use `ids.csv` or the anchor yet (tmj audit P2-06): until it does,
     the platform gives its studies no date (`null` with a reason).
+  - `dental-face` joined on 02.12.2026 (the platform's brief 4.4; the review of platform phase 4, R4-06):
+    `dentalface import --ids IDS --case NAME [--date DAY]` takes the patient's ID by the case's name (or issues
+    one), gives the scan a tag (`face`, `face2` …), counts the day the person gives - a mesh holds no date - from
+    the patient's anchor, and writes `<ID>_<tag>/face_scan.json` and `face.ply` with `manifest_face.csv`; only the
+    days are written beside the scan. A face is never de-identified: unlike the other modules' outputs, what this
+    import writes is no share folder - it stays on the clinic computer like the tables. An id typed by hand is the
+    synthetic path's alone (`--synthetic`, for the phantom's files). The platform takes a dental-face result only
+    under the case's own pseudonym; the same comparison for the other modules' results is not built yet (the
+    platform's phase 7; its decision Д-117).
 - **Cephalogram** (`dental-ceph`) — input: the landmark file `<ID>_<image>_landmarks.json`
   (`packages/dental-ceph/src/dentalceph/schema/landmarks.schema.json`), whose points a person places in the
   annotator; output: `ceph/<ID>_<image>.json` (`ceph.schema.json`, schema_version 1.21: measurements with a status
@@ -204,11 +214,14 @@ module's original.
   module's commands. The same test holds the copies of dental-face's two result schemas, the header of its surface
   file in every place that reads it (the platform, the viewer, the guard), what its commands write now, and the
   commands the queue names. The platform reads the module's rigid matrix as written and its scale as a number
-  apart, never assumes millimetres (a face scan's scale is verified only by a calibration declared at import or by
-  the teeth within the platform's tolerance - unset in the shipped parameters), concludes nothing on who a person
-  is from a face, and places a face scan only through the upper jaw of a scan that is itself placed
-  (`packages/dental-case/docs/phase4.md`). `dentalcase serve` gives a face scan's surface to the clinician and the
-  assistant only. Its decisions and requirements: `packages/dental-case/docs/`.
+  apart, never assumes millimetres (a face scan's scale is verified by the teeth - within the platform's tolerance,
+  unset in the shipped parameters, and only of a pair the clinician confirmed - or by a calibration a clinician
+  declared at import that the teeth do not leave unconfirmed; four states, decision Д-113), concludes nothing on
+  whose teeth or whose face a scan shows from a fit - no face scan is at the geometric level in this version
+  (Д-112) -, refuses a registration file that contradicts itself and a dental-face result under another pseudonym
+  than the case's, and places a face scan only through the upper jaw of a scan that is itself placed
+  (`packages/dental-case/docs/phase4.md`, sections 4 and 10). `dentalcase serve` gives a face scan's surface to the
+  clinician and the assistant only. Its decisions and requirements: `packages/dental-case/docs/`.
 
 ## Data and weights
 
@@ -238,14 +251,16 @@ dental-tmj-mri examples stay in git as `packages/dental-tmj-mri/examples/images/
 `test_the_committed_examples_are_the_generated_ones` compares the committed files with the generated ones. The guard
 and `.gitignore` let through only a PNG with such a name in that folder.
 
-A face scan (platform phase 4; the platform's decisions Д-97, Д-110). A face is a biometric identifier that is never
-de-identified: no person's face scan enters git. The fixtures of the face scan are surfaces of dental-face's
+A face scan (platform phase 4; the platform's decisions Д-97, Д-110, Д-123). A face is a biometric identifier that is
+never de-identified: no person's face scan enters git. The fixtures of the face scan are surfaces of dental-face's
 synthetic head - a parametric surface, not a person's face - under
-`packages/dental-case/tests/data/modules/dental-face/` (three files, 38-126 KB), listed with their sha256 in
-`packages/dental-case/tests/data/modules/fixtures.json`. The guard refuses any other file in dental-face's surface
-format, whatever its name and wherever it lies; `tests/test_face_surfaces.py` makes the head again with
-`dentalface phantom` and compares every one. A face scan in a scanner's raw format (STL, OBJ, another PLY) is a mesh
-like any other to the guard - refused outside `tests/data/` - so none is ever put there.
+`packages/dental-case/tests/data/modules/dental-face/` (three files, 38-112 KB), listed with their sha256 in
+`packages/dental-case/tests/data/modules/fixtures.json`. The guard holds the three itself, each by its path and its
+sha256 (`SYNTHETIC_FACE_SURFACES` in `scripts/guard_private_files.py`), and refuses any other file in dental-face's
+surface format, whatever its name and wherever it lies - a new surface cannot pass by listing itself;
+`tests/test_face_surfaces.py` makes the head again with `dentalface phantom` and holds the guard, the index and the
+files to one another. A face scan in a scanner's raw format (STL, OBJ, another PLY) is a mesh like any other to the
+guard - refused outside `tests/data/` - so none is ever put there.
 
 Any other model, image or dataset-derived file stays outside git.
 
