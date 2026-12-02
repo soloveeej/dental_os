@@ -1,7 +1,7 @@
 """Drive the viewer in a headless browser and report what it did, as JSON (used by test_in_browser.py).
 
     python3 browser_check.py URL OUT_DIR [--chrome PATH] [--decide [--other URL]] [--schema] [--failed] [--days]
-                             [--stale] [--faces] [--face-refused]
+                             [--stale] [--faces] [--face-refused] [--face-words STUDY]
 
 Needs Playwright for Python and a Chrome or Chromium; it imports nothing of dental_os (the server runs in the test's
 own process). It records every request the page makes and every console error; waits for the 3D view; reads the
@@ -18,7 +18,9 @@ the evidence of the first stop gone stale and reports the answers its form offer
 the first approximate layer on (its caption, the section, the requests made), shows a face scan alone (its caption,
 no side label, the section) and comes back to the avatar (the approximate layer off again); with `--face-refused`,
 turns the first approximate layer on where the surface received is not one the page reads, and reports what the page
-says and that the layer stays off.
+says and that the layer stays off; with `--face-words STUDY`, shows that face scan alone and reports its caption in
+both languages, then opens the evidence of its first pair in the queue and reports, as the page words them, the
+module's values and the platform's outcome of each of the pair's registrations.
 """
 from __future__ import annotations
 
@@ -126,6 +128,7 @@ def _faces(page, report: dict, out: Path, refused: bool) -> None:
     _attr(page, "data-approx", json.dumps([first]))
     time.sleep(1)
     report["on"] = {"approx": json.loads(_attr(page, "data-approx") or "[]"), "caption": _caption(page),
+                    "drawn_as": json.loads(_attr(page, "data-approx-drawn") or "[]"),
                     "section": _section(page), "views_asked": views_asked()[report["before"]["views_asked"]:],
                     "drawn": int(page.get_attribute("body", "data-drawn") or -1),
                     "side_labels_hidden": page.evaluate(
@@ -173,6 +176,39 @@ def _faces(page, report: dict, out: Path, refused: bool) -> None:
     page.screenshot(path=str(out / "back.png"))
 
 
+EVIDENCE_PARTS = """(node) => {
+    const kids = [...node.querySelector('.evidence').children];
+    const h = kids.filter((k) => k.tagName === 'H3').map((k) => kids.indexOf(k));
+    const f = kids.findIndex((k) => k.tagName === 'FORM');
+    const text = (a, b) => kids.slice(a + 1, b).map((k) => k.innerText).join('\\n');
+    return [text(h[0], h[1]), text(h[1], f)];
+}"""
+
+
+def _face_words(page, report: dict, out: Path, key: str) -> None:
+    """The words of one face scan (phase 4, after its review): looked at alone - its caption, in both languages - and,
+    back at the avatar, the evidence of its first pair in the queue: the module's values of each of the pair's
+    registrations, then the platform's outcome of each."""
+    page.select_option("#alone", key)
+    _attr(page, "data-alone", key)
+    _drawn(page, 1)
+    time.sleep(1)
+    report["alone"] = {"key": key, "data_alone": _attr(page, "data-alone"), "caption": _caption(page)}
+    page.click("#lang")
+    report["alone"]["caption_en"] = _caption(page)
+    page.click("#lang")
+    page.screenshot(path=str(out / "face_words_alone.png"))
+    page.select_option("#alone", "")
+    _attr(page, "data-alone", "")
+    _drawn(page, 2)
+    item = page.locator(f'.item[data-item^="platform:face_pair_identity:{key}:"]').first
+    report["item"] = item.get_attribute("data-item")
+    item.locator("button").first.click()
+    item.locator(".evidence form").wait_for(timeout=60000)
+    report["evidence_parts"] = item.evaluate(EVIDENCE_PARTS)
+    page.screenshot(path=str(out / "face_words_evidence.png"))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("url")
@@ -186,6 +222,7 @@ def main(argv=None) -> int:
     ap.add_argument("--stale", action="store_true")
     ap.add_argument("--faces", action="store_true")
     ap.add_argument("--face-refused", action="store_true")
+    ap.add_argument("--face-words", help="a face study's key: its caption alone and the evidence of its pair")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -236,6 +273,11 @@ def main(argv=None) -> int:
         time.sleep(1)
         if a.faces or a.face_refused:
             _faces(page, report, out, refused=a.face_refused)
+            browser.close()
+            print(json.dumps(report))
+            return 0
+        if a.face_words:
+            _face_words(page, report, out, a.face_words)
             browser.close()
             print(json.dumps(report))
             return 0
@@ -304,13 +346,7 @@ def main(argv=None) -> int:
                 const h = [...ev.querySelectorAll(':scope > h3')];
                 return [pos(h[0]), pos(h[1]), pos(ev.querySelector(':scope > form'))];
             }""")
-            report["evidence_parts"] = item.evaluate("""(node) => {
-                const kids = [...node.querySelector('.evidence').children];
-                const h = kids.filter((k) => k.tagName === 'H3').map((k) => kids.indexOf(k));
-                const f = kids.findIndex((k) => k.tagName === 'FORM');
-                const text = (a, b) => kids.slice(a + 1, b).map((k) => k.innerText).join('\\n');
-                return [text(h[0], h[1]), text(h[1], f)];
-            }""")
+            report["evidence_parts"] = item.evaluate(EVIDENCE_PARTS)
             item.locator("input[type=radio]").first.check()
             if a.other:
                 report["other_decision"] = _decide_elsewhere(page, a.other, report["decision_item"])

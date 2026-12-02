@@ -498,7 +498,8 @@ function registrationEvidence(g) {
   const text = (x) => (Array.isArray(x) ? x.map(text).join(":") : x !== null && typeof x === "object"
     ? Object.entries(x).map(([a, b]) => `${a}:${text(b)}`).join("/") : String(x));
   for (const [k, v] of Object.entries(g.module_values || {})) {
-    if (k === "arithmetic" || /sha256$/.test(k)) continue;            // the platform's own check; the files' hashes
+    // the platform's own check; the files' hashes (the hash of the parameters a fit was made with is no file's: shown)
+    if (k === "arithmetic" || (/sha256$/.test(k) && k !== "params_sha256")) continue;
     if (k === "document" && v && typeof v === "object") { values.push(`document.status=${v.status}`); continue; }
     if (Array.isArray(v)) {
       if (withheld && holdsNumber(v)) continue;                       // tooth numbers nobody may use (Д-32)
@@ -530,7 +531,10 @@ function registrationEvidence(g) {
 // The platform's outcome of a registration: its level, identity, side and marks; each check with its state and what it
 // found (its codes); its teeth's states (counted where the numbers are withheld).
 function registrationOutcome(g) {
-  const out = el("div", {}, el("strong", { text: `${registrationId(g)} · ${t("level_" + g.level)}` }), " ",
+  // a face scan's registration that did not hold places nothing: said so, never worded as a layer's level
+  const held = !(g.face_registration_id && g.module_values && g.module_values.registered === false);
+  const out = el("div", {}, el("strong", { text: `${registrationId(g)} · ${held ? t("level_" + g.level)
+    : t("face_registration_not_held")}` }), " ",
     tag(t("identity_" + g.identity)), tag(t("side_" + g.side)), g.marks.map((m) => tag(t("mark_" + m), "warn")));
   const table = el("table", { class: "small" }, el("tr", {}, el("th", { text: t("page_col_what") }),
     el("th", { text: t("page_col_state") }), el("th", { text: t("page_col_detail") })));
@@ -875,13 +879,21 @@ function applyCaption() {
     if (shown.length) words.push(t("approximate_not_for_measurement"));
     shown = shown.concat(state.scene.placed.filter((p) => p.level === "geometric" && layerState("face").visible));
   }
-  // a scale the teeth contradict is said as such; one without a reference, in the glossary's approved words
+  // a scale the teeth contradict is said as such; one a clinician declared and the teeth do not confirm, as such;
+  // one without a reference, in the glossary's approved words - only a verified scale is millimetres
   if (shown.some((x) => x.scale === "mismatch")) words.push(t("face_scale_mismatch"));
+  if (shown.some((x) => x.scale === "declared")) words.push(t("face_scale_declared"));
   if (shown.some((x) => x.scale === "unverified")) words.push(t("scale_unverified"));
   node.textContent = words.join(" · ");
   node.hidden = words.length === 0;
   document.body.dataset.caption = words.join(" · ");                          // the browser test reads these
-  document.body.dataset.approx = JSON.stringify(state.alone || !state.scene ? [] : approximateOn().map((p) => p.study_key));
+  const on = state.alone || !state.scene ? [] : approximateOn();
+  document.body.dataset.approx = JSON.stringify(on.map((p) => p.study_key));
+  // how each approximate layer that is on is drawn: its material's opacity and whether it is drawn as transparent
+  document.body.dataset.approxDrawn = JSON.stringify(on.map((p) => {
+    const m = view.faces[p.study_key];
+    return m ? [m.material.opacity, m.material.transparent, m.visible] : null;
+  }));
   document.body.dataset.alone = state.alone;
 }
 

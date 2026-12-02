@@ -15,11 +15,14 @@ serves on 127.0.0.1. The page shows what the server gives and computes nothing a
 - the face scans (phase 4; brief 5.3, 8): one whose link is approximate is drawn only when the clinician turns its
   layer on - semi-transparent, with «наближено — не для вимірів» on the screen and the section off while it is on,
   off again with every new drawing, nothing of the choice kept; any face scan can be looked at alone, in its own
-  frame («власна система скану — не суміщено»: no side marked, no section); «масштаб не перевірено» or «масштаб не
-  збігається із зубами» stands on the screen with either while it is so. The page reads exactly the surface file
-  dental-face writes and no other format; a file it cannot read is not drawn, and the page says why. A face is
-  shown to the clinician and the assistant only: for another role the server gives no face surface and the page
-  offers none (decision Д-102);
+  frame («власна система скану — не суміщено»: no side marked, no section); «масштаб не перевірено», «масштаб
+  заявлено — зубами не підтверджено» or «масштаб не збігається із зубами» stands on the screen with either while
+  it is so (decision Д-113: only a verified scale is millimetres). No face scan is drawn in place without being
+  turned on: in this version its link is approximate at best (Д-112). In the evidence of a face pair a registration
+  that did not hold is worded «суміщення не відбулося», never as a layer's level (Д-120), and what each fit was made
+  with is among its values (Д-121). The page reads exactly the surface file dental-face writes and no other format;
+  a file it cannot read is not drawn, and the page says why. A face is shown to the clinician and the assistant
+  only: for another role the server gives no face surface and the page offers none (decision Д-102);
 - the modules' caveats in their own words on the screen with their data: dental-ct's report banners, disclaimers and
   warnings, «Не оцінено», «Обмежено» and «Вимкнені перевірки», every module's words about its result, how it checked
   its input's quality, every result's review status, validation state and mode as its file says it (a mode
@@ -70,7 +73,10 @@ from data, the pinned bundle, every word in the glossary). `test_in_browser.py` 
 demo case (the scene, the caveats, the sides on the screen, both languages, a decision another clinician's overtook
 and the answer given again, the report), on copies of it (a surface the builder did not take; a surface changed on
 disk; one the server keeps refusing as changed: no partial scene, no loop; a late answer for another day; a stop
-gone stale; the face scan placed by the clinician's answers: its approximate layer off, on and off again, a scan
-alone, a surface the page cannot read, a role that is shown no face) and on a case without 3D data; it is skipped where no Python with Playwright is found
+gone stale; the face scan placed by the clinician's answers: its approximate layer off, on and off again - drawn
+semi-transparent, as the renderer itself is told -, a scan alone, a surface the page cannot read, a role that is
+shown no face; a second face scan with a declared calibration and an attempt that did not hold beside its
+registration: the words of its scale, alone and with a tolerance that makes it a mismatch, and of its pair's
+evidence) and on a case without 3D data; it is skipped where no Python with Playwright is found
 (`VIEWER_BROWSER_PYTHON`) or no Chrome (`VIEWER_CHROME`; default `/usr/bin/google-chrome`, else Playwright's own).
 `DENTAL_CASE_PHASE2_CACHE` lends it the made scans of dental-case's tests.

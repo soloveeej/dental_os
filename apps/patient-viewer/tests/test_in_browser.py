@@ -8,7 +8,10 @@ without a script; a surface the platform did not take is named on the screen and
 the page shows the schema. Phase 4 (brief 5.3, 8; decisions Д-99, Д-102): a face scan with an approximate link is drawn
 only when the clinician turns its layer on - with «наближено — не для вимірів» and «масштаб не перевірено» on the
 screen and the section off -, any face scan can be looked at alone, in its own frame, where no side is marked; a
-surface the page cannot read leaves its layer off; a role that is shown no face is offered none.
+surface the page cannot read leaves its layer off; a role that is shown no face is offered none. After the review of
+phase 4 (decisions Д-113, Д-120, Д-121): a scale a clinician declared and the teeth do not confirm, and one the teeth
+contradict, are said as such on the screen; a registration that did not hold is worded as that, never as a layer's
+level; what a fit was made with is shown.
 
 Skipped where no Python with Playwright or no Chrome is found (`VIEWER_BROWSER_PYTHON`, `VIEWER_CHROME`); the made
 scans of `DENTAL_CASE_PHASE2_CACHE` are reused when present (the demo case is made anew each time)."""
@@ -17,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -26,7 +30,8 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from dentalcase import capabilities, case, confirmations, manifest, review, roles, scene, serve, synthetic, views
+from dentalcase import (capabilities, case, confirmations, declare, intake, manifest, orchestrate, params as P, review,
+                        roles, scene, serve, synthetic, views, vocab)
 
 APP = Path(__file__).resolve().parents[1]
 REPO = APP.parents[1]
@@ -71,8 +76,8 @@ def _check(url: str, out: Path, *flags: str) -> dict:
 
 
 class Served:
-    def __init__(self, case_dir: Path, *actors: roles.Actor):
-        self.server = serve.CaseServer(case_dir, APP / "web", list(actors))
+    def __init__(self, case_dir: Path, *actors: roles.Actor, params=None):
+        self.server = serve.CaseServer(case_dir, APP / "web", list(actors), params=params)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.urls = [u for _, u in self.server.urls()]
@@ -353,17 +358,17 @@ def test_without_3d_data_the_page_shows_the_schema(tmp_path):
 
 
 # ------------------------------------------------------------------------------------------------ phase 4: the face
-def _place_the_face(case_dir: Path, clinician: roles.Actor) -> dict:
+def _place_the_face(case_dir: Path, clinician: roles.Actor, faces: bool = True) -> dict:
     """The clinician's answers that place the retractor scan (with the shipped parameters nothing of it is verified):
-    the right visit's upper jaw - one patient, the side agrees - and then the face's own pair with that scan; each
-    through the review layer, the case made again after each (as the server does)."""
+    the right visit's upper jaw - one patient, the side agrees - and then (`faces`) the face's own pair with that
+    scan; each through the review layer, the case made again after each (as the server does)."""
     doc = case.load(case_dir / "case.json")
     retractor = next(x["study_key"] for x in doc["studies"] if x["face_scan_state"] == "retractor")
 
     def wanted(i):
         if i["what"] in ("pair_identity", "pair_side"):
             return i["study_key"] == "scan-right" and i["detail"].startswith("upper")
-        return i["what"] in ("face_pair_identity", "face_pair_side") and i["study_key"] == retractor
+        return faces and i["what"] in ("face_pair_identity", "face_pair_side") and i["study_key"] == retractor
 
     for _ in range(8):
         item = next((i for i in confirmations.items(doc) if i["decision"] and wanted(i)), None)
@@ -418,6 +423,8 @@ def test_an_approximate_face_layer_is_drawn_only_when_turned_on_and_a_scan_can_b
     face = _face_view(doc, key)
     assert [u.split("/api/views/", 1)[1] for u in on["views_asked"]] == [f"{face['view_id']}/{face['sha256']}"]
     assert on["approx"] == [key]
+    [(opacity, transparent, visible)] = on["drawn_as"]              # semi-transparent, as the renderer is told
+    assert 0 < opacity < 1 and transparent is True and visible is True
     assert on["caption"] == f"{_word('approximate_not_for_measurement')} · {_word('scale_unverified')}"
     assert on["section"] == {"disabled": True, "value": "off", "note": _word("viewer_section_off_approximate")}
     assert on["drawn"] == len(cbct) and on["side_labels_hidden"] is False     # the avatar stays, with its sides
@@ -449,10 +456,26 @@ def test_an_approximate_face_layer_is_drawn_only_when_turned_on_and_a_scan_can_b
     assert report["errors"] == [] and report["failed"] == []
 
 
-def test_a_face_surface_the_page_cannot_read_leaves_its_layer_off_and_says_why(placed, tmp_path, monkeypatch):
-    """The page reads exactly dental-face's own surface file. Bytes that are not one (here: the server made to give
-    another file under the view's name - the platform itself checks the whole file before it names it a view) are
-    not drawn: the layer stays off, the page says why, the avatar stays as it was."""
+def _not_a_surface(raw: bytes, how: str) -> bytes:
+    """A face surface file with one thing wrong: its size, a face that is no triangle, an index that is no vertex,
+    a coordinate that is no number."""
+    m = views.FACE_HEADER.match(raw[:512])
+    n, start = int(m.group(1)), m.end()
+    faces = start + 24 * n
+    if how == "size":
+        return raw[:-1]                                      # one byte short of what its header says
+    if how == "triangle":
+        return raw[:faces] + b"\x04" + raw[faces + 1:]
+    if how == "index":
+        return raw[:faces + 1] + struct.pack("<i", n) + raw[faces + 5:]
+    return raw[:start] + struct.pack("<d", float("nan")) + raw[start + 8:]
+
+
+@pytest.mark.parametrize("how", ["size", "triangle", "index", "number"])
+def test_a_face_surface_the_page_cannot_read_leaves_its_layer_off_and_says_why(placed, tmp_path, monkeypatch, how):
+    """The page reads exactly dental-face's own surface file, every number of it. Bytes that are not one (here: the
+    server made to give another file under the view's name - the platform itself checks the whole file before it
+    names it a view) are not drawn: the layer stays off, the page says why, the avatar stays as it was."""
     served = Served(placed, roles.Actor("clinician", "dr-demo"))
     handler = served.server.httpd.RequestHandlerClass
     real = handler._view
@@ -460,7 +483,9 @@ def test_a_face_surface_the_page_cannot_read_leaves_its_layer_off_and_says_why(p
     def another_file(self, view_id, role, sha256, actor=None):
         v, raw = real(self, view_id, role, sha256, actor)
         if v["structure"] == views.FACE_STRUCTURE:
-            raw = raw[:-1]                                   # one byte short of what its header says
+            assert views.face_surface_problem(raw) is None
+            raw = _not_a_surface(raw, how)
+            assert views.face_surface_problem(raw) == ("size" if how == "size" else "content")
         return v, raw
     monkeypatch.setattr(handler, "_view", another_file)
     try:
@@ -495,3 +520,114 @@ def test_a_role_that_is_shown_no_face_is_offered_none(placed, tmp_path):
     assert not [u for u in report["requests"] if "/api/views/" in u and u.split("/api/views/", 1)[1].split("/")[0]
                 in faces]
     assert report["drawn"] > 0 and report["errors"] == [] and report["failed"] == []
+
+
+# ------------------------------------------------------------------------------- phase 4, after its review: the words
+def _dentalface(*args) -> None:
+    subprocess.run([str(Path(sys.executable).parent / "dentalface"), *map(str, args)], check=True,
+                   capture_output=True, timeout=600)
+
+
+@pytest.fixture(scope="module")
+def second_face(demo, tmp_path_factory) -> dict:
+    """The demo case with one more retractor scan - dental-face's synthetic head of another seed - imported by
+    dental-face with a calibration a clinician declared, and registered with the teeth of the right visit's upper
+    scan twice: once from its picked pairs (it holds), once from the two files as they are, which nothing aligned
+    (it does not). Brought in by a second intake; the right visit's upper jaw placed by the clinician's answers, so
+    that the queue asks about the face's pair. {"case": the folder, "surface": the scan's sha256}."""
+    root = tmp_path_factory.mktemp("second-face")
+    case_dir = root / "case"
+    shutil.copytree(demo, case_dir)
+    cache = os.environ.get("DENTAL_CASE_PHASE2_CACHE")
+    made = Path(cache) / "scans" if cache and (Path(cache) / "scans" / "made.json").is_file() else demo.parent / "made"
+    info = json.loads((made / "made.json").read_text(encoding="utf-8"))
+    T = info["variants"]["right"]["true_transform_cbct_to_scan"]        # as make_demo_case.py reads the directions
+    anterior, up = [str(-T[i][1]) for i in range(3)], [str(T[i][2]) for i in range(3)]
+    mesh = made / "scans" / "right" / f"{info['variants']['right']['scan_ids']['upper']}.ply"
+    head = root / "head"
+    _dentalface("phantom", head, "--teeth", mesh, "--anterior", *anterior, "--up", *up, "--case-id", info["patient"],
+                "--noise", "0.05", "--seed", "7")
+    _dentalface("import", head / "raw" / "retractor.obj", "--state", "retractor", "--source", "face_scanner",
+                "--synthetic", "--case-id", info["patient"], "--study-id", "face-second",
+                "--calibration-declared-by", "clinician:dr-demo", "--declared-unit", "mm", "--out", head / "second")
+    _dentalface("register-teeth", head / "second", "--scan", mesh, "--pairs", head / "pairs_teeth.json", "--out",
+                head / "held")
+    _dentalface("register-teeth", head / "second", "--scan", mesh, "--already-aligned", "--out", head / "attempt")
+    inbox = root / "inbox"
+    for src, name in ((head / "second" / "face_scan.json", "second/face_scan.json"),
+                      (head / "second" / "face.ply", "second/face.ply"),
+                      (head / "held" / "face_registration_teeth.json", "second/held.json"),
+                      (head / "attempt" / "face_registration_teeth.json", "second/attempt.json")):
+        (inbox / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, inbox / name)
+    clinician = roles.Actor("clinician", "dr-demo")
+    intake.intake(inbox, case_dir, {"case_id": "SYNTHPT1", "synthetic": True, "answers": {}}, clinician)
+    faces = [k for k, (m, _) in manifest.study_modalities(case_dir).items() if m == "face_scan"]
+    declare.declare(case_dir, clinician, days_from_anchor={k: 0 for k in faces})
+    orchestrate.run(case_dir, clinician)
+    _place_the_face(case_dir, clinician, faces=False)
+    surface = json.loads((head / "second" / "face_scan.json").read_text(encoding="utf-8"))["surface"]["sha256"]
+    return {"case": case_dir, "surface": surface}
+
+
+def _second(doc: dict, surface: str) -> str:
+    """The study key of the scan brought second."""
+    return next(r["study_key"] for r in doc["module_results"] if r["accepted"] and r["kind"] == "face_scan"
+                and r["observations"]["surface_sha256"] == surface)
+
+
+def test_a_declared_scale_and_an_attempt_that_did_not_hold_are_said_as_such(second_face, tmp_path):
+    """Д-113: a calibration a clinician declared, which the teeth do not confirm (no tolerance is set), is «масштаб
+    заявлено — зубами не підтверджено» with the scan on the screen - never millimetres, never «не перевірено» alone.
+    Д-120: of the pair's two registrations the one that did not hold is «суміщення не відбулося», with no level of a
+    layer; Д-121: what each fit was made with is among the module's values."""
+    case_dir = second_face["case"]
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))
+    try:
+        doc = case.load(case_dir / "case.json")
+        key = _second(doc, second_face["surface"])
+        sc = scene.scene(doc, None, served.server.params)
+        report = _check(served.url, tmp_path / "shots", "--face-words", key)
+    finally:
+        served.close()
+    assert case.problems(doc) == []
+    alone = next(a for a in sc["alone"] if a["study_key"] == key)
+    assert alone["scale"] == "declared" and sc["placed"] == []
+    assert report["alone"]["data_alone"] == key
+    assert report["alone"]["caption"] == f"{_word('viewer_alone_caption')} · {_word('face_scale_declared')}"
+    assert report["alone"]["caption_en"] == (f"{_word('viewer_alone_caption', 'en')} · "
+                                             f"{_word('face_scale_declared', 'en')}")
+    regs = [g for g in doc["face_registrations"] if g["face_study"] == key]
+    held = next(g for g in regs if g["module_values"]["registered"])
+    attempt = next(g for g in regs if not g["module_values"]["registered"])
+    assert len(regs) == 2 and (held["level"], attempt["level"]) == ("approximate", "semantic")
+    assert report["item"] == f"platform:face_pair_identity:{key}:scan-right"
+    values, outcome = (_flat(x) for x in report["evidence_parts"])
+    for g in regs:                                              # what each fit was made with: shown, as a value
+        assert f"params_sha256={g['module_values']['params_sha256']}" in values
+    assert f"{held['face_registration_id']} · {_word('level_approximate')}" in outcome
+    assert f"{attempt['face_registration_id']} · {_word('face_registration_not_held')}" in outcome
+    for level in vocab.LEVELS:
+        assert f"{attempt['face_registration_id']} · {_word('level_' + level)}" not in outcome
+    assert report["errors"] == [] and report["failed"] == []
+
+
+def test_a_scale_the_teeth_contradict_is_said_as_a_mismatch(second_face, tmp_path):
+    """Д-113: with a tolerance set (a test value: so small that the right head itself is outside it), the factor of
+    the teeth contradicts millimetres whatever was declared - «масштаб не збігається із зубами» with the scan."""
+    case_dir = second_face["case"]
+    strict = P.Params.for_test(face_scale_tolerance=1e-9)
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"), params=strict)
+    try:
+        doc = manifest.refresh(case_dir, params=strict)
+        key = _second(doc, second_face["surface"])
+        sc = scene.scene(doc, None, strict)
+        report = _check(served.url, tmp_path / "shots", "--face-words", key)
+    finally:
+        served.close()
+        manifest.refresh(case_dir)                  # the case as the shipped parameters leave it, for the next test
+    assert next(a for a in sc["alone"] if a["study_key"] == key)["scale"] == "mismatch"
+    assert report["alone"]["caption"] == f"{_word('viewer_alone_caption')} · {_word('face_scale_mismatch')}"
+    assert report["alone"]["caption_en"] == (f"{_word('viewer_alone_caption', 'en')} · "
+                                             f"{_word('face_scale_mismatch', 'en')}")
+    assert report["errors"] == [] and report["failed"] == []
