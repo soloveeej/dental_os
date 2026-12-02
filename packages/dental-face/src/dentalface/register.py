@@ -5,7 +5,10 @@ similarity, so it also says by what factor the face file's units become the scan
 independent reference of the scale (PLT-FACE-01). The platform decides what that factor means.
 
 `register_states`: a face scan with a face scan of another state, only within the region the person marks on the
-fixed scan and names; the name must be one this package knows with its source (PLT-FACE-02).
+fixed scan and names; the name must be one this package knows with its source (PLT-FACE-02). The package cannot
+tell whether the marks are that region - any spheres are taken as what they are named - so it says how large the
+marked region is: its triangles beside the whole surface's, and its share of the surface's area. What share is still
+a forehead is the platform's parameter, not a number of this package.
 
 Both start from pairs of points a person picked on the two surfaces (bound to the two files by their sha256), or from
 the files as they are when the scanner's software aligned them. Both also fit the mirrored copy of the moving scan and
@@ -22,7 +25,7 @@ import numpy as np
 
 from . import INTENDED_USE, __version__, fit as FIT, meshio, scan
 from . import params as P
-from .mesh import Surface
+from .mesh import Surface, areas
 
 TEETH_FILE = "face_registration_teeth.json"
 STATES_FILE = "face_registration_states.json"
@@ -58,6 +61,12 @@ NOTICES = {
     "mirror": ("«given_fits_better» означає лише, що ознак дзеркалення не знайдено, а не що бік перевірено.",
                "«given_fits_better» says only that no sign of mirroring was found, never that the side was "
                "verified."),
+    "region_share": ("Модуль не перевіряє, чи позначена ділянка справді є названою: він бере позначені сфери як є й "
+                     "називає частку поверхні, яку вони охопили («area_share»). Чи це ще лоб і глабела, вирішує "
+                     "платформа за своїм параметром.",
+                     "The module does not check that the marked region is the one it is named: it takes the marked "
+                     "spheres as they are and says what share of the surface they cover («area_share»). Whether "
+                     "that is still the forehead and glabella is the platform's decision by its own parameter."),
 }
 
 
@@ -301,12 +310,17 @@ def register_states(moving_folder, fixed_folder, region_raw: bytes, *, pairs_raw
     # each scan's own matter)
     given, mirrored, how = _run(_used(Vm, Fm), surface, start, params, with_scale=False)
     region = REGIONS[name]
+    whole = float(areas(Vf, Ff).sum())
+    share = round(min(1.0, float(areas(Vf, F_region).sum()) / whole), 9)   # `whole` > 0: the region has area
+    if share <= 0.0:
+        raise RegistrationRefused("region_empty", "area")
     return _document(
         "face_to_face", "stable_region", m_doc,
         {"study_id": m_doc["study_id"], "state": m_doc["state"], "surface_sha256": m_sha},
         {"kind": "face_scan", "study_id": f_doc["study_id"], "state": f_doc["state"], "surface_sha256": f_sha},
         {"name": name, "source": region["source"], "spheres": int(len(radii)), "sha256": _sha(region_raw),
-         "triangles": int(len(F_region))},
+         "triangles": int(len(F_region)), "surface_triangles": int(len(Ff)),
+         "area_share": share},
         "picked_pairs" if pairs is not None else "already_aligned", pairs, given, mirrored, how, params,
-        [scan.NOTICES["research"], (region["uk"], region["en"]), NOTICES["rigid"], NOTICES["stability"],
-         NOTICES["mirror"]], scale_estimated=False)
+        [scan.NOTICES["research"], (region["uk"], region["en"]), NOTICES["region_share"], NOTICES["rigid"],
+         NOTICES["stability"], NOTICES["mirror"]], scale_estimated=False)

@@ -17,15 +17,52 @@ def test_the_same_seed_gives_the_same_files(tmp_path):
     assert c["states"]["rest"]["surface_sha256"] != a["states"]["rest"]["surface_sha256"]
 
 
-def test_the_planted_transform_takes_the_shown_teeth_onto_the_scan(clean):
-    root, made = clean
+def _shown_teeth_on_the_scan(root, made):
+    """(the teeth the retractor scan shows, taken into the scan's frame by the planted transform; the scan)."""
     V, F = meshio.read_own((root / "retractor" / scan.SURFACE_FILE).read_bytes())
     teeth = V[made["states"]["retractor"]["head_vertices"]:]             # the teeth follow the head's own vertices
     T = np.array(made["face_to_scan"]["matrix"])
     on_scan = made["face_to_scan"]["scale"] * teeth @ T[:3, :3].T + T[:3, 3]
     Vs, Fs, _ = meshio.read((root / "teeth_upper.ply").read_bytes())
+    return on_scan, Vs, Fs
+
+
+def test_the_planted_transform_takes_the_shown_teeth_onto_the_scan(exact):
+    """A given mesh: the shown teeth are its vertices moved within its own triangles - on the scan exactly."""
+    on_scan, Vs, Fs = _shown_teeth_on_the_scan(*exact)
     _, d, _ = Surface(Vs, Fs).closest(on_scan)
-    assert len(teeth) > 500 and d.max() < 1e-6          # the OBJ holds nine significant digits
+    assert len(on_scan) > 500 and d.max() < 1e-6        # the OBJ holds nine significant digits
+
+
+def test_the_face_scan_never_holds_the_scans_own_vertices(clean, exact):
+    """The review's R4-12: two scanners do not sample a crown at the same points. Of the package's own arch the
+    face scan shows a second tessellation - near the scan by the chord of a facet, never on its vertices; of a given
+    mesh, vertices moved within its triangles."""
+    for (root, made), sampling in ((clean, "second_tessellation_of_the_crowns"),
+                                   (exact, "vertices_moved_within_the_scan_surface")):
+        assert made["teeth_sampling"] == sampling
+        on_scan, Vs, Fs = _shown_teeth_on_the_scan(root, made)
+        nearest_vertex = np.array([np.linalg.norm(Vs - p, axis=1).min() for p in on_scan[::7]])
+        assert nearest_vertex.min() > 1e-3, sampling                    # none of them is a vertex of the scan
+        _, d, _ = Surface(Vs, Fs).closest(on_scan)
+        if sampling.startswith("second"):
+            assert 0.005 < np.median(d) < 0.08 and d.max() < 0.3       # off the facets by their chords
+        else:
+            assert d.max() < 1e-6
+
+
+def test_a_mesh_moved_within_its_surface_keeps_its_form():
+    Vs, Fs, _, _ = synthetic.arch()
+    moved = synthetic.within_the_surface(Vs, Fs)
+    assert moved.shape == Vs.shape and not np.allclose(moved, Vs)
+    used = np.unique(Fs)
+    _, d, _ = Surface(Vs, Fs).closest(moved[used])
+    assert d.max() < 1e-9                                               # each still on a triangle of the mesh
+    from dentalface.mesh import areas
+    assert (areas(moved, Fs) > 0).all() == (areas(Vs, Fs) > 0).all()
+    normal = lambda V: np.cross(V[Fs[:, 1]] - V[Fs[:, 0]], V[Fs[:, 2]] - V[Fs[:, 0]])  # noqa: E731
+    a, b = normal(Vs), normal(moved)
+    assert ((a * b).sum(axis=1) > 0).mean() > 0.999                     # no triangle turned over
 
 
 def test_nothing_above_the_nose_bridge_moves_between_the_states(clean):
@@ -66,8 +103,9 @@ def test_the_head_is_not_symmetric_and_the_arch_only_when_asked():
 def test_a_given_scan_needs_its_directions(tmp_path):
     Vs, Fs, anterior, up = synthetic.arch()
     teeth = meshio.write_own(Vs, Fs)
-    made = synthetic.make(tmp_path / "given", teeth=teeth, anterior=anterior, up=up)
+    made = synthetic.make(tmp_path / "given", teeth=teeth, anterior=anterior, up=up, days_from_anchor=5)
     assert not (tmp_path / "given" / "teeth_upper.ply").exists() and made["scan_sha256"]
+    assert [scan.load(tmp_path / "given" / s)[0]["days_from_anchor"] for s in synthetic.STATES] == [5, 5, 5]
     try:
         synthetic.make(tmp_path / "none", teeth=teeth)
     except ValueError:

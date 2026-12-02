@@ -3,7 +3,11 @@
 A height field over a grid (an ellipsoid's front with a nose, brow, eye sockets, lips and a chin, a little
 asymmetric), in three states: `rest`, `smile` (the lower face deformed; nothing above the nose bridge moves) and
 `retractor` (the mouth open as a window, behind it the visible side of the teeth of an intraoral scan - the package's
-own arch of ellipsoid crowns, or a mesh given by its file). Each state is exported in its own pose and at a chosen
+own arch of ellipsoid crowns, or a mesh given by its file). The teeth the face scan shows are never the intraoral
+scan's own vertices - two scanners do not sample a crown at the same points: of the package's own arch the face scan
+holds a second, coarser tessellation of the same crowns (the two differ by the chord of each facet); of a given mesh,
+its vertices moved within its own triangles (a mesh has no ideal surface to sample again: such teeth lie exactly on
+the scan, so their residual is the planted noise alone). Each state is exported in its own pose and at a chosen
 scale, as a scanner would: an OBJ, an ASCII PLY and a binary STL that carry a comment, an object name and a header
 text the import must not keep. `make()` imports the three, writes the picked pairs and the stable region as a person
 would give them, and `made.json` - what was planted: the true transforms, the scale, known points.
@@ -26,6 +30,13 @@ RAW = {"retractor": "retractor.obj", "rest": "rest.ply", "smile": "smile.stl"}
 PLANTED_TEXT = "SYNTHETIC-OPERATOR-NAME"          # a text the raw files carry and no output may hold
 MOUTH_Z, WINDOW_X, WINDOW_Z = -52.0, 34.0, (-66.0, -38.0)
 REGION = ((62.0, 30.0), (28.0, 13.0))             # the stable region's spheres: (z of the centre on the midline, radius)
+# How a scanner samples the package's arch: the rings and meridians of each crown's grid, the grid turned about an
+# oblique axis by `turn` degrees (so that two samplings share no pole), the step and the first index of the band's
+# columns. The face scan's is coarser, turned, and on the odd columns where the intraoral scan's is on the even.
+SCAN_SAMPLING = {"lat": 12, "lon": 20, "turn": 0.0, "band_step": 30, "band_first": 0}
+FACE_SAMPLING = {"lat": 10, "lon": 17, "turn": 37.0, "band_step": 44, "band_first": 1}
+GRID_AXIS = (0.4, 0.7, 0.59)
+WITHIN = 0.25                # a given mesh's vertex moved this share of the way to a neighbouring triangle's centre
 
 
 def _rotation(axis, deg: float) -> np.ndarray:
@@ -37,12 +48,16 @@ def _rotation(axis, deg: float) -> np.ndarray:
 
 
 # ----------------------------------------------------------------------------------------------------------- the arch
-def _ellipsoid(rx: float, ry: float, rz: float, lat: int = 12, lon: int = 20):
-    """A closed ellipsoid's vertices and outward triangles."""
+def _ellipsoid(rx: float, ry: float, rz: float, lat: int = 12, lon: int = 20, turn: float = 0.0):
+    """A closed ellipsoid's vertices and outward triangles. `turn`: the grid of rings and meridians turned by so
+    many degrees about `GRID_AXIS` before it is laid on the ellipsoid - the same surface, sampled elsewhere."""
     th = np.linspace(0, np.pi, lat + 1)[1:-1]
     ph = np.linspace(0, 2 * np.pi, lon, endpoint=False)
     ring = np.array([[np.sin(t) * np.cos(p), np.sin(t) * np.sin(p), np.cos(t)] for t in th for p in ph])
-    V = np.vstack([[0, 0, 1], ring, [0, 0, -1]]) * [rx, ry, rz]
+    unit = np.vstack([[0, 0, 1], ring, [0, 0, -1]])
+    if turn:
+        unit = unit @ _rotation(GRID_AXIS, turn).T
+    V = unit * [rx, ry, rz]
     F = []
     n = len(ring)
     for j in range(lon):
@@ -57,10 +72,12 @@ def _ellipsoid(rx: float, ry: float, rz: float, lat: int = 12, lon: int = 20):
     return V, np.array(F, dtype=np.int64)
 
 
-def arch(symmetric: bool = False, seed: int = 0):
+def arch(symmetric: bool = False, seed: int = 0, sampling: dict | None = None):
     """The package's own upper arch as an intraoral scan would hold it: (vertices, triangles, the anterior and the
     up direction in the scan's frame). Fourteen ellipsoid crowns along a parabola with a gingival band; unless
-    `symmetric`, one premolar is missing, a canine is turned and the sizes differ from side to side."""
+    `symmetric`, one premolar is missing, a canine is turned and the sizes differ from side to side. `sampling`:
+    where the same crowns and band are sampled (`SCAN_SAMPLING` unless given; the shapes do not depend on it)."""
+    sampling = sampling or SCAN_SAMPLING
     rng = np.random.default_rng(seed)
     xs = np.linspace(-30, 30, 2401)
     curve = np.stack([xs, 0.05 * xs ** 2 - 25.0], axis=1)
@@ -87,7 +104,8 @@ def arch(symmetric: bool = False, seed: int = 0):
             turn = np.rad2deg(np.arctan2(tangent[1], tangent[0]))
             if not symmetric and side == -1 and i == 2:
                 turn += 15.0                                    # the right canine is turned
-            V, F = _ellipsoid(w / 2 * 0.98, d / 2, h / 2)
+            V, F = _ellipsoid(w / 2 * 0.98, d / 2, h / 2, lat=sampling["lat"], lon=sampling["lon"],
+                              turn=sampling["turn"])
             V = V @ _rotation([0, 0, 1], turn).T + [curve[k, 0], curve[k, 1], -h / 2]
             Vs.append(V)
             Fs.append(F + offset)
@@ -95,7 +113,7 @@ def arch(symmetric: bool = False, seed: int = 0):
     # the gingival band on the buccal side, above the crowns
     normal = np.stack([0.1 * xs, -np.ones_like(xs)], axis=1)
     normal /= np.linalg.norm(normal, axis=1)[:, None]
-    pick = np.arange(0, len(xs), 30)
+    pick = np.arange(sampling["band_first"], len(xs), sampling["band_step"])
     rows = []
     for z, out in ((-1.0, 4.2), (2.5, 5.0), (6.0, 6.2)):
         rows.append(np.column_stack([curve[pick] + out * normal[pick], np.full(len(pick), z)]))
@@ -232,6 +250,18 @@ def _stl(V, F) -> bytes:
 _WRITERS = {"retractor": _obj, "rest": _ply_ascii, "smile": _stl}
 
 
+def within_the_surface(V: np.ndarray, F: np.ndarray) -> np.ndarray:
+    """The vertices of a mesh moved within its own surface: each a share `WITHIN` of the way to the centre of the
+    first triangle that holds it. The triangles keep their vertices, so the mesh keeps its form; no vertex is where
+    it was, and each still lies on a triangle of the mesh as given."""
+    first = np.full(len(V), len(F), dtype=np.int64)
+    np.minimum.at(first, F.reshape(-1), np.repeat(np.arange(len(F)), 3))
+    used = first < len(F)
+    out = V.astype(np.float64).copy()
+    out[used] += WITHIN * (V[F[first[used]]].mean(axis=1) - V[used])
+    return out
+
+
 def _farthest(P: np.ndarray, n: int) -> list[int]:
     chosen = [int(np.argmin(P[:, 0]))]
     d = np.linalg.norm(P - P[chosen[0]], axis=1)
@@ -249,7 +279,7 @@ def _matrix(R, t) -> list:
 
 def make(out_dir, *, teeth: bytes | None = None, anterior=None, up=None, scale: float = 1.0, mirrored: bool = False,
          holes: int = 0, noise: float = 0.0, pick_noise: float = 0.3, seed: int = 0, step: float = 2.0,
-         symmetric_arch: bool = False, case_id: str = "SYNTHFC1") -> dict:
+         symmetric_arch: bool = False, case_id: str = "SYNTHFC1", days_from_anchor: int | None = None) -> dict:
     """Make the synthetic head under `out_dir` and return what was planted (also written as `made.json`):
 
         teeth_upper.ply                         the intraoral scan (the package's arch) unless `teeth` is given
@@ -261,7 +291,7 @@ def make(out_dir, *, teeth: bytes | None = None, anterior=None, up=None, scale: 
 
     `scale`: the files' units per millimetre (1.05: a scale wrong by five per cent; 0.1: centimetres). `mirrored`:
     the retractor file is a mirror image. `noise`, `pick_noise`: standard deviations in millimetres of the surface
-    points and of the picked points."""
+    points and of the picked points. `days_from_anchor`: a day for every state's result (none by default)."""
     out_dir = Path(out_dir)
     (out_dir / "raw").mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
@@ -269,29 +299,35 @@ def make(out_dir, *, teeth: bytes | None = None, anterior=None, up=None, scale: 
         Vs, Fs, anterior, up = arch(symmetric=symmetric_arch, seed=seed)
         teeth = meshio.write_own(Vs, Fs)
         (out_dir / "teeth_upper.ply").write_bytes(teeth)
+        # the same crowns as the face scanner samples them: in the scan's frame, at other points
+        Vt, Ft, _, _ = arch(symmetric=symmetric_arch, seed=seed, sampling=FACE_SAMPLING)
+        sampling = "second_tessellation_of_the_crowns"
     else:
         if anterior is None or up is None:
             raise ValueError("a given scan needs its anterior and up directions")
         Vs, Fs, _ = meshio.read(teeth)
+        Vt, Ft = within_the_surface(Vs, Fs), Fs
+        sampling = "vertices_moved_within_the_scan_surface"
     scan_sha = hashlib.sha256(teeth).hexdigest()
     R_hs, t_hs = place_teeth(Vs, anterior, up)
-    Vh = Vs @ R_hs.T + t_hs
-    keep = visible_teeth(Vh, Fs)
+    Vh = Vt @ R_hs.T + t_hs                     # the teeth the face scan shows, in the head's frame
+    keep = visible_teeth(Vh, Ft)
     if keep.sum() < 50:
         raise ValueError("the scan shows too little through the mouth window")
-    seen = np.unique(Fs[keep])
-    remap = np.full(len(Vs), -1, dtype=np.int64)
+    seen = np.unique(Ft[keep])
+    remap = np.full(len(Vt), -1, dtype=np.int64)
     remap[seen] = np.arange(len(seen))
     hole_centres = [(float(rng.uniform(-45, 45)), float(rng.uniform(45, 75))) for _ in range(holes)]
     made = {"schema": "dental-face/phantom/0.1", "synthetic": True, "case_id": case_id, "seed": seed,
             "scale_file_units_per_mm": float(scale), "mirrored": bool(mirrored), "noise_mm": float(noise),
-            "pick_noise_mm": float(pick_noise), "holes": int(holes), "scan_sha256": scan_sha, "states": {}}
+            "pick_noise_mm": float(pick_noise), "holes": int(holes), "scan_sha256": scan_sha,
+            "teeth_sampling": sampling, "states": {}}
     poses, surfaces = {}, {}
     for n_state, state in enumerate(STATES):
         P, F = head(state, step, hole_centres)
         n_head = len(P)
         if state == "retractor":
-            F = np.vstack([F, remap[Fs[keep]] + n_head])
+            F = np.vstack([F, remap[Ft[keep]] + n_head])
             P = np.vstack([P, Vh[seen]])
         if noise:
             P = P + noise * np.random.default_rng([seed, 100 + n_state]).standard_normal(P.shape)
@@ -304,7 +340,7 @@ def make(out_dir, *, teeth: bytes | None = None, anterior=None, up=None, scale: 
         raw = _WRITERS[state](Vf, Ff)
         (out_dir / "raw" / RAW[state]).write_bytes(raw)
         doc, ply = scan.import_scan(raw, state=state, source="other", case_id=case_id, study_id=f"face-{state}",
-                                    synthetic=True)
+                                    synthetic=True, days_from_anchor=days_from_anchor)
         scan.write(out_dir / state, doc, ply)
         poses[state] = (R, t, to_file)
         surfaces[state] = doc["surface"]["sha256"]
@@ -325,7 +361,7 @@ def make(out_dir, *, teeth: bytes | None = None, anterior=None, up=None, scale: 
     xz = np.array([[0.0, 62.0], [-25.0, 55.0], [25.0, 55.0], [0.0, 28.0], [0.0, -15.0], [-50.0, -10.0], [50.0, -10.0]])
     upper = np.column_stack([xz[:, 0], _depth(xz[:, 0], xz[:, 1])[0], xz[:, 1]])
     made["known_points"] = {
-        "teeth": {"scan": Vs[teeth_pick].tolist(), "retractor_file": to_retractor(Vh[teeth_pick]).tolist()},
+        "teeth": {"scan": Vt[teeth_pick].tolist(), "retractor_file": to_retractor(Vh[teeth_pick]).tolist()},
         "upper_face": {"scan": ((upper - t_hs) @ R_hs).tolist(),
                        **{f"{s}_file": poses[s][2](upper).tolist() for s in STATES}}}
     # the pairs a person would pick: on a mirrored file, the tooth that looks the same - its mirror image's
@@ -338,7 +374,7 @@ def make(out_dir, *, teeth: bytes | None = None, anterior=None, up=None, scale: 
                          for h in Vh[teeth_pick]]]
     pairs = {"format": "face_pairs.v1", "moving_sha256": surfaces["retractor"], "fixed_sha256": scan_sha,
              "pairs": [{"moving": m, "fixed": f} for m, f in zip(
-                 [[scale * v for v in p] for p in picked(to_retractor(Vh[apparent]) / scale)], picked(Vs[teeth_pick]))]}
+                 [[scale * v for v in p] for p in picked(to_retractor(Vh[apparent]) / scale)], picked(Vt[teeth_pick]))]}
     (out_dir / "pairs_teeth.json").write_text(json.dumps(pairs, indent=1) + "\n", encoding="utf-8")
     region_pts = upper[:4]
     for state in ("rest", "smile"):

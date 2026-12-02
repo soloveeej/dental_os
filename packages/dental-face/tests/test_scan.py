@@ -29,12 +29,42 @@ def test_an_import_says_what_it_read_and_validates(clean):
 
 def test_the_scale_is_unverified_unless_the_calibration_is_declared():
     doc, _ = scan.import_scan(raw_patch(), **OK)
-    assert doc["scale"] == {"status": "unverified", "declared_by": None, "factor_to_mm": None}
+    assert doc["scale"] == {"status": "unverified", "declared_by": None, "unit": None, "factor_to_mm": None}
     assert scan.NOTICES["scale_unverified"][0] in doc["notices"]["uk"]
-    doc, _ = scan.import_scan(raw_patch(), **OK, calibration_declared_by="clinician:dr-demo")
+    doc, _ = scan.import_scan(raw_patch(), **OK, calibration_declared_by="clinician:dr-demo", declared_unit="mm")
     assert doc["scale"] == {"status": "declared_calibration", "declared_by": {"role": "clinician", "id": "dr-demo"},
-                            "factor_to_mm": 1.0}
+                            "unit": "mm", "factor_to_mm": 1.0}
     assert scan.NOTICES["scale_declared"][1] in doc["notices"]["en"]
+
+
+@pytest.mark.parametrize("change,code", [
+    # who declares is a closed list - the clinician alone: no other role, and no word that could be a name
+    ({"calibration_declared_by": "patient:p-1", "declared_unit": "mm"}, "declared_by_role"),
+    ({"calibration_declared_by": "assistant:a-1", "declared_unit": "mm"}, "declared_by_role"),
+    ({"calibration_declared_by": "solovei_ivan:clinician", "declared_unit": "mm"}, "declared_by_role"),
+    # a calibration without the unit of the file says nothing of the file; a unit nobody answers for is assumed
+    ({"calibration_declared_by": "clinician:dr-demo"}, "declaration_incomplete"),
+    ({"declared_unit": "mm"}, "declaration_incomplete"),
+    ({"calibration_declared_by": "clinician:dr-demo", "declared_unit": "cm"}, "declared_unit"),
+    ({"calibration_declared_by": "clinician:dr-demo", "declared_unit": "inch"}, "declared_unit"),
+])
+def test_who_may_declare_a_calibration_and_what_it_must_name(change, code):
+    """The review's R4-02, R4-13."""
+    with pytest.raises(scan.ImportRefused) as e:
+        scan.import_scan(raw_patch(), **{**OK, **change})
+    assert e.value.code == code
+    assert scan.DECLARERS == ("clinician",) and scan.DECLARED_UNITS == ("mm",)
+
+
+def test_the_day_is_whole_days_from_the_anchor_and_never_read_from_the_file():
+    doc, _ = scan.import_scan(raw_patch(), **OK)
+    assert doc["days_from_anchor"] is None
+    doc, _ = scan.import_scan(raw_patch(), **OK, days_from_anchor=-12)
+    assert doc["days_from_anchor"] == -12
+    for bad in (1.5, "3", True, 36601, -36601):
+        with pytest.raises(scan.ImportRefused) as e:
+            scan.import_scan(raw_patch(), **OK, days_from_anchor=bad)
+        assert e.value.code == "days_from_anchor"
 
 
 @pytest.mark.parametrize("change,code", [
@@ -44,8 +74,14 @@ def test_the_scale_is_unverified_unless_the_calibration_is_declared():
     # a date with separators - year first or day first - is no study id either (dental-case would refuse the file)
     ({"study_id": "face-2090-12-01"}, "study_id"), ({"study_id": "face_2090_12_01"}, "study_id"),
     ({"study_id": "face-01-12-2090"}, "study_id"), ({"study_id": "visit-1-12-2090"}, "study_id"),
-    ({"calibration_declared_by": "clinician:dr-2090-12-01"}, "declared_by"),
-    ({"calibration_declared_by": "Dr Demo"}, "declared_by"), ({"calibration_declared_by": "clinician:a12345"}, "declared_by"),
+    # a year with a month, a date with a two-digit year, a bare year, two numbers: none is an id (review R4-17)
+    ({"study_id": "face-2090-12"}, "study_id"), ({"study_id": "visit-90-12-01"}, "study_id"),
+    ({"study_id": "face-2090"}, "study_id"), ({"study_id": "t-12-1"}, "study_id"),
+    ({"study_id": "face-1234"}, "study_id"),
+    ({"calibration_declared_by": "clinician:dr-2090-12-01", "declared_unit": "mm"}, "declared_by"),
+    ({"calibration_declared_by": "Dr Demo", "declared_unit": "mm"}, "declared_by"),
+    ({"calibration_declared_by": "clinician:a12345", "declared_unit": "mm"}, "declared_by"),
+    ({"calibration_declared_by": "clinician:dr-12-3", "declared_unit": "mm"}, "declared_by"),
 ])
 def test_what_a_declaration_may_not_be(change, code):
     with pytest.raises(scan.ImportRefused) as e:
@@ -53,7 +89,7 @@ def test_what_a_declaration_may_not_be(change, code):
     assert e.value.code == code
 
 
-@pytest.mark.parametrize("study_id", ["face-1", "face-rest", "visit-2-rest", "face-2090", "t-12-1", "face-1234"])
+@pytest.mark.parametrize("study_id", ["face", "face2", "face-1", "face-rest", "visit-2-rest", "face-12", "face999"])
 def test_an_ordinary_study_id_is_taken(study_id):
     doc, _ = scan.import_scan(raw_patch(), **{**OK, "study_id": study_id})
     assert doc["study_id"] == study_id

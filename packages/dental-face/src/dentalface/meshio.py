@@ -222,7 +222,7 @@ def _ascii_faces(rows, el):
                 if p[3] in ("vertex_indices", "vertex_index"):
                     found = np.array(vals, dtype=np.int64)
                 at += 1 + c
-        except (ValueError, IndexError):
+        except (ValueError, IndexError, OverflowError):     # an index too long for any mesh is no number of one
             raise MeshError("ply_numbers") from None
         if found is None:
             raise MeshError("ply_elements", "face")
@@ -262,7 +262,10 @@ def _read_obj(raw: bytes):
             if 0 in idx:
                 raise MeshError("obj_numbers", "index 0")
             n = len(verts)                         # a negative index counts back from the vertices read so far
-            polys.append(np.array([i - 1 if i > 0 else n + i for i in idx], dtype=np.int64))
+            try:
+                polys.append(np.array([i - 1 if i > 0 else n + i for i in idx], dtype=np.int64))
+            except OverflowError:                  # an index too long for any mesh is no number of one
+                raise MeshError("obj_numbers") from None
         # every other line - names, materials, normals, texture coordinates, comments - is dropped
     return np.array(verts, dtype=np.float64).reshape(-1, 3), _polygons(polys)
 

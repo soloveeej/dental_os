@@ -1,9 +1,13 @@
 """The import of a face scan: its geometry as the package's own surface file, and what the package says of it.
 
 - One file, one declared state (`rest`, `smile`, `retractor`): there is no default (PLT-FACE-02 of the platform).
-- The scale is `unverified` unless the person declares the scanner's passport calibration (`declared_calibration`,
-  with who declares it): the file's unit is never assumed (PLT-FACE-01). The teeth as a reference are the
-  registration's part (register.py).
+- The scale is `unverified` unless a clinician declares the scanner's passport calibration and the unit of the file
+  it exports (`declared_calibration`, with who declares it): the file's unit is never assumed (PLT-FACE-01). The
+  declaration is the clinician's alone (`DECLARERS`), and its unit millimetres alone in v1 (`DECLARED_UNITS`). The
+  teeth as a reference are the registration's part (register.py); what a declaration is worth beside them is the
+  platform's decision.
+- The day the scan was taken is never read from the file (a mesh holds none): the registered import
+  (`deid.import_face`) takes it from the person and writes only its whole days from the patient's anchor.
 - Quality: counted facts, each with advice when it is there; what the package has no method for is listed as not
   assessed (decision Д-93).
 - Nothing of the input but vertices and triangles reaches the outputs (meshio.py): the document names the input by
@@ -29,17 +33,21 @@ DOCUMENT_FILE = "face_scan.json"
 PSEUDONYM = re.compile(r"(?=[0-9]{0,7}[A-Z])[A-Z0-9]{8}")
 STUDY_ID = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 ACTOR = re.compile(r"([a-z][a-z_]{0,31}):([a-z][a-z0-9_-]{0,31})")
-# What an id never holds (the repository's privacy rule: no dates, no card numbers): five digits in a row, or a
-# calendar date written with separators - year first or day first. dental-case screens what it reads the same way
-# (its `adapters.suspect`): an id it would refuse is refused here, at the import.
-_DATE_LIKE = re.compile(r"[0-9]{5}"
-                        r"|(?<![0-9])(?:19|20)[0-9]{2}[-_]?(?:0[1-9]|1[0-2])[-_]?(?:0[1-9]|[12][0-9]|3[01])(?![0-9])"
-                        r"|(?<![0-9])(?:0?[1-9]|[12][0-9]|3[01])[-_](?:0?[1-9]|1[0-2])[-_](?:19|20)[0-9]{2}(?![0-9])")
+# Who may declare a scanner's calibration: a closed list, so that the "role" of a declaration is never a free word
+# (it travels into the case document) - and the clinician alone, who answers for the device's passport.
+DECLARERS = ("clinician",)
+DECLARED_UNITS = ("mm",)
+DAYS_SPAN = 36600           # a day from the anchor further than a century is no day (the platform's own bound)
+# What an id never holds (the repository's privacy rule: no dates, no card numbers): more than one run of digits,
+# or a run of more than three - so no date however it is written (a year and a month, a two-digit year) and no card
+# number fits. The platform's own study keys are a name and a number; it screens the keys it is given the same way.
+_DIGIT_RUNS = re.compile(r"[0-9]+")
 
 
 def identifier_like(text: str) -> bool:
-    """Whether an id holds a run of five digits or a calendar date."""
-    return _DATE_LIKE.search(text) is not None
+    """Whether an id could spell a date or a card number: two runs of digits, or a run of four or more."""
+    runs = _DIGIT_RUNS.findall(text)
+    return len(runs) > 1 or any(len(r) > 3 for r in runs)
 NOT_ASSESSED = (("hair_or_beard", "no_method"), ("glasses", "no_method"), ("eyes_closed", "no_method"),
                 ("motion", "no_method"), ("texture_seams", "texture_not_read"))
 ADVICE = {
@@ -71,8 +79,11 @@ NOTICES = {
                          "еталон. Без нього — лише показ, без вимірів.",
                          "The scale is not verified: the file names no unit, and only an independent reference "
                          "confirms millimetres. Without one: display only, no measurements."),
-    "scale_declared": ("Масштаб: заявлено паспортне калібрування сканера; файл узято як міліметри.",
-                       "Scale: the scanner's passport calibration is declared; the file is taken as millimetres."),
+    "scale_declared": ("Масштаб: лікар заявив паспортне калібрування сканера й одиницю файла — міліметри. Модуль "
+                       "цього не перевіряє: чи узгоджується заява із зубами, вирішує платформа.",
+                       "Scale: a clinician declared the scanner's passport calibration and the file's unit - "
+                       "millimetres. The module does not check it: whether the declaration agrees with the teeth "
+                       "is the platform's decision."),
 }
 
 
@@ -99,13 +110,27 @@ def check(name: str, doc: dict) -> dict:
 
 
 def actor(text: str | None) -> dict | None:
-    """`role:id` as a record; the id is a pseudonymous one (no five digits in a row, no date), never a name."""
+    """`role:id` as a record: the role one of `DECLARERS`, the id a pseudonymous one (no date, no card number),
+    never a name."""
     if text is None:
         return None
     m = ACTOR.fullmatch(text)
     if m is None or identifier_like(m.group(2)):
         raise ImportRefused("declared_by", "role:id, the id a pseudonymous one")
+    if m.group(1) not in DECLARERS:
+        raise ImportRefused("declared_by_role", "only " + ", ".join(DECLARERS))
     return {"role": m.group(1), "id": m.group(2)}
+
+
+def declaration(declared_by: str | None, unit: str | None) -> tuple[dict | None, str | None]:
+    """(who declares the calibration, the unit declared): both or neither - a calibration without the unit of the
+    exported file says nothing of the file, and a unit nobody answers for is an assumption."""
+    who = actor(declared_by)
+    if (who is None) != (unit is None):
+        raise ImportRefused("declaration_incomplete", "who declares the calibration and the unit of the file, both")
+    if unit is not None and unit not in DECLARED_UNITS:
+        raise ImportRefused("declared_unit", "one of " + ", ".join(DECLARED_UNITS))
+    return who, unit
 
 
 def quality(facts: dict) -> dict:
@@ -123,8 +148,10 @@ def quality(facts: dict) -> dict:
 
 
 def import_scan(raw: bytes, *, state: str, source: str, case_id: str, study_id: str, synthetic: bool = False,
-                calibration_declared_by: str | None = None, params=None) -> tuple[dict, bytes]:
-    """(`face_scan.v1` document, the bytes of `face.ply`) of a scan file's bytes."""
+                calibration_declared_by: str | None = None, declared_unit: str | None = None,
+                days_from_anchor: int | None = None, params=None) -> tuple[dict, bytes]:
+    """(`face_scan.v1` document, the bytes of `face.ply`) of a scan file's bytes. `days_from_anchor`: the scan's
+    day as the registered import counted it (deid.py); nothing here reads a date."""
     params = params or P.load()
     if state not in STATES:
         raise ImportRefused("state", "one of " + ", ".join(STATES))
@@ -133,8 +160,12 @@ def import_scan(raw: bytes, *, state: str, source: str, case_id: str, study_id: 
     if not isinstance(case_id, str) or PSEUDONYM.fullmatch(case_id) is None:
         raise ImportRefused("case_id", "a pseudonym: 8 capitals or digits, at least one a letter")
     if not isinstance(study_id, str) or STUDY_ID.fullmatch(study_id) is None or identifier_like(study_id):
-        raise ImportRefused("study_id", "lowercase letters, digits, '-' and '_'; no five digits in a row, no date")
-    declared = actor(calibration_declared_by)
+        raise ImportRefused("study_id", "lowercase letters, digits, '-' and '_'; one number of at most three "
+                                        "digits")
+    if days_from_anchor is not None and (not isinstance(days_from_anchor, int) or isinstance(days_from_anchor, bool)
+                                         or abs(days_from_anchor) > DAYS_SPAN):
+        raise ImportRefused("days_from_anchor", "whole days")
+    declared, unit = declaration(calibration_declared_by, declared_unit)
     try:
         V, F, kind = meshio.read(raw, int(params.max_vertices), int(params.max_triangles))
     except meshio.MeshError as e:
@@ -149,6 +180,7 @@ def import_scan(raw: bytes, *, state: str, source: str, case_id: str, study_id: 
         "intended_use": INTENDED_USE,
         "case_id": case_id,
         "study_id": study_id,
+        "days_from_anchor": days_from_anchor,
         "synthetic": bool(synthetic),
         "state": state,
         "source": {"class": source},
@@ -157,7 +189,7 @@ def import_scan(raw: bytes, *, state: str, source: str, case_id: str, study_id: 
                     "triangles": facts["triangles"], "extent": facts["extent"], "mean_edge": facts["mean_edge"],
                     "units": "as_exported"},
         "scale": {"status": "declared_calibration" if declared else "unverified", "declared_by": declared,
-                  "factor_to_mm": 1.0 if declared else None},
+                  "unit": unit, "factor_to_mm": 1.0 if declared else None},
         "quality": quality(facts),
         "notices": {"uk": [NOTICES[k][0] for k in notices], "en": [NOTICES[k][1] for k in notices]},
         "params_sha256": params.sha256,

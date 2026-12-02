@@ -204,7 +204,9 @@
       "source",
       "spheres",
       "sha256",
-      "triangles"
+      "triangles",
+      "surface_triangles",
+      "area_share"
      ],
      "properties": {
       "name": {
@@ -228,6 +230,17 @@
       "triangles": {
        "type": "integer",
        "minimum": 1
+      },
+      "surface_triangles": {
+       "type": "integer",
+       "minimum": 1,
+       "description": "the triangles of the whole fixed surface the region was marked on"
+      },
+      "area_share": {
+       "type": "number",
+       "exclusiveMinimum": 0,
+       "maximum": 1,
+       "description": "the region's area over the whole fixed surface's - a ratio, whatever the file's unit"
       }
      }
     }

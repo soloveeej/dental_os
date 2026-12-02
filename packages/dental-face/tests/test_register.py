@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pytest
 
-from conftest import make, states, teeth, worst
+from conftest import make, make_exact, states, teeth, worst
 from dentalface import fit as FIT
 from dentalface import meshio, register, scan, synthetic
 
@@ -17,8 +17,11 @@ def rebound(path, **hashes):
 
 
 # ----------------------------------------------------------------------------------------------- with the teeth
-def test_the_exact_head_is_registered_exactly(clean, clean_teeth):
-    made, doc = clean[1], clean_teeth
+def test_the_exact_head_is_registered_exactly(exact, exact_teeth):
+    """The teeth of this head lie exactly on the scan (conftest.make_exact): the planted transform has no residual,
+    and the fit finds it."""
+    made, doc = exact[1], exact_teeth
+    assert made["teeth_sampling"] == "vertices_moved_within_the_scan_surface"
     assert not list(scan.validator("face_registration.v1.schema.json").iter_errors(doc))
     assert doc["registered"] is True and doc["kind"] == "face_to_scan" and doc["fixed"]["jaw"] == "upper"
     assert doc["scale_moving_to_fixed"] == pytest.approx(1.0, abs=1e-6) and doc["scale_estimated"] is True
@@ -34,6 +37,22 @@ def test_the_exact_head_is_registered_exactly(clean, clean_teeth):
     assert doc["start"]["kind"] == "picked_pairs" and doc["start"]["pairs"] == 4
 
 
+def test_the_head_sampled_as_another_scanner_would_is_registered_within_the_sampling(clean, clean_teeth):
+    """The package's own head (review R4-12): the face scan holds a second tessellation of the crowns, so its
+    vertices lie off the scan's facets by the facets' chords - the fit has a residual of that size, a scale a
+    little under 1, and still lands the planted points within a tenth of a millimetre."""
+    made, doc = clean[1], clean_teeth
+    assert made["teeth_sampling"] == "second_tessellation_of_the_crowns"
+    assert doc["registered"] is True and doc["fit"]["converged"]
+    assert 0.01 < doc["fit"]["residual_median"] < 0.06 and doc["fit"]["residual_p95"] < 0.12
+    assert abs(doc["scale_moving_to_fixed"] - 1.0) < 0.003
+    kp = made["known_points"]
+    assert worst(doc, kp["teeth"]["retractor_file"], kp["teeth"]["scan"]) < 0.1
+    assert worst(doc, kp["upper_face"]["retractor_file"], kp["upper_face"]["scan"]) < 0.5
+    assert doc["mirror"]["verdict"] == "given_fits_better" and doc["fit"]["stability"] > 0.1
+    assert doc["mirror"]["cost_given"] > 0.01           # no cost of zero that any other cost would lose to
+
+
 def test_a_noisy_head_is_registered_within_its_noise(noisy):
     root, made = noisy
     doc = teeth(root)
@@ -47,11 +66,16 @@ def test_a_noisy_head_is_registered_within_its_noise(noisy):
 
 @pytest.mark.parametrize("scale,factor", [(1.05, 1 / 1.05), (0.1, 10.0), (25.4 ** -1, 25.4)])
 def test_a_head_exported_at_another_scale_gives_that_factor(tmp_path, scale, factor):
-    root, made = make(tmp_path, scale=scale)
+    root, made = make_exact(tmp_path / "exact", scale=scale)
     doc = teeth(root)
     assert doc["registered"] and doc["scale_moving_to_fixed"] == pytest.approx(factor, rel=1e-5)
     kp = made["known_points"]
     assert worst(doc, kp["teeth"]["retractor_file"], kp["teeth"]["scan"]) < 1e-3
+    # and of the head another scanner sampled: the same factor within the sampling's own effect on the scale
+    root, made = make(tmp_path / "sampled", scale=scale)
+    doc = teeth(root)
+    assert doc["registered"] and doc["scale_moving_to_fixed"] == pytest.approx(factor, rel=3e-3)
+    assert worst(doc, made["known_points"]["teeth"]["retractor_file"], made["known_points"]["teeth"]["scan"]) < 0.1
 
 
 def test_a_mirrored_head_is_found_by_its_mirrored_copy(tmp_path):
@@ -61,13 +85,27 @@ def test_a_mirrored_head_is_found_by_its_mirrored_copy(tmp_path):
     assert doc["mirror"]["cost_mirrored"] < 0.8 * doc["mirror"]["cost_given"]
 
 
-def test_a_symmetric_arch_cannot_tell_the_side(tmp_path):
-    root, _ = make(tmp_path, symmetric_arch=True, noise=0.05)
-    assert teeth(root)["mirror"]["verdict"] == "undetermined"
+@pytest.mark.parametrize("noise", [0.0, 0.01, 0.05, 0.3])
+def test_a_symmetric_arch_cannot_tell_the_side(tmp_path, noise):
+    """At every noise, none included (review R4-12: with the scan's own vertices in the face scan the given copy
+    fitted to zero, and a symmetric arch read «given fits better»)."""
+    root, _ = make(tmp_path, symmetric_arch=True, noise=noise)
+    doc = teeth(root)
+    assert doc["registered"] and doc["mirror"]["verdict"] == "undetermined"
+    assert doc["mirror"]["cost_given"] > 0.01 and doc["mirror"]["cost_mirrored"] > 0.01
 
 
-def test_files_the_scanners_software_aligned_need_no_pairs(clean, tmp_path):
-    root, made = clean
+@pytest.mark.parametrize("noise,verdict", [(0.0, "given_fits_better"), (0.05, "given_fits_better"),
+                                           (0.1, "given_fits_better"), (0.3, "undetermined")])
+def test_the_arch_as_given_tells_the_side_until_the_noise_hides_it(tmp_path, noise, verdict):
+    """The package's own arch (a tooth missing, a canine turned): its mirrored copy fits worse at the noise of a
+    good scan; at 0.3 mm the two costs are too close to say - `undetermined`, and the platform asks the clinician."""
+    root, _ = make(tmp_path, noise=noise)
+    assert teeth(root)["mirror"]["verdict"] == verdict
+
+
+def test_files_the_scanners_software_aligned_need_no_pairs(exact, tmp_path):
+    root, made = exact
     V, F = meshio.read_own((root / "retractor" / scan.SURFACE_FILE).read_bytes())
     T = np.array(made["face_to_scan"]["matrix"])
     aligned = made["face_to_scan"]["scale"] * V @ T[:3, :3].T + T[:3, 3]
@@ -122,15 +160,22 @@ def test_pairs_that_put_the_scan_nowhere_near_give_no_transform(clean):
     assert not list(scan.validator("face_registration.v1.schema.json").iter_errors(reg))
 
 
-def test_the_teeth_of_another_arch_fit_worse(clean, tmp_path):
+def test_the_teeth_of_another_arch_fit_worse_but_not_by_much(clean, clean_teeth):
+    """Another arch of the same form, its crowns a few per cent other (another seed): it registers, and its
+    residual is only two to four times the right arch's. A surface fit alone does not tell a similar arch from the
+    right one - which is why the platform never concludes from a fit whose teeth these are (review R4-01, R4-12:
+    with the scan's own vertices in the face scan the right arch fitted to zero and any other looked far worse)."""
     root, made = clean
     other_V, other_F, _, _ = synthetic.arch(seed=77)
     assert not np.allclose(other_V, meshio.read((root / "teeth_upper.ply").read_bytes())[0][:len(other_V)])
     other = meshio.write_own(other_V, other_F)
     pairs = rebound(root / "pairs_teeth.json", fixed_sha256=hashlib.sha256(other).hexdigest())
     reg = register.register_teeth(root / "retractor", other, pairs_raw=pairs)
-    right = teeth(root)
-    assert (not reg["registered"]) or reg["fit"]["residual_median"] > 20 * max(right["fit"]["residual_median"], 1e-4)
+    right = clean_teeth
+    assert reg["registered"] and reg["fit"]["used_fraction"] > 0.95
+    assert 1.5 * right["fit"]["residual_median"] < reg["fit"]["residual_median"] < 5 * right["fit"]["residual_median"]
+    assert 2.0 * right["fit"]["residual_p95"] < reg["fit"]["residual_p95"] < 8 * right["fit"]["residual_p95"]
+    assert abs(reg["scale_moving_to_fixed"] - 1.0) < 0.01          # nor does its scale give it away
 
 
 def test_the_same_inputs_give_the_same_document(clean, clean_teeth):
@@ -152,6 +197,38 @@ def test_a_state_is_registered_within_the_named_region(clean):
         assert worst(doc, kp[f"{state}_file"], kp["retractor_file"]) < 0.05
         assert doc["fit"]["stability"] is not None and doc["fit"]["stability"] < 0.1     # a smooth region: said so
         assert doc["fixed"]["surface_sha256"] == made["states"]["retractor"]["surface_sha256"]
+
+
+def test_a_registration_says_how_large_the_marked_region_is(clean):
+    """The review's R4-03: the package takes any spheres as the region they are named, so it says how much of the
+    surface they cover - the triangles beside the whole surface's and the share of its area. Spheres ten times too
+    large (a slip of the unit) cover the whole face, registered all the same: the share says so."""
+    root, _ = clean
+    doc = states(root, "smile")
+    whole = scan.load(root / "retractor")[0]["surface"]["triangles"]
+    r = doc["region"]
+    assert r["surface_triangles"] == whole and 0 < r["triangles"] < whole
+    assert 0.03 < r["area_share"] < 0.15 and abs(r["area_share"] - r["triangles"] / whole) < 0.05
+    assert register.NOTICES["region_share"][0] in doc["notices"]["uk"]
+    region = json.loads((root / "region.json").read_text())
+    # the share is of the surface's area, counted here again from the file itself: the triangles all of whose
+    # vertices lie within a sphere, their area beside the whole surface's - not the share of the triangles' number
+    # (a scan's triangles are not of one size: here the two differ in the third decimal)
+    V, F = meshio.read_own(scan.load(root / "retractor")[1])
+    inside = np.zeros(len(V), dtype=bool)
+    for sphere in region["spheres"]:
+        inside |= np.linalg.norm(V - np.array(sphere["centre"]), axis=1) <= sphere["radius"]
+    within = inside[F].all(axis=1)
+    area = 0.5 * np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1)
+    assert int(within.sum()) == r["triangles"]
+    assert abs(r["area_share"] - area[within].sum() / area.sum()) < 1e-8
+    assert abs(r["area_share"] - r["triangles"] / whole) > 1e-4
+    for s in region["spheres"]:
+        s["radius"] *= 10.0
+    big = register.register_states(root / "smile", root / "retractor", json.dumps(region).encode(),
+                                   pairs_raw=(root / "pairs_smile.json").read_bytes())
+    assert big["registered"] and big["region"]["triangles"] == whole and big["region"]["area_share"] == 1.0
+    assert not list(scan.validator("face_registration.v1.schema.json").iter_errors(big))
 
 
 def test_nothing_outside_the_region_enters_the_fit(clean, tmp_path):

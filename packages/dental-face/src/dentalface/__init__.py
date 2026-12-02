@@ -4,6 +4,6 @@ A leaf of the repository's dependency graph (docs/architecture.md): it imports n
 none imports it; the platform (`dental-case`) reads its files. Geometry only: nothing but vertices and triangles is
 read from a scan file, so no name, date, device or texture can reach an output.
 """
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0.dev1"
 
 INTENDED_USE = "Research use only - not for clinical decision-making"

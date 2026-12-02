@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dental-face"
-version = "0.1.0.dev0"
+version = "0.1.0.dev1"
 description = "Face scan intake, scale, quality and registration with the teeth - geometry only, research use only"
 readme = "README.md"
 requires-python = ">=3.11"
