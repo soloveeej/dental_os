@@ -121,6 +121,28 @@ def test_the_clinics_path_by_the_command(tmp_path, capsys):
     assert "written" not in again and again["days_from_anchor"] == 0
 
 
+def test_a_scan_of_another_case_and_a_second_run_with_other_words_by_the_command(tmp_path, capsys):
+    """The refusals of a scan the tables hold already reach the person: the code, then the package's own words -
+    the earlier import by its ID and tag, no case name, no path, no file name."""
+    raw, ids, out = _patch(tmp_path), tmp_path / "clinic" / "ids.csv", tmp_path / "faces"
+
+    def again(case, state="rest"):
+        return run(capsys, "import", str(raw), "--state", state, "--source", "face_scanner", "--ids", str(ids),
+                   "--case", case, "--date", "2020-03-04", "--out", str(out))
+
+    code, text, _ = again("Synthetic Case 7")
+    folder = json.loads(text)["folder"]
+    before = {p: p.read_bytes() for p in sorted(tmp_path.rglob("*")) if p.is_file()}
+    for case, state, refusal in (("Synthetic Case 8", "rest", "scan_of_another_case"),
+                                 ("Synthetic Case 7", "smile", "imported_differently")):
+        code, text, err = again(case, state)
+        lines = err.splitlines()
+        assert (code, text, lines[0], len(lines)) == (2, "", f"refused: {refusal}", 2) and f"({folder})" in lines[1]
+        for word in ("Synthetic Case", "2020", str(tmp_path), "patch"):
+            assert word not in err
+    assert {p: p.read_bytes() for p in sorted(tmp_path.rglob("*")) if p.is_file()} == before
+
+
 def test_a_refusal_over_the_table_says_what_to_do_and_names_no_file(tmp_path, capsys):
     raw, ids = _patch(tmp_path), tmp_path / "clinic" / "ids.csv"
     ids.parent.mkdir()
@@ -135,6 +157,41 @@ def test_a_refusal_over_the_table_says_what_to_do_and_names_no_file(tmp_path, ca
                          "--case", "synthetic case", "--date", "04.03.2020", "--out", str(tmp_path / "o"))
     assert (code, out, err) == (2, "", "refused: date\n")       # a refusal of an argument: its code alone
     assert not ids.exists() and not (tmp_path / "o").exists()
+
+
+def test_no_warning_of_a_library_reaches_the_screen(tmp_path, capsys, monkeypatch):
+    """The re-check's probe: picked pairs with huge coordinates made numpy warn of an overflow - a line with the path
+    of the package's source before the refusal. Such numbers are refused where they are read; a numeric warning
+    nobody provided for ends the command as an unforeseen error, nothing written; any other warning is dropped."""
+    import warnings
+    root = tmp_path / "head"
+    assert run(capsys, "phantom", str(root), "--seed", "2")[0] == 0
+    pairs = json.loads((root / "pairs_teeth.json").read_text())
+    for p in pairs["pairs"]:
+        p["moving"] = [x * 1e200 for x in p["moving"]]
+    huge = tmp_path / "huge.json"
+    huge.write_text(json.dumps(pairs))
+    with warnings.catch_warnings():
+        warnings.simplefilter("default")                     # as a command started from a shell would have it
+        code, out, err = run(capsys, "register-teeth", str(root / "retractor"), "--scan", str(root / "teeth_upper.ply"),
+                             "--pairs", str(huge), "--out", str(tmp_path / "o"))
+    assert (code, out, err) == (2, "", "refused: pairs_file\n") and not (tmp_path / "o").exists()
+
+    def warns(*a, **k):
+        warnings.warn(f"overflow at {tmp_path}", RuntimeWarning)
+        return 0
+
+    def tells(*a, **k):
+        warnings.warn(f"deprecated at {tmp_path}", DeprecationWarning)
+        print("{}")
+        return 0
+
+    for body, expected in ((warns, (1, "", "failed: internal_error\n")), (tells, (0, "{}\n", ""))):
+        monkeypatch.setattr(cli, "_check_config", body)
+        with warnings.catch_warnings(record=True) as shown:  # what would be printed, were nobody to catch it
+            warnings.simplefilter("always")
+            assert run(capsys, "check-config") == expected
+        assert shown == []
 
 
 def test_nothing_unforeseen_prints_a_traceback(tmp_path, capsys, monkeypatch):
@@ -162,7 +219,11 @@ def test_an_index_too_long_for_any_mesh_is_refused_like_any_other(tmp_path, caps
 
 def test_the_table_codes_are_the_modules_own(tmp_path):
     """Every code whose message the command prints is raised with words of the module's own - never with a text
-    taken from a file or an argument."""
-    assert set(deid.TABLE_CODES) <= {"anchor_table", "anchor_race", "table_locked", "case_with_several_ids",
-                                     "private_inside_dst", "file_inside_dst", "date_far_from_anchor",
-                                     "date_in_future", "too_many_scans"}
+    taken from a file or an argument (an import's own label `<ID>_<tag>` is the one thing of a table a message may
+    name, and only in the package's own form of the two: tests/test_deid.py)."""
+    assert set(deid.TABLE_CODES) <= {"anchor_table", "anchor_race", "table_locked", "table_header",
+                                     "case_with_several_ids", "private_inside_dst", "file_inside_dst",
+                                     "date_far_from_anchor", "date_in_future", "too_many_scans",
+                                     "scan_of_another_case", "tables_disagree", "scan_not_in_folder",
+                                     "imported_differently", "table_encoding", "out_not_a_folder", "folder_exists",
+                                     "not_written"}

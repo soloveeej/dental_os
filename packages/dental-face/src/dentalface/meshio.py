@@ -307,11 +307,20 @@ def read(raw: bytes, max_vertices: int | None = None, max_triangles: int | None 
         raise MeshError("no_triangles")
     if (max_vertices is not None and len(V) > max_vertices) or (max_triangles is not None and len(F) > max_triangles):
         raise MeshError("too_large")
-    if not np.all(np.isfinite(V)):
+    if not np.all(np.isfinite(V)) or not squares_finite(V):
         raise MeshError("not_finite")
     if F.min() < 0 or F.max() >= len(V):
         raise MeshError("index_out_of_range")
     return np.ascontiguousarray(V, dtype=np.float64), np.ascontiguousarray(F, dtype=np.int64), kind
+
+
+def squares_finite(points) -> bool:
+    """Can these coordinates be squared and summed at all? A number written in a file may be finite and still too
+    large for any length, area or fit to be computed of it: such a file is refused as one whose numbers are not
+    finite, before a computation overflows (and a library warns with the path of its source). Four times the sum of
+    the squares: the squared distance of two points is at most that."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        return bool(np.isfinite(4.0 * (np.asarray(points, dtype=np.float64) ** 2).sum()))
 
 
 # ------------------------------------------------------------------------------------------------------ the own file

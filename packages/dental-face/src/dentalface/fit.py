@@ -53,12 +53,16 @@ def umeyama(P: np.ndarray, Q: np.ndarray, with_scale: bool = True) -> Similarity
     a proper rotation, never a reflection."""
     if len(P) != len(Q) or len(P) < 3:
         raise FitError("too_few_points")
-    mp, mq = P.mean(axis=0), Q.mean(axis=0)
-    X, Y = P - mp, Q - mq
-    var = (X ** 2).sum() / len(P)
+    with np.errstate(over="ignore", invalid="ignore"):     # numbers too large to square are refused, not warned of
+        mp, mq = P.mean(axis=0), Q.mean(axis=0)
+        X, Y = P - mp, Q - mq
+        var = (X ** 2).sum() / len(P)
+        cov = Y.T @ X / len(P)
+    if not np.isfinite(var) or not np.all(np.isfinite(cov)):
+        raise FitError("points_degenerate")
     if not var > 0:
         raise FitError("points_coincide")
-    U, D, Vt = np.linalg.svd(Y.T @ X / len(P))
+    U, D, Vt = np.linalg.svd(cov)
     S = np.eye(3)
     if np.linalg.det(U) * np.linalg.det(Vt) < 0:
         S[2, 2] = -1.0

@@ -15,8 +15,14 @@ folder, and no pod, chat or server ever receives it.
   ``face``, ``face2`` ...; the case - the clinic's name of it, often a card number - in ``case``; ``sha256`` of the
   surface written). A case takes the ID that a case of the same name already has in the table (any modality: scans,
   CBCT, cephalograms, photos; names compared without case, spaces, separators and NFC / NFD differences); otherwise
-  a new one - said in the run's answer (``new_id``), because a mistyped name would get one too. A file imported before
-  (its sha256 in ``faces_private.csv``) is not imported again.
+  a new one - said in the run's answer (``new_id``), because a mistyped name would get one too.
+* A scan the tables already hold - the file by its sha256 in ``faces_private.csv``, its surface by the sha256 of its
+  face row in ``ids.csv`` - is not imported again, and a second run changes nothing. It answers "already imported"
+  only when that import is this case's, the folder given holds it and what is said now is what was said then (the
+  day, the state, the source, the calibration declaration). Otherwise it stops and says what does not agree: the
+  scan registered under another case's ID (one scan is one patient's: a mistyped name, a wrong file, or the earlier
+  import was the mistake - the tool does not guess which), the two tables not holding one and the same import, the
+  folder not holding the scan, or the scan imported with other words than these.
 * The day. A mesh file holds no date, so the person says the day the scan was taken (``--date YYYY-MM-DD``); it
   counts from the patient's anchor - ``days_from_anchor`` in ``face_scan.json`` and in ``manifest_face.csv``. No date
   is written beside the scan: the anchor date stays in ``ids.csv``, the scan's day in ``faces_private.csv`` next to
@@ -24,7 +30,11 @@ folder, and no pod, chat or server ever receives it.
   the table before anything counts from it. Without a day the scan has no days and sets no anchor.
 * One run at a time writes the table: ``ids.csv.lock`` next to it for the whole run. An anchor another tool set since
   the run read the table is adopted; a race for the anchor, or a table whose anchors cannot be trusted any more, stops
-  the run before anything of the scan is written.
+  the run and nothing of the scan is left.
+* A run that is refused, or fails, leaves nothing: the scan is written first, into a folder that was not there, and
+  only then the table (the patient's anchor, the scan's row); a scan that could not be registered is taken away
+  again, and so is a folder the run made for a first table. A table is read as it is written: UTF-8, its first line
+  its header, a new row on a line of its own even when the last line was left without its end.
 * Messages and outputs name no file, no folder of the machine and no case name (in the clinic they carry patients'
   names and card numbers).
 """
@@ -38,6 +48,7 @@ import io
 import os
 import re
 import secrets
+import shutil
 import string
 import unicodedata
 from pathlib import Path
@@ -66,8 +77,15 @@ class DeidError(RuntimeError):
 
 
 # the refusals over the ID table itself: their messages are this module's own words on what to do with the table
-TABLE_CODES = ("anchor_table", "anchor_race", "table_locked", "case_with_several_ids", "private_inside_dst",
-               "file_inside_dst", "date_far_from_anchor", "date_in_future", "too_many_scans")
+TABLE_CODES = ("anchor_table", "anchor_race", "table_locked", "table_header", "case_with_several_ids",
+               "private_inside_dst", "file_inside_dst", "date_far_from_anchor", "date_in_future", "too_many_scans",
+               "scan_of_another_case", "tables_disagree", "scan_not_in_folder", "imported_differently",
+               "table_encoding", "out_not_a_folder", "folder_exists", "not_written")
+# what a second run of a scan must say again, as the folder's document holds it; the day is compared on its own
+SAID_AGAIN = (("state", "state"), ("source", "source"), ("scale", "calibration declaration"))
+# the columns without which a table's rows cannot be read at all (a legacy ID table may lack `anchor_date`: it is
+# added once, as every tool does)
+REQUIRED_COLUMNS = {"ids": ("anon_id", "jaw", "case"), "private": ("anon_id", "sha256", "status")}
 
 
 # ------------------------------------------------------------------------------- the anchor (R-ANON-07)
@@ -148,8 +166,17 @@ def table_lock(ids_csv, tool: str):
     removed only while it is still this run's (a lock deleted by hand and taken by another run stays)."""
     p = real_path(ids_csv)
     lock = p.with_name(p.name + ".lock")
-    if not lock.parent.is_dir():
-        lock.parent.mkdir(parents=True, exist_ok=True)          # a first table: the run makes its folder anyway
+    made, d = [], lock.parent                       # the folders this run makes for a first table, deepest first
+    while not d.exists():
+        made.append(d)
+        d = d.parent
+    lock.parent.mkdir(parents=True, exist_ok=True)
+
+    def tidy():                                     # a run that wrote no table leaves no folder of its own behind
+        for d in made:
+            with contextlib.suppress(OSError):
+                d.rmdir()                           # only an empty one goes
+
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
@@ -164,6 +191,7 @@ def table_lock(ids_csv, tool: str):
     except BaseException:
         with contextlib.suppress(OSError):
             lock.unlink()                           # made a moment ago and not written: it is this run's
+        tidy()
         raise
     try:
         yield
@@ -171,6 +199,7 @@ def table_lock(ids_csv, tool: str):
         with contextlib.suppress(OSError):
             if token in lock.read_text(encoding="utf-8"):
                 lock.unlink()
+        tidy()
 
 
 def days_from(anchor: dt.date | None, day: dt.date | None) -> int | None:
@@ -213,6 +242,38 @@ def _read_csv(path: Path | None) -> list[dict]:
         return list(csv.DictReader(fh))
 
 
+def table_header(path) -> list[str] | None:
+    """The first line of a CSV table as its header; None when the file is missing or empty."""
+    p = Path(path)
+    if not p.exists() or p.stat().st_size == 0:
+        return None
+    with open(p, newline="", encoding="utf-8-sig") as fh:
+        return next(csv.reader(fh), None) or []
+
+
+def check_tables(ids_csv: Path, private_csv: Path) -> None:
+    """Both tables are tables this tool can read. A first line that is not the header - a table saved by a
+    spreadsheet with another separator («;») or encoding, or another file altogether - makes every row unreadable:
+    the case would not be found and would get a second ID, and the rows appended would not fit the table. Checked
+    before the lock, so a refused run creates nothing."""
+    for path, need in ((ids_csv, REQUIRED_COLUMNS["ids"]), (private_csv, REQUIRED_COLUMNS["private"])):
+        try:
+            header = table_header(path)
+            _read_csv(path)                         # the whole of it, not its first line alone
+            if Path(path).exists() and b"\0" in Path(path).read_bytes():
+                raise UnicodeError                  # text has no such character: another encoding, or no text
+        except UnicodeError:
+            raise DeidError("table_encoding", "a table is not UTF-8 text - was it saved by a spreadsheet in another "
+                                              "encoding? Save it as CSV UTF-8 (nothing was written)") from None
+        except csv.Error:
+            header = []                             # no CSV at all: not a table of ours
+        if header is not None and any(f not in header for f in need):
+            raise DeidError("table_header", "a table's first line is not its header (the ID table: anon_id, jaw, "
+                                            "case, ...; the private table: anon_id, sha256, status, ...) - was it "
+                                            "saved with another separator or encoding? Fix the table by hand "
+                                            "(nothing was written)")
+
+
 def _append_csv(path: Path, fields: list[str], rows: list[dict], key: tuple[str, ...]) -> None:
     """Append rows, skipping those whose ``key`` columns the file already has (runs repeated); a table of an earlier
     version gets the missing columns once (the ID table's ``anchor_date``). A symbolic link is followed."""
@@ -238,11 +299,20 @@ def _append_csv(path: Path, fields: list[str], rows: list[dict], key: tuple[str,
                 w.writerows(old)
             os.replace(tmp, path)
         fields = header
+    open_line = bool(header) and _last_byte(path) not in (b"\n", b"\r")
     with open(path, "a", newline="", encoding="utf-8") as fh:
+        if open_line:               # the last line was left without its end (a table saved by an editor): a row
+            fh.write("\r\n")        # appended as it is would join that line and spoil both
         w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
         if not header:
             w.writeheader()
         w.writerows(rows)
+
+
+def _last_byte(path: Path) -> bytes:
+    with open(path, "rb") as fh:
+        fh.seek(-1, os.SEEK_END)
+        return fh.read(1)
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
@@ -281,6 +351,8 @@ def check_locations(file: Path, dst: Path, ids_csv: Path, private_csv: Path) -> 
                                                   "imported scans")
     if _is_inside(file, dst):
         raise DeidError("file_inside_dst", "the file to import lies inside the folder of imported scans")
+    if dst.exists() and not dst.is_dir():
+        raise DeidError("out_not_a_folder", "the folder of imported scans given is a file, not a folder")
 
 
 # ------------------------------------------------------------------------------------------------- the import
@@ -313,12 +385,77 @@ def _write_manifest(dst: Path, rows: dict[str, dict]) -> None:
     _write_atomic(Path(dst) / MANIFEST, buf.getvalue().encode("utf-8"))
 
 
+def _same_case(anon: str, name: str, mine: str | None, case: str) -> bool:
+    """Is an import made under `anon` for the case then named `name` an import of the case asked now? The ID table
+    decides when it gives this case's name an ID (`mine`); the name itself when it gives none."""
+    return anon == mine if mine is not None else norm_key(name) == norm_key(case)
+
+
+def _label(anon: str, tag: str) -> str:
+    """`<ID>_<tag>` of an import, for a message - only when both are identifiers of this package's own form: a
+    message carries no other text of a table (a table edited by hand may hold anything)."""
+    return f"{anon}_{tag}" if scan.PSEUDONYM.fullmatch(anon) and TAG_RE.match(tag) else "see the tables"
+
+
+def held_import(dst: Path, mapping: list[dict], private: list[dict], anchors: dict, *, mine: str | None, case: str,
+                sha: str, doc: dict, scan_day: dt.date | None) -> dict | None:
+    """What the tables and the folder already hold of this scan (module docstring): None when it is new to them, the
+    answer of a scan imported before, or a refusal naming what does not agree. `sha`: of the file; `doc`: the scan
+    as it would be imported now. Nothing is written here."""
+    surface = doc["surface"]["sha256"]
+    files = [r for r in private if r.get("status") == "imported" and r.get("sha256") == sha]
+    rows = [r for r in mapping if TAG_RE.match(r.get("jaw") or "") and r.get("sha256") == surface]
+    if not files and not rows:
+        return None
+    known = [(r.get("anon_id") or "", r.get("tag") or "", r.get("case") or "") for r in files] + \
+            [(r.get("anon_id") or "", r["jaw"], r.get("case") or "") for r in rows]
+    other = next(((a, t) for a, t, name in known if not _same_case(a, name, mine, case)), None)
+    if other is not None:
+        raise DeidError("scan_of_another_case",
+                        f"this scan is already registered under another case's ID ({_label(*other)}): one scan "
+                        "is one patient's - check the case's name and the file; if the earlier import was the "
+                        "mistake, fix the tables by hand (nothing was written)")
+    tags = {t for _, t, _ in known}
+    if mine is None or not rows or len(tags) != 1:
+        raise DeidError("tables_disagree",
+                        "the ID table and the private table do not hold one and the same import of this scan (a "
+                        "row of it is in one and not in the other, or it is held under two tags): are these the "
+                        "tables it was registered in? Fix the tables by hand (nothing was written)")
+    tag = next(iter(tags))
+    folder = f"{mine}_{tag}"
+    try:
+        held, _ = scan.load(Path(dst) / folder)
+    except scan.ImportRefused:
+        held = None
+    if held is None or (held["case_id"], held["study_id"], held["surface"]["sha256"]) != (mine, tag, surface):
+        raise DeidError("scan_not_in_folder",
+                        f"the ID table holds this scan as imported ({folder}), the folder given does not hold it: "
+                        "was it imported into another folder? (nothing was written)")
+    said = [word for key, word in SAID_AGAIN if held[key] != doc[key]]
+    days = held["days_from_anchor"]
+    if files:                                    # the day as it was said then
+        same_day = all(iso_day(r.get("scan_date")) == scan_day for r in files)
+    elif scan_day is None:                       # no row of the file: the days the folder holds
+        same_day = days is None
+    else:
+        same_day = days is not None and days_from(anchors.get(mine), scan_day) == days
+    if not same_day:
+        said.insert(0, "day")
+    if said:
+        raise DeidError("imported_differently",
+                        f"this scan was imported before ({folder}) with another {', '.join(said)}: a second run "
+                        "changes nothing (nothing was written)")
+    return {"imported": 0, "already": 1, "anon_id": mine, "new_id": False, "tag": tag, "folder": folder,
+            "days_from_anchor": days}
+
+
 def import_face(file, dst, ids_csv, *, case: str, state: str, source: str, day: str | None = None,
                 calibration_declared_by: str | None = None, declared_unit: str | None = None,
                 private_csv=None, params=None) -> dict:
     """Import one face scan file of the clinic's case `case` into `dst/<ID>_<tag>/` (module docstring). `day`: the
-    day the scan was taken, ``YYYY-MM-DD``, or None. Returns what was done: imported or already (the same file
-    imported before), the ID, whether it is a new one, the tag, the folder and the days from the anchor."""
+    day the scan was taken, ``YYYY-MM-DD``, or None. Returns what was done: imported or already (the same scan
+    imported before, with the same words), the ID, whether it is a new one, the tag, the folder and the days from
+    the anchor."""
     file, dst, ids_csv = Path(file), Path(dst), Path(ids_csv)
     private_csv = Path(private_csv) if private_csv else ids_csv.with_name(PRIVATE)
     if not isinstance(case, str) or not norm_key(case):
@@ -331,6 +468,7 @@ def import_face(file, dst, ids_csv, *, case: str, state: str, source: str, day: 
         if scan_day > dt.date.today():
             raise DeidError("date_in_future", "the day the scan was taken lies after today")
     check_locations(file, dst, ids_csv, private_csv)          # before the lock
+    check_tables(ids_csv, private_csv)
     with table_lock(ids_csv, TOOL):
         return _import(file, dst, ids_csv, private_csv, case, scan_day, state, source, calibration_declared_by,
                        declared_unit, params)
@@ -348,55 +486,79 @@ def _import(file: Path, dst: Path, ids_csv: Path, private_csv: Path, case: str, 
     used = {r["anon_id"] for r in mapping + private if r.get("anon_id")}
     raw = read_export(file)
     sha = hashlib.sha256(raw).hexdigest()
-    before = next((r for r in private if r.get("status") == "imported" and r.get("sha256") == sha), None)
-    if before is not None:
-        held = read_manifest(dst).get(before.get("folder") or "", {}).get("days_from_anchor")
-        return {"imported": 0, "already": 1, "anon_id": before.get("anon_id"), "new_id": False,
-                "tag": before.get("tag"), "folder": before.get("folder"),
-                "days_from_anchor": int(held) if held not in (None, "") else None}
     new = not ids
     anon = new_id(used) if new else next(iter(ids))
     tags = {r["jaw"] for r in mapping if r.get("anon_id") == anon and TAG_RE.match(r.get("jaw") or "")} | \
         {r.get("tag", "") for r in private if r.get("anon_id") == anon and r.get("status") == "imported"}
     n = max([_tag_number(t) for t in tags] or [0]) + 1
-    if n > MAX_SCANS:
-        raise DeidError("too_many_scans", "this patient has too many face scans for one more tag")
-    tag = _tag(n)
+    tag = _tag(min(n, MAX_SCANS))                # a tag the reader takes; one too many is refused below
     # the scan is read whole before the table is touched: a file the package refuses registers nothing
     try:
         doc, ply = scan.import_scan(raw, state=state, source=source, case_id=anon, study_id=tag,
                                     calibration_declared_by=declared_by, declared_unit=unit, params=params)
     except scan.ImportRefused as e:
         raise DeidError(e.code, e.code) from None      # the reader's code alone: its detail may quote the file
+    again = held_import(dst, mapping, private, anchors, mine=None if new else anon, case=case, sha=sha, doc=doc,
+                        scan_day=scan_day)
+    if again is not None:                        # held already, said again: nothing is written
+        return again
+    if n > MAX_SCANS:
+        raise DeidError("too_many_scans", "this patient has too many face scans for one more tag")
     now = dt.datetime.now().isoformat(timespec="seconds")
+    folder = f"{anon}_{tag}"
+    if (dst / folder).exists():                  # never written over: the tables do not hold it, so it is not theirs
+        raise DeidError("folder_exists",
+                        f"a folder of this import's name ({folder}) is already in the folder given and the tables "
+                        "do not hold it - a run that was interrupted, or these are not the tables of that folder: "
+                        "look at it and take it away by hand (nothing was written)")
     anchor = anchors.get(anon)
     _check_span(anchor, scan_day)                # before anything is written
+    day0 = None                                  # the anchor this run is to set
     if anchor is None and scan_day is not None:
         known = [scan_day]
         for r in private:
             if r.get("anon_id") == anon and r.get("status") == "imported" and iso_day(r.get("scan_date")):
                 known.append(iso_day(r["scan_date"]))
-        day0 = min(known)
         anchor = held_anchor(ids_csv, anon)      # set since this run read the table: adopted, never doubled
-        _check_span(anchor, scan_day)
         if anchor is None:
-            _append_csv(ids_csv, MAPPING_FIELDS, [anchor_row(anon, day0, f"{TOOL}: the earliest face scan day it "
-                                                             "knew of the patient", now)], key=("anon_id", "jaw"))
-            check_written(_read_csv(ids_csv), anon, day0)        # anchor_race: stops the run
-            anchor = day0
+            anchor = day0 = min(known)
+        _check_span(anchor, scan_day)
     days = days_from(anchor, scan_day)
     doc["days_from_anchor"] = days
     scan.check("face_scan.v1.schema.json", doc)
-    folder = f"{anon}_{tag}"
-    scan.write(dst / folder, doc, ply)
     out_sha = doc["surface"]["sha256"]
-    _append_csv(ids_csv, MAPPING_FIELDS, [{"anon_id": anon, "jaw": tag, "case": case, "source": TOOL,
-                                           "sha256": out_sha, "anonymized_at": now, ANCHOR_FIELD: ""}],
-                key=("anon_id", "jaw"))
-    _append_csv(private_csv, PRIVATE_FIELDS, [{
-        "anon_id": anon, "tag": tag, "folder": folder, "status": "imported", "case": case,
-        "source": str(file.resolve()), "sha256": sha, "scan_date": scan_day.isoformat() if scan_day else "",
-        "anonymized_at": now}], key=("sha256", "status"))
+    made_dst = not dst.exists()
+
+    def take_away():                             # the scan this run wrote, and the folder it made for it
+        shutil.rmtree(dst / folder, ignore_errors=True)
+        if made_dst:
+            with contextlib.suppress(OSError):
+                dst.rmdir()
+
+    try:                                         # the scan first: one that cannot be written registers nothing
+        scan.write(dst / folder, doc, ply)
+    except OSError:
+        take_away()
+        raise DeidError("not_written", "the scan could not be written into the folder given (nothing was "
+                                       "registered)") from None
+    registered = False
+    try:
+        if day0 is not None:
+            _append_csv(ids_csv, MAPPING_FIELDS, [anchor_row(anon, day0, f"{TOOL}: the earliest face scan day it "
+                                                             "knew of the patient", now)], key=("anon_id", "jaw"))
+            check_written(_read_csv(ids_csv), anon, day0)        # anchor_race: stops the run
+        _append_csv(ids_csv, MAPPING_FIELDS, [{"anon_id": anon, "jaw": tag, "case": case, "source": TOOL,
+                                               "sha256": out_sha, "anonymized_at": now, ANCHOR_FIELD: ""}],
+                    key=("anon_id", "jaw"))
+        registered = True
+        _append_csv(private_csv, PRIVATE_FIELDS, [{
+            "anon_id": anon, "tag": tag, "folder": folder, "status": "imported", "case": case,
+            "source": str(file.resolve()), "sha256": sha, "scan_date": scan_day.isoformat() if scan_day else "",
+            "anonymized_at": now}], key=("sha256", "status"))
+    except BaseException:
+        if not registered:                       # not in the ID table: not left in the folder either
+            take_away()
+        raise
     manifest = read_manifest(dst)
     manifest[folder] = {"anon_id": anon, "tag": tag, "folder": folder, "state": doc["state"],
                         "source_class": doc["source"]["class"], "days_from_anchor": "" if days is None else days,

@@ -85,7 +85,7 @@ def _points(v, where: str) -> np.ndarray:
         a = np.array(v, dtype=np.float64)
     except (TypeError, ValueError):
         raise RegistrationRefused(where, "numbers") from None
-    if a.ndim != 2 or a.shape[1] != 3 or not np.all(np.isfinite(a)):
+    if a.ndim != 2 or a.shape[1] != 3 or not np.all(np.isfinite(a)) or not meshio.squares_finite(a):
         raise RegistrationRefused(where, "finite x, y, z")
     return a
 

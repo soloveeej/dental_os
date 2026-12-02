@@ -1,12 +1,15 @@
 """`dentalface`: the package's commands. A refusal ends with status 2 and one line `refused: <code>` - never a path
 of the machine or a text of the input file; a refusal over the clinic's ID table adds a second line, the package's
 own words on what to do with the table. Nothing the package did not foresee reaches the screen either: such an
-error ends with status 1 and `failed: internal_error`."""
+error ends with status 1 and `failed: internal_error`. A library's warning is no line of the screen (it carries the
+path of its source): a numeric one - an overflow, a division by zero the code did not provide for - is such an
+unforeseen error and ends the command the same way, nothing written on numbers nobody checked; any other is dropped."""
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import warnings
 from pathlib import Path
 
 from . import __version__, deid, register, scan, synthetic
@@ -174,7 +177,10 @@ def parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     a = parser().parse_args(argv)
     try:
-        return a.run(a)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            warnings.simplefilter("error", RuntimeWarning)
+            return a.run(a)
     except (scan.ImportRefused, register.RegistrationRefused) as e:
         print(f"refused: {e.code}", file=sys.stderr)
         return 2

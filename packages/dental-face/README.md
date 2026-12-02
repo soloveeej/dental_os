@@ -11,7 +11,7 @@ platform's `docs/phase4.md` and decisions Д-88…Д-99, Д-112… (`packages/de
 
 | Command | What it does |
 | --- | --- |
-| `dentalface import FILE --state rest\|smile\|retractor --source face_scanner\|phone\|other --ids IDS.csv --case NAME [--date YYYY-MM-DD] [--calibration-declared-by clinician:ID --declared-unit mm] --out DIR` | the clinic's path: reads an STL, OBJ or PLY by its content, registers the scan in the clinic's shared ID table (the patient's ID, the tag `face`, `face2` …, the day counted from the patient's anchor) and writes `DIR/<ID>_<tag>/face.ply` (the package's own surface file) and `face_scan.json` (`face_scan.v1`), with `DIR/manifest_face.csv` |
+| `dentalface import FILE --state rest\|smile\|retractor --source face_scanner\|phone\|other --ids IDS.csv --case NAME [--date YYYY-MM-DD] [--private FILE] [--calibration-declared-by clinician:ID --declared-unit mm] --out DIR` | the clinic's path: reads an STL, OBJ or PLY by its content, registers the scan in the clinic's shared ID table (the patient's ID, the tag `face`, `face2` …, the day counted from the patient's anchor) and writes `DIR/<ID>_<tag>/face.ply` (the package's own surface file) and `face_scan.json` (`face_scan.v1`), with `DIR/manifest_face.csv`. `--private`: this tool's own table of what it imported (default `faces_private.csv` next to the ID table) |
 | `dentalface import FILE --state … --source … --synthetic --case-id ID --study-id KEY [--days-from-anchor N] --out DIR` | the synthetic path, for the phantom's files only: ids by hand, no table; the same two files in `DIR` itself, marked `synthetic: true` |
 | `dentalface register-teeth DIR --scan MESH (--pairs FILE \| --already-aligned) --out DIR` | joins a retractor scan with the upper jaw's intraoral scan by the teeth both show: `face_registration_teeth.json` (`face_registration.v1`, `face_to_scan`) |
 | `dentalface register-states MOVING FIXED --region FILE (--pairs FILE \| --already-aligned) --out DIR` | joins a face scan with one of another state, within the named stable region only: `face_registration_states.json` (`face_to_face`) |
@@ -20,7 +20,10 @@ platform's `docs/phase4.md` and decisions Д-88…Д-99, Д-112… (`packages/de
 
 A refusal ends with status 2 and one line, `refused: <code>` — never a path of the machine or a text of the input;
 a refusal over the ID table adds one line of the package's own words on what to do with the table. Anything the
-package did not foresee ends with status 1 and `failed: internal_error`, never a traceback.
+package did not foresee ends with status 1 and `failed: internal_error`, never a traceback. A warning of a library is
+no line of the screen either (it carries the path of its source): a numeric one the code did not provide for ends
+the command as such an unforeseen error, with nothing written; numbers too large to be squared are refused where
+they are read (`not_finite`, `pairs_file`).
 
 ## Rules it keeps
 
@@ -36,6 +39,25 @@ package did not foresee ends with status 1 and `failed: internal_error`, never a
   (`ids.csv`, `faces_private.csv`), outside the folder of imported scans. **A face is not de-identified by this and
   cannot be**: what the import writes stays on the clinic computer like the tables - the folder is no share folder.
   An id typed by hand is the synthetic path's alone: without `--synthetic` the import asks for the table.
+- **A table is read as it is written, or the import stops** (nothing written, the package's own words on what to
+  do): a first line that is not the header - saved by a spreadsheet with «;», or another file altogether
+  (`table_header`: no row could be read, and the case would get a second ID); text that is not UTF-8
+  (`table_encoding`). A row is appended on a line of its own even when the table's last line was left without its
+  end.
+- **One scan is one patient's, imported once.** A scan the tables already hold - the file by its sha256 in the
+  private table, its surface by the sha256 of its face row in the ID table (so the private table may be lost) - is
+  never imported again, and a second run changes nothing. It answers `already_imported` only when that import is
+  this case's, the folder given holds it, and what is said now is what was said then (the day, the state, the
+  source, the calibration declaration). Otherwise it stops and says what does not agree: `scan_of_another_case`
+  (the same scan under another case's ID: a mistyped name, a wrong file, or the earlier import was the mistake -
+  the tool does not guess which), `tables_disagree` (the two tables do not hold one and the same import of it),
+  `scan_not_in_folder`, `imported_differently`. **A second run is no correction**: a wrongly said day or state is
+  put right by hand (the scan's folder and its rows taken away, then imported again) - the tool has no command for
+  it in 0.1.0.
+- **A run that is refused or fails leaves nothing**: the scan is written first, into a folder that was not there
+  (`folder_exists` if it is: the tables are behind the folder), and only then the table; a scan that could not be
+  written (`not_written`) or registered is taken away again, and so is a folder the run made for a first table. A
+  folder of imported scans that is a file is refused before the table is touched (`out_not_a_folder`).
 - **Ids are pseudonyms.** The patient's ID is the repository's pseudonym (8 capitals or digits, a letter among
   them); a study id and the id of who declares a calibration are lowercase keys with at most one number of at most
   three digits - no date however it is written (`face-2090-12`, `visit-90-12-01`), no card number.
@@ -83,7 +105,9 @@ not a person's face — in three states, with an arch of ellipsoid crowns or the
 person was read, here or anywhere in this work. 0.1.0.dev1 (after the independent review of the platform's phase 4):
 the registered import, the declaration's rules, the region's size, the phantom's own sampling of the teeth; the two
 result formats gained fields (`days_from_anchor`, `scale.unit`, `region.surface_triangles`, `region.area_share`) —
-no file of 0.1.0.dev0 existed outside tests.
+no file of 0.1.0.dev0 existed outside tests. After the re-check of that review's fixes (02.12.2026): the rules of a
+scan the tables already hold, of a table that cannot be read as written, of a run that leaves nothing, and of
+warnings (the platform's decisions Д-128, Д-129).
 
 **How the phantom's face scan holds the teeth.** Never as the intraoral scan's own vertices: two scanners do not
 sample a crown at the same points. Of the package's own arch the face scan holds a second, coarser tessellation of
@@ -110,4 +134,4 @@ Not built: a marker of known size as a reference of scale; a scan-body technique
 planes and any measurement on a face; a tool to pick the pairs and to mark the region (they come as files); a
 comparison of the teeth a face scan shows with the scan's, tooth by tooth.
 
-Tests: `uv run pytest packages/dental-face/tests` (157 tests; about three minutes on two cores, 02.12.2026).
+Tests: `uv run pytest packages/dental-face/tests` (about three minutes on two cores, 02.12.2026).

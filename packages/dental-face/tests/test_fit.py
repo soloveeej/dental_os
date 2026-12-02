@@ -33,6 +33,23 @@ def test_too_few_or_collinear_pairs_are_no_start(n, code):
     assert e.value.code == code
 
 
+def test_points_too_large_to_square_are_refused_without_a_warning():
+    """Finite numbers whose squares are not: the fit refuses them in its own word. Before, numpy warned of an
+    overflow first - a line with the path of the package's source on the command's screen (the re-check of
+    phase 4) - and what came after was the library's to decide."""
+    import warnings
+    pts = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # the moving points' own squares, or their products with the fixed ones, are no finite numbers
+        for moving, fixed in ((pts * 1e200, pts), (pts * 1e200, pts * 1e200), (pts * 1e150, pts * 1e200)):
+            with pytest.raises(FIT.FitError) as e:
+                FIT.umeyama(moving, fixed)
+            assert e.value.code == "points_degenerate"
+        # large is not too large: numbers that can be squared are fitted as any others
+        assert FIT.umeyama(pts, pts * 1e100).scale == pytest.approx(1e100)
+
+
 def test_points_in_one_place_are_refused():
     same = np.ones((5, 3))
     with pytest.raises(FIT.FitError) as e:
