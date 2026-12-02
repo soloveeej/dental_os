@@ -16,19 +16,30 @@ What is observed and what is derived, as for dental-ct's fusion (`registration.p
 The rules (docs/phase4.md, section 4):
 
 - **The scale is never assumed** (brief 8; PLT-FACE-01). A face scan's own units are millimetres only where an
-  independent reference says so: the scanner's passport calibration declared at dental-face's import, or the teeth -
-  a registration with the upper jaw's scan whose inputs, state and fit hold and whose factor is within the platform's
-  tolerance of 1. A factor outside it is a `mismatch`, whatever was declared. Otherwise `unverified`: display only,
-  no geometric link.
-- **The platform draws no conclusion on who a person is from the shape of a face** (brief 10): the identity of a
-  pair of two face scans is never assessed by it - the clinician confirms. With the teeth, the identity is
-  consistent only when the fit and the scale hold; a fit beyond its bounds is an inconsistency, whose cause the
-  clinician names.
+  independent reference says so (`scale_states`): the teeth - a registration with the upper jaw's scan of a pair the
+  clinician confirmed as this patient's, whose inputs, state and fit hold and whose factor is within the platform's
+  tolerance of 1 - or the scanner's passport calibration a clinician declared at dental-face's import, where no
+  registration with the teeth leaves it unconfirmed. A factor outside the tolerance is a `mismatch`, whatever was
+  declared; a declaration beside an estimate of the teeth the platform cannot call millimetres (the tolerance not
+  set, no scale estimated) is `declared` - said, not verified. Otherwise `unverified`. Only `verified` is
+  millimetres; everything else is display only.
+- **The platform never concludes from a fit whose data these are** (brief 4.3, 10; the review of phase 4, R4-01).
+  A surface fit alone cannot tell this patient's arch from a similar one - another scan with two teeth missing fits
+  the same face within any bound - and the platform holds no tooth-by-tooth comparison of a face scan with the
+  teeth. So no check of it ever says a face pair is consistent: with the teeth the identity is `not_assessed`
+  (`teeth_not_compared`) until the clinician confirms it, and an inconsistency when the fit is beyond its bounds;
+  between two face scans it is never assessed at all (no conclusion on who a person is from the shape of a face).
 - **The side**: `agrees` only when dental-face found its mirrored copy fitting worse - no sign of mirroring found,
   never a verified side; a mirrored copy that fits better is a conflict and a contradiction; `undetermined` (a
   symmetric arch, a forehead) leaves the side not cross-checked, with the mark `mirror_not_excluded`.
 - **The level** of an edge is geometric only when every check passed; a confirmation of the clinician never makes
-  it so. Every number a check needs is a parameter, unset in the shipped file: each such check is «не оцінено».
+  it so. The identity check of a face pair never passes, so **no face scan is at the geometric level in v1**: at
+  best approximate - shown on request, not for measurement. A registration that did not hold places nothing: its
+  level is semantic, and it weighs nothing on its pair (it is no evidence either way; R4-10). Every number a check
+  needs is a parameter, unset in the shipped file: each such check is «не оцінено».
+- **A registration whose inputs do not hold places nothing** (`face_inputs`: both surfaces in the case as
+  dental-face wrote them, the scan's document in millimetres and not withheld): its link is stopped, and no
+  confirmation is asked on it (R4-09).
 - Only the upper jaw: the face is tied to the cranium's body through the maxilla's teeth (brief 5.3).
 """
 from __future__ import annotations
@@ -44,15 +55,17 @@ DERIVED = ("checks", "side", "marks", "identity", "level")
 # the worst first (registration.IDENTITY_WORST, SIDE_WORST: the same orders)
 IDENTITY_WORST = ("pair_inconsistent", "not_assessed", "confirmed_by_clinician", "consistent")
 SIDE_WORST = ("laterality_conflict", "laterality_not_cross_checked", "confirmed_by_clinician", "agrees")
-SCALE_WORST = ("mismatch", "unverified", "verified")
+SCALE_WORST = ("mismatch", "unverified", "declared", "verified")
 # the stops of a link, in the order they are named
-STOPS = ("pair_inconsistent", "laterality_conflict", "contradiction_unresolved", "awaiting_clinician",
-         "scan_not_placed")
+STOPS = ("face_inputs_failed", "pair_inconsistent", "laterality_conflict", "contradiction_unresolved",
+         "awaiting_clinician", "scan_not_placed")
 MAX_PATH = 3                # face edges on a link's path at most (a state through another state to the retractor scan)
 BOUNDS = {"face_to_scan": ("face_teeth_fit_median_mm", "face_teeth_fit_p95_mm"),
           "face_to_face": ("face_states_fit_median_mm", "face_states_fit_p95_mm")}
 GAPS = {"face_to_scan": "face_scan_max_gap_days", "face_to_face": "face_states_max_gap_days"}
 FIT_FLOORS = ("face_fit_min_stability", "face_fit_min_used_fraction")
+REGION_SHARE = "face_region_max_share"
+STRUCTURE = "face"          # views.FACE_STRUCTURE: the structure of a face scan's surface among the views
 # what of a fit beyond its bounds says that the two surfaces are not one anatomy (the residual, the share of the
 # near points the fit could use); a region that lets the surfaces slide says nothing either way
 INCONSISTENT = ("residual_median_above_bound", "residual_p95_above_bound", "used_fraction_below_bound")
@@ -91,6 +104,19 @@ def study_state(results: list[dict], study_key: str) -> str:
     states = {r["observations"]["face_state"] for r in scans}
     surfaces = {r["observations"]["surface_sha256"] for r in scans}
     return next(iter(states)) if len(states) == 1 and len(surfaces) == 1 else "unknown"
+
+
+def surface_states(results: list[dict], study_key: str, sha256: str) -> list[str]:
+    """The states the study's accepted face scan results say of the surface with this sha256, each once, sorted."""
+    return sorted({r["observations"]["face_state"] for r in face_scans(results)
+                   if r["study_key"] == study_key and r["observations"]["surface_sha256"] == sha256})
+
+
+def surface_held(doc: dict, result_id: str | None) -> bool:
+    """Whether the case holds the surface a face scan result names, as dental-face wrote it (an accepted view of
+    it): a result alone - its surface not brought, or not a surface the platform takes - is no scan to place."""
+    return result_id is not None and any(v["result_id"] == result_id and v["role"] == "surface"
+                                         and v["structure"] == STRUCTURE and v["accepted"] for v in doc["views"])
 
 
 def pair_of(reg: dict) -> tuple:
@@ -137,7 +163,7 @@ def _values(g: dict) -> tuple[dict, dict]:
           "moving_surface_sha256": g["moving_surface_sha256"], "fixed_kind": g["fixed_kind"],
           "fixed_sha256": g["fixed_sha256"], "fixed_state": g["fixed_state"], "region": g["region"],
           "start": dict(g["start"]), "scale_estimated": g["scale_estimated"], "scale": g["scale"], "fit": g["fit"],
-          "mirror": dict(g["mirror"])}
+          "mirror": dict(g["mirror"]), "params_sha256": g["params_sha256"]}
     n: dict = {}
     if mv["reason"] is None:
         n["module_values/reason"] = {"reason": "not_applicable"}
@@ -216,6 +242,8 @@ def _inputs_check(doc: dict, reg: dict) -> dict:
     codes = []
     if p["moving_result"] is None:
         codes.append("moving_surface_not_in_its_study")
+    elif not surface_held(doc, p["moving_result"]):
+        codes.append("moving_surface_not_in_case")      # its result alone: the surface was not brought, or not taken
     if reg["kind"] == "face_to_scan":
         docs = [res[i] for i in p["fixed"]]
         if not docs:
@@ -236,6 +264,8 @@ def _inputs_check(doc: dict, reg: dict) -> dict:
             codes.append("fixed_surface_not_in_another_study")
         elif p["fixed_studies"] > 1:
             codes.append("fixed_surface_in_several_studies")
+        elif not surface_held(doc, p["fixed_result"]):
+            codes.append("fixed_surface_not_in_case")
     return _check("face_inputs", "failed" if codes else "passed", *codes)
 
 
@@ -245,19 +275,36 @@ def _state_check(doc: dict, reg: dict) -> dict:
     moving = res.get(reg["pairing"]["moving_result"]) if reg["pairing"]["moving_result"] else None
     if moving is None:
         return _check("face_state", "not_assessed", "moving_result=null")
-    state, said = moving["observations"]["face_state"], reg["module_values"]["moving_state"]
+    # every accepted result of the surface, not the first of them: two that say different states leave the state
+    # unknown (`study_state`), and no file's place in a list decides it (R4-05)
+    states = surface_states(doc["module_results"], reg["face_study"], reg["module_values"]["moving_surface_sha256"])
+    said = reg["module_values"]["moving_state"]
+    if len(states) != 1:
+        return _check("face_state", "failed", "states_disagree", *(f"state={x}" for x in states))
+    state = states[0]
     if state == "retractor" and said == "retractor":
         return _check("face_state", "passed", "state=retractor")
     return _check("face_state", "failed", f"state={state}", *([f"registration_state={said}"] if said != state else []))
 
 
-def _region_check(reg: dict) -> dict:
+def _region_check(reg: dict, params) -> dict:
+    """The region is one the platform knows with its source - and no larger than a region of that name can be.
+    dental-face takes any marks as the region they are named (spheres ten times too large cover the whole face and
+    register all the same), so it says what share of the fixed surface's area they cover; the largest share that is
+    still the named region is a parameter, unset in the shipped file: the check is then «не оцінено» (R4-03)."""
     region = reg["module_values"]["region"]
     if region is None:
         return _check("face_region", "failed", "region=null")
     if region["name"] not in vocab.FACE_REGIONS:
         return _check("face_region", "failed", "region_not_known", f"region={region['name']}")
-    return _check("face_region", "passed", f"region={region['name']}", f"triangles={region['triangles']}")
+    values = [f"region={region['name']}", f"triangles={region['triangles']}",
+              f"surface_triangles={region['surface_triangles']}", f"area_share={_r(region['area_share'])}"]
+    bound = params.value(REGION_SHARE)
+    if bound is None:
+        return _check("face_region", "not_assessed", f"param_not_set:{REGION_SHARE}", *values)
+    if region["area_share"] > bound:
+        return _check("face_region", "failed", "region_share_above_bound", *values)
+    return _check("face_region", "passed", *values)
 
 
 def _mirror_check(reg: dict) -> dict:
@@ -282,7 +329,7 @@ def _fit_check(reg: dict, params, units_mm: bool) -> dict:
     fit = mv["fit"]
     values = [f"residual_median={_r(fit['residual_median'])}", f"residual_p95={_r(fit['residual_p95'])}",
               f"used_fraction={_r(fit['used_fraction'])}", f"stability={_r(fit['stability'])}",
-              f"points_used={fit['points_used']}"]
+              f"points_used={fit['points_used']}", f"band_final={_r(fit['band_final'])}"]
     if not fit["converged"]:
         return _check("face_fit", "failed", "converged=false", *values)
     if not units_mm:
@@ -291,6 +338,11 @@ def _fit_check(reg: dict, params, units_mm: bool) -> dict:
     unset = [k for k in (median, p95, *FIT_FLOORS) if params.value(k) is None]
     if unset:
         return _check("face_fit", "not_assessed", *(f"param_not_set:{k}" for k in unset), *values)
+    # dental-face counts a point as used only within its final band, so no residual of a used point exceeds the
+    # band: a bound that is not below it could never fail, and a check that cannot fail is no check (R4-16)
+    vacuous = [k for k in (median, p95) if params.value(k) >= fit["band_final"]]
+    if vacuous:
+        return _check("face_fit", "not_assessed", *(f"bound_not_below_band:{k}" for k in vacuous), *values)
     found = [c for c, hit in (
         ("residual_median_above_bound", fit["residual_median"] > params.value(median)),
         ("residual_p95_above_bound", fit["residual_p95"] > params.value(p95)),
@@ -341,15 +393,15 @@ def teeth_checks(doc: dict, reg: dict, params) -> list[dict]:
                      and "scan_mesh_not_in_case" not in inputs["codes"])
     out.append(fit)
     scale = out[2]
+    # the platform compares no teeth of a face scan with the scan's (it holds none of the face's): a fit within its
+    # bounds says the two surfaces lie on each other, not whose they are - never «consistent» from it (R4-01)
     if not mv["registered"]:
         out.append(_check("face_identity", "not_assessed", "not_registered"))
     elif fit["state"] == "failed" and set(fit["codes"]) & set(INCONSISTENT):
         out.append(_check("face_identity", "failed", *(c for c in fit["codes"] if c in INCONSISTENT)))
-    elif all(c["state"] == "passed" for c in (out[0], out[1], scale, fit)):
-        out.append(_check("face_identity", "passed"))
     else:
         why = [f"{c['check']}_{c['state']}" for c in (out[0], out[1], scale, fit) if c["state"] != "passed"]
-        out.append(_check("face_identity", "not_assessed", *why))
+        out.append(_check("face_identity", "not_assessed", "teeth_not_compared", *why))
     out.append(_time_check(doc, reg, params))
     return out
 
@@ -359,7 +411,7 @@ def states_checks(doc: dict, reg: dict, params, scales: dict) -> list[dict]:
     millimetres by their own references for its numbers to be millimetres. The identity is never assessed here
     (brief 10): no check of the platform concludes who a person is from a face."""
     mv = reg["module_values"]
-    out = [_inputs_check(doc, reg), _region_check(reg)]
+    out = [_inputs_check(doc, reg), _region_check(reg, params)]
     keys = [reg["face_study"]] + ([reg["with_study"]] if reg["with_study"] else [])
     states = {k: scales.get(k, "unverified") for k in keys}
     if reg["with_study"] is None:
@@ -372,7 +424,7 @@ def states_checks(doc: dict, reg: dict, params, scales: dict) -> list[dict]:
     elif all(v == "verified" for v in states.values()):
         out.append(_check("face_scale", "passed"))
     else:
-        out.append(_check("face_scale", "not_assessed", *(f"scale_unverified:{k}" for k, v in states.items()
+        out.append(_check("face_scale", "not_assessed", *(f"scale_{v}:{k}" for k, v in states.items()
                                                           if v != "verified")))
     out.append(_mirror_check(reg))
     out.append(_fit_check(reg, params, units_mm=reg["with_study"] is not None
@@ -396,11 +448,32 @@ def side_state(checks: list[dict]) -> tuple[str, list[str]]:
     return "agrees", []
 
 
-def scale_states(doc: dict, checks_of: dict) -> dict:
-    """{face study: `verified` | `unverified` | `mismatch`}: verified by the scanner's passport calibration declared
-    at import (every accepted result of the study's one surface says so), or by the teeth - a registration with a
-    scan whose inputs, state, fit and scale checks all passed; a registration with the teeth whose scale check failed
-    is a mismatch, whatever was declared. `checks_of`: face registration id -> its checks (those with the teeth)."""
+def stopped(doc: dict, reg: dict, identity: str, side: str) -> bool:
+    """Whether a face pair is stopped for good as things stand: found or called inconsistent, its sides in
+    conflict, or withheld by an unresolved contradiction. Such a pair says nothing of its scan - neither its place
+    nor its scale. `identity`, `side`: the pair's outcomes as the clinician's decisions leave them."""
+    return identity == "pair_inconsistent" or side == "laterality_conflict" or stopped_by_contradiction(doc, reg)
+
+
+def scale_states(doc: dict, checks_of: dict, outcome_of: dict) -> dict:
+    """{face study: `verified` | `declared` | `unverified` | `mismatch`} (brief 8; R4-01, R4-02, R4-08).
+
+    What the teeth say of a scan's scale is read only from a registration with a scan that holds and whose pair is
+    not stopped: it registered, its inputs and state passed, and the pair is neither inconsistent, nor in a conflict
+    of sides, nor withheld by a contradiction (an estimate against another anatomy, a mirrored file or a scan that
+    is not in millimetres says nothing of the face file's unit). Of those:
+
+    - one whose scale check failed: `mismatch`, whatever was declared;
+    - else one whose scale and fit checks passed, of a pair the clinician confirmed as this patient's: `verified`
+      by the teeth (the platform never says whose teeth they are; a fit to a similar arch gives a similar factor);
+    - else a calibration a clinician declared at import (every accepted result of the study's one surface says
+      so): `verified` by it when none of those registrations leaves it unconfirmed, `declared` when one's scale check
+      did not pass - the platform holds an estimate of the teeth it cannot call millimetres (the tolerance not set,
+      no scale estimated);
+    - else `unverified`.
+
+    `checks_of`: face registration id -> its checks (those with the teeth); `outcome_of`: id -> (identity, side) as
+    the clinician's decisions leave them."""
     out = {}
     for s in doc["studies"]:
         if s["modality"] != "face_scan":
@@ -409,44 +482,63 @@ def scale_states(doc: dict, checks_of: dict) -> dict:
         scans = [r for r in face_scans(doc["module_results"]) if r["study_key"] == key]
         declared = bool(scans) and len({r["observations"]["surface_sha256"] for r in scans}) == 1 \
             and all(r["observations"].get("scale_declared") is True for r in scans)
-        by_teeth, mismatch = False, False
+        by_teeth = mismatch = unconfirmed = False
         for reg in doc["face_registrations"]:
-            if reg["kind"] != "face_to_scan" or reg["face_study"] != key:
+            if reg["kind"] != "face_to_scan" or reg["face_study"] != key or not reg["module_values"]["registered"]:
                 continue
             by = {c["check"]: c["state"] for c in checks_of[reg["face_registration_id"]]}
+            identity, side = outcome_of[reg["face_registration_id"]]
+            if by["face_inputs"] != "passed" or by["face_state"] != "passed" or stopped(doc, reg, identity, side):
+                continue
             if by["face_scale"] == "failed":
                 mismatch = True
-            if all(by[k] == "passed" for k in ("face_inputs", "face_state", "face_scale", "face_fit")):
+            if by["face_scale"] != "passed":
+                unconfirmed = True
+            elif by["face_fit"] == "passed" and identity == "confirmed_by_clinician":
                 by_teeth = True
-        out[key] = "mismatch" if mismatch else ("verified" if declared or by_teeth else "unverified")
+        out[key] = "mismatch" if mismatch else ("verified" if by_teeth else (
+            ("declared" if unconfirmed else "verified") if declared else "unverified"))
     return out
 
 
 def derive(doc: dict, params, decisions: dict) -> dict:
     """{"registrations": [the derived fields of each face registration], "platform": {id: (identity, side)} as the
-    platform's own checks give them, "scales": {face study: scale state}}. The registrations with the teeth first:
-    the scales of the scans rest on them, and the checks between two face scans on those scales. `decisions`:
-    `review.pair_decisions(doc)`."""
+    platform's own checks give them, "scales": {face study: scale state}}. The registrations with the teeth first,
+    with the clinician's decisions on their pairs: the scales of the scans rest on them, and the checks between two
+    face scans on those scales. `decisions`: `review.pair_decisions(doc)`."""
     from . import review as REV
 
     checks_of: dict = {}
-    for reg in doc["face_registrations"]:
-        if reg["kind"] == "face_to_scan":
-            checks_of[reg["face_registration_id"]] = teeth_checks(doc, reg, params)
-    scales = scale_states(doc, checks_of)
-    for reg in doc["face_registrations"]:
-        if reg["kind"] == "face_to_face":
-            checks_of[reg["face_registration_id"]] = states_checks(doc, reg, params, scales)
-    regs, platform = [], {}
-    for reg in doc["face_registrations"]:
+    platform: dict = {}
+    outcome_of: dict = {}
+
+    def weigh(reg: dict) -> None:
         checks = checks_of[reg["face_registration_id"]]
-        side, marks = side_state(checks)
+        side, _ = side_state(checks)
         ident = next(c for c in checks if c["check"] == "face_identity")["state"]
         identity = {"passed": "consistent", "failed": "pair_inconsistent"}.get(ident, "not_assessed")
         platform[reg["face_registration_id"]] = (identity, side)
-        identity, side = REV.decided(decisions.get(pair_of(reg), {}), identity, side)
-        regs.append({"checks": checks, "side": side, "marks": marks, "identity": identity,
-                     "level": "geometric" if all(c["state"] == "passed" for c in checks) else "approximate"})
+        outcome_of[reg["face_registration_id"]] = REV.decided(decisions.get(pair_of(reg), {}), identity, side)
+
+    for reg in doc["face_registrations"]:
+        if reg["kind"] == "face_to_scan":
+            checks_of[reg["face_registration_id"]] = teeth_checks(doc, reg, params)
+            weigh(reg)
+    scales = scale_states(doc, checks_of, outcome_of)
+    for reg in doc["face_registrations"]:
+        if reg["kind"] == "face_to_face":
+            checks_of[reg["face_registration_id"]] = states_checks(doc, reg, params, scales)
+            weigh(reg)
+    regs = []
+    for reg in doc["face_registrations"]:
+        checks = checks_of[reg["face_registration_id"]]
+        _, marks = side_state(checks)
+        identity, side = outcome_of[reg["face_registration_id"]]
+        if not reg["module_values"]["registered"]:
+            level = "semantic"                  # it placed nothing
+        else:
+            level = "geometric" if all(c["state"] == "passed" for c in checks) else "approximate"
+        regs.append({"checks": checks, "side": side, "marks": marks, "identity": identity, "level": level})
     return {"registrations": regs, "platform": platform, "scales": scales}
 
 
@@ -514,11 +606,12 @@ def _paths(doc: dict, here: str, placed_scans: set) -> list[list[dict]]:
 def links(doc: dict, levels: dict, by_face: dict, scan_links: dict, scales: dict) -> list[dict]:
     """The link of every face study to the avatar (docs/phase4.md, section 4): its path to the patient frame through
     the upper jaw of a scan - for another state, through the retractor scan first - at the worst level of the path.
-    Stopped (semantic, no path) when a pair on the path is inconsistent, its sides conflict, a contradiction
-    withholds it, it waits for the clinician (an identity not assessed, a side not cross-checked), or the scan's own
-    jaw is not placed. Every registration of a pair on the path is weighed (two registrations of one pair are one
-    pair); of several paths the first that is not stopped places the scan. `by_face`: face registration id -> its
-    derived fields; `scan_links`: link id -> the links of the scans' jaws."""
+    Stopped (semantic, no path) when the inputs of a pair on the path do not hold, the pair is inconsistent, its
+    sides conflict, a contradiction withholds it, it waits for the clinician (an identity not assessed, a side not
+    cross-checked), or the scan's own jaw is not placed. Every registration of a pair on the path that registered is
+    weighed (two of one pair are one pair; one that did not register is no evidence either way); of several paths
+    the first that is not stopped places the scan. `by_face`: face registration id -> its derived fields;
+    `scan_links`: link id -> the links of the scans' jaws."""
     regs = {r["face_registration_id"]: r for r in doc["face_registrations"]}
     frame_of = {f["frame_id"]: f for f in frames(doc, scales)}
     placed_scans = {k for k, x in scan_links.items() if x["path"]}
@@ -539,7 +632,7 @@ def links(doc: dict, levels: dict, by_face: dict, scan_links: dict, scales: dict
         for path in _paths(doc, here, placed_scans):
             pairs = {pair_of(regs[t["registration_id"]]) for t in path}
             weighed = [(g, by_face[g["face_registration_id"]]) for g in doc["face_registrations"]
-                       if pair_of(g) in pairs]
+                       if pair_of(g) in pairs and g["module_values"]["registered"]]
             scan = scan_links.get(path[-1]["to"]) or {"path": [], "reasons": ["no_result"]}
             sides = [d["side"] for _, d in weighed] + ([scan["side"]] if scan["path"] and scan["side"] in SIDE_WORST
                                                       else [])
@@ -547,6 +640,8 @@ def links(doc: dict, levels: dict, by_face: dict, scan_links: dict, scales: dict
                                                            else [])
             side, ident = min(sides, key=SIDE_WORST.index), min(idents, key=IDENTITY_WORST.index)
             stops = [r for r, hit in (
+                ("face_inputs_failed", any(c["check"] == "face_inputs" and c["state"] == "failed"
+                                           for _, d in weighed for c in d["checks"])),
                 ("pair_inconsistent", any(d["identity"] == "pair_inconsistent" for _, d in weighed)),
                 ("laterality_conflict", any(d["side"] == "laterality_conflict" for _, d in weighed)),
                 ("contradiction_unresolved", any(stopped_by_contradiction(doc, g) for g, _ in weighed)),
@@ -578,21 +673,42 @@ def _worst(levels: list[str]) -> str:
 
 # ------------------------------------------------------------------------------------------------- contradictions
 def contradictions(doc: dict) -> list[dict]:
-    """The side contradictions of the face registrations (brief 5.4, 5.6): dental-face found the mirrored copy of
-    the scan it placed fitting better than the scan as given - one of the two files is a mirror image. Both sources
-    with their dates; it withholds the link of the two studies, never their own results; the clinician decides which
-    file is not used. From what was observed only."""
+    """The contradictions of the face scans, from what was observed only.
+
+    - **The state** (R4-05): two accepted results of one surface that say different states. Which is right no file's
+      place in a list decides: both results are withheld until the clinician decides which is not used.
+    - **The side** (brief 5.4, 5.6): dental-face found the mirrored copy of the scan it placed fitting better than
+      the scan as given - one of the two files is a mirror image. It withholds the link of the two studies, never
+      their own results; the clinician decides which file is not used. Its sources are dental-face's own results -
+      the registration and the face scans it rests on. The scan visit and its document are named in the codes and
+      are no source (R4-04): a contradiction of a face scan withholds nothing that reads the scans' own links, so
+      adding a face scan to a case never takes an output of the teeth away."""
     days = {s["study_key"]: s["days_from_anchor"] for s in doc["studies"]}
+    kinds = {r["result_id"]: r["kind"] for r in doc["module_results"]}
     found = []
+    by_surface: dict = {}
+    for r in face_scans(doc["module_results"]):
+        by_surface.setdefault((r["study_key"], r["observations"]["surface_sha256"]), []).append(r)
+    for (key, _), scans in sorted(by_surface.items()):
+        if len({r["observations"]["face_state"] for r in scans}) > 1:
+            found.append({"topic": "face_state", "sources": sorted(r["result_id"] for r in scans),
+                          "codes": [f"face_study={key}"] + sorted(
+                              f"{r['result_id']}.state={r['observations']['face_state']}" for r in scans),
+                          "withholds": "result"})
     for reg in doc["face_registrations"]:
         mv = reg["module_values"]
         if not mv["registered"] or mv["mirror"]["verdict"] != "mirrored_copy_fits_better":
             continue
-        sources = sorted({reg["result_id"], reg["pairing"]["moving_result"], reg["pairing"]["fixed_result"]} - {None})
+        fixed = reg["pairing"]["fixed_result"]
+        sources = sorted({reg["result_id"], reg["pairing"]["moving_result"],
+                          fixed if kinds.get(fixed) == "face_scan" else None} - {None})
         codes = ["mirror=mirrored_copy_fits_better", f"face_registration={reg['face_registration_id']}",
                  f"{reg['face_study']}.days_from_anchor={days.get(reg['face_study'])}"]
         if reg["with_study"] is not None:
             codes.append(f"{reg['with_study']}.days_from_anchor={days.get(reg['with_study'])}")
+            codes.append(f"with_study={reg['with_study']}")
+        if fixed is not None and kinds.get(fixed) != "face_scan":
+            codes.append(f"scan_document={fixed}")
         found.append({"topic": "laterality", "sources": sources, "codes": codes, "withholds": "link"})
     return found
 

@@ -11,6 +11,7 @@
   "intended_use",
   "case_id",
   "study_id",
+  "days_from_anchor",
   "synthetic",
   "state",
   "source",
@@ -186,9 +187,10 @@
    "required": [
     "status",
     "declared_by",
+    "unit",
     "factor_to_mm"
    ],
-   "description": "unverified unless the scanner's passport calibration is declared at import; the teeth as a reference are a registration's part",
+   "description": "unverified unless a clinician declares at import the scanner's passport calibration and the unit of the file it exports (millimetres only in v1); the teeth as a reference are a registration's part, and whether the declaration stands beside them is the platform's decision",
    "oneOf": [
     {
      "properties": {
@@ -196,6 +198,9 @@
        "const": "unverified"
       },
       "declared_by": {
+       "type": "null"
+      },
+      "unit": {
        "type": "null"
       },
       "factor_to_mm": {
@@ -207,6 +212,9 @@
      "properties": {
       "status": {
        "const": "declared_calibration"
+      },
+      "unit": {
+       "const": "mm"
       },
       "factor_to_mm": {
        "const": 1.0
@@ -220,8 +228,7 @@
        ],
        "properties": {
         "role": {
-         "type": "string",
-         "pattern": "^[a-z][a-z_]{0,31}$"
+         "const": "clinician"
         },
         "id": {
          "type": "string",
@@ -235,6 +242,7 @@
    "properties": {
     "status": {},
     "declared_by": {},
+    "unit": {},
     "factor_to_mm": {}
    }
   },
@@ -366,6 +374,19 @@
      }
     }
    }
+  },
+  "days_from_anchor": {
+   "description": "whole days from the patient's anchor date to the day the scan was taken, as the person declared it at the registered import (the shared ID table; docs/architecture.md); null when no day was declared and on the synthetic path unless given",
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "integer",
+     "minimum": -36600,
+     "maximum": 36600
+    }
+   ]
   }
  }
 }

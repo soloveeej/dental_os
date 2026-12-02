@@ -119,21 +119,27 @@ def _phase2(doc: dict, t, lang: str, day, params) -> list[str]:
     for r in doc["face_registrations"]:     # phase 4: dental-face's numbers as its codes, then the platform's checks
         mv = r["module_values"]
         values = [f"registered={str(mv['registered']).lower()}", f"start.kind={mv['start']['kind']}",
-                  f"mirror.verdict={mv['mirror']['verdict']}"]
+                  f"mirror.verdict={mv['mirror']['verdict']}", f"mirror.ratio={mv['mirror']['ratio']}"]
+        values += [f"mirror.{k}={mv['mirror'][k]}" for k in ("cost_given", "cost_mirrored")
+                   if mv["mirror"][k] is not None]
         if mv["region"] is not None:
-            values.append(f"region.name={mv['region']['name']}")
+            values += [f"region.{k}={mv['region'][k]}" for k in ("name", "triangles", "surface_triangles",
+                                                                 "area_share")]
         if mv["registered"]:
             values += [f"scale={mv['scale']}", f"scale_estimated={str(mv['scale_estimated']).lower()}"] + [
                 f"fit.{k}={mv['fit'][k]}" for k in ("residual_median", "residual_p95", "used_fraction", "stability",
-                                                    "points_used")]
+                                                    "points_used", "band_final")]
         else:
             values.append(f"reason={mv['reason']}")
+        values.append(f"params_sha256={mv['params_sha256']}")
         checks = "<br>".join(f"{t('check_' + c['check'])}: {t('check_state_' + c['state'])} {_codes(c['codes'])}"
                              for c in r["checks"])
         rows.append([f"<code>{html.escape(r['face_registration_id'])}</code> {t('face_pair_' + r['kind'])}: "
                      f"<code>{html.escape(r['face_study'])}</code> → "
                      + (f"<code>{html.escape(r['with_study'])}</code>" if r["with_study"] else t("page_none")),
-                     _level(r["level"], t) + " · " + t("side_" + r["side"])
+                     # a registration that did not hold places nothing: said so, never worded as a layer's level
+                     (_level(r["level"], t) if mv["registered"] else t("face_registration_not_held"))
+                     + " · " + t("side_" + r["side"])
                      + "".join(" · " + t("mark_" + m) for m in r["marks"]) + " · " + t("identity_" + r["identity"]),
                      checks + "<br>" + _codes(values)])
     parts += [f"<h2>{t('page_face_registrations')}</h2>", _table(head, rows, lang)]

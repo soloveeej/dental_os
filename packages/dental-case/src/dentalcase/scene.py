@@ -25,7 +25,9 @@ Phase 4 (decision Д-99; brief 5.3): the face scans.
   on, semi-transparent, with «наближено — не для вимірів» on the screen while it is on and the section off; nothing
   of the choice is kept. A face scan whose link is semantic is never drawn in place.
 - `alone`: every face scan whose surface the platform takes can be looked at by itself, in its own frame («власна
-  система скану — не суміщено»): its axes are the scanner's, so no side is marked and nothing is measured.
+  система скану — не суміщено»): its axes are the scanner's, so no side is marked and nothing is measured. A face
+  study that is offered neither way says why among the studies not drawn: its surface is not in the case or was
+  not taken (`face_surface_not_held`), or its frame is not one surface's.
 - On a chosen day a face scan is offered in place only if it is that day's scan of its state.
 - An intraoral scan's own mesh is no file for display (a raw export; dental-seg writes no surface of it): a scan's
   jaw with an approximate link stays listed, not drawn (a limit of this phase).
@@ -144,6 +146,7 @@ def scene(doc: dict, day: int | None, params, faces: bool = True) -> dict:
     drawn = any(layers.values())
     placed, alone, face_not_of_day = _faces(doc, drawn_key if drawn else None, day, params) if faces else (
         [], [], set())
+    offered = {a["study_key"] for a in alone}
     on_request = {p["study_key"] for p in placed if p["level"] != "geometric"}
     in_place = {p["study_key"] for p in placed if p["level"] == "geometric"}
     not_drawn = []
@@ -156,6 +159,9 @@ def scene(doc: dict, day: int | None, params, faces: bool = True) -> dict:
             ["not_the_layer_of_the_day"] if key in face_not_of_day else [])
         if s["modality"] == "face_scan" and not faces:
             why = ["face_not_shown_to_this_role"]
+        elif s["modality"] == "face_scan" and key not in offered:
+            # nothing of it can be shown, alone or in place: said, never a study listed without a word (R4-09)
+            why = ["face_surface_not_held"]
         if key == frame_key and day is not None and chosen != frame_key:
             why = ["not_the_layer_of_the_day"] + day_codes
         elif key == frame_key and analysis is None:

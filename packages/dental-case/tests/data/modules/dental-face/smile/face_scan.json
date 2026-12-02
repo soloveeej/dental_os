@@ -2,12 +2,13 @@
  "format": "face_scan.v1",
  "module": {
   "name": "dental-face",
-  "version": "0.1.0.dev0"
+  "version": "0.1.0.dev1"
  },
  "research_use_only": true,
  "intended_use": "Research use only - not for clinical decision-making",
  "case_id": "SYNTHPT1",
  "study_id": "face-smile",
+ "days_from_anchor": null,
  "synthetic": true,
  "state": "smile",
  "source": {
@@ -33,6 +34,7 @@
  "scale": {
   "status": "unverified",
   "declared_by": null,
+  "unit": null,
   "factor_to_mm": null
  },
  "quality": {

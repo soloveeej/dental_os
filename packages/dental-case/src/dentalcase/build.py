@@ -43,8 +43,13 @@ STUDY_KEYS = {"study_key", "modality", "attachment_kind", "results", "attachment
 PER_STUDY = ("dentition_stage", "age_at_study", "mandible_state", "days_from_anchor")   # declared per study
 # what the case waits for of a face scan is its day alone (decision Д-101; brief 5.8: no needless request): no
 # output of a face scan reads the dentition stage, the age or the mandible's state - they may be declared, and are
-# not asked for
-NOT_AWAITED = {"face_scan": ("dentition_stage", "age_at_study", "mandible_state")}
+# not asked for. The reason said with each: the stage and the age have no meaning for a face scan's results; the
+# mandible's state is the study's own as of any other (brief 5.3 names the face scan), `unknown` until declared, and
+# is not asked only because no output of this version reads it - never «не застосовно» (decision Д-124)
+NOT_AWAITED = {"face_scan": {"dentition_stage": {"reason": "not_applicable"},
+                             "age_at_study": {"reason": "not_applicable"},
+                             "mandible_state": {"reason": "not_implemented_in_this_version",
+                                                "codes": ["read_by_no_output"]}}}
 LOCK = "case.lock"
 WRITE_WAIT = 30.0          # seconds a write of the case waits for another one (a write takes far less)
 
@@ -165,6 +170,12 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
             raw = (case_dir / spec["path"]).read_bytes()
             read = adapters.read_bytes(module, raw)
             refusal = _profile_refusal(read, profile)
+            if read.accepted and not refusal and module == "dental-face" \
+                    and (read.fields["subject"] or {}).get("pseudonym") != manifest["case_id"]:
+                # dental-face registers its scans under the patient's pseudonym (the shared ID table): a result
+                # under another one is another patient's, or a mistyped case at its import - never this case's
+                # (brief 4.3; the review of phase 4, R4-06). The other pseudonym is not repeated here
+                refusal = {"code": "subject_of_another_case", "codes": ["module=dental-face"]}
             if read.accepted and spec.get("run_failed") and not refusal:
                 # a file of a run the orchestrator found failed (a fusion run whose other file was refused): kept
                 # in sight, never taken - its pair is not in the case (the re-check of 01.12, finding 3)
@@ -260,9 +271,10 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
                 continue
             per_study[name][s["study_key"]] = declared.get(s["study_key"])
             if per_study[name][s["study_key"]] is None:
+                why = NOT_AWAITED.get(s["modality"], {}).get(name)
                 nulls[f"/clinical_input/{name}/{s['study_key']}"] = {"reason": "awaiting_clinician"} \
-                    if name not in NOT_AWAITED.get(s["modality"], ()) else \
-                    {"reason": "not_applicable", "codes": [f"modality={s['modality']}"]}
+                    if why is None else \
+                    {"reason": why["reason"], "codes": [f"modality={s['modality']}"] + why.get("codes", [])}
     for i_study, s in enumerate(studies):
         # the study's date and mandible state are the clinician's declarations (П-17, П-18): a module's own date is a
         # field of its result, compared with the declaration (capabilities.contradictions), never taken over it

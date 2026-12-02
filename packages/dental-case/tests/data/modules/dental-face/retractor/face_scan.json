@@ -2,12 +2,13 @@
  "format": "face_scan.v1",
  "module": {
   "name": "dental-face",
-  "version": "0.1.0.dev0"
+  "version": "0.1.0.dev1"
  },
  "research_use_only": true,
  "intended_use": "Research use only - not for clinical decision-making",
  "case_id": "SYNTHPT1",
  "study_id": "face-retractor",
+ "days_from_anchor": null,
  "synthetic": true,
  "state": "retractor",
  "source": {
@@ -15,31 +16,32 @@
  },
  "input": {
   "type": "obj",
-  "sha256": "86f385d27ec9559fceb518c858f5b3b7f06bf61fb548d9d14983d2f89ee7eac0"
+  "sha256": "112e5a2add86a16121e14ce3108130534de2b480f5462fa74c8df6808bbb2b77"
  },
  "surface": {
   "file": "face.ply",
-  "sha256": "3bcc7a5585e98a2c8dde14c4a62b5090e6055082ac638b93c97dea9cbc5bf8fe",
-  "vertices": 2987,
-  "triangles": 4152,
+  "sha256": "5c97cf1cfbc4b07158ee10c881bf0fe3e7bb62922c65e1523196d6390a123be7",
+  "vertices": 2636,
+  "triangles": 3673,
   "extent": [
    171.4317817,
    87.55606333,
    211.088479
   ],
-  "mean_edge": 3.380353185607541,
+  "mean_edge": 3.7714672323401737,
   "units": "as_exported"
  },
  "scale": {
   "status": "unverified",
   "declared_by": null,
+  "unit": null,
   "factor_to_mm": null
  },
  "quality": {
   "facts": {
-   "holes": 96,
+   "holes": 110,
    "largest_hole_length": 215.24834582011655,
-   "parts": 62,
+   "parts": 40,
    "open_boundaries": 0,
    "edges_of_more_than_two_triangles": 0,
    "triangles_without_area": 0,
@@ -52,13 +54,13 @@
   "advice": [
    {
     "code": "holes_present",
-    "uk": "На поверхні є діри (96): перезніміть ділянки, яких бракує.",
-    "en": "The surface has holes (96): rescan the areas that are missing."
+    "uk": "На поверхні є діри (110): перезніміть ділянки, яких бракує.",
+    "en": "The surface has holes (110): rescan the areas that are missing."
    },
    {
     "code": "separate_parts",
-    "uk": "Поверхня складається з окремих частин (62): приберіть сторонні фрагменти в програмі сканера або перезніміть.",
-    "en": "The surface is in separate parts (62): remove stray fragments in the scanner's software or rescan."
+    "uk": "Поверхня складається з окремих частин (40): приберіть сторонні фрагменти в програмі сканера або перезніміть.",
+    "en": "The surface is in separate parts (40): remove stray fragments in the scanner's software or rescan."
    }
   ],
   "not_assessed": [

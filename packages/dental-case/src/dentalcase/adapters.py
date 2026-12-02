@@ -631,7 +631,14 @@ def _ceph(doc: dict) -> _Out:
 
 # ------------------------------------------------------------------------------------------------ dental-face
 FACE_FORMATS = {"face_scan.v1": "face_scan", "face_registration.v1": "face_registration"}
-FACE_FIT_NUMBERS = ("used_fraction", "residual_median", "residual_p95", "residual_rms", "extent_rms", "stability")
+FACE_FIT_NUMBERS = ("used_fraction", "residual_median", "residual_p95", "residual_rms", "extent_rms", "stability",
+                    "band_final")
+# Bounds of the type, not clinical numbers: no two units of length a scanner exports differ by more than this
+# factor (micrometres and metres are a thousand from millimetres), and a shift beyond the second is no place of a
+# head in any of them - a file with either is no registration (and its numbers would overflow a composition).
+FACE_SCALE_SPAN = 1.0e4
+FACE_SHIFT_SPAN = 1.0e9
+FACE_ROUNDING = 2.0e-6          # dental-face writes its numbers to six decimals: what a comparison of two allows
 
 
 def _number(v, where: str) -> float:
@@ -671,9 +678,14 @@ def _face(doc: dict) -> _Out:
     o.set("whole_result_blocked", False)
     o.set("module_contradictions", None, "not_provided_by_module", fmt)
     o.set("laterality", None, "not_provided_by_module", fmt)
-    o.set("module_dates", [])                   # dental-face reads and writes no date
+    o.set("module_dates", [])                   # a registration holds no day; a face scan's is set below
     if kind == "face_scan":
         q, scale, surface = doc["quality"], doc["scale"], doc["surface"]
+        # the scan's day from the patient's anchor as dental-face's registered import counted it (the shared ID
+        # table; review R4-06): the module's own date, compared with the clinician's declaration of the study's day
+        # (П-17) - never taken over it, and never a date
+        if _whole(doc["days_from_anchor"]):
+            o.set("module_dates", [{"where": "scan", "days_from_anchor": doc["days_from_anchor"]}])
         blocks = [code("quality.flags", f) for f in q["flags"]]
         blocks += [code("quality.not_assessed", x["check"]) for x in q["not_assessed"]]
         if scale["status"] != "declared_calibration":
@@ -683,8 +695,9 @@ def _face(doc: dict) -> _Out:
         contents = [code("state", doc["state"]), code("source.class", doc["source"]["class"]),
                     code("input.type", doc["input"]["type"]), code("scale.status", scale["status"]),
                     code("surface.units", surface["units"])]     # its counts are numbers of `observations`
-        if isinstance(scale.get("declared_by"), dict):
-            contents.append(code("scale.declared_by.role", scale["declared_by"].get("role")))
+        if isinstance(scale.get("declared_by"), dict):     # a clinician alone, by the module's schema; the id stays
+            contents += [code("scale.declared_by.role", scale["declared_by"].get("role")),
+                         code("scale.unit", scale["unit"])]
         # its counted facts (Д-93), a length to two decimals of the file's own unit
         contents += [code("quality.facts." + name, round(v, 2) if isinstance(v, float) else v)
                      for name, v in sorted(facts.items())]
@@ -723,8 +736,10 @@ def face_geometry(doc: dict) -> dict:
            "fixed_kind": fixed["kind"],
            "fixed_sha256": fixed["mesh_sha256"] if fixed["kind"] == "intraoral_scan" else fixed["surface_sha256"],
            "fixed_state": fixed.get("state"),
-           "region": None if region is None else {"name": str(region["name"]), "spheres": region["spheres"],
-                                                  "triangles": region["triangles"]},
+           "region": None if region is None else {
+               "name": str(region["name"]), "spheres": region["spheres"], "triangles": region["triangles"],
+               "surface_triangles": region["surface_triangles"],
+               "area_share": _number(region["area_share"], "region.area_share")},
            "start": {"kind": start["kind"], "pairs": start["pairs"]},
            "scale_estimated": doc["scale_estimated"] is True,
            "matrix": None, "scale": None, "fit": None,
@@ -732,16 +747,72 @@ def face_geometry(doc: dict) -> dict:
                       "cost_given": None if mirror["cost_given"] is None else _number(mirror["cost_given"],
                                                                                     "mirror.cost_given"),
                       "cost_mirrored": None if mirror["cost_mirrored"] is None else _number(
-                          mirror["cost_mirrored"], "mirror.cost_mirrored")}}
+                          mirror["cost_mirrored"], "mirror.cost_mirrored"),
+                      "ratio": _number(mirror["ratio"], "mirror.ratio")},
+           "params_sha256": doc["params_sha256"]}
+    if region is not None and region["triangles"] > region["surface_triangles"]:
+        raise Refused("schema_invalid", "region.triangles")       # a region is a part of the surface it is marked on
     if registered:
         out["matrix"] = _rigid(doc["transform_moving_to_fixed"], "transform_moving_to_fixed")
+        if any(abs(row[3]) > FACE_SHIFT_SPAN for row in out["matrix"][:3]):
+            raise Refused("schema_invalid", "transform_moving_to_fixed")
         out["scale"] = _number(doc["scale_moving_to_fixed"], "scale_moving_to_fixed")
-        if out["scale"] <= 0 or (not out["scale_estimated"] and out["scale"] != 1.0):
+        if not 1.0 / FACE_SCALE_SPAN <= out["scale"] <= FACE_SCALE_SPAN \
+                or (not out["scale_estimated"] and out["scale"] != 1.0):
             raise Refused("schema_invalid", "scale_moving_to_fixed")      # a rigid fit has the scale 1 exactly
         out["fit"] = {"points_used": fit["points_used"], "near_points": fit["near_points"],
                       **{k: _number(fit[k], "fit." + k) for k in FACE_FIT_NUMBERS},
                       "iterations": fit["iterations"], "converged": fit["converged"] is True}
+    where = _face_contradicts_itself(out, registered)
+    if where:
+        raise Refused("schema_invalid", where)
     return out
+
+
+def _face_contradicts_itself(g: dict, registered: bool) -> str | None:
+    """Where a `face_registration.v1` file contradicts itself (review R4-16), or None: a file whose numbers cannot
+    all be dental-face's own - a residual of the points it used beyond the band it used them within, a share that is
+    not its two counts', a verdict its own two costs do not give - is no registration the platform reads. Each rule
+    is the module's own arithmetic (its fit.py), with the slack of the six decimals it writes."""
+    mirror, e = g["mirror"], FACE_ROUNDING
+    a, b = mirror["cost_given"], mirror["cost_mirrored"]
+    if (a is None) != (not registered) or (b is None) != (not mirror["mirrored_registered"]):
+        return "mirror.cost"                    # a copy that registered has its cost, another has none
+    if any(c is not None and c < 0 for c in (a, b)):
+        return "mirror.cost"
+    ratio = mirror["ratio"]
+    if a is not None and b is not None:
+        # dental-face's rule on the costs as it held them: given when a <= ratio·b, else mirrored when b <= ratio·a,
+        # else undetermined; on the six decimals it wrote, a verdict is refused only where no rounding explains it
+        given_possible, given_certain = a <= ratio * b + e, a <= ratio * b - e
+        mirrored_possible, mirrored_certain = b <= ratio * a + e, b <= ratio * a - e
+        allowed = {v for v, ok in (("given_fits_better", given_possible),
+                                   ("mirrored_copy_fits_better", mirrored_possible and not given_certain),
+                                   ("undetermined", not given_certain and not mirrored_certain)) if ok}
+    elif a is not None:
+        allowed = {"given_fits_better", "undetermined"}       # the mirrored copy did not hold
+    elif b is not None:
+        allowed = {"mirrored_copy_fits_better", "undetermined"}
+    else:
+        allowed = {"undetermined"}
+    if mirror["verdict"] not in allowed:
+        return "mirror.verdict"
+    if not registered:
+        return None
+    fit = g["fit"]
+    if not 1 <= fit["points_used"] <= fit["near_points"]:
+        return "fit.points_used"
+    if not 0.0 < fit["used_fraction"] <= 1.0 or abs(fit["used_fraction"] - fit["points_used"] / fit["near_points"]) > e:
+        return "fit.used_fraction"
+    if fit["band_final"] <= 0 or fit["extent_rms"] <= 0 or not 0.0 <= fit["stability"] <= 1.0:
+        return "fit.band_final" if fit["band_final"] <= 0 else ("fit.extent_rms" if fit["extent_rms"] <= 0
+                                                                 else "fit.stability")
+    if not 0.0 <= fit["residual_median"] <= fit["residual_p95"] + e or fit["residual_p95"] > fit["band_final"] + e \
+            or not 0.0 <= fit["residual_rms"] <= fit["band_final"] + e:
+        return "fit.residual"                   # the points used lie within the band: none is farther than it
+    if any(c is not None and c > fit["band_final"] + e for c in (a, b)):
+        return "mirror.cost"                    # a cost counts no point farther than the band
+    return None
 
 
 # ------------------------------------------------------------------------------------------------ dental-tmj-mri

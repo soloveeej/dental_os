@@ -1,11 +1,18 @@
 """Phase 4, the face scan in a case (faces.py; PLT-FACE-01, PLT-FACE-02, PLT-SEC-03; docs/phase4.md; decisions
-Д-94…Д-101): dental-face's files through the adapter and the intake, the face study's state and surface, the
+Д-94…Д-101, Д-112…): dental-face's files through the adapter and the intake, the face study's state and surface, the
 registrations with their checks, scales, outcomes and levels, the links, the contradictions, the queue, the review
 layer's face pairs, the capability rows, the scene and the parser.
 
 The heads are dental-face's synthetic head showing the teeth of dental-ct's phantom scan, made and registered by
 the modules' own commands (phantom_faces.py); the case is the fused phantom case of phase 2. Every bound is a test
-value: with the shipped parameters each of these checks is «не оцінено»."""
+value: with the shipped parameters each of these checks is «не оцінено».
+
+The rules the independent review of the phase changed (2026-12-02; its findings R4-01…R4-17) are held here with
+the finding named: no check ever calls a face pair consistent and no face scan is geometric (R4-01); a declared
+calibration is the clinician's, names its unit and does not stand against the teeth (R4-02); the marked region's
+size (R4-03); a face contradiction's sources (R4-04); results that disagree on a state (R4-05); the pseudonym and
+the day of a face scan (R4-06); the cycles (R4-07); the scale of a stopped pair (R4-08); a result without its
+surface (R4-09); a registration that did not hold (R4-10); a file that contradicts itself (R4-16)."""
 from __future__ import annotations
 
 import copy
@@ -24,6 +31,8 @@ from dentalcase import (access_log, adapters, build, capabilities, case, confirm
                         manifest, page, params as P, registration, review, roles, scene, serve, views, vocab)
 
 from phantom_cases import CLINICIAN, CT, STUDY, copy_of, rebuild
+
+PACKAGE = __import__("pathlib").Path(__file__).resolve().parents[1]
 from phantom_faces import (FACE, FACE_SLIDING, FACE_TEST, PHASE2, WIDE, add_faces, add_wide_scan, checks, codes,
                            face_reg, face_studies, registration_files, sha, truth)
 
@@ -45,6 +54,20 @@ def decide(case_dir, doc, kind, subject, answer, note=None, params=None):
 
 def link(doc: dict, link_id: str) -> dict:
     return next(x for x in doc["links"] if x["link_id"] == link_id)
+
+
+def bring(case_dir, inbox, answers=None, day=0, params=None) -> dict:
+    """An inbox a test made by hand, brought into the case as `phantom_faces.add_faces` brings a head: the intake,
+    the face studies' day declared, the orchestrator run again; the case stored with `params`."""
+    from dentalcase import declare, orchestrate
+
+    rep = manifest.report(case_dir)
+    intake.intake(inbox, case_dir, {"case_id": rep["case_id"], "synthetic": True, "answers": answers or {}}, CLINICIAN)
+    if day is not None:
+        keys = [k for k, (m, _) in manifest.study_modalities(case_dir).items() if m == "face_scan"]
+        declare.declare(case_dir, CLINICIAN, days_from_anchor={k: day for k in keys})
+    orchestrate.run(case_dir, CLINICIAN)
+    return manifest.refresh(case_dir, params=params)
 
 
 def output(doc: dict, name: str) -> dict:
@@ -92,19 +115,41 @@ def test_dental_faces_files_are_read_as_written(heads):
     assert f["quality_check"] == "own_rules"
     reg = adapters.read("dental-face", registration_files(heads)["teeth"])
     assert reg.accepted and reg.fields["kind"] == "face_registration" and reg.fields["quality_check"] == "not_applicable"
+    written = json.loads(registration_files(heads)["teeth"].read_text())
     assert reg.fields["observations"] == {
         "registration_kind": "face_to_scan", "registered": True, "moving_surface_sha256": obs["surface_sha256"],
-        "fixed_sha256": json.loads(registration_files(heads)["teeth"].read_text())["fixed"]["mesh_sha256"]}
+        "fixed_sha256": written["fixed"]["mesh_sha256"]}
     g = adapters.geometry("dental-face", registration_files(heads)["teeth"].read_bytes())
     assert g["registered"] and FR.is_rigid(g["matrix"]) and g["scale_estimated"] and g["fit"]["converged"]
+    # what the fit was made with travels with it (R4-16): the parameters, the mirror's share, the band of the fit
+    assert g["params_sha256"] == written["params_sha256"] and g["mirror"]["ratio"] == written["mirror"]["ratio"]
+    assert g["fit"]["band_final"] == written["fit"]["band_final"] > written["fit"]["residual_p95"]
     assert adapters.geometry("dental-face", (heads / "right" / "retractor" / "face_scan.json").read_bytes()) is None
+    # a region as marked: its triangles beside the whole surface's and its share of the area (R4-03)
+    states = adapters.geometry("dental-face", registration_files(heads)["rest"].read_bytes())
+    whole = adapters.read("dental-face", heads / "right" / "retractor" / "face_scan.json").fields["observations"]
+    assert states["region"]["surface_triangles"] == whole["surface_triangles"] > states["region"]["triangles"]
+    assert 0.03 < states["region"]["area_share"] < 0.15
+    # a face scan of the phantom holds no day (the synthetic path); a registered import writes its days (R4-06)
+    assert f["module_dates"] == [] and reg.fields["module_dates"] == []
+
+
+def test_a_face_scans_day_is_the_modules_own_date_compared_with_the_declared_one(heads, tmp_path):
+    """dental-face's registered import counts the scan's day from the patient's anchor (the shared ID table); the
+    platform reads it as the module's own date - compared with the clinician's declaration, never taken over it."""
+    src = heads / "right" / "rest" / "face_scan.json"
+    r = adapters.read("dental-face", _edited(tmp_path, src, lambda d: d.update(days_from_anchor=12)))
+    assert r.accepted and r.fields["module_dates"] == [{"where": "scan", "days_from_anchor": 12}]
+    for bad in (1.5, "12", True, 99999):
+        r = adapters.read("dental-face", _edited(tmp_path, src, lambda d, bad=bad: d.update(days_from_anchor=bad)))
+        assert not r.accepted and r.rejection["code"] == "schema_invalid"
 
 
 def test_who_declared_the_calibration_stays_in_the_modules_file(heads):
     """The person's id is dental-face's record; the case keeps the role (as the review layer's `by`)."""
     r = adapters.read("dental-face", heads / "declared" / "rest" / "face_scan.json")
     assert r.accepted and r.fields["observations"]["scale_declared"] is True
-    assert "scale.declared_by.role=clinician" in r.fields["contents"]
+    assert "scale.declared_by.role=clinician" in r.fields["contents"] and "scale.unit=mm" in r.fields["contents"]
     assert "scale.status=declared_calibration" in r.fields["contents"]
     assert "clin-01" not in json.dumps(r.fields)
     assert "scale.status=unverified" not in r.fields["module_blocks"]
@@ -112,8 +157,29 @@ def test_who_declared_the_calibration_stays_in_the_modules_file(heads):
     assert sha(heads / "declared" / "rest" / "face.ply") == sha(heads / "right" / "rest" / "face.ply")
 
 
+@pytest.mark.parametrize("edit", [
+    lambda d: d["scale"]["declared_by"].update(role="patient"),          # who declares is the clinician alone
+    lambda d: d["scale"]["declared_by"].update(role="assistant"),
+    lambda d: d["scale"]["declared_by"].update(role="solovei_ivan"),     # nor a word that could be a name (R4-13)
+    lambda d: d["scale"].update(unit=None),                              # a calibration without the file's unit
+    lambda d: d["scale"].update(unit="cm"),
+    lambda d: d["scale"].update(declared_by=None),
+    lambda d: d["scale"].update(status="unverified"),                    # unverified, yet with a declarer and a unit
+])
+def test_a_declaration_the_module_could_not_have_written_is_refused(heads, tmp_path, edit):
+    """The review's R4-02, R4-13: a calibration is declared by a clinician and names the unit of the file; a file
+    that says otherwise is not dental-face's - the platform's copy of its schema refuses it."""
+    r = adapters.read("dental-face", _edited(tmp_path, heads / "declared" / "rest" / "face_scan.json", edit))
+    assert not r.accepted and r.rejection["code"] == "schema_invalid"
+    assert "solovei" not in json.dumps(r.rejection)
+
+
 def _mirror_matrix(d):
     d["transform_moving_to_fixed"][0] = [-x for x in d["transform_moving_to_fixed"][0]]
+
+
+def _costs(given, mirrored, verdict):
+    return lambda d: d["mirror"].update(cost_given=given, cost_mirrored=mirrored, verdict=verdict)
 
 
 @pytest.mark.parametrize("which,edit,code", [
@@ -124,14 +190,76 @@ def _mirror_matrix(d):
     ("teeth", lambda d: d["moving"].update(state="rest"), "schema_invalid"),        # only a retractor scan shows teeth
     ("teeth", lambda d: d.update(operator="demo"), "schema_invalid"),
     ("teeth", lambda d: d["moving"].update(study_id="face-2090-03-01"), "identifier_suspect"),
-    ("rest", lambda d: d.update(scale_moving_to_fixed=1.02), "schema_invalid"),     # a rigid fit has the scale 1
+    ("rest", lambda d: d.update(scale_moving_to_fixed=1.02), "schema_invalid@scale_moving_to_fixed"),  # rigid: 1
     ("rest", lambda d: d["region"].update(name="cheeks"), "schema_invalid"),        # a region the module does not know
     ("rest", lambda d: d.update(region=None), "schema_invalid"),
     ("rest", lambda d: d["mirror"].update(verdict="fits"), "schema_invalid"),
+    # a file that contradicts itself is not the module's (R4-16): a verdict its own two costs do not give ...
+    ("teeth", lambda d: d["mirror"].update(verdict="mirrored_copy_fits_better"), "schema_invalid@mirror.verdict"),
+    ("teeth", lambda d: d["mirror"].update(verdict="undetermined"), "schema_invalid@mirror.verdict"),
+    ("mirrored", lambda d: d["mirror"].update(verdict="given_fits_better"), "schema_invalid@mirror.verdict"),
+    ("rest", lambda d: d["mirror"].update(verdict="given_fits_better"), "schema_invalid@mirror.verdict"),
+    ("teeth", _costs(0.2, 0.1, "given_fits_better"), "schema_invalid@mirror.verdict"),
+    ("teeth", lambda d: d["mirror"].update(cost_given=None), "schema_invalid@mirror.cost"),      # it registered: it has its cost
+    ("teeth", lambda d: d["mirror"].update(cost_mirrored=None, verdict="mirrored_copy_fits_better"), "schema_invalid@mirror.cost"),
+    ("teeth", lambda d: d["mirror"].update(cost_given=-0.1), "schema_invalid@mirror.cost"),
+    ("teeth", lambda d: d["mirror"].update(ratio=1.0), "schema_invalid"),
+    ("teeth", lambda d: d["mirror"].update(                                    # no cost counts a point beyond the band
+        cost_given=d["fit"]["band_final"] + 0.05,
+        cost_mirrored=(d["fit"]["band_final"] + 0.05) / d["mirror"]["ratio"] + 1.0), "schema_invalid@mirror.cost"),
+    # ... a residual of the points it used beyond the band it used them within, or a median above the p95 ...
+    ("teeth", lambda d: d["fit"].update(residual_median=-1, residual_p95=-1), "schema_invalid@fit.residual"),
+    ("teeth", lambda d: d["fit"].update(residual_p95=d["fit"]["band_final"] + 0.01), "schema_invalid@fit.residual"),
+    ("teeth", lambda d: d["fit"].update(residual_median=d["fit"]["residual_p95"] + 0.01), "schema_invalid@fit.residual"),
+    ("teeth", lambda d: d["fit"].update(residual_rms=d["fit"]["band_final"] * 2), "schema_invalid@fit.residual"),
+    ("teeth", lambda d: d["fit"].update(band_final=0), "schema_invalid@fit.band_final"),
+    # ... a share that is not its two counts', counts that cannot be, a stability that is no ratio ...
+    ("teeth", lambda d: d["fit"].update(used_fraction=5, stability=7), "schema_invalid@fit.used_fraction"),
+    ("teeth", lambda d: d["fit"].update(used_fraction=0.5), "schema_invalid@fit.used_fraction"),
+    ("teeth", lambda d: d["fit"].update(points_used=0, near_points=0), "schema_invalid@fit.points_used"),
+    ("teeth", lambda d: d["fit"].update(points_used=d["fit"]["near_points"] + 1), "schema_invalid@fit.points_used"),
+    ("teeth", lambda d: d["fit"].update(stability=1.5), "schema_invalid@fit.stability"),
+    ("teeth", lambda d: d["fit"].update(extent_rms=0), "schema_invalid@fit.extent_rms"),
+    # ... a number that is none, a factor no two units of length differ by, a shift that is no place of a head
+    ("teeth", lambda d: d["fit"].update(residual_median=float("nan")), "schema_invalid"),
+    ("teeth", lambda d: d.update(scale_moving_to_fixed=float("inf")), "schema_invalid@scale_moving_to_fixed"),
+    ("teeth", lambda d: d.update(scale_moving_to_fixed=1e-12), "schema_invalid@scale_moving_to_fixed"),
+    ("teeth", lambda d: d.update(scale_moving_to_fixed=1e9), "schema_invalid@scale_moving_to_fixed"),
+    ("teeth", lambda d: d["transform_moving_to_fixed"][0].__setitem__(3, 1e300), "schema_invalid@transform_moving_to_fixed"),
+    # a region is a part of the surface it is marked on, with its share (R4-03)
+    ("rest", lambda d: d["region"].pop("area_share"), "schema_invalid"),
+    ("rest", lambda d: d["region"].update(area_share=0), "schema_invalid"),
+    ("rest", lambda d: d["region"].update(area_share=1.2), "schema_invalid"),
+    ("rest", lambda d: d["region"].update(triangles=d["region"]["surface_triangles"] + 1), "schema_invalid@region.triangles"),
 ])
 def test_a_changed_registration_is_refused_with_its_code(heads, tmp_path, which, edit, code):
-    r = adapters.read("dental-face", _edited(tmp_path, registration_files(heads)[which], edit))
+    """`code`: the refusal's code - and, after an `@`, where the file is refused: each rule the platform holds
+    beyond the schema (the consistency of a file with itself, R4-16; the bounds of the type) is held on its own, so
+    that one of them left out is seen even where another would still refuse the file."""
+    src = registration_files(heads, "mirrored", ("teeth",))["teeth"] if which == "mirrored" else \
+        registration_files(heads)[which]
+    code, _, where = code.partition("@")
+    r = adapters.read("dental-face", _edited(tmp_path, src, edit))
     assert not r.accepted and r.fields == {} and r.rejection["code"] == code
+    if where:
+        assert r.rejection["codes"] == [where]
+
+
+def test_every_registration_the_module_wrote_is_taken(heads):
+    """The other side of the refusals above: none of the consistency rules refuses a file dental-face did write -
+    the heads' eight registrations, the one that did not hold among them - and a cost within the rounding of the
+    six decimals the module writes is no contradiction."""
+    files = dict(registration_files(heads, "right", ("teeth", "rest", "smile", "wide", "other", "unaligned")))
+    files.update({h: registration_files(heads, h, ("teeth",))["teeth"] for h in ("scaled", "cm", "mirrored")})
+    for name, path in files.items():
+        r = adapters.read("dental-face", path)
+        assert r.accepted, (name, r.rejection)
+    doc = json.loads(files["teeth"].read_text())
+    ratio = doc["mirror"]["ratio"]
+    edge = round(doc["mirror"]["cost_given"] / ratio, 6)        # the two costs on the verdict's own border
+    for verdict in ("given_fits_better", "undetermined"):
+        g = adapters.face_geometry({**doc, "mirror": {**doc["mirror"], "cost_mirrored": edge, "verdict": verdict}})
+        assert g["mirror"]["verdict"] == verdict
 
 
 # ------------------------------------------------------------------------------------------------ the intake
@@ -278,13 +406,39 @@ def test_the_state_the_frame_and_the_surface_of_each_face_study(shipped):
         scan = next(r for r in doc["module_results"] if r["result_id"] == shown[0]["result_id"])
         assert scan["kind"] == "face_scan" and scan["observations"]["face_state"] == state
         assert f["defined_by"] == [scan["result_id"]]
-    # what the case waits for of a face scan is its day alone (Д-101)
+    # what the case waits for of a face scan is its day alone (Д-101). The mandible's state is the study's own all
+    # the same (brief 5.3 names the face scan): unknown until declared, and not asked for because no output of this
+    # version reads it - which is what the case says, not «не застосовно» (Д-124)
+    studies = {s["study_key"]: s for s in doc["studies"]}
     for key in by_state.values():
-        for name in ("dentition_stage", "age_at_study", "mandible_state"):
-            assert doc["null_reasons"][f"/clinical_input/{name}/{key}"]["reason"] == "not_applicable"
+        for name in ("dentition_stage", "age_at_study"):
+            assert doc["null_reasons"][f"/clinical_input/{name}/{key}"] == {
+                "reason": "not_applicable", "codes": ["modality=face_scan"]}
+        assert doc["null_reasons"][f"/clinical_input/mandible_state/{key}"] == {
+            "reason": "not_implemented_in_this_version", "codes": ["modality=face_scan", "read_by_no_output"]}
+        assert studies[key]["mandible_state"] == "unknown"
         assert doc["clinical_input"]["days_from_anchor"][key]["value"] == 0
     assert not [i for i in confirmations.items(doc) if i["what"] == "declaration_missing"
                 and i["study_key"] in by_state.values()]
+
+
+def test_a_face_studys_mandible_state_is_its_own_once_declared(shipped):
+    """Brief 5.3: the mandible's position is a property of the study, the face scan among them (Д-124). It is not
+    asked for; declared, it is the study's - and of that study alone."""
+    from dentalcase import declare
+
+    case_dir, doc = shipped
+    by_state = face_studies(doc)
+    declare.declare(case_dir, CLINICIAN, mandible_state={by_state["rest"]: "rest"})
+    doc = manifest.refresh(case_dir)
+    assert case.problems(doc) == []
+    studies = {s["study_key"]: s for s in doc["studies"]}
+    assert studies[by_state["rest"]]["mandible_state"] == "rest"
+    assert f"/clinical_input/mandible_state/{by_state['rest']}" not in doc["null_reasons"]
+    for other in ("smile", "retractor"):
+        assert studies[by_state[other]]["mandible_state"] == "unknown"
+        assert doc["null_reasons"][f"/clinical_input/mandible_state/{by_state[other]}"]["reason"] == \
+            "not_implemented_in_this_version"
 
 
 def test_two_surfaces_in_one_study_leave_its_state_unknown_and_its_frame_ambiguous(heads, tmp_path):
@@ -367,6 +521,7 @@ def test_with_the_shipped_parameters_nothing_is_verified_and_every_pair_waits(sh
                                            "face_fit_min_stability", "face_fit_min_used_fraction")} <= set(
         codes(teeth, "face_fit"))
     assert (teeth["identity"], teeth["side"], teeth["level"]) == ("not_assessed", "agrees", "approximate")
+    assert "teeth_not_compared" in codes(teeth, "face_identity")
     for g in doc["face_registrations"]:
         assert g["level"] == "approximate"
     assert {t["level"] for t in doc["transforms"] if t["method"].startswith("dental-face")} == {"approximate"}
@@ -382,35 +537,161 @@ def test_with_the_shipped_parameters_nothing_is_verified_and_every_pair_waits(sh
         assert "scan_not_placed" in link(doc, f"face:{key}")["reasons"]
 
 
+def test_a_face_pair_is_asked_only_once_its_scan_is_placed_and_never_while_it_is_stopped(shipped, fused, heads,
+                                                                                         tmp_path):
+    """Д-106 with the shipped parameters, where every pair waits: the identity of the face scan with the teeth is
+    asked only once the scan's own upper jaw is in the avatar (an answer before that would place nothing); a pair
+    its side stops is asked for no confirmation at all (Д-57)."""
+    case_dir, doc = shipped
+    f = face_studies(doc)
+    subject = {"face_study": f["retractor"], "with_study": STUDY["right"]}
+    assert face_reg(doc, f["retractor"], STUDY["right"])["identity"] == "not_assessed"
+    assert not [i for i in confirmations.items(doc) if i["what"].startswith("face_pair")]      # the scan is not placed
+    assert link(doc, f"scan:{STUDY['right']}:upper")["path"] == []
+    doc = decide(case_dir, doc, "pair_identity", RIGHT_UPPER, "same_patient")
+    doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees")
+    assert link(doc, f"scan:{STUDY['right']}:upper")["path"]                                # placed, approximately
+    asked = [(i["what"], i["study_key"], i["detail"]) for i in confirmations.items(doc)
+             if i["what"].startswith("face_pair")]
+    assert asked == [("face_pair_identity", f["retractor"], STUDY["right"])]     # its side: no sign of mirroring
+    doc = decide(case_dir, doc, "pair_identity", subject, "same_patient")
+    own = link(doc, f"face:{f['retractor']}")
+    assert (own["level"], own["scale"], own["identity"]) == ("approximate", "unverified", "confirmed_by_clinician")
+    # now the other states are asked: each would be placed through the retractor scan
+    asked = {(i["what"], i["study_key"]) for i in confirmations.items(doc) if i["what"].startswith("face_pair")}
+    assert asked == {(w, f[s]) for w in ("face_pair_identity", "face_pair_side") for s in ("rest", "smile")}
+    # a mirrored head, the same answers about the scan: the pair's sides conflict - no confirmation is asked of it,
+    # though its identity is not assessed either
+    other = copy_of(fused, tmp_path / "mirrored")
+    add_faces(other, tmp_path, heads, "mirrored", states=("retractor",), registrations=("teeth",))
+    d = manifest.refresh(other)
+    d = decide(other, d, "pair_identity", RIGHT_UPPER, "same_patient")
+    d = decide(other, d, "pair_side", RIGHT_UPPER, "side_agrees")
+    key = face_studies(d)["retractor"]
+    g = face_reg(d, key, STUDY["right"])
+    assert (g["identity"], g["side"]) == ("not_assessed", "laterality_conflict")
+    assert link(d, f"scan:{STUDY['right']}:upper")["path"]
+    assert not [i for i in confirmations.items(d) if i["what"] in ("face_pair_identity", "face_pair_side")]
+    assert not review.asked(d, "pair_identity", {"face_study": key, "with_study": STUDY["right"]}, "same_patient")
+
+
 def test_the_right_head_is_registered_with_the_teeth_within_the_test_bounds(fresh, heads):
-    _, doc = fresh
+    """The gate's known transform: with the test bounds every check of the geometry passes - and still nothing says
+    whose teeth these are (R4-01): the identity waits for the clinician, the scan's millimetres too, and the level
+    is approximate whatever is answered."""
+    case_dir, doc = fresh
     assert case.problems(doc, params=FACE_TEST) == []
     f = face_studies(doc)
     teeth = face_reg(doc, f["retractor"], STUDY["right"])
-    assert set(checks(teeth).values()) == {"passed"}
-    assert (teeth["identity"], teeth["side"], teeth["marks"], teeth["level"]) == ("consistent", "agrees", [], "geometric")
+    assert checks(teeth) == {"face_inputs": "passed", "face_state": "passed", "face_scale": "passed",
+                             "face_mirror": "passed", "face_fit": "passed", "face_identity": "not_assessed",
+                             "time": "passed"}
+    assert codes(teeth, "face_identity") == ["teeth_not_compared"]
+    assert (teeth["identity"], teeth["side"], teeth["marks"], teeth["level"]) == (
+        "not_assessed", "agrees", [], "approximate")
     mv = teeth["module_values"]
     assert abs(mv["scale"] - 1.0) < 0.001 and mv["fit"]["residual_median"] < 0.1 and mv["scale_estimated"]
     edge = next(t for t in doc["transforms"] if t["transform_id"] == teeth["transform_id"])
     assert (edge["from"], edge["to"], edge["body"], edge["method"], edge["units"], edge["level"]) == (
-        f"face:{f['retractor']}", f"scan:{STUDY['right']}:upper", "cranium", "dental-face_teeth", "mm", "geometric")
+        f"face:{f['retractor']}", f"scan:{STUDY['right']}:upper", "cranium", "dental-face_teeth", "mm", "approximate")
     assert edge["scale"] == mv["scale"] and FR.is_rigid(edge["matrix"])         # the scale apart, never in the matrix
     assert edge["residual"] == {"kind": "surface_fit", "median": mv["fit"]["residual_median"],
                                 "p95": mv["fit"]["residual_p95"]}
-    # the teeth confirm millimetres: the retractor scan's frame is in millimetres, the other states' are not
+    # the known transform: the planted points of the teeth land where the scan holds them
+    kp, m = truth(heads)["known_points"]["teeth"], FR.similarity(edge["matrix"], edge["scale"])
+    worst = max(math.dist(FR.apply(m, p), q) for p, q in zip(kp["retractor_file"], kp["scan"]))
+    assert worst < 0.15                                    # test bound: the head's surface noise is 0.05 mm
+    # the teeth of a scan nobody confirmed as this patient's confirm nothing: no frame is in millimetres yet
+    frames = {x["frame_id"]: x for x in doc["frames"]}
+    for state in ("retractor", "rest", "smile"):
+        assert (frames[f"face:{f[state]}"]["scale"], frames[f"face:{f[state]}"]["units"]) == (
+            "unverified", "as_exported")
+    # the face is tied through the scan's upper jaw, which itself waits for the clinician (a symmetric arch)
+    assert link(doc, f"scan:{STUDY['right']}:upper")["reasons"] == ["awaiting_clinician"]
+    own = link(doc, f"face:{f['retractor']}")
+    assert (own["level"], own["path"], own["reasons"], own["scale"]) == (
+        "semantic", [], ["awaiting_clinician", "scan_not_placed"], "unverified")
+    # the clinician confirms the pair: now the teeth confirm the retractor scan's millimetres - its alone
+    doc = decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient",
+                 params=FACE_TEST)
+    teeth = face_reg(doc, f["retractor"], STUDY["right"])
+    assert (teeth["identity"], teeth["level"]) == ("confirmed_by_clinician", "approximate")
+    assert checks(teeth)["face_identity"] == "not_assessed"            # the platform's own check stays what it was
     frames = {x["frame_id"]: x for x in doc["frames"]}
     assert (frames[f"face:{f['retractor']}"]["scale"], frames[f"face:{f['retractor']}"]["units"]) == ("verified", "mm")
     for state in ("rest", "smile"):
         assert (frames[f"face:{f[state]}"]["scale"], frames[f"face:{f[state]}"]["units"]) == (
             "unverified", "as_exported")
-    # the known transform: the planted points of the teeth land where the scan holds them
-    kp, m = truth(heads)["known_points"]["teeth"], FR.similarity(edge["matrix"], edge["scale"])
-    worst = max(math.dist(FR.apply(m, p), q) for p, q in zip(kp["retractor_file"], kp["scan"]))
-    assert worst < 0.15                                    # test bound: the head's surface noise is 0.05 mm
-    # the face is tied through the scan's upper jaw, which itself waits for the clinician (a symmetric arch)
-    assert link(doc, f"scan:{STUDY['right']}:upper")["reasons"] == ["awaiting_clinician"]
     own = link(doc, f"face:{f['retractor']}")
-    assert (own["level"], own["path"], own["reasons"], own["scale"]) == ("semantic", [], ["scan_not_placed"], "verified")
+    assert (own["level"], own["reasons"], own["scale"]) == ("semantic", ["scan_not_placed"], "verified")
+    assert {t["level"] for t in doc["transforms"] if t["method"].startswith("dental-face")} == {"approximate"}
+
+
+def test_no_face_scan_is_ever_at_the_geometric_level(fresh):
+    """Д-112 (R4-01): the platform compares no teeth of a face scan with the scan's, so its identity check never
+    passes, and a level is geometric only when every check passed - whatever the parameters, whatever the clinician
+    confirms. Held on every registration of the case and on the vocabulary of the check's own outcomes."""
+    case_dir, doc = fresh
+    for state, other in (("retractor", STUDY["right"]), ("rest", None), ("smile", None)):
+        with_study = other or face_studies(doc)["retractor"]
+        doc = decide(case_dir, doc, "pair_identity", pair(doc, state, with_study), "same_patient", params=FACE_SLIDING)
+    doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_SLIDING)
+    assert case.problems(doc, params=FACE_SLIDING) == []
+    assert len(doc["face_registrations"]) == 3
+    for g in doc["face_registrations"]:
+        assert checks(g)["face_identity"] == "not_assessed" and g["identity"] == "confirmed_by_clinician"
+        assert g["level"] == "approximate"
+    for x in doc["links"]:
+        if x["link_id"].startswith("face:"):
+            assert x["level"] in ("approximate", "semantic")
+    assert {t["level"] for t in doc["transforms"] if t["method"].startswith("dental-face")} == {"approximate"}
+    # nor can a document say otherwise: the parser derives the level again
+    forged = copy.deepcopy(doc)
+    forged["face_registrations"][0]["level"] = "geometric"
+    assert case.problems(forged, params=FACE_SLIDING)
+    forged = copy.deepcopy(doc)
+    forged["face_registrations"][0]["identity"] = "consistent"
+    assert case.problems(forged, params=FACE_SLIDING)
+    # the check's own outcomes: a pass is not among what any rule of faces.py writes
+    src = (PACKAGE / "src" / "dentalcase" / "faces.py").read_text(encoding="utf-8")
+    assert '_check("face_identity", "passed"' not in src
+
+
+def test_a_scan_of_another_anatomy_fits_within_every_bound_and_is_never_called_consistent(fused, heads, tmp_path):
+    """R4-01, planted: the right head with the scan of another visit that lacks two teeth - another anatomy by the
+    platform's own tooth comparison with the CBCT. dental-face's fit to it is within every test bound (a surface fit
+    does not see teeth that are missing), so each check of the geometry passes; and nothing follows from that: the
+    identity is not assessed, the scan's millimetres not verified, the scan not placed, until the clinician - who
+    may name the cause instead."""
+    case_dir = copy_of(fused, tmp_path)
+    add_faces(case_dir, tmp_path, heads, states=("retractor",), registrations=("other",))
+    doc = manifest.refresh(case_dir, params=FACE_TEST)
+    key = face_studies(doc)["retractor"]
+    g = face_reg(doc, key, STUDY["other"])
+    assert checks(g) == {"face_inputs": "passed", "face_state": "passed", "face_scale": "passed",
+                         "face_mirror": "passed", "face_fit": "passed", "face_identity": "not_assessed",
+                         "time": "passed"}
+    mv = g["module_values"]
+    assert abs(mv["scale"] - 1.0) < 0.005 and mv["fit"]["used_fraction"] > 0.95
+    assert (g["identity"], g["level"]) == ("not_assessed", "approximate")
+    assert codes(g, "face_identity") == ["teeth_not_compared"]
+    frame = next(x for x in doc["frames"] if x["frame_id"] == f"face:{key}")
+    assert (frame["scale"], frame["units"]) == ("unverified", "as_exported")
+    own = link(doc, f"face:{key}")
+    assert own["level"] == "semantic" and "awaiting_clinician" in own["reasons"] and own["path"] == []
+    # the same scan with the CBCT is an inconsistent pair by the teeth themselves (phase 2): the face's link never
+    # gets past it either
+    assert link(doc, f"scan:{STUDY['other']}:upper")["path"] == []
+    assert output(doc, "face_with_teeth")["assessment"] == "not_assessed"
+    # the clinician names the cause: the pair is stopped, its scale says nothing of the face scan
+    subject = {"face_study": key, "with_study": STUDY["other"]}
+    assert review.asked(doc, "pair_identity", subject, "same_patient")
+    doc = decide(case_dir, doc, "pair_identity", subject, "another_patient", "the scan of another visit",
+                 params=FACE_TEST)
+    g = face_reg(doc, key, STUDY["other"])
+    assert g["identity"] == "pair_inconsistent"
+    assert "pair_inconsistent" in link(doc, f"face:{key}")["reasons"]
+    assert next(x for x in doc["frames"] if x["frame_id"] == f"face:{key}")["scale"] == "unverified"
 
 
 def test_a_face_scan_is_placed_through_the_scans_upper_jaw_never_above_its_level(fresh, heads, scans):
@@ -419,12 +700,21 @@ def test_a_face_scan_is_placed_through_the_scans_upper_jaw_never_above_its_level
     doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
     scan_link = link(doc, f"scan:{STUDY['right']}:upper")
     assert scan_link["level"] == "approximate" and scan_link["path"]           # a confirmation is never geometric
+    # the face pair itself still waits: its identity is the clinician's to confirm
+    own = link(doc, f"face:{f['retractor']}")
+    assert (own["level"], own["path"], own["reasons"]) == ("semantic", [], ["awaiting_clinician"])
+    assert output(doc, "face_with_teeth")["reason"] == "awaiting_clinician"
+    asked = [(i["what"], i["study_key"], i["detail"]) for i in confirmations.items(doc)
+             if i["what"].startswith("face_pair")]
+    assert asked == [("face_pair_identity", f["retractor"], STUDY["right"])]
+    doc = decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient",
+                 params=FACE_TEST)
     own = link(doc, f"face:{f['retractor']}")
     teeth = face_reg(doc, f["retractor"], STUDY["right"])
-    assert teeth["level"] == "geometric"                                       # its own edge holds every check
+    assert teeth["level"] == "approximate"
     assert own["path"] == [teeth["transform_id"]] + scan_link["path"]
-    assert (own["level"], own["reasons"], own["identity"], own["side"]) == (
-        "approximate", [], "consistent", "confirmed_by_clinician")
+    assert (own["level"], own["reasons"], own["identity"], own["side"], own["scale"]) == (
+        "approximate", [], "confirmed_by_clinician", "confirmed_by_clinician", "verified")
     merged = output(doc, "face_with_teeth")
     assert merged["assessment"] == "available" and "approximate_link" in merged["notices"]
     assert f"face={f['retractor']}:level=approximate" in merged["platform_blocks"]
@@ -467,29 +757,77 @@ def test_a_head_exported_at_another_scale_is_a_mismatch(fused, heads, tmp_path, 
     assert edge["level"] == "approximate"
 
 
-def test_a_declared_calibration_verifies_the_scale_and_the_teeth_may_still_contradict_it(fused, heads, tmp_path):
+def test_a_declared_calibration_stands_only_where_the_teeth_do_not_leave_it_unconfirmed(fused, heads, tmp_path):
+    """R4-02. A clinician's declaration of the scanner's calibration and the file's unit is an independent reference
+    (brief 8) - of a scan no registration with the teeth says anything about. Where the platform holds an estimate
+    of the teeth, the declaration never stands against it: an estimate it cannot call millimetres (the tolerance
+    not set) leaves the scale `declared`, said and not verified; one outside the tolerance is a mismatch; one within
+    it agrees, and the scale is verified."""
     case_dir = copy_of(fused, tmp_path / "a")
     add_faces(case_dir, tmp_path / "a", heads, "declared", scans_from="declared")
-    doc = manifest.refresh(case_dir)                       # the shipped parameters: no bound is needed for this
+    doc = manifest.refresh(case_dir)                       # the shipped parameters: no tolerance is set
     f = face_studies(doc)
-    frames = {x["frame_id"]: x for x in doc["frames"]}
-    for key in f.values():
-        assert (frames[f"face:{key}"]["scale"], frames[f"face:{key}"]["units"]) == ("verified", "mm")
-    assert "scale_unverified" not in output(doc, "face_3d")["notices"]
+
+    def scale_of(doc, state):
+        frame = next(x for x in doc["frames"] if x["frame_id"] == f"face:{f[state]}")
+        assert frame["units"] == ("mm" if frame["scale"] == "verified" else "as_exported")
+        assert link(doc, f"face:{f[state]}")["scale"] == frame["scale"]
+        return frame["scale"]
+
+    teeth = face_reg(doc, f["retractor"], STUDY["right"])
+    assert checks(teeth)["face_scale"] == "not_assessed" and teeth["module_values"]["scale_estimated"]
+    # the retractor scan: the teeth give a factor nobody can judge - the declaration is said, not taken
+    assert scale_of(doc, "retractor") == "declared"
+    # the other two states: nothing but the declaration speaks of them
+    assert scale_of(doc, "rest") == scale_of(doc, "smile") == "verified"
+    shown = output(doc, "face_3d")
+    assert "scale_unverified" in shown["notices"]
+    assert shown["platform_blocks"] == [f"face={f['retractor']}:scale=declared"]
     states = face_reg(doc, f["rest"], f["retractor"])
-    assert checks(states)["face_scale"] == "passed"         # both scans' own scales verified
+    assert checks(states)["face_scale"] == "not_assessed"
+    assert codes(states, "face_scale") == [f"scale_declared:{f['retractor']}"]
     assert checks(states)["face_identity"] == "not_assessed"
     # a declaration the teeth contradict is a mismatch, whatever was declared
     doc = manifest.refresh(case_dir, params=P.Params.for_test(**PHASE2, **{**FACE, "face_scale_tolerance": 1e-9}))
-    teeth = face_reg(doc, f["retractor"], STUDY["right"])
-    assert checks(teeth)["face_scale"] == "failed"
-    assert next(x for x in doc["frames"] if x["frame_id"] == f"face:{f['retractor']}")["scale"] == "mismatch"
+    assert checks(face_reg(doc, f["retractor"], STUDY["right"]))["face_scale"] == "failed"
+    assert scale_of(doc, "retractor") == "mismatch" and scale_of(doc, "rest") == "verified"
     assert checks(face_reg(doc, f["rest"], f["retractor"]))["face_scale"] == "failed"
+    # the teeth within the tolerance: nothing contradicts the declaration - verified, the three alike
+    doc = manifest.refresh(case_dir, params=FACE_TEST)
+    assert checks(face_reg(doc, f["retractor"], STUDY["right"]))["face_scale"] == "passed"
+    assert {scale_of(doc, state) for state in f} == {"verified"}
+    assert "scale_unverified" not in output(doc, "face_3d")["notices"]
+    assert checks(face_reg(doc, f["rest"], f["retractor"]))["face_scale"] == "passed"   # both scans' own scales
+
+
+def test_a_declared_calibration_never_makes_centimetres_millimetres(fused, heads, tmp_path):
+    """R4-02, the review's own case: a head exported in centimetres whose import declares the calibration. The teeth
+    say ten to one. With the tolerance unset the scale is only `declared`; with it set, a mismatch - never
+    millimetres, and the face scan's frame stays in the file's own units."""
+    case_dir = copy_of(fused, tmp_path)
+    inbox = tmp_path / "inbox-cm"
+    (inbox / "retractor").mkdir(parents=True)
+    shutil.copyfile(heads / "cm" / "retractor" / "face.ply", inbox / "retractor" / "face.ply")
+    doc = json.loads((heads / "cm" / "retractor" / "face_scan.json").read_text(encoding="utf-8"))
+    doc["scale"] = {"status": "declared_calibration", "declared_by": {"role": "clinician", "id": "clin-01"},
+                    "unit": "mm", "factor_to_mm": 1.0}          # as `dentalface import --declared-unit mm` writes it
+    (inbox / "retractor" / "face_scan.json").write_text(json.dumps(doc), encoding="utf-8")
+    shutil.copyfile(registration_files(heads, "cm", ("teeth",))["teeth"], inbox / "teeth.json")
+    bring(case_dir, inbox)
+    for params, want in ((None, "declared"), (FACE_TEST, "mismatch")):
+        doc = manifest.refresh(case_dir, params=params)
+        key = face_studies(doc)["retractor"]
+        g = face_reg(doc, key, STUDY["right"])
+        assert g["module_values"]["scale"] == pytest.approx(10.0, rel=2e-3)
+        frame = next(x for x in doc["frames"] if x["frame_id"] == f"face:{key}")
+        assert (frame["scale"], frame["units"]) == (want, "as_exported")
+        assert next(r for r in doc["module_results"] if r["kind"] == "face_scan")["observations"]["scale_declared"]
 
 
 def test_a_mirrored_head_is_a_side_conflict_and_a_contradiction(fused, heads, tmp_path):
     """Brief 5.4: a mirrored file blocks. dental-face fits the mirrored copy too; the platform reads its verdict."""
     case_dir = copy_of(fused, tmp_path)
+    before = {o["output_id"]: o for o in manifest.refresh(case_dir, params=FACE_TEST)["outputs"]}
     add_faces(case_dir, tmp_path, heads, "mirrored", states=("retractor",), registrations=("teeth",))
     doc = manifest.refresh(case_dir, params=FACE_TEST)
     key = face_studies(doc)["retractor"]
@@ -502,8 +840,20 @@ def test_a_mirrored_head_is_a_side_conflict_and_a_contradiction(fused, heads, tm
     assert len(found) == 1 and (found[0]["topic"], found[0]["withholds"]) == ("laterality", "link")
     scan_doc = next(r["result_id"] for r in doc["module_results"] if r["kind"] == "scan_segmentation"
                     and r["study_key"] == STUDY["right"] and r["observations"]["jaw"] == "upper")
-    assert set(found[0]["sources"]) == {teeth["result_id"], teeth["pairing"]["moving_result"], scan_doc}
-    assert f"face_registration={teeth['face_registration_id']}" in found[0]["codes"]
+    # R4-04: its sources are dental-face's own results; the scan visit and its document are named, never a source
+    assert set(found[0]["sources"]) == {teeth["result_id"], teeth["pairing"]["moving_result"]}
+    assert {f"face_registration={teeth['face_registration_id']}", f"with_study={STUDY['right']}",
+            f"scan_document={scan_doc}"} <= set(found[0]["codes"])
+    # ... so a face scan added to the case takes nothing of the teeth away: every other output is what it was
+    after = {o["output_id"]: o for o in doc["outputs"]}
+    changed = {k for k in before if before[k] != after[k]}
+    names_a_face_scan = {row["id"] for row in capabilities.matrix()["outputs"]
+                         if "face_scan" in row["requires"] or any("face_scan" in g for g in row.get("requires_any", []))}
+    assert {"face_3d", "face_with_teeth"} <= changed <= names_a_face_scan, sorted(changed - names_a_face_scan)
+    assert not [o for o in doc["outputs"] if o["output_id"] not in ("face_with_teeth",)
+                and f"contradiction={found[0]['contradiction_id']}" in o.get("codes", [])]
+    # the scale of a pair in a conflict of sides says nothing of the scan (R4-08)
+    assert next(x for x in doc["frames"] if x["frame_id"] == f"face:{key}")["scale"] == "unverified"
     # stopped, whatever happens to the scan's own jaw, and no confirmation is asked for it
     doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
     own = link(doc, f"face:{key}")
@@ -535,13 +885,16 @@ def test_the_teeth_of_another_arch_are_an_inconsistent_pair(fused, heads, scans,
     doc = manifest.refresh(case_dir, params=FACE_TEST)
     key = face_studies(doc)["retractor"]
     right, wide = face_reg(doc, key, STUDY["right"]), face_reg(doc, key, WIDE)
-    assert right["identity"] == "consistent" and set(checks(right).values()) == {"passed"}
+    assert right["identity"] == "not_assessed" and {k: v for k, v in checks(right).items() if v != "passed"} == {
+        "face_identity": "not_assessed"}
     assert checks(wide)["face_fit"] == "failed" and checks(wide)["face_identity"] == "failed"
     assert set(codes(wide, "face_identity")) <= set(faces.INCONSISTENT) and codes(wide, "face_identity")
     assert (wide["identity"], wide["level"]) == ("pair_inconsistent", "approximate")
     assert checks(wide)["face_scale"] == "failed"           # another arch form fits only at another scale
-    # one head with two scans: the teeth that contradict it leave its scale a mismatch
-    assert next(x for x in doc["frames"] if x["frame_id"] == f"face:{key}")["scale"] == "mismatch"
+    # R4-08: a pair the platform found inconsistent says nothing of the head's scale - no mismatch from it; nor is
+    # the scale verified by the right scan before the clinician confirms that pair
+    scale = lambda d: next(x for x in d["frames"] if x["frame_id"] == f"face:{key}")["scale"]  # noqa: E731
+    assert scale(doc) == "unverified"
     items = {(i["what"], i["detail"]): i for i in confirmations.items(doc) if i["study_key"] == key}
     cause = items[("face_pair_cause", WIDE)]
     assert cause["decision"] == {"kind": "pair_identity", "subject": {"face_study": key, "with_study": WIDE}}
@@ -551,10 +904,15 @@ def test_the_teeth_of_another_arch_are_an_inconsistent_pair(fused, heads, scans,
                  "the scan of another visit", params=FACE_TEST)
     assert face_reg(doc, key, WIDE)["identity"] == "pair_inconsistent"
     assert ("face_pair_cause", WIDE) not in {(i["what"], i["detail"]) for i in confirmations.items(doc)}
+    # the right pair confirmed: its teeth verify the head's millimetres, the stopped pair notwithstanding
+    doc = decide(case_dir, doc, "pair_identity", {"face_study": key, "with_study": STUDY["right"]}, "same_patient",
+                 params=FACE_TEST)
+    assert scale(doc) == "verified"
     # with the shipped parameters nothing says inconsistent: the pair waits for the clinician
     doc = manifest.refresh(case_dir)
     assert face_reg(doc, key, WIDE)["identity"] == "pair_inconsistent"          # the cause named still stops (Д-69)
     assert checks(face_reg(doc, key, WIDE))["face_identity"] == "not_assessed"
+    assert scale(doc) == "unverified"
 
 
 def test_a_registration_whose_scan_is_not_in_the_case_gives_no_edge(heads, tmp_path):
@@ -624,6 +982,23 @@ def _a_rest_scan(doc, reg):
     _result(doc, reg["pairing"]["moving_result"])["observations"]["face_state"] = "rest"
 
 
+def _surface_file_gone(doc, reg):
+    """The result is in the case, the surface it names is not (R4-09)."""
+    doc["views"] = [v for v in doc["views"] if v["result_id"] != reg["pairing"]["moving_result"]]
+
+
+def _surface_not_taken(doc, reg):
+    """The surface was brought and is not a surface the platform takes: listed with its problem, never shown."""
+    next(v for v in doc["views"] if v["result_id"] == reg["pairing"]["moving_result"]).update(
+        accepted=False, problem="content")
+
+
+def _two_states_of_one_surface(doc, reg):
+    """A second accepted result of the same surface that says another state (R4-05)."""
+    twin = _copy_of_result(doc, _result(doc, reg["pairing"]["moving_result"]), "dental-face:98")
+    twin["observations"]["face_state"] = "rest"
+
+
 def _values(**changes):
     def change(doc, reg):
         for path, value in changes.items():
@@ -650,6 +1025,9 @@ def _date_withheld(doc, reg):
 
 TEETH_RULES = [
     # (the change, the check it fails, its state, a code it gives, the identity the platform's checks give)
+    (_surface_file_gone, "face_inputs", "failed", "moving_surface_not_in_case", "not_assessed"),
+    (_surface_not_taken, "face_inputs", "failed", "moving_surface_not_in_case", "not_assessed"),
+    (_two_states_of_one_surface, "face_state", "failed", "states_disagree", "not_assessed"),
     (_jaw_lower, "face_inputs", "failed", "scan_of_another_jaw", "not_assessed"),
     (_units_unknown, "face_inputs", "failed", "scan_units_not_mm", "not_assessed"),
     (_document_withheld, "face_inputs", "failed", "scan_document_withheld", "not_assessed"),
@@ -666,28 +1044,35 @@ TEETH_RULES = [
     (_values(fit__residual_p95=0.31), "face_fit", "failed", "residual_p95_above_bound", "pair_inconsistent"),
     (_values(fit__used_fraction=0.94), "face_fit", "failed", "used_fraction_below_bound", "pair_inconsistent"),
     (_values(fit__stability=0.19), "face_fit", "failed", "stability_below_bound", "not_assessed"),
-    (_values(mirror__verdict="undetermined"), "face_mirror", "failed", "mirror_not_excluded", "consistent"),
+    # a residual's bound that is not below the band dental-face counted its points within cannot fail (R4-16)
+    (_values(fit__band_final=0.25), "face_fit", "not_assessed", "bound_not_below_band:face_teeth_fit_p95_mm",
+     "not_assessed"),
+    (_values(fit__band_final=0.1), "face_fit", "not_assessed", "bound_not_below_band:face_teeth_fit_median_mm",
+     "not_assessed"),
+    (_values(mirror__verdict="undetermined"), "face_mirror", "failed", "mirror_not_excluded", "not_assessed"),
     (_values(mirror__verdict="mirrored_copy_fits_better"), "face_mirror", "failed", "laterality_conflict",
-     "consistent"),
-    (_days_apart, "time", "failed", "gap_days=45", "consistent"),
-    (_undated, "time", "not_assessed", "undated:", "consistent"),
-    (_date_withheld, "time", "not_assessed", "date_withheld:", "consistent"),
+     "not_assessed"),
+    (_days_apart, "time", "failed", "gap_days=45", "not_assessed"),
+    (_undated, "time", "not_assessed", "undated:", "not_assessed"),
+    (_date_withheld, "time", "not_assessed", "date_withheld:", "not_assessed"),
 ]
 
 
 @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
-                         ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
-def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
-                                                                                    code, identity):
-    """The right head's registration holds every check (the test above). One thing changed in what the case holds of
-    it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
-    its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
-    only where the surfaces do not fit as one anatomy."""
+                         ids=[r[3].rstrip(":").replace("=", "_").replace(":", "_") + f"-{i}"
+                              for i, r in enumerate(TEETH_RULES)])
+def test_each_rule_of_a_registration_with_the_teeth(fresh, change, check, state, code, identity):
+    """The right head's registration holds every check of the geometry (the test above; its identity is never the
+    platform's to pass). One thing changed in what the case holds of it - a document no builder makes, read by the
+    rules themselves: the one check that sees it does not pass, with its code; the pair is never geometric, and the
+    platform's own word on its identity is an inconsistency only where the surfaces do not fit as one anatomy -
+    otherwise «не оцінено». The scale is the teeth's to confirm only when the inputs, the state, the scale and the
+    fit all hold, the pair is not stopped, and the clinician confirmed whose teeth they are."""
     _, stored = fresh
     doc = copy.deepcopy(stored)
     reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
     before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
-    assert set(before.values()) == {"passed"}
+    assert before.pop("face_identity") == "not_assessed" and set(before.values()) == {"passed"}
     change(doc, reg)
     found = {c["check"]: c for c in faces.teeth_checks(doc, reg, FACE_TEST)}
     assert found[check]["state"] == state, found[check]
@@ -697,21 +1082,27 @@ def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_
                  "face_state": ("face_inputs", "face_scale", "face_mirror", "face_fit", "time"),
                  "face_scale": ("face_inputs", "face_state", "face_mirror", "face_fit", "time"),
                  "face_fit": ("face_inputs", "face_state", "face_scale", "face_mirror", "time"),
-                 "face_mirror": ("face_inputs", "face_state", "face_scale", "face_fit", "face_identity", "time"),
-                 "time": ("face_inputs", "face_state", "face_scale", "face_mirror", "face_fit", "face_identity")}
+                 "face_mirror": ("face_inputs", "face_state", "face_scale", "face_fit", "time"),
+                 "time": ("face_inputs", "face_state", "face_scale", "face_mirror", "face_fit")}
     if change is not _surface_of_another_scan:                # without its scan the state cannot be told either
         assert all(found[k]["state"] == "passed" for k in untouched[check]), {k: found[k]["state"] for k in found}
+    assert found["face_identity"]["state"] == {"pair_inconsistent": "failed"}.get(identity, "not_assessed")
     derived = faces.derive(doc, FACE_TEST, {})
     at = [g["face_registration_id"] for g in doc["face_registrations"]].index(reg["face_registration_id"])
     assert derived["registrations"][at]["level"] == "approximate"
     assert derived["platform"][reg["face_registration_id"]][0] == identity
-    # the scale is the teeth's to confirm only when the inputs, the state, the fit and the scale all hold
-    scale = derived["scales"][reg["face_study"]]
-    assert scale == ("mismatch" if code == "scale_mismatch" else
-                     "verified" if check in ("face_mirror", "time") else "unverified"), scale
     side = derived["platform"][reg["face_registration_id"]][1]
     assert side == {"mirror_not_excluded": "laterality_not_cross_checked",
                     "laterality_conflict": "laterality_conflict"}.get(code, "agrees")
+    # the scale: nobody confirmed whose teeth these are - nothing is verified; a factor outside the tolerance of a
+    # pair that holds is a mismatch all the same
+    assert derived["scales"][reg["face_study"]] == ("mismatch" if code == "scale_mismatch" else "unverified")
+    # ... and with the clinician's confirmation of the pair: verified only where the inputs, the state, the scale
+    # and the fit all hold and the pair is not stopped (a side in conflict stops it: R4-08)
+    confirmed = {faces.pair_of(reg): {"pair_identity": {"answer": "same_patient"}}}
+    scale = faces.derive(doc, FACE_TEST, confirmed)["scales"][reg["face_study"]]
+    assert scale == ("mismatch" if code == "scale_mismatch" else
+                     "verified" if check == "time" or code == "mirror_not_excluded" else "unverified"), scale
 
 
 def test_a_scan_of_the_lower_jaw_or_of_two_studies_gives_no_edge(fresh):
@@ -752,11 +1143,20 @@ def _fixed_gone(doc, reg):
     _result(doc, reg["pairing"]["fixed_result"])["observations"]["surface_sha256"] = "3" * 64
 
 
+def _fixed_surface_file_gone(doc, reg):
+    doc["views"] = [v for v in doc["views"] if v["result_id"] != reg["pairing"]["fixed_result"]]
+
+
 STATES_RULES = [
     (_region_unknown, "face_region", "failed", "region_not_known"),
     (_no_region, "face_region", "failed", "region=null"),
+    # marks ten times too large cover the whole face and register all the same: the share says so (R4-03)
+    (_values(region__area_share=0.21), "face_region", "failed", "region_share_above_bound"),
+    (_values(region__area_share=1.0), "face_region", "failed", "region_share_above_bound"),
     (_fixed_in_two_studies, "face_inputs", "failed", "fixed_surface_in_several_studies"),
     (_fixed_gone, "face_inputs", "failed", "fixed_surface_not_in_another_study"),
+    (_fixed_surface_file_gone, "face_inputs", "failed", "fixed_surface_not_in_case"),
+    (_surface_file_gone, "face_inputs", "failed", "moving_surface_not_in_case"),
     (_values(scale_estimated=True), "face_scale", "not_assessed", "scale_estimated_between_face_scans"),
     (_values(fit__converged=False), "face_fit", "failed", "converged=false"),
     (_values(mirror__verdict="mirrored_copy_fits_better"), "face_mirror", "failed", "laterality_conflict"),
@@ -787,6 +1187,32 @@ def test_each_rule_of_a_registration_of_two_face_scans(fresh, change, check, sta
         "not_assessed", ["faces_are_not_compared_for_identity"])
 
 
+def test_the_marked_region_is_no_larger_than_the_platforms_bound_allows(fresh):
+    """R4-03. The region check reads dental-face's own share of the surface: «не оцінено» while the platform's bound
+    is not set (the shipped file sets none), passed at or under it, failed above it - each with the numbers shown."""
+    _, stored = fresh
+    doc = copy.deepcopy(stored)
+    f = face_studies(doc)
+    reg = face_reg(doc, f["rest"], f["retractor"])
+    share = reg["module_values"]["region"]["area_share"]
+    assert 0.03 < share < 0.15
+
+    def region(params):
+        return next(c for c in faces.states_checks(doc, reg, params, {}) if c["check"] == "face_region")
+
+    values = {f"region=forehead_glabella", f"triangles={reg['module_values']['region']['triangles']}",
+              f"surface_triangles={reg['module_values']['region']['surface_triangles']}",
+              f"area_share={round(share, 4)}"}
+    unset = region(P.Params.for_test(**PHASE2))
+    assert unset["state"] == "not_assessed" and "param_not_set:face_region_max_share" in unset["codes"]
+    assert values <= set(unset["codes"])
+    assert region(P.load())["state"] == "not_assessed"                       # the shipped file
+    for bound, state in ((share, "passed"), (share + 0.01, "passed"), (share - 0.001, "failed")):
+        c = region(P.Params.for_test(**PHASE2, face_region_max_share=bound))
+        assert c["state"] == state and values <= set(c["codes"]), (bound, c)
+    assert "region_share_above_bound" in region(P.Params.for_test(**PHASE2, face_region_max_share=0.01))["codes"]
+
+
 def test_the_scales_of_two_face_scans_are_each_ones_own(fresh):
     """The fit of two face scans is rigid: its numbers are millimetres only where the fixed scan's are, and the
     pair's scale holds only where both scans' own references do - never one scan's taken for the other."""
@@ -806,9 +1232,274 @@ def test_the_scales_of_two_face_scans_are_each_ones_own(fresh):
         "face_fit"]["codes"]
     fixed_only = of({f["rest"]: "unverified", f["retractor"]: "verified"})
     assert fixed_only["face_scale"]["state"] == "not_assessed" and fixed_only["face_fit"]["state"] == "passed"
+    # a scale that is only declared is no millimetres either (R4-02)
+    declared = of({f["rest"]: "verified", f["retractor"]: "declared"})
+    assert (declared["face_scale"]["state"], declared["face_scale"]["codes"]) == (
+        "not_assessed", [f"scale_declared:{f['retractor']}"])
+    assert declared["face_fit"]["state"] == "not_assessed" and "units_not_millimetres" in declared["face_fit"]["codes"]
     wrong = of({f["rest"]: "mismatch", f["retractor"]: "verified"})
     assert (wrong["face_scale"]["state"], wrong["face_scale"]["codes"]) == ("failed", [f"scale_mismatch:{f['rest']}"])
     assert of({})["face_scale"]["state"] == "not_assessed"           # nothing known of either: never assumed
+
+
+def test_a_contradiction_on_a_face_scans_own_result_stops_its_pairs_and_the_merge(fresh):
+    """No module's rule contradicts a face scan's result today (dental-face reads no stage, age or date). The rule is
+    there for the day one does: a contradiction that withholds a face result the pair rests on stops the pair's
+    link, and with no face scan placed the merge with the teeth is not shown - named as a contradiction. A document
+    no builder makes yet, derived by the rules themselves."""
+    case_dir, doc = fresh
+    doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+    doc = decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient",
+                 params=FACE_TEST)
+    f = face_studies(doc)
+    assert link(doc, f"face:{f['retractor']}")["path"] and output(doc, "face_with_teeth")["assessment"] == "available"
+    teeth = face_reg(doc, f["retractor"], STUDY["right"])
+    changed = copy.deepcopy(doc)
+    changed["contradictions"].append({"contradiction_id": "c99", "topic": "date", "withholds": "numbers",
+                                      "resolved": False, "sources": [teeth["pairing"]["moving_result"]],
+                                      "codes": []})
+    assert faces.stopped_by_contradiction(changed, face_reg(changed, f["retractor"], STUDY["right"]))
+    registration.apply(changed, FACE_TEST)
+    own = link(changed, f"face:{f['retractor']}")
+    assert (own["level"], own["path"]) == ("semantic", []) and "contradiction_unresolved" in own["reasons"]
+    # the other states reach the avatar only through that scan: stopped with it
+    for state in ("rest", "smile"):
+        assert link(changed, f"face:{f[state]}")["path"] == []
+    validation_of, _ = capabilities.validation_entries(changed["module_results"])
+    merged = next(o for o in capabilities.assess(changed, validation_of) if o["output_id"] == "face_with_teeth")
+    assert (merged["assessment"], merged["reason"]) == ("not_assessed", "contradiction_unresolved")
+    assert f"face={f['retractor']}:link=contradiction_unresolved" in merged["codes"]
+    # resolved, it stops nothing
+    changed["contradictions"][-1]["resolved"] = True
+    registration.apply(changed, FACE_TEST)
+    assert link(changed, f"face:{f['retractor']}")["path"]
+
+
+def test_a_registration_that_did_not_hold_gives_no_edge_and_is_asked_again(fused, heads, tmp_path):
+    """dental-face writes a fit that does not hold too, with `registered: false` and its reason (here: the two files
+    as they are, which nothing aligned). The case keeps it as what it is: no transform, the fit failed with the
+    module's reason, nothing of the scale, the mirror or the identity assessed, the face scan not placed, no level
+    of a layer - and the queue asks dental-face for a registration again."""
+    case_dir = copy_of(fused, tmp_path)
+    add_faces(case_dir, tmp_path, heads, states=("retractor",), registrations=("unaligned",))
+    doc = manifest.refresh(case_dir, params=FACE_TEST)
+    assert case.problems(doc, params=FACE_TEST) == []
+    key = face_studies(doc)["retractor"]
+    g = face_reg(doc, key, STUDY["right"])
+    mv = g["module_values"]
+    assert mv["registered"] is False and mv["reason"] and (mv["scale"], mv["fit"]) == (None, None)
+    assert g["transform_id"] is None and doc["null_reasons"][
+        f"/face_registrations/{doc['face_registrations'].index(g)}/transform_id"] == {
+        "reason": "not_applicable", "codes": ["registered=false"]}
+    assert not [t for t in doc["transforms"] if t["method"].startswith("dental-face")]
+    c = checks(g)
+    assert (c["face_inputs"], c["face_state"]) == ("passed", "passed")
+    assert c["face_fit"] == "failed" and codes(g, "face_fit") == ["registered=false", f"reason={mv['reason']}"]
+    assert (c["face_scale"], c["face_mirror"], c["face_identity"]) == ("not_assessed", "not_assessed", "not_assessed")
+    # it placed nothing: its level is no layer's (R4-17), and the page says so in its own words
+    assert codes(g, "face_identity") == ["not_registered"] and (g["identity"], g["level"]) == (
+        "not_assessed", "semantic")
+    html_uk = page.render(doc, lang="uk", params=FACE_TEST, actor=CLINICIAN)
+    table = html_uk[html_uk.index(page.term("page_face_registrations", "uk")):]       # its row among the registrations
+    row = table[table.index(f"<code>{g['face_registration_id']}</code>"):]
+    row = row[:row.index("</tr>")]
+    assert page.term("face_registration_not_held", "uk") in row
+    assert page.term("level_approximate", "uk") not in row and page.term("approximate_link", "uk") not in row
+    res = next(r for r in doc["module_results"] if r["result_id"] == g["result_id"])
+    assert res["accepted"] and "registered=false" in res["module_blocks"] and f"reason={mv['reason']}" in res[
+        "module_blocks"]
+    own = link(doc, f"face:{key}")
+    assert (own["level"], own["path"], own["reasons"], own["scale"]) == ("semantic", [], ["face_not_registered"],
+                                                                         "unverified")
+    assert output(doc, "face_with_teeth")["assessment"] == "not_assessed"
+    assert scene.scene(doc, None, FACE_TEST)["placed"] == []
+    # asked of dental-face again, and nothing asked of the clinician about a pair that has no transform
+    asked = [(i["owner"], i["what"]) for i in confirmations.items(doc) if i["study_key"] == key]
+    assert ("dental-face", "face_teeth_registration_missing") in asked
+    assert not [w for o, w in asked if w.startswith("face_pair")]
+    subject = {"face_study": key, "with_study": STUDY["right"]}
+    assert not review.asked(doc, "pair_identity", subject, "same_patient")
+    assert not review.asked(doc, "pair_side", subject, "side_agrees")
+    assert review.asked(doc, "pair_identity", subject, "another_patient")       # a cause is always taken
+
+
+def test_an_attempt_that_did_not_hold_weighs_nothing_on_the_pair_another_registration_places(fused, heads,
+                                                                                            tmp_path):
+    """R4-10. A registration that did not hold is no evidence either way: beside one that holds, it neither makes
+    the pair wait nor asks the clinician anything (its mirror check tells nothing, which is no doubt about the side),
+    it is no part of what a confirmation rests on, and dental-face is asked for nothing more."""
+    case_dir = copy_of(fused, tmp_path)
+    add_faces(case_dir, tmp_path, heads, states=("retractor",), registrations=("unaligned", "teeth"))
+    doc = manifest.refresh(case_dir, params=FACE_TEST)
+    key = face_studies(doc)["retractor"]
+    subject = {"face_study": key, "with_study": STUDY["right"]}
+    both = [g for g in doc["face_registrations"] if g["face_study"] == key]
+    assert sorted(g["module_values"]["registered"] for g in both) == [False, True]
+    failed = next(g for g in both if not g["module_values"]["registered"])
+    held = next(g for g in both if g["module_values"]["registered"])
+    assert (failed["side"], failed["level"], held["side"], held["level"]) == (
+        "laterality_not_cross_checked", "semantic", "agrees", "approximate")
+    assert ("dental-face", "face_teeth_registration_missing") not in [
+        (i["owner"], i["what"]) for i in confirmations.items(doc) if i["study_key"] == key]
+    # the side: the registration that holds found no sign of mirroring - nothing to ask, whatever the attempt says
+    assert not review.asked(doc, "pair_side", subject, "side_agrees")
+    doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+    asked = [i["what"] for i in confirmations.items(doc) if i["study_key"] == key and i["what"].startswith("face_pair")]
+    assert asked == ["face_pair_identity"]
+    doc = decide(case_dir, doc, "pair_identity", subject, "same_patient", params=FACE_TEST)
+    own = link(doc, f"face:{key}")
+    assert own["path"] and (own["level"], own["reasons"], own["side"]) == ("approximate", [], "confirmed_by_clinician")
+    decision = next(d for d in doc["review"]["decisions"] if d["subject"] == subject)
+    res = {r["result_id"]: r["sha256"] for r in doc["module_results"]}
+    assert decision["state"] == "applied" and res[failed["result_id"]] not in decision["basis"]
+    assert res[held["result_id"]] in decision["basis"]
+    # the attempt taken away: the confirmation stands, the scan stays placed
+    doc = decide(case_dir, doc, "result_use", {"result_sha256": res[failed["result_id"]]}, "not_used",
+                 "the files were not aligned", params=FACE_TEST)
+    assert [x["module_values"]["registered"] for x in doc["face_registrations"] if x["face_study"] == key] == [True]
+    assert next(d for d in doc["review"]["decisions"] if d["subject"] == subject)["state"] == "applied"
+    assert link(doc, f"face:{key}")["path"]
+
+
+def test_two_results_of_one_surface_that_disagree_on_its_state_are_a_contradiction(fresh, heads, tmp_path):
+    """R4-05. The same surface imported twice, once as a retractor scan and once as a rest scan: which is right no
+    file's place in a list decides. The study's state is unknown, the state check fails with both states named, both
+    results are withheld by a contradiction of their own, the pair is stopped and asks nothing - until the
+    clinician decides which result is not used."""
+    case_dir, doc = fresh
+    f = face_studies(doc)
+    key = f["retractor"]
+    twin = json.loads((heads / "right" / "retractor" / "face_scan.json").read_text(encoding="utf-8"))
+    twin["state"] = "rest"
+    inbox = tmp_path / "inbox-twin" / "retractor"
+    inbox.mkdir(parents=True)
+    (inbox / "face_scan.json").write_text(json.dumps(twin), encoding="utf-8")
+    shutil.copyfile(heads / "right" / "retractor" / "face.ply", inbox / "face.ply")
+    doc = bring(case_dir, inbox.parent, answers={sha(inbox / "face_scan.json"): {"study": key}}, params=FACE_TEST)
+    assert case.problems(doc, params=FACE_TEST) == []
+    study = next(x for x in doc["studies"] if x["study_key"] == key)
+    scans = [r for r in doc["module_results"] if r["accepted"] and r["kind"] == "face_scan" and r["study_key"] == key]
+    assert len(scans) == 2 and study["face_scan_state"] == "unknown"
+    g = face_reg(doc, key, STUDY["right"])
+    assert checks(g)["face_state"] == "failed"
+    assert codes(g, "face_state") == ["states_disagree", "state=rest", "state=retractor"]
+    found = [c for c in doc["contradictions"] if c["topic"] == "face_state"]
+    assert len(found) == 1 and found[0]["withholds"] == "result"
+    assert found[0]["sources"] == sorted(r["result_id"] for r in scans)
+    assert found[0]["codes"][0] == f"face_study={key}" and len(found[0]["codes"]) == 3
+    own = link(doc, f"face:{key}")
+    assert own["path"] == [] and "contradiction_unresolved" in own["reasons"]
+    assert output(doc, "face_3d")["reason"] == "contradiction_unresolved"
+    assert not [i for i in confirmations.items(doc) if i["what"] in ("face_pair_identity", "face_pair_side")
+                and i["study_key"] == key]
+    listed = [i for i in confirmations.items(doc) if i["what"] == "contradiction"
+              and i["detail"] == found[0]["contradiction_id"]]
+    assert len(listed) == 1 and "topic=face_state" in listed[0]["codes"]
+    # whichever of the two files comes first, the answer is the same: nothing rests on the order
+    swapped = copy.deepcopy(doc)
+    a, b = (next(r for r in swapped["module_results"] if r["result_id"] == x["result_id"]) for x in scans)
+    a["observations"]["face_state"], b["observations"]["face_state"] = (b["observations"]["face_state"],
+                                                                        a["observations"]["face_state"])
+    assert codes({"checks": faces.teeth_checks(swapped, face_reg(swapped, key, STUDY["right"]), FACE_TEST)},
+                 "face_state") == ["states_disagree", "state=rest", "state=retractor"]
+    # the clinician decides the wrong import is not used: one state again, no contradiction
+    wrong = next(r for r in scans if r["observations"]["face_state"] == "rest")
+    doc = decide(case_dir, doc, "result_use", {"result_sha256": wrong["sha256"]}, "not_used", "imported as rest",
+                 params=FACE_TEST)
+    assert not [c for c in doc["contradictions"] if c["topic"] == "face_state"]
+    assert next(x for x in doc["studies"] if x["study_key"] == key)["face_scan_state"] == "retractor"
+    assert checks(face_reg(doc, key, STUDY["right"]))["face_state"] == "passed"
+
+
+def test_a_result_without_its_surface_is_no_scan_to_place(fused, heads, tmp_path):
+    """R4-09. dental-face's result and a registration brought without the surface that result names: the result is
+    taken, and nothing can be shown of the scan - so its registration's inputs fail, the scan is not placed, no
+    confirmation is asked, the merge with the teeth is not available, and the scene says why the study is listed."""
+    case_dir = copy_of(fused, tmp_path)
+    inbox = tmp_path / "inbox-bare"
+    (inbox / "retractor").mkdir(parents=True)
+    shutil.copyfile(heads / "right" / "retractor" / "face_scan.json", inbox / "retractor" / "face_scan.json")
+    shutil.copyfile(registration_files(heads)["teeth"], inbox / "teeth.json")
+    doc = bring(case_dir, inbox, params=FACE_TEST)
+    doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+    assert case.problems(doc, params=FACE_TEST) == []
+    key = face_studies(doc)["retractor"]
+    assert not [v for v in doc["views"] if v["structure"] == "face"]
+    g = face_reg(doc, key, STUDY["right"])
+    assert g["transform_id"] and checks(g)["face_inputs"] == "failed"
+    assert codes(g, "face_inputs") == ["moving_surface_not_in_case"]
+    assert link(doc, f"scan:{STUDY['right']}:upper")["path"]                    # the scan itself is placed
+    own = link(doc, f"face:{key}")
+    assert (own["level"], own["path"]) == ("semantic", []) and own["reasons"][0] == "face_inputs_failed"
+    subject = {"face_study": key, "with_study": STUDY["right"]}
+    assert not review.asked(doc, "pair_identity", subject, "same_patient")
+    assert not [i for i in confirmations.items(doc) if i["what"].startswith("face_pair") and i["study_key"] == key]
+    assert output(doc, "face_with_teeth")["assessment"] == "not_assessed"
+    assert f"face={key}:link=face_inputs_failed" in output(doc, "face_with_teeth")["codes"]
+    assert f"face={key}:surface=missing" in output(doc, "face_3d")["codes"]
+    sc = scene.scene(doc, None, FACE_TEST)
+    assert sc["placed"] == [] and sc["alone"] == []
+    listed = next(n for n in sc["not_drawn"] if n["study_key"] == key)
+    assert listed["codes"] == ["face_surface_not_held"]
+    assert page.term("scene_face_surface_not_held", "uk") and page.term("link_reason_face_inputs_failed", "uk")
+    # a scale estimated on a surface the case does not hold says nothing of the scan either
+    assert next(x for x in doc["frames"] if x["frame_id"] == f"face:{key}")["scale"] == "unverified"
+
+
+def test_a_dental_face_result_under_another_pseudonym_is_not_this_cases(fused, heads, tmp_path):
+    """R4-06. dental-face registers a scan under the patient's pseudonym (the clinic's ID table); a result that
+    names another one is another patient's, or a case mistyped at its import. It is listed and not taken - the scan
+    and its registration alike - and nothing of that study is shown."""
+    case_dir = copy_of(fused, tmp_path)
+    inbox = tmp_path / "inbox-other"
+    (inbox / "retractor").mkdir(parents=True)
+    shutil.copyfile(heads / "right" / "retractor" / "face.ply", inbox / "retractor" / "face.ply")
+    for src, name in ((heads / "right" / "retractor" / "face_scan.json", "retractor/face_scan.json"),
+                      (registration_files(heads)["teeth"], "teeth.json")):
+        d = json.loads(src.read_text(encoding="utf-8"))
+        d["case_id"] = "OTHERPT9"
+        (inbox / name).write_text(json.dumps(d), encoding="utf-8")
+    rep = manifest.report(case_dir)
+    assert rep["case_id"] == "SYNTHPT1"
+    doc = bring(case_dir, inbox, params=FACE_TEST)
+    assert case.problems(doc, params=FACE_TEST) == []
+    mine = [r for r in doc["module_results"] if r["module"] == "dental-face"]
+    assert len(mine) == 2 and not any(r["accepted"] for r in mine)
+    assert {r["rejection"]["code"] for r in mine} == {"subject_of_another_case"}
+    assert "OTHERPT9" not in json.dumps(doc)
+    assert doc["face_registrations"] == [] and not [v for v in doc["views"] if v["structure"] == "face"]
+    assert not [t for t in doc["transforms"] if t["method"].startswith("dental-face")]
+    assert output(doc, "face_3d")["reason"] == "result_not_accepted"
+    assert scene.scene(doc, None, FACE_TEST)["alone"] == []
+    assert page.term("rejection_subject_of_another_case", "uk") in page.render(doc, lang="uk", params=FACE_TEST,
+                                                                             actor=CLINICIAN)
+    # the same files under the case's own pseudonym are taken (the heads are made under it)
+    assert json.loads((heads / "right" / "retractor" / "face_scan.json").read_text())["case_id"] == rep["case_id"]
+
+
+def test_a_face_scans_own_day_is_checked_against_the_declared_one(fused, heads, tmp_path):
+    """R4-06. The day dental-face's registered import counted from the patient's anchor travels with the scan; a
+    declared day that differs is a contradiction on the date (it withholds the study's place in time, never its
+    result) - the clinician's declaration is never silently overruled, nor the module's day silently dropped."""
+    case_dir = copy_of(fused, tmp_path)
+    inbox = tmp_path / "inbox-dated"
+    (inbox / "retractor").mkdir(parents=True)
+    shutil.copyfile(heads / "right" / "retractor" / "face.ply", inbox / "retractor" / "face.ply")
+    d = json.loads((heads / "right" / "retractor" / "face_scan.json").read_text(encoding="utf-8"))
+    d["days_from_anchor"] = 3
+    (inbox / "retractor" / "face_scan.json").write_text(json.dumps(d), encoding="utf-8")
+    from dentalcase import declare
+    doc = bring(case_dir, inbox, day=3, params=FACE_TEST)
+    key = face_studies(doc)["retractor"]
+    scan_result = next(r for r in doc["module_results"] if r["kind"] == "face_scan")
+    assert scan_result["module_dates"] == [{"where": "scan", "days_from_anchor": 3}]
+    assert not [c for c in doc["contradictions"] if c["topic"] == "date"]
+    declare.declare(case_dir, CLINICIAN, days_from_anchor={key: 10})
+    doc = manifest.refresh(case_dir, params=FACE_TEST)
+    found = [c for c in doc["contradictions"] if c["topic"] == "date"]
+    assert len(found) == 1 and found[0]["withholds"] == "date"
+    assert found[0]["sources"] == ["clinical_input", scan_result["result_id"]]
+    assert {"clinical_input.days_from_anchor=10", "module_dates.scan=3"} <= set(found[0]["codes"])
 
 
 # ------------------------------------------------------------------------------------------------ between states
@@ -821,10 +1512,13 @@ def test_two_states_are_joined_within_the_named_region_and_their_identity_is_the
         assert g["module_values"]["scale"] == 1.0 and g["module_values"]["scale_estimated"] is False
         c = checks(g)
         assert (c["face_inputs"], c["face_region"], c["time"]) == ("passed", "passed", "passed")
-        # the scan of that state has no reference of its own scale: not assessed, never assumed from the other's
-        assert c["face_scale"] == "not_assessed" and codes(g, "face_scale") == [f"scale_unverified:{f[state]}"]
-        # a forehead lets the surfaces slide on each other: the fit says so, and is no geometric link
-        assert c["face_fit"] == "failed" and "stability_below_bound" in codes(g, "face_fit")
+        assert f"area_share={round(g['module_values']['region']['area_share'], 4)}" in codes(g, "face_region")
+        # neither scan has a reference of its own scale yet (the retractor scan's teeth confirm nothing before the
+        # clinician confirms that pair): not assessed, never assumed
+        assert c["face_scale"] == "not_assessed" and codes(g, "face_scale") == [
+            f"scale_unverified:{f[state]}", f"scale_unverified:{f['retractor']}"]
+        # the fixed scan's units are not millimetres by any reference: a bound in millimetres says nothing of the fit
+        assert c["face_fit"] == "not_assessed" and "units_not_millimetres" in codes(g, "face_fit")
         # brief 10: no conclusion on who a person is from a face - whatever the fit
         assert c["face_identity"] == "not_assessed"
         assert codes(g, "face_identity") == ["faces_are_not_compared_for_identity"]
@@ -832,8 +1526,14 @@ def test_two_states_are_joined_within_the_named_region_and_their_identity_is_the
         edge = next(t for t in doc["transforms"] if t["transform_id"] == g["transform_id"])
         assert (edge["from"], edge["to"], edge["method"], edge["units"], edge["scale"]) == (
             f"face:{f[state]}", f"face:{f['retractor']}", "dental-face_region", "fixed_as_exported", 1.0)
-    # with a floor a forehead clears, the fit of a pair whose scales are verified would be read; here it is not: the
-    # rest scan's units are not millimetres
+    # the retractor pair confirmed: its teeth verify the retractor scan's millimetres, and the fit on the forehead is
+    # read - a forehead lets the surfaces slide on each other, the fit says so
+    doc = decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient",
+                 params=FACE_TEST)
+    g = face_reg(doc, f["rest"], f["retractor"])
+    assert checks(g)["face_fit"] == "failed" and "stability_below_bound" in codes(g, "face_fit")
+    assert codes(g, "face_scale") == [f"scale_unverified:{f['rest']}"]
+    # with a floor a forehead clears the fit passes; the pair is no geometric link all the same
     loose = manifest.refresh(case_dir, params=FACE_SLIDING)
     g = face_reg(loose, f["rest"], f["retractor"])
     assert checks(g)["face_fit"] == "passed" and checks(g)["face_identity"] == "not_assessed"
@@ -847,6 +1547,11 @@ def test_a_state_reaches_the_avatar_through_the_retractor_scan_once_the_clinicia
     # asked only where it places a scan: the retractor scan is not placed yet
     assert not [i for i in confirmations.items(doc) if i["what"].startswith("face_pair")]
     doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+    # the scan's jaw is in: the retractor pair is asked first - the other states would be placed through it
+    asked = {(i["what"], i["study_key"]) for i in confirmations.items(doc) if i["what"].startswith("face_pair")}
+    assert asked == {("face_pair_identity", f["retractor"])}
+    doc = decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient",
+                 params=FACE_TEST)
     asked = {(i["what"], i["study_key"]) for i in confirmations.items(doc) if i["what"].startswith("face_pair")}
     assert asked == {(w, f[s]) for w in ("face_pair_identity", "face_pair_side") for s in ("rest", "smile")}
     assert link(doc, f"face:{f['rest']}")["reasons"] == ["awaiting_clinician"]
@@ -1026,6 +1731,9 @@ def test_the_scene_places_a_face_scan_only_by_its_link_on_its_day_and_for_who_ma
     case_dir, doc = fresh
     f = face_studies(doc)
     doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+    assert scene.scene(doc, None, FACE_TEST)["placed"] == []            # the face pair itself waits for the clinician
+    doc = decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient",
+                 params=FACE_TEST)
     key = f["retractor"]
     sc = scene.scene(doc, None, FACE_TEST)
     [p] = sc["placed"]
@@ -1074,9 +1782,11 @@ CLIN, ASST, AUD = roles.Actor("clinician", "clin-01"), roles.Actor("assistant", 
 
 @pytest.fixture
 def served(fresh, tmp_path):
-    """The face case with the right scan's upper jaw confirmed, served with the test parameters."""
+    """The face case with the right scan's upper jaw and the retractor scan's pair confirmed (the retractor scan
+    placed), served with the test parameters."""
     case_dir, doc = fresh
-    decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+    doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+    decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient", params=FACE_TEST)
     viewer = tmp_path / "viewer"
     viewer.mkdir()
     (viewer / "index.html").write_text("<!doctype html><title>v</title>", encoding="utf-8")
@@ -1219,6 +1929,23 @@ def test_the_parser_refuses_a_face_part_nobody_derived(fresh):
     assert any("frames differ" in x for x in broken(
         lambda d: next(x for x in d["frames"] if x["frame_id"] == f"face:{f['rest']}").update(scale="verified",
                                                                                               units="mm")))
+    # the scale of the retractor scan is not verified before the clinician confirms its pair - nor only declared
+    for forged in ("verified", "declared", "mismatch"):
+        assert any("frames differ" in x for x in broken(
+            lambda d, forged=forged: next(x for x in d["frames"] if x["frame_id"] == f"face:{f['retractor']}").update(
+                scale=forged, units="mm" if forged == "verified" else "as_exported")))
+    # R4-01: no face pair is consistent, none geometric - with the teeth either
+    assert any("its level is not the derived one" in x for x in broken(lambda d: reg(d).update(level="geometric")))
+    assert any("its identity is not the derived one" in x for x in broken(lambda d: reg(d).update(identity="consistent")))
+    assert any("its checks is not the derived one" in x for x in broken(
+        lambda d: next(c for c in reg(d)["checks"] if c["check"] == "face_identity").update(state="passed", codes=[])))
+    assert broken(lambda d: next(t for t in d["transforms"] if t["method"] == "dental-face_teeth").update(
+        level="geometric"))
+    # what the fit was made with is observed and held to its result's place in the document (the schema)
+    assert broken(lambda d: reg(d)["module_values"].pop("params_sha256"))
+    assert broken(lambda d: reg(d)["module_values"]["mirror"].pop("ratio"))
+    assert broken(lambda d: reg(d)["module_values"]["fit"].pop("band_final"))
+    assert broken(lambda d: reg(d, "rest")["module_values"]["region"].pop("area_share"))
     assert any("links differ" in x for x in broken(
         lambda d: next(x for x in d["links"] if x["link_id"] == f"face:{f['rest']}").update(scale="verified")))
     assert any("face scan state is not its accepted result's" in x for x in broken(
@@ -1242,34 +1969,46 @@ def test_the_parser_refuses_a_face_part_nobody_derived(fresh):
         lambda d: [d["views"].remove(v) for v in list(d["views"]) if v["structure"] == "face"]))
 
 
-def test_a_cycle_through_a_face_frame_is_composed_with_the_scale(fused, heads, scans, tmp_path):
+def test_a_cycle_through_a_face_frame_is_measured_on_the_loop_and_lowers_no_scans_own_edge(fused, heads, scans,
+                                                                                           tmp_path):
     """One head registered with two scan visits whose own edges reach the CBCT: a cycle of the cranium's graph. Its
-    closure is measured at the data's own points, each face edge applied with its scale; a cycle that does not close
-    within the bound leaves none of its edges geometric."""
+    closure is measured at the data's own points - of a frame of the loop itself, each face edge applied with its
+    scale - and shown. It is not weighed (R4-07): a face edge is approximate by its own checks, so a loop through it
+    cannot close better than that edge and says nothing of the others - adding a face scan never takes the level of
+    a scan's own registration with the CBCT."""
     case_dir = copy_of(fused, tmp_path)
     add_wide_scan(case_dir, tmp_path, scans)
+    __import__("dentalcase.orchestrate", fromlist=["x"]).run(case_dir, CLINICIAN)
+    doc = manifest.refresh(case_dir, params=FACE_TEST)
+    own_before = {t["transform_id"]: t["level"] for t in doc["transforms"]}
+    assert "geometric" in own_before.values() and not doc["cycles"]
     add_faces(case_dir, tmp_path, heads, states=("retractor",), registrations=("teeth", "wide"))
     doc = manifest.refresh(case_dir, params=FACE_TEST)
     key = face_studies(doc)["retractor"]
     by_id = {t["transform_id"]: t for t in doc["transforms"]}
     through_face = [c for c in doc["cycles"] if any(t.startswith("t-dental-face") for t in c["transforms"])]
-    assert through_face and all(c["body"] == "cranium" for c in through_face)
-    measured = [c for c in through_face if c["points"]]
-    assert measured, through_face
-    for c in measured:
-        # a face scan's frame holds no point of the data's own: measured at the scan it passes, in millimetres
-        assert c["from"] == f"face:{key}" and f"measured_at={c['to']}" in c["codes"] and c["to"].startswith("scan:")
-        assert c["state"] == "failed"                               # the wider arch is not this patient's
-        assert all(by_id[i]["level"] == "approximate" for i in c["transforms"])
-        edges = [by_id[i] for i in c["transforms"]]
-        assert {t["method"] for t in edges} >= {"dental-face_teeth"} and any(abs(t["scale"] - 1.0) > 0.01 for t in edges)
-    assert face_reg(doc, key, STUDY["right"])["level"] == "approximate"   # every check passed, its cycle is open
-    # with the wider arch's registration not used, no cycle is left and the right one is geometric again
+    assert len(through_face) == 1 and through_face[0]["body"] == "cranium"
+    c = through_face[0]
+    loop = {x for t in c["transforms"] for x in (by_id[t]["from"], by_id[t]["to"])}
+    assert loop == {f"face:{key}", f"scan:{STUDY['right']}:upper", f"scan:{WIDE}:upper", f"study:{CT}"}
+    # a face scan's frame holds no point of the data's own: measured at a scan the loop passes, in millimetres
+    assert c["points"] and c["from"] == f"face:{key}" and c["to"].startswith("scan:")
+    at = next(x.split("=", 1)[1] for x in c["codes"] if x.startswith("measured_at="))
+    assert at in loop and at.startswith("scan:")
+    assert c["state"] == "failed"                                   # the wider arch is not this patient's
+    edges = [by_id[i] for i in c["transforms"]]
+    assert {t["method"] for t in edges} == {"dental-face_teeth", "dental-ct_fusion"}
+    assert any(abs(t["scale"] - 1.0) > 0.01 for t in edges)
+    # not weighed: one of its edges is not geometric by its own checks - no other edge is lowered by it
+    assert registration.NOT_WEIGHED in c["codes"]
+    for tid, level in own_before.items():
+        assert by_id[tid]["level"] == level, tid
+    assert {by_id[t]["level"] for t in c["transforms"] if t.startswith("t-dental-face")} == {"approximate"}
+    # with the wider arch's registration not used, no cycle is left
     wide = next(r for r in doc["module_results"] if r["result_id"] == face_reg(doc, key, WIDE)["result_id"])
     doc = decide(case_dir, doc, "result_use", {"result_sha256": wide["sha256"]}, "not_used", "another arch form",
                  params=FACE_TEST)
     assert not [c for c in doc["cycles"] if any(t.startswith("t-dental-face") for t in c["transforms"])]
-    assert face_reg(doc, key, STUDY["right"])["level"] == "geometric"
 
 
 # ------------------------------------------------------------------------------------------------ privacy, profile, page
@@ -1299,13 +2038,59 @@ def test_the_page_shows_the_face_scans_in_glossary_words(shipped):
                      "link_reason_scan_not_placed"):
             assert page.term(term, lang) in html, (lang, term)
         assert "faces_are_not_compared_for_identity" in html and "param_not_set:face_scale_tolerance" in html
+        assert "teeth_not_compared" in html and "param_not_set:face_region_max_share" in html
+        # the approved words of a scan's pair («розбіжностей у зубах не знайдено») are never said of a face pair
+        rows = html[html.index(page.term("page_face_registrations", lang)):]
+        rows = rows[:rows.index("</table>")]
+        assert page.term("identity_consistent", lang) not in rows
+        # what each fit was made with, and what it says of itself beyond its residuals (Д-121)
+        for g in doc["face_registrations"]:
+            mv = g["module_values"]
+            assert f"params_sha256={mv['params_sha256']}" in rows
+            assert f"fit.band_final={mv['fit']['band_final']}" in rows
+            assert f"mirror.ratio={mv['mirror']['ratio']}" in rows
+            if mv["region"] is not None:
+                assert f"region.area_share={mv['region']['area_share']}" in rows
     assert "/tmp" not in html and "face_scan.json" not in html
+
+
+def shipped_names() -> set:
+    return set(P.load().values)
+
+
+def test_why_no_face_is_merged_names_the_first_stop_that_holds():
+    """`capabilities._face_limits`, the order of its reasons when no face scan is placed: an unresolved
+    contradiction first, then a pair that waits for the clinician or is stopped by its inconsistency or its side,
+    else the data are missing. Held on the function itself: `assess` names a contradiction of the row's own results
+    before it asks (it withholds a result or a link), and no rule of this version stops a face link by any other -
+    so no case reaches the first of the three. The order is the function's own promise all the same, and nothing
+    that is not placed is ever «available»."""
+    def why(*reasons):
+        doc = {"frames": [{"kind": "face_scan", "study_key": "face-a", "state": "defined", "scale": "unverified"}],
+               "links": [{"link_id": "face:face-a", "study_key": "face-a", "path": [], "level": "semantic",
+                          "reasons": list(reasons)}],
+               "views": []}
+        codes, levels, unscaled, reason = capabilities._face_limits(doc, links_read=True)
+        assert codes == [f"face=face-a:link={r}" for r in reasons] and levels == set() and unscaled is False
+        return reason
+
+    assert why("contradiction_unresolved", "awaiting_clinician") == "contradiction_unresolved"
+    assert why("pair_inconsistent", "contradiction_unresolved") == "contradiction_unresolved"
+    for stop in ("pair_inconsistent", "laterality_conflict", "awaiting_clinician"):
+        assert why(stop) == why(stop, "scan_not_placed") == "awaiting_clinician"
+    for stop in ("scan_not_placed", "face_not_registered", "face_inputs_failed", "no_result",
+                 "face_frames_ambiguous"):
+        assert why(stop) == "data_missing"
+    assert why() == "data_missing"
 
 
 def test_the_face_vocabulary_is_closed_and_worded():
     assert set(faces.METHOD.values()) | {"dental-ct_fusion"} == set(vocab.TRANSFORM_METHODS)
     assert set(faces.UNITS.values()) == set(vocab.TRANSFORM_UNITS)
     assert set(faces.STOPS) <= set(vocab.LINK_REASONS) and set(faces.SCALE_WORST) == set(vocab.FACE_SCALE_STATES)
+    assert faces.STRUCTURE == views.FACE_STRUCTURE and faces.REGION_SHARE in shipped_names()
+    # of the four scale states only `verified` is millimetres (the frames' units) and the best of them
+    assert faces.SCALE_WORST[-1] == "verified" and faces.SCALE_WORST[0] == "mismatch"
     assert faces.IDENTITY_WORST == registration.IDENTITY_WORST and faces.SIDE_WORST == registration.SIDE_WORST
     shipped = P.load()
     for name in list(FACE) + ["face_states_fit_median_mm"]:

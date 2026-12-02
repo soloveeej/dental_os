@@ -136,6 +136,14 @@ def pair_registrations(doc: dict, subject: dict) -> list[dict]:
             and r["cbct_study"] == subject["cbct_study"]]
 
 
+def weighed_registrations(doc: dict, subject: dict) -> list[dict]:
+    """The registrations of the pair that say something of it: of a face pair, those that registered - one
+    dental-face wrote with `registered: false` placed nothing and is no evidence either way (it stays a record of
+    the pair: a decision's basis and its evidence hold it). Of a scan's pair, all of them."""
+    regs = pair_registrations(doc, subject)
+    return [r for r in regs if r["module_values"]["registered"]] if is_face_pair(subject) else regs
+
+
 def registration_id(reg: dict) -> str:
     return reg["face_registration_id"] if "face_registration_id" in reg else reg["registration_id"]
 
@@ -156,8 +164,11 @@ def basis(doc: dict, kind: str, subject: dict) -> list[str]:
     sha = {r["result_id"]: r["sha256"] for r in doc["module_results"]}
     if kind == "result_use":
         return [subject["result_sha256"]] if subject["result_sha256"] in sha.values() else []
+    # of a face pair, the registrations that say something of it (`weighed_registrations`): an attempt that did not
+    # hold is no part of what a confirmation rests on - one more of them, or one fewer, leaves a decision as it is.
+    # A pair that holds nothing else is still its records (a cause can be named on it)
     out = set()
-    for r in pair_registrations(doc, subject):
+    for r in weighed_registrations(doc, subject) or pair_registrations(doc, subject):
         out.add(sha[r["result_id"]])
         out.update(sha[v] for v in r["pairing"].values() if v is not None)
     return sorted(out)
@@ -493,13 +504,15 @@ def asked(doc: dict, kind: str, subject: dict, answer: str) -> bool:
     if kind == "result_use":
         return answer != "not_used" or any(r["sha256"] == subject["result_sha256"] and r["accepted"]
                                            for r in doc["module_results"])
-    regs = pair_registrations(doc, subject)
+    regs = weighed_registrations(doc, subject)
     idents = [next(c for c in r["checks"] if c["check"] in ("identity", "face_identity"))["state"] for r in regs]
     sides = [platform_side(r) for r in regs]
     # Д-57: a pair stopped asks for neither - by the platform's own checks, or by the clinician's stop of the other kind
-    # in force (a cause named stops its side, a side that disagrees its identity: the re-check of 01.12)
+    # in force (a cause named stops its side, a side that disagrees its identity: the re-check of 01.12). A face pair
+    # whose inputs do not hold is stopped whatever is answered (the review of phase 4, R4-09)
     pair = pair_decisions(doc).get(pair_key(subject), {})
     stopped = "failed" in idents or "laterality_conflict" in sides or \
+        any(c["check"] == "face_inputs" and c["state"] == "failed" for r in regs for c in r["checks"]) or \
         any(d["answer"] in STOPS for k, d in pair.items() if k != kind)
     if answer == "same_patient":
         return not stopped and any(s not in ("passed", "failed") for s in idents)
@@ -579,7 +592,7 @@ def states(doc: dict, platform: dict) -> list[str]:
         elif d["kind"] == "result_use":
             out.append("applied" if rejected.get(d["basis"][0]) == "rejected_by_clinician" else "not_applicable")
         else:
-            regs = pair_registrations(doc, d["subject"])
+            regs = weighed_registrations(doc, d["subject"])
             if d["answer"] in CAUSES or d["answer"] == "side_disagrees":
                 out.append("applied")
             elif d["kind"] == "pair_identity":

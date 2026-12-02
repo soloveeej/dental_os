@@ -226,9 +226,8 @@ def _face_items(doc: dict, applied: set, links: dict) -> list[dict]:
     command - then the platform's, pair by pair, as a scan's."""
     out = []
     frames = {f["frame_id"]: f for f in doc["frames"]}
-    regs_of: dict = {}
-    for g in doc["face_registrations"]:
-        regs_of.setdefault(g["face_study"], []).append(g)
+    # a registration that did not hold is no registration: dental-face is asked for one again
+    held = [g for g in doc["face_registrations"] if g["module_values"]["registered"]]
     upper_scans = sorted(f["study_key"] for f in doc["frames"] if f["kind"] == "scan" and f.get("jaw") == "upper"
                          and f["state"] == "defined")
     face_studies = [s for s in doc["studies"] if s["modality"] == "face_scan"
@@ -236,23 +235,24 @@ def _face_items(doc: dict, applied: set, links: dict) -> list[dict]:
     retractors = [s["study_key"] for s in face_studies if s["face_scan_state"] == "retractor"]
     for s in face_studies:
         key, state = s["study_key"], s["face_scan_state"]
-        mine = regs_of.get(key, [])
         ev = sorted(r["result_id"] for r in faces.face_scans(doc["module_results"]) if r["study_key"] == key)
-        if state == "retractor" and upper_scans and not any(g["kind"] == "face_to_scan" for g in mine):
+        if state == "retractor" and upper_scans and not any(g["kind"] == "face_to_scan" and g["face_study"] == key
+                                                            for g in held):
             out.append(_item("dental-face", "face_teeth_registration_missing", study_key=key,
                              codes=[f"scan={k}" for k in upper_scans],
                              tool=MODULE_TOOLS["face_teeth_registration_missing"], evidence=ev))
         others = [k for k in retractors if k != key]
         # a scan of another state reaches the teeth through a retractor scan: asked while it is tied to no face scan
         # either way
-        tied = any(g["kind"] == "face_to_face" for g in mine) or any(
-            g["kind"] == "face_to_face" and g["with_study"] == key for g in doc["face_registrations"])
+        tied = any(g["kind"] == "face_to_face" and key in (g["face_study"], g["with_study"]) for g in held)
         if state in ("rest", "smile") and others and not tied:
             out.append(_item("dental-face", "face_states_registration_missing", study_key=key,
                              codes=[f"face_scan={k}" for k in others],
                              tool=MODULE_TOOLS["face_states_registration_missing"], evidence=ev))
+    # a pair is its registrations that held: one that did not register is no evidence either way (it is asked for
+    # again above, and weighs nothing on a pair another registration places - R4-10)
     pairs: dict = {}
-    for g in doc["face_registrations"]:
+    for g in held:
         if g["with_study"] is not None:
             pairs.setdefault((g["face_study"], g["with_study"]), []).append(g)
     for (face_study, with_study), regs in pairs.items():
@@ -267,9 +267,10 @@ def _face_items(doc: dict, applied: set, links: dict) -> list[dict]:
                              codes=sorted({c for ch in identity_checks if ch["state"] == "failed" for c in ch["codes"]}),
                              decision={"kind": "pair_identity", "subject": subject}, evidence=ev))
         # a confirmation is asked where it places a scan: the pair has an edge, nothing stops it for good, its other
-        # end is placed and the scan itself is not (Д-57; a pair behind a jaw that waits is asked once the jaw is in)
-        stopped = any(g["identity"] == "pair_inconsistent" or g["side"] == "laterality_conflict" for g in regs) \
-            or any(faces.stopped_by_contradiction(doc, g) for g in regs)
+        # end is placed and the scan itself is not (Д-57; a pair behind a jaw that waits is asked once the jaw is in).
+        # A pair whose inputs do not hold is stopped whatever is answered: nothing is asked on it (R4-09)
+        stopped = any(faces.stopped(doc, g, g["identity"], g["side"]) for g in regs) \
+            or any(ch["check"] == "face_inputs" and ch["state"] == "failed" for g in regs for ch in g["checks"])
         placed = {k: bool((links.get(k) or {}).get("path")) for k in (
             f"face:{face_study}", f"face:{with_study}", f"scan:{with_study}:upper")}
         here = placed[f"face:{face_study}"]

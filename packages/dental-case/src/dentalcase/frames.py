@@ -228,7 +228,7 @@ class Graph:
     def _closure_round(self, px, py, a: str, points_of) -> tuple[str, list, float | None]:
         """(frame, its points, the closure error there) of the loop that goes from `a` along `px` and back along
         `py`, measured at the first of its frames (by name) that holds points: how far one turn round the loop
-        moves them. (`a`, [], None) when none of its frames holds a point."""
+        moves them, in that frame's own units. (`a`, [], None) when none of its frames holds a point."""
         walk = list(px) + [(e, not fwd) for e, fwd in reversed(py)]
         starts, at = [], a
         for i, (e, fwd) in enumerate(walk):
@@ -241,12 +241,13 @@ class Graph:
         return a, [], None
 
     def cycles(self, points_of) -> list[dict]:
-        """Every pair of different paths between two frames of one body: a cycle, and its closure error (mm) at the
-        points `points_of(frame)` gives in the first frame (the data's own points; none, no number). Each cycle once,
-        by the edges only one of its two paths walks (what two paths share cancels out). Where the first frame holds
-        no point of the data's own (a face scan's frame, phase 4), the loop is walked once round from the first of
-        its frames that does - along one path and back along the other - and measured there, in that frame's units
-        (`at`: the frame the closure was measured in); a loop none of whose frames holds a point has no number."""
+        """Every simple loop of one body, once: two paths between two of its frames that share no edge and no frame
+        between their ends. Its closure error is how far one turn round the loop moves the points `points_of(frame)`
+        gives (the data's own points; none, no number) - measured at the first frame **of the loop** (by name) that
+        holds any, in that frame's units, never at a frame the loop does not pass (`at`: that frame; the review of
+        phase 4, R4-07: a frame off the loop is another dataset, and an error read at its points is not the
+        loop's). A loop none of whose frames holds a point has no number. `from`, `to`: the first two frames (by
+        name) the loop was found between."""
         frames = sorted({f for e in self.edges for f in (e.frm, e.to)})
         seen, out = set(), []
         for body in BODIES:
@@ -255,15 +256,23 @@ class Graph:
                     ps = self.paths(a, b, body)
                     for x in range(len(ps)):
                         for y in range(x + 1, len(ps)):
-                            key = frozenset(e.id for e, _ in ps[x]) ^ frozenset(e.id for e, _ in ps[y])
-                            if not key or key in seen:
+                            ex, ey = {e.id for e, _ in ps[x]}, {e.id for e, _ in ps[y]}
+                            if ex & ey or self._inner(ps[x], a) & self._inner(ps[y], a):
+                                continue        # two loops in one walk: each is found between its own frames
+                            key = frozenset(ex | ey)
+                            if key in seen:
                                 continue
                             seen.add(key)
-                            pts, at = list(points_of(a)), a
-                            if pts:
-                                err = max_distance(self.compose_path(ps[x]), self.compose_path(ps[y]), pts)
-                            else:
-                                at, pts, err = self._closure_round(ps[x], ps[y], a, points_of)
+                            at, pts, err = self._closure_round(ps[x], ps[y], a, points_of)
                             out.append({"body": body, "from": a, "to": b, "edges": sorted(key),
                                         "closure_mm": err, "points": len(pts), "at": at})
         return out
+
+    @staticmethod
+    def _inner(path, start: str) -> set:
+        """The frames a path passes between its two ends."""
+        at, inner = start, set()
+        for e, fwd in path[:-1]:
+            at = e.to if fwd else e.frm
+            inner.add(at)
+        return inner

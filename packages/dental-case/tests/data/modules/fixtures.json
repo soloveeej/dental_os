@@ -137,21 +137,21 @@
   {
    "module": "dental-face",
    "file": "dental-face/retractor/face_scan.json",
-   "sha256": "7d0c183a2b5a723ea474a507f1aaa1c70d878a8576727e90e7fed08084e351d1",
+   "sha256": "18089b803bf6a9c482688d3855d7e556bca7b08747432afffda82ec27eb511fb",
    "how": "dentalface phantom --step 6 (the synthetic head; its own import of each state)",
    "variant": "state retractor, scale unverified"
   },
   {
    "module": "dental-face",
    "file": "dental-face/retractor/face.ply",
-   "sha256": "3bcc7a5585e98a2c8dde14c4a62b5090e6055082ac638b93c97dea9cbc5bf8fe",
+   "sha256": "5c97cf1cfbc4b07158ee10c881bf0fe3e7bb62922c65e1523196d6390a123be7",
    "how": "dentalface phantom --step 6 (the synthetic head; its own import of each state): the surface that import wrote",
    "variant": "state retractor, surface"
   },
   {
    "module": "dental-face",
    "file": "dental-face/rest/face_scan.json",
-   "sha256": "8605d26a6f72e30993dee6faa5ae24273f212178258d76e7157a6280290a73cb",
+   "sha256": "25943c53716f223754ffad66986675aeb909d0eae9dc690444bfee42d3865efe",
    "how": "dentalface phantom --step 6 (the synthetic head; its own import of each state)",
    "variant": "state rest, scale unverified"
   },
@@ -165,7 +165,7 @@
   {
    "module": "dental-face",
    "file": "dental-face/smile/face_scan.json",
-   "sha256": "ec8a28d4b3f9f5ce005d2054aeb655df393b4eac1ada1e0ae639e7ec30f0b782",
+   "sha256": "1195dd473b92c92dff5c02379b6c967922bb7f386dcd4ae5ae26eee5f7c11c2f",
    "how": "dentalface phantom --step 6 (the synthetic head; its own import of each state)",
    "variant": "state smile, scale unverified"
   },

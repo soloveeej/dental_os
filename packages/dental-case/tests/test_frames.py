@@ -188,6 +188,43 @@ def test_a_cycle_whose_first_frame_holds_no_point_is_measured_at_one_that_does()
     assert cyc["closure_mm"] < 1e-9
     [cyc] = F.Graph(tri).cycles(lambda f: [])
     assert (cyc["at"], cyc["points"], cyc["closure_mm"]) == ("face:g", 0, None)
+    # where the loop's first frame holds points the closure is still one turn round the loop from there: a scale on
+    # the way is undone by its own inverse, never left in the number (a difference of two paths' ends would be read
+    # in the far frame's units)
+    everywhere = F.Graph(moved).cycles(lambda f: POINTS)[0]
+    assert everywhere["at"] == "face:f" and everywhere["closure_mm"] == pytest.approx(0.5 / s, rel=1e-6)
+
+
+def test_a_cycle_is_measured_only_at_a_frame_of_the_loop():
+    """The review of phase 4, R4-07. A loop b-c-d hanging off a frame `a` that sorts before them: `a` holds points
+    and is no part of the loop - another dataset, lying elsewhere. The loop's closure is read at the points of a
+    frame the loop passes, never at `a`'s: the same half-millimetre shift is half a millimetre there, while a turn
+    of the loop read at a far dataset's points would grow with their distance."""
+    turn = rot((0, 0, 1), 1.0, (0.0, 0.0, 0.0))                       # the loop is open by one degree
+    off = F.compose(turn, F.compose(B, F.inverse(A)))
+    g = F.Graph([edge("ab", "a", "b", A), edge("bc", "b", "c", B), edge("bd", "b", "d", A), edge("dc", "d", "c", off)])
+    far = [(1000.0 + x, y, z) for x, y, z in POINTS]                  # the dataset beside the loop lies a metre away
+    points = lambda f: far if f == "a" else (POINTS if f == "c" else [])   # noqa: E731
+    [cyc] = g.cycles(points)
+    assert (cyc["edges"], cyc["from"], cyc["to"], cyc["at"], cyc["points"]) == (["bc", "bd", "dc"], "b", "c", "c", 3)
+    here = cyc["closure_mm"]
+    assert 0.0 < here < 2.0                                           # a degree, at the loop's own points
+    # read at the far dataset's points the same loop would look many times worse: that is not the loop's error
+    there = F.max_distance(F.compose(F.inverse(B), F.compose(off, A)), F.identity(), [F.apply(A, p) for p in far])
+    assert there > 5 * here
+    # with points nowhere on the loop there is no number, whatever a frame beside it holds
+    [none] = g.cycles(lambda f: far if f == "a" else [])
+    assert (none["points"], none["closure_mm"], none["at"]) == (0, None, "b")
+
+
+def test_two_loops_that_share_a_frame_are_two_cycles_and_never_one_walk_of_both():
+    """A figure of eight: two triangles that meet in one frame. Each loop is a cycle of its own, found once; a walk
+    through both is no third cycle (it would be measured as one and mark the edges of both)."""
+    tri = lambda x, y, z: [edge(x + y, x, y, A), edge(y + z, y, z, B), edge(x + z, x, z, F.compose(B, A))]  # noqa: E731
+    g = F.Graph(tri("a", "b", "m") + tri("m", "p", "q"))
+    found = sorted(c["edges"] for c in g.cycles(lambda f: POINTS))
+    assert found == [["ab", "am", "bm"], ["mp", "mq", "pq"]]
+    assert all(c["closure_mm"] < 1e-9 for c in g.cycles(lambda f: POINTS))
 
 
 def test_a_cycle_never_crosses_the_bodies():

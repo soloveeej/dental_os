@@ -17,7 +17,9 @@ shows - the 3D scene of the reference CBCT, the modules' own words and how each 
 queue - and the clinician's decisions of the platform's level, served by `dentalcase serve` to the viewer
 `apps/patient-viewer`. Phase 4 (`docs/phase4.md`) adds the face scan: dental-face's imported scans and its
 registrations with the upper jaw's scan and between states, their checks, each scan's scale (never assumed), its link
-to the avatar and the approximate layer the clinician turns on. Later phases add specialty lenses and the target state
+to the avatar and the approximate layer the clinician turns on. A face scan is approximate at best in this version:
+the platform never concludes from a fit whose teeth or whose face it sees - every face pair is the clinician's to
+confirm (decision Д-112). Later phases add specialty lenses and the target state
 (`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12).
 
 ## Where things are

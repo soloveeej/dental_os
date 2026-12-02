@@ -2,7 +2,7 @@
 source - dental-face's, the platform's, the viewer's (`apps/patient-viewer`) or the repository's guard - the tests
 that hold that control run (stopping at the first failure), and the file is restored. Every one must be caught.
 
-    python3 -I packages/dental-case/scripts/breakages_phase4.py .            # from the repository root, ~1.5 hours
+    python3 -I packages/dental-case/scripts/breakages_phase4.py .            # from the repository root, ~2.5 hours
     python3 -I packages/dental-case/scripts/breakages_phase4.py . faces      # only those whose name holds a word
     python3 -I packages/dental-case/scripts/breakages_phase4.py . --check    # the texts and their syntax only
 
@@ -25,6 +25,8 @@ CONTRACTS, SURFACES, GUARD = ("tests/test_case_contracts.py",), ("tests/test_fac
     ("tests/test_guard_private_files.py",)
 MESHIO, SCAN, REGISTER, CLI = (F + "test_meshio.py",), (F + "test_scan.py",), (F + "test_register.py",), \
     (F + "test_cli.py",)
+DEID, SYNTH, ANCHOR = (F + "test_deid.py",), (F + "test_synthetic.py",), ("tests/test_anchor_contract.py",)
+REG = (T + "test_registration.py",)
 VIEWER = "apps/patient-viewer/web/viewer.js"
 FRESH = ("intake.py",)          # these need cases made anew
 M = [
@@ -44,9 +46,9 @@ M = [
   '    if not np.all(np.isfinite(V)) or F.min() < 0 or F.max() >= n:', MESHIO),
  ("face: the scale declared without a declaration", DF + "scan.py",
   '        "scale": {"status": "declared_calibration" if declared else "unverified", "declared_by": declared,\n'
-  '                  "factor_to_mm": 1.0 if declared else None},',
-  '        "scale": {"status": "declared_calibration", "declared_by": declared,\n'
-  '                  "factor_to_mm": 1.0},', SCAN),
+  '                  "unit": unit, "factor_to_mm": 1.0 if declared else None},',
+  '        "scale": {"status": "declared_calibration", "declared_by": declared or {"role": "clinician", "id": "x"},\n'
+  '                  "unit": unit or "mm", "factor_to_mm": 1.0},', SCAN),
  ("face: a study id that holds a date taken", DF + "scan.py",
   '    if not isinstance(study_id, str) or STUDY_ID.fullmatch(study_id) is None or identifier_like(study_id):',
   '    if not isinstance(study_id, str) or STUDY_ID.fullmatch(study_id) is None:', SCAN),
@@ -84,17 +86,25 @@ M = [
   '    if m_doc["case_id"] != f_doc["case_id"]:\n        raise RegistrationRefused("scans_of_two_cases")',
   '    if False:\n        raise RegistrationRefused("scans_of_two_cases")', REGISTER),
  ("face: a refusal prints its detail", DF + "cli.py",
-  '        print(f"refused: {e.code}", file=sys.stderr)', '        print(f"refused: {e}", file=sys.stderr)', CLI),
+  '    except (scan.ImportRefused, register.RegistrationRefused) as e:\n'
+  '        print(f"refused: {e.code}", file=sys.stderr)',
+  '    except (scan.ImportRefused, register.RegistrationRefused) as e:\n'
+  '        print(f"refused: {e}", file=sys.stderr)', CLI),
  ("face: a copy whose fit did not settle loses", DF + "fit.py",
   '    if a is None and given.get("reason") != "too_few_points":\n        return "undetermined"',
   '    if False:\n        return "undetermined"', (F + "test_fit.py",) + REGISTER),
  # ---------------------------------------------------------------------------------------------- the adapter
  ("adapter: the id of who declared the calibration kept", "adapters.py",
-  '            contents.append(code("scale.declared_by.role", scale["declared_by"].get("role")))',
-  '            contents.append(code("scale.declared_by.id", scale["declared_by"].get("id")))', FACES),
+  '            contents += [code("scale.declared_by.role", scale["declared_by"].get("role")),',
+  '            contents += [code("scale.declared_by.id", scale["declared_by"].get("id")),', FACES),
  ("adapter: a rigid fit read with a scale", "adapters.py",
-  '        if out["scale"] <= 0 or (not out["scale_estimated"] and out["scale"] != 1.0):',
-  '        if out["scale"] <= 0:', FACES),
+  '        if not 1.0 / FACE_SCALE_SPAN <= out["scale"] <= FACE_SCALE_SPAN \\\n'
+  '                or (not out["scale_estimated"] and out["scale"] != 1.0):',
+  '        if not 1.0 / FACE_SCALE_SPAN <= out["scale"] <= FACE_SCALE_SPAN:', FACES),
+ ("adapter: a factor no two units of length differ by read", "adapters.py",
+  '        if not 1.0 / FACE_SCALE_SPAN <= out["scale"] <= FACE_SCALE_SPAN \\\n'
+  '                or (not out["scale_estimated"] and out["scale"] != 1.0):',
+  '        if out["scale"] <= 0 or (not out["scale_estimated"] and out["scale"] != 1.0):', FACES),
  ("adapter: a matrix that is not rigid read", "adapters.py",
   '        out["matrix"] = _rigid(doc["transform_moving_to_fixed"], "transform_moving_to_fixed")',
   '        out["matrix"] = doc["transform_moving_to_fixed"]', FACES),
@@ -130,7 +140,12 @@ M = [
   '            face_state = faces.study_state(results, key)     # the accepted result\'s own (Д-95), never the manifest\'s',
   '            face_state = "retractor"', FACES),
  ("build: the stage and the age awaited of a face scan", "build.py",
-  'NOT_AWAITED = {"face_scan": ("dentition_stage", "age_at_study", "mandible_state")}', 'NOT_AWAITED = {}', FACES),
+  '                why = NOT_AWAITED.get(s["modality"], {}).get(name)',
+  '                why = None', FACES),
+ ("build: a face study's mandible state said not to apply", "build.py",
+  '                             "mandible_state": {"reason": "not_implemented_in_this_version",\n'
+  '                                                "codes": ["read_by_no_output"]}}}',
+  '                             "mandible_state": {"reason": "not_applicable"}}}', FACES),
  ("build: the product profile takes a face scan", "build.py",
   '        if s["modality"] == "face_scan" and not spec["face_scan"]:', '        if False:', FACES),
  # ---------------------------------------------------------------------------------------------- the intake
@@ -157,14 +172,28 @@ M = [
   '        out.append(_check("face_scale", "not_assessed", "scale_not_estimated", factor))',
   '        out.append(_check("face_scale", "passed", "scale_not_estimated", factor))', FACES),
  ("faces: a declaration overrides the teeth's mismatch", "faces.py",
-  '        out[key] = "mismatch" if mismatch else ("verified" if declared or by_teeth else "unverified")',
-  '        out[key] = "verified" if declared or by_teeth else ("mismatch" if mismatch else "unverified")', FACES),
+  '        out[key] = "mismatch" if mismatch else ("verified" if by_teeth else (\n'
+  '            ("declared" if unconfirmed else "verified") if declared else "unverified"))',
+  '        out[key] = ("declared" if unconfirmed and not mismatch else "verified") if declared else (\n'
+  '            "mismatch" if mismatch else ("verified" if by_teeth else "unverified"))', FACES),
+ ("faces: a declared calibration verified whatever the teeth leave unconfirmed", "faces.py",
+  '            ("declared" if unconfirmed else "verified") if declared else "unverified"))',
+  '            "verified" if declared else "unverified"))', FACES),
  ("faces: a scale confirmed by the teeth whatever their fit", "faces.py",
-  '            if all(by[k] == "passed" for k in ("face_inputs", "face_state", "face_scale", "face_fit")):',
-  '            if all(by[k] == "passed" for k in ("face_inputs", "face_state", "face_scale")):', FACES),
- ("faces: a scale confirmed by the teeth of another state's scan", "faces.py",
-  '            if all(by[k] == "passed" for k in ("face_inputs", "face_state", "face_scale", "face_fit")):',
-  '            if all(by[k] == "passed" for k in ("face_inputs", "face_scale", "face_fit")):', FACES),
+  '            elif by["face_fit"] == "passed" and identity == "confirmed_by_clinician":',
+  '            elif identity == "confirmed_by_clinician":', FACES),
+ ("faces: a scale confirmed by teeth nobody confirmed as the patient's", "faces.py",
+  '            elif by["face_fit"] == "passed" and identity == "confirmed_by_clinician":',
+  '            elif by["face_fit"] == "passed":', FACES),
+ ("faces: a scale read from the teeth of a scan of another state", "faces.py",
+  '            if by["face_inputs"] != "passed" or by["face_state"] != "passed" or stopped(doc, reg, identity, side):',
+  '            if by["face_inputs"] != "passed" or stopped(doc, reg, identity, side):', FACES),
+ ("faces: a scale read from a registration whose inputs do not hold", "faces.py",
+  '            if by["face_inputs"] != "passed" or by["face_state"] != "passed" or stopped(doc, reg, identity, side):',
+  '            if by["face_state"] != "passed" or stopped(doc, reg, identity, side):', FACES),
+ ("faces: a scale read from a pair that is stopped", "faces.py",
+  '            if by["face_inputs"] != "passed" or by["face_state"] != "passed" or stopped(doc, reg, identity, side):',
+  '            if by["face_inputs"] != "passed" or by["face_state"] != "passed":', FACES),
  ("faces: every face scan's scale verified", "faces.py",
   '        scale = scales.get(key, "unverified")\n        out.append({"frame_id": f"face:{key}"',
   '        scale = "verified"\n        out.append({"frame_id": f"face:{key}"', FACES),
@@ -173,14 +202,17 @@ M = [
   '    out.append(_check("face_identity", "passed", "faces_are_not_compared_for_identity"))', FACES),
  ("faces: a fit beyond its bounds no inconsistency", "faces.py",
   '    elif fit["state"] == "failed" and set(fit["codes"]) & set(INCONSISTENT):', '    elif False:', FACES),
- ("faces: a pair consistent whatever its scale", "faces.py",
-  '    elif all(c["state"] == "passed" for c in (out[0], out[1], scale, fit)):',
-  '    elif all(c["state"] == "passed" for c in (out[0], out[1], fit)):', FACES),
+ ("faces: a face pair called consistent when its fit holds", "faces.py",
+  '        out.append(_check("face_identity", "not_assessed", "teeth_not_compared", *why))',
+  '        out.append(_check("face_identity", "not_assessed" if why else "passed", "teeth_not_compared", *why))', FACES),
  ("faces: a face edge geometric whatever its checks", "faces.py",
-  '                     "level": "geometric" if all(c["state"] == "passed" for c in checks) else "approximate"})\n'
-  '    return {"registrations": regs, "platform": platform, "scales": scales}',
-  '                     "level": "geometric"})\n'
-  '    return {"registrations": regs, "platform": platform, "scales": scales}', FACES),
+  '            level = "geometric" if all(c["state"] == "passed" for c in checks) else "approximate"',
+  '            level = "geometric"', FACES),
+ ("faces: a registration that did not hold given a layer's level", "faces.py",
+  '        if not reg["module_values"]["registered"]:\n'
+  '            level = "semantic"                  # it placed nothing',
+  '        if False:\n'
+  '            level = "semantic"                  # it placed nothing', FACES),
  ("faces: a mirror that cannot tell agrees", "faces.py",
   '    if mirror["state"] != "passed":\n        return "laterality_not_cross_checked", marks',
   '    if False:\n        return "laterality_not_cross_checked", marks', FACES),
@@ -274,17 +306,32 @@ M = [
  ("frames: an edge with a scale walked back by its rigid inverse", "frames.py",
   '    Rt = [[R[j][i] / scale for j in range(3)] for i in range(3)]',
   '    Rt = [[R[j][i] for j in range(3)] for i in range(3)]', FRAMES),
- ("registration: a cycle through a face frame not measured", "frames.py",
-  '                                at, pts, err = self._closure_round(ps[x], ps[y], a, points_of)',
-  '                                at, pts, err = a, [], None', FRAMES),
+ ("frames: a cycle's closure not measured", "frames.py",
+  'at, pts, err = self._closure_round(ps[x], ps[y], a, points_of)',
+  'at, pts, err = a, [], None', FRAMES),
+ ("frames: a walk through two loops counted as a cycle", "frames.py",
+  '                            if ex & ey or self._inner(ps[x], a) & self._inner(ps[y], a):',
+  '                            if ex & ey:', FRAMES),
+ ("frames: a cycle measured only at the frame it was found from", "frames.py",
+  '        for frame, i in sorted(starts):',
+  '        for frame, i in starts[:1]:', FRAMES + FACES),
+ ("frames: a closure composed from another frame than the one that measures it", "frames.py",
+  '                return frame, pts, max_distance(self.compose_path(walk[i:] + walk[:i]), identity(), pts)',
+  '                return frame, pts, max_distance(self.compose_path(walk), identity(), pts)', FRAMES),
  ("registration: a cycle does not lower a face registration", "registration.py",
   '    for reg, d in zip(doc["face_registrations"], face["registrations"]):\n        if reg["transform_id"] in levels:\n'
   '            d["level"] = FR.worst([d["level"], levels[reg["transform_id"]]])',
   '    for reg, d in zip(doc["face_registrations"], face["registrations"]):\n        if reg["transform_id"] in levels:\n'
   '            pass', FACES),
  ("registration: an edge of an open cycle left geometric", "registration.py",
-  '        levels[t["transform_id"]] = "approximate" if t["transform_id"] in in_open_cycle else lv',
-  '        levels[t["transform_id"]] = lv', FACES + (T + "test_registration.py",)),
+  '    levels = {t: "approximate" if t in in_open_cycle else lv for t, lv in own_levels.items()}',
+  '    levels = dict(own_levels)', FACES + REG),
+ ("registration: a cycle through an approximate edge lowers the others", "registration.py",
+  '    in_open_cycle = {t for c in cyc if c["state"] != "passed" and NOT_WEIGHED not in c["codes"]',
+  '    in_open_cycle = {t for c in cyc if c["state"] != "passed"', REG + FACES),
+ ("registration: a cycle that is not weighed not said so", "registration.py",
+  '                codes.append(NOT_WEIGHED)',
+  '                pass', REG + FACES),
  # ---------------------------------------------------------------------------------------------- the scene, the server
  ("scene: a face scan placed wherever its path ends", "scene.py",
   '        if end != f"study:{drawn_key}":\n            continue', '        if False:\n            continue', FACES),
@@ -317,8 +364,14 @@ M = [
   '        if stopped or not any(g["transform_id"] for g in regs) or not wanted:',
   '        if not any(g["transform_id"] for g in regs) or not wanted:', FACES),
  ("queue: a registration nobody made not asked of dental-face", "confirmations.py",
-  '        if state == "retractor" and upper_scans and not any(g["kind"] == "face_to_scan" for g in mine):',
+  '        if state == "retractor" and upper_scans and not any(g["kind"] == "face_to_scan" and g["face_study"] == key\n'
+  '                                                            for g in held):',
   '        if False:', FACES),
+ ("queue: a registration that did not hold counts as made", "confirmations.py",
+  '    held = [g for g in doc["face_registrations"] if g["module_values"]["registered"]]',
+  '    held = list(doc["face_registrations"])', FACES),
+ ("queue: a scan of another state tied to no face scan not asked of dental-face", "confirmations.py",
+  '        if state in ("rest", "smile") and others and not tied:', '        if False:', FACES),
  ("queue: a face pair's identity not asked", "confirmations.py",
   '        if any(g["identity"] == "not_assessed" for g in regs):\n'
   '            out.append(_item("platform", "face_pair_identity", study_key=face_study, detail=with_study,',
@@ -353,43 +406,73 @@ M = [
  ("build: a stored 0.6 version refused instead of kept", "build.py",
   'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6")',
   'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5")', (T + "test_build.py",)),
+ ("outputs: the face with the teeth available under an unresolved contradiction", "capabilities.py",
+  '    if "contradiction_unresolved" in stopped:\n'
+  '        return codes, levels, unscaled, "contradiction_unresolved"',
+  '    if "contradiction_unresolved" in stopped:\n'
+  '        return codes, levels, unscaled, None', FACES),
+ ("outputs: the face with the teeth available while its pair waits", "capabilities.py",
+  '    if stopped & {"awaiting_clinician", "pair_inconsistent", "laterality_conflict"}:\n'
+  '        return codes, levels, unscaled, "awaiting_clinician"',
+  '    if stopped & {"awaiting_clinician", "pair_inconsistent", "laterality_conflict"}:\n'
+  '        return codes, levels, unscaled, None', FACES),
  ("outputs: the face with the teeth available with no face placed", "capabilities.py",
-  '    if "contradiction_unresolved" in stopped:\n        return codes, levels, unscaled, "contradiction_unresolved"',
-  '    if "contradiction_unresolved" in stopped:\n        return codes, levels, unscaled, None', FACES),
+  '        return codes, levels, unscaled, "awaiting_clinician"\n'
+  '    return codes, levels, unscaled, "data_missing"',
+  '        return codes, levels, unscaled, "awaiting_clinician"\n'
+  '    return codes, levels, unscaled, None', FACES),
  ("review: a confirmation taken on a face pair that is stopped", "review.py",
   '    if answer == "same_patient":\n        return not stopped and any(s not in ("passed", "failed") for s in idents)',
   '    if answer == "same_patient":\n        return any(s not in ("passed", "failed") for s in idents)',
   FACES + (T + "test_review.py",)),
  ("review: a face pair of one study with itself taken", "review.py",
   '            and subject["face_study"] != subject["with_study"]', '            and True', FACES),
- ("params: a face bound shipped with a value and no source", "params.yaml",
-  '  face_scale_tolerance:\n    status: pending\n    value: null',
-  '  face_scale_tolerance:\n    status: pending\n    value: 0.02', FACES + FRAMES),
+ ("params: a face bound shipped with a value", "params.yaml",
+  '  face_scale_tolerance:\n'
+  '    status: pending\n'
+  '    value: null\n'
+  '    unit: ratio\n'
+  '    source: null',
+  '  face_scale_tolerance:\n'
+  '    status: approved\n'
+  '    value: 0.02\n'
+  '    unit: ratio\n'
+  '    source: "a breakage: no source"\n'
+  '    approved_by: "nobody"\n'
+  '    approved_at: "2099-01-01"', FACES + FRAMES),
  # ---------------------------------------------------------------------------------------------- the page
  ("page: an approximate face layer drawn from the start", VIEWER,
   '  const geometric = sc.placed.filter((p) => p.level === "geometric");', '  const geometric = sc.placed;', BROWSER),
  ("page: no caption with an approximate layer on", VIEWER,
-  '    if (shown.length) words.push(t("approximate_not_for_measurement"));', '    void 0;', PAGE + BROWSER),
+  '    if (shown.length) words.push(t("approximate_not_for_measurement"));', '    void 0;', BROWSER),
  ("page: the section stays with an approximate layer on", VIEWER,
   '  const blocked = Boolean(state.alone) || (state.scene && approximateOn().length > 0);',
-  '  const blocked = Boolean(state.alone);', PAGE + BROWSER),
+  '  const blocked = Boolean(state.alone);', BROWSER),
  ("page: the section stays with a scan shown alone", VIEWER,
   '  const blocked = Boolean(state.alone) || (state.scene && approximateOn().length > 0);',
-  '  const blocked = Boolean(state.scene && approximateOn().length > 0);', PAGE + BROWSER),
+  '  const blocked = Boolean(state.scene && approximateOn().length > 0);', BROWSER),
  ("page: an approximate layer drawn opaque", VIEWER,
   '      const mesh = faceMesh(buf, p.matrix, APPROXIMATE_OPACITY);', '      const mesh = faceMesh(buf, p.matrix, 1.0);',
-  PAGE),
+  BROWSER),
+ ("page: an approximate layer's opacity a number of the page's text only", VIEWER,
+  'const APPROXIMATE_OPACITY = 0.4;', 'const APPROXIMATE_OPACITY = 1.0;', PAGE),
  ("page: the sides marked on a scan shown alone", VIEWER,
   '    && !state.alone;                     // a scan alone stands in the scanner\'s own axes: no side is marked',
   '    ;', BROWSER),
  ("page: an approximate layer kept through a new drawing", VIEWER,
   '  view.approx = {};                   // every new drawing starts with the approximate layers off', '  void 0;',
-  PAGE + BROWSER),
+  BROWSER),
  ("page: a file of another size drawn as a face", VIEWER,
-  '  if (buf.byteLength !== start + 24 * n + 13 * k) throw refuse();', '  void 0;', PAGE + BROWSER),
+  '  if (buf.byteLength !== start + 24 * n + 13 * k) throw refuse();', '  void 0;', BROWSER),
+ ("page: a face that is no triangle drawn", VIEWER,
+  '    if (data.getUint8(at) !== 3) throw refuse();', '    void 0;', BROWSER),
+ ("page: an index that is no vertex drawn", VIEWER,
+  '      if (v < 0 || v >= n) throw refuse();', '      void 0;', BROWSER),
+ ("page: a coordinate that is not a finite number drawn", VIEWER,
+  '    if (!Number.isFinite(positions[i])) throw refuse();', '    void 0;', BROWSER),
  ("page: the scale not said with a face on the screen", VIEWER,
   '  if (shown.some((x) => x.scale === "unverified")) words.push(t("scale_unverified"));', '  void 0;',
-  PAGE + BROWSER),
+  BROWSER),
  ("page: a scan alone without its caption", VIEWER,
   '    words.push(t("viewer_alone_caption"));\n    shown = state.scene.alone.filter((a) => a.study_key === state.alone);',
   '    shown = state.scene.alone.filter((a) => a.study_key === state.alone);', BROWSER),
@@ -400,16 +483,244 @@ M = [
   '  if (state.scene) { renderLeft(); renderCaveats(); renderSchema(); applyCaption(); }', BROWSER),
  # ---------------------------------------------------------------------------------------------- the repository
  ("guard: a face surface that is not the synthetic head's let into git", "scripts/guard_private_files.py",
-  '    if digest in synthetic_face_surfaces(root):\n        return None', '    if True:\n        return None', GUARD),
+  '    if where is not None and SYNTHETIC_FACE_SURFACES.get(where) == digest:\n'
+  '        return None',
+  '    if True:\n'
+  '        return None', GUARD),
+ ("guard: a synthetic surface let through at any path", "scripts/guard_private_files.py",
+  '    if where is not None and SYNTHETIC_FACE_SURFACES.get(where) == digest:\n'
+  '        return None',
+  '    if digest in SYNTHETIC_FACE_SURFACES.values():\n'
+  '        return None', GUARD),
+ ("guard: any surface let through at the path of a synthetic one", "scripts/guard_private_files.py",
+  '    if where is not None and SYNTHETIC_FACE_SURFACES.get(where) == digest:\n'
+  '        return None',
+  '    if where in SYNTHETIC_FACE_SURFACES:\n'
+  '        return None', GUARD),
+ ("guard: a surface the guard holds is not the fixture", "scripts/guard_private_files.py",
+  '5c97cf1cfbc4b07158ee10c881bf0fe3e7bb62922c65e1523196d6390a123be7',
+  '0c97cf1cfbc4b07158ee10c881bf0fe3e7bb62922c65e1523196d6390a123be7', SURFACES + GUARD),
  ("guard: a face surface known only by its name", "scripts/guard_private_files.py",
   '    if read_contents:\n        face = check_face_surface(path_str)\n        if face:\n            return face',
   '    if False:\n        face = check_face_surface(path_str)\n        if face:\n            return face', GUARD),
  ("contract: the orchestrator's queue names a command dental-face lacks", "confirmations.py",
   '"dentalface register-teeth"', '"dentalface join-teeth"', CONTRACTS),
+ # ----------------------------------------------- the review of phase 4 (R4-01…R4-17; decisions Д-112…Д-125)
+ ("face: a calibration declared by a role that is not the clinician's taken", DF + "scan.py",
+  '    if m.group(1) not in DECLARERS:\n'
+  '        raise ImportRefused("declared_by_role", "only " + ", ".join(DECLARERS))',
+  '    if False:\n'
+  '        raise ImportRefused("declared_by_role", "only " + ", ".join(DECLARERS))', SCAN),
+ ("face: a calibration declared without the unit of the file taken", DF + "scan.py",
+  '    if (who is None) != (unit is None):\n'
+  '        raise ImportRefused("declaration_incomplete", "who declares the calibration and the unit of the file, both")',
+  '    if False:\n'
+  '        raise ImportRefused("declaration_incomplete", "who declares the calibration and the unit of the file, both")', SCAN),
+ ("face: a declared unit that is not millimetres taken", DF + "scan.py",
+  '    if unit is not None and unit not in DECLARED_UNITS:\n'
+  '        raise ImportRefused("declared_unit", "one of " + ", ".join(DECLARED_UNITS))',
+  '    if False:\n'
+  '        raise ImportRefused("declared_unit", "one of " + ", ".join(DECLARED_UNITS))', SCAN),
+ ("face: an id of two numbers taken", DF + "scan.py",
+  '    return len(runs) > 1 or any(len(r) > 3 for r in runs)',
+  '    return any(len(r) > 4 for r in runs)', SCAN),
+ ("face: a refusal over the tables prints its words whatever its code", DF + "cli.py",
+  '        if e.code in deid.TABLE_CODES:',
+  '        if True:', CLI),
+ ("face: an error nobody foresaw ends in a traceback", DF + "cli.py",
+  '    except Exception:           # noqa: BLE001',
+  '    except MemoryError:           # noqa: BLE001', CLI),
+ ("face: a scan that is not synthetic imported without the ID table", DF + "cli.py",
+  '    if not a.synthetic:\n'
+  '        raise scan.ImportRefused("ids_required", "a scan that is not synthetic is registered: --ids and --case")',
+  '    if False:\n'
+  '        raise scan.ImportRefused("ids_required", "a scan that is not synthetic is registered: --ids and --case")', CLI),
+ ("face: the two paths of the import mixed", DF + "cli.py",
+  '        if a.synthetic or given & set(BY_HAND) or a.case is None:',
+  '        if a.case is None:', CLI),
+ ("face: an OBJ index too long for any mesh is no refusal of the reader", DF + "meshio.py",
+  '            except OverflowError:                  # an index too long for any mesh is no number of one',
+  '            except MemoryError:                  # an index too long for any mesh is no number of one', CLI + MESHIO),
+ ("face: the region's share counted by its triangles' number", DF + "register.py",
+  '    share = round(min(1.0, float(areas(Vf, F_region).sum()) / whole), 9)',
+  '    share = round(min(1.0, len(F_region) / len(Ff)), 9)', REGISTER),
+ ("face: a case registered under a new ID though the table holds its own", DF + "deid.py",
+  '    anon = new_id(used) if new else next(iter(ids))',
+  '    anon = new_id(used)', DEID),
+ ("face: the day of the scan written beside it", DF + "deid.py",
+  '"days_from_anchor": "" if days is None else days,',
+  '"days_from_anchor": scan_day.isoformat() if scan_day else "",', DEID + CLI),
+ ("face: a day after today taken", DF + "deid.py",
+  '        if scan_day > dt.date.today():\n'
+  '            raise DeidError("date_in_future", "the day the scan was taken lies after today")',
+  '        if False:\n'
+  '            raise DeidError("date_in_future", "the day the scan was taken lies after today")', DEID),
+ ("face: a day a century from the anchor taken", DF + "deid.py",
+  '    if days is not None and abs(days) > scan.DAYS_SPAN:',
+  '    if False:', DEID),
+ ("face: a case's name with two IDs imported", DF + "deid.py",
+  '    if len(ids) > 1:\n'
+  '        raise DeidError("case_with_several_ids"',
+  '    if False:\n'
+  '        raise DeidError("case_with_several_ids"', DEID),
+ ("face: the clinic's tables inside the folder of imported scans", DF + "deid.py",
+  '        if _is_inside(p, dst):',
+  '        if False:', DEID),
+ ("face: the anchor set at the day of this scan though an earlier one is known", DF + "deid.py",
+  '        day0 = min(known)',
+  '        day0 = scan_day', DEID),
+ ("face: two anchors of one patient read as one", DF + "deid.py",
+  '        if anon in out and out[anon] != day:',
+  '        if False:', ANCHOR),
+ ("face: an anchor written at the same time by another run not noticed", DF + "deid.py",
+  '    if held != day:\n'
+  '        raise DeidError("anchor_race", f"another run set the anchor of {anon}',
+  '    if False:\n'
+  '        raise DeidError("anchor_race", f"another run set the anchor of {anon}', ANCHOR),
+ ("face: the phantom's face scan holds the scan's own vertices", DF + "synthetic.py",
+  '        Vt, Ft, _, _ = arch(symmetric=symmetric_arch, seed=seed, sampling=FACE_SAMPLING)',
+  '        Vt, Ft, _, _ = arch(symmetric=symmetric_arch, seed=seed, sampling=SCAN_SAMPLING)', SYNTH),
+ ("face: the phantom's face scan holds a given mesh's own vertices", DF + "synthetic.py",
+  '        Vt, Ft = within_the_surface(Vs, Fs), Fs',
+  '        Vt, Ft = Vs, Fs', SYNTH),
+ ("adapter: a shift that is no place of a head read", "adapters.py",
+  '        if any(abs(row[3]) > FACE_SHIFT_SPAN for row in out["matrix"][:3]):\n'
+  '            raise Refused("schema_invalid", "transform_moving_to_fixed")',
+  '        if False:\n'
+  '            raise Refused("schema_invalid", "transform_moving_to_fixed")', FACES),
+ ("adapter: a registration that contradicts itself read", "adapters.py",
+  '    where = _face_contradicts_itself(out, registered)',
+  '    where = None', FACES),
+ ("adapter: a verdict its own costs do not give read", "adapters.py",
+  '    if mirror["verdict"] not in allowed:\n'
+  '        return "mirror.verdict"',
+  '    if False:\n'
+  '        return "mirror.verdict"', FACES),
+ ("adapter: a cost of a copy that did not register read", "adapters.py",
+  '    if (a is None) != (not registered) or (b is None) != (not mirror["mirrored_registered"]):\n'
+  '        return "mirror.cost"                    # a copy that registered has its cost, another has none',
+  '    if False:\n'
+  '        return "mirror.cost"                    # a copy that registered has its cost, another has none', FACES),
+ ("adapter: a negative cost read", "adapters.py",
+  '    if any(c is not None and c < 0 for c in (a, b)):\n'
+  '        return "mirror.cost"',
+  '    if False:\n'
+  '        return "mirror.cost"', FACES),
+ ("adapter: a used share that is not its two counts' read", "adapters.py",
+  '    if not 0.0 < fit["used_fraction"] <= 1.0 or abs(fit["used_fraction"] - fit["points_used"] / fit["near_points"]) > e:\n'
+  '        return "fit.used_fraction"',
+  '    if False:\n'
+  '        return "fit.used_fraction"', FACES),
+ ("adapter: a residual beyond the band read", "adapters.py",
+  '    if not 0.0 <= fit["residual_median"] <= fit["residual_p95"] + e or fit["residual_p95"] > fit["band_final"] + e \\\n'
+  '            or not 0.0 <= fit["residual_rms"] <= fit["band_final"] + e:\n'
+  '        return "fit.residual"                   # the points used lie within the band: none is farther than it',
+  '    if False:\n'
+  '        return "fit.residual"                   # the points used lie within the band: none is farther than it', FACES),
+ ("adapter: a cost beyond the band read", "adapters.py",
+  '    if any(c is not None and c > fit["band_final"] + e for c in (a, b)):\n'
+  '        return "mirror.cost"                    # a cost counts no point farther than the band',
+  '    if False:\n'
+  '        return "mirror.cost"                    # a cost counts no point farther than the band', FACES),
+ ("adapter: a face scan's own day not read", "adapters.py",
+  '        if _whole(doc["days_from_anchor"]):',
+  '        if False:', FACES),
+ ("adapter: what a fit was made with replaced", "adapters.py",
+  '           "params_sha256": doc["params_sha256"]}',
+  '           "params_sha256": "0" * 64}', FACES),
+ ("build: a dental-face result under another pseudonym taken", "build.py",
+  '                    and (read.fields["subject"] or {}).get("pseudonym") != manifest["case_id"]:',
+  '                    and False:', FACES),
+ ("faces: a region of any size passes", "faces.py",
+  '    if region["area_share"] > bound:\n'
+  '        return _check("face_region", "failed", "region_share_above_bound", *values)',
+  '    if False:\n'
+  '        return _check("face_region", "failed", "region_share_above_bound", *values)', FACES),
+ ("faces: a region's size passes with its bound unset", "faces.py",
+  '        return _check("face_region", "not_assessed", f"param_not_set:{REGION_SHARE}", *values)',
+  '        return _check("face_region", "passed", *values)', FACES),
+ ("faces: a residual bound that cannot fail passes", "faces.py",
+  '    vacuous = [k for k in (median, p95) if params.value(k) >= fit["band_final"]]',
+  '    vacuous = []', FACES),
+ ("faces: of two results that disagree on a state the first decides", "faces.py",
+  '    if len(states) != 1:\n'
+  '        return _check("face_state", "failed", "states_disagree", *(f"state={x}" for x in states))',
+  '    if not states:\n'
+  '        return _check("face_state", "failed", "states_disagree", *(f"state={x}" for x in states))', FACES),
+ ("faces: results that disagree on a surface's state are no contradiction", "faces.py",
+  '        if len({r["observations"]["face_state"] for r in scans}) > 1:',
+  '        if False:', FACES),
+ ("faces: a mirrored face scan's contradiction names the scan's own document", "faces.py",
+  '        sources = sorted({reg["result_id"], reg["pairing"]["moving_result"],\n'
+  '                          fixed if kinds.get(fixed) == "face_scan" else None} - {None})',
+  '        sources = sorted({reg["result_id"], reg["pairing"]["moving_result"], fixed} - {None})', FACES),
+ ("faces: a moving surface the case does not hold passes its inputs", "faces.py",
+  '    elif not surface_held(doc, p["moving_result"]):\n'
+  '        codes.append("moving_surface_not_in_case")      # its result alone: the surface was not brought, or not taken',
+  '    elif False:\n'
+  '        codes.append("moving_surface_not_in_case")      # its result alone: the surface was not brought, or not taken', FACES),
+ ("faces: a fixed face surface the case does not hold passes its inputs", "faces.py",
+  '        elif not surface_held(doc, p["fixed_result"]):\n'
+  '            codes.append("fixed_surface_not_in_case")',
+  '        elif False:\n'
+  '            codes.append("fixed_surface_not_in_case")', FACES),
+ ("faces: a pair whose inputs do not hold not stopped by them", "faces.py",
+  '                ("face_inputs_failed", any(c["check"] == "face_inputs" and c["state"] == "failed"\n'
+  '                                           for _, d in weighed for c in d["checks"])),',
+  '                ("face_inputs_failed", False),', FACES),
+ ("faces: an attempt that did not hold weighed on its pair's link", "faces.py",
+  '                       if pair_of(g) in pairs and g["module_values"]["registered"]]',
+  '                       if pair_of(g) in pairs]', FACES),
+ ("faces: a face scan placed though its scan's own jaw is not", "faces.py",
+  '                ("scan_not_placed", not scan["path"])) if hit]',
+  '                ("scan_not_placed", False)) if hit]', FACES),
+ ("review: an attempt that did not hold weighed in a face pair's decision", "review.py",
+  '    return [r for r in regs if r["module_values"]["registered"]] if is_face_pair(subject) else regs',
+  '    return regs', FACES + (T + "test_review.py",)),
+ ("review: a confirmation taken on a face pair whose inputs do not hold", "review.py",
+  '        any(c["check"] == "face_inputs" and c["state"] == "failed" for r in regs for c in r["checks"]) or \\',
+  '        False or \\', FACES),
+ ("queue: a face pair whose inputs do not hold asked for a confirmation", "confirmations.py",
+  '            or any(ch["check"] == "face_inputs" and ch["state"] == "failed" for g in regs for ch in g["checks"])',
+  '            or False', FACES),
+ ("queue: an attempt that did not hold makes its pair a question", "confirmations.py",
+  '    for g in held:\n'
+  '        if g["with_study"] is not None:',
+  '    for g in doc["face_registrations"]:\n'
+  '        if g["with_study"] is not None:', FACES),
+ ("scene: a face study offered neither way listed without a word", "scene.py",
+  '            why = ["face_surface_not_held"]',
+  '            why = []', FACES + PAGE),
+ ("views: a face surface with an index that is no vertex taken", "views.py",
+  '    if min(index) < 0 or max(index) >= n:\n'
+  '        return "content"\n'
+  '    return None',
+  '    if False:\n'
+  '        return "content"\n'
+  '    return None', FACES),
+ ("page: a registration that did not hold worded as a layer", "page.py",
+  '                     (_level(r["level"], t) if mv["registered"] else t("face_registration_not_held"))',
+  '                     _level(r["level"], t)', FACES),
+ ("page: what a fit was made with not shown", "page.py",
+  '        values.append(f"params_sha256={mv[\'params_sha256\']}")',
+  '        pass', FACES),
+ ("page: a declared scale not said with a face on the screen", VIEWER,
+  '  if (shown.some((x) => x.scale === "declared")) words.push(t("face_scale_declared"));',
+  '  // a declared scale: nothing said', BROWSER),
+ ("page: a scale the teeth contradict not said with a face on the screen", VIEWER,
+  '  if (shown.some((x) => x.scale === "mismatch")) words.push(t("face_scale_mismatch"));',
+  '  // a mismatch: nothing said', BROWSER),
+ ("page: an attempt that did not hold worded as a layer in the evidence", VIEWER,
+  '  const held = !(g.face_registration_id && g.module_values && g.module_values.registered === false);',
+  '  const held = true;', BROWSER),
+ ("page: what a fit was made with hidden in the evidence", VIEWER,
+  '    if (k === "arithmetic" || (/sha256$/.test(k) && k !== "params_sha256")) continue;',
+  '    if (k === "arithmetic" || /sha256$/.test(k)) continue;', BROWSER),
 ]
 ARGS = [a for a in sys.argv[2:] if a != "--check"]
 CHECK = "--check" in sys.argv[2:]
-cache = os.environ.get("DENTAL_CASE_PHASE2_CACHE") or tempfile.mkdtemp(prefix="phase2-cache-")
+# a check of the texts makes no folder; a run without a cache of its own makes one
+cache = os.environ.get("DENTAL_CASE_PHASE2_CACHE") or (None if CHECK else tempfile.mkdtemp(prefix="phase2-cache-"))
 rows = []
 for name, f, old, new, tests in [m for m in M if not ARGS or any(w in m[0] for w in ARGS)]:
     p = ROOT / f if "/" in f else SRC / f

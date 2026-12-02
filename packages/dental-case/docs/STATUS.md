@@ -63,7 +63,20 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   surfaces; `scripts/breakages_phase4.py` (121). The runs before the commits, on the working tree: the package suite
   722 passed (every combination with it), dental-face 97, the viewer's tests 22 (11 in headless Chrome), the
   repository tests 90; the texts of every earlier breakage script checked (15 moved with the code and were updated;
-  every script has `--check` now). **Not yet done: the breakages run, the independent review, its fixes, the gate.**
+  every script has `--check` now). **02.12: the first run of the breakages** (116 of 121 caught) **and the
+  independent review** by a separate agent: seventeen findings (R4-01…R4-17: one critical once any bound is set,
+  five major, ten minor, one nit), every one confirmed and fixed - decisions Д-112…Д-125, `docs/phase4.md`
+  section 10. What they changed, in short: no face scan is at the geometric level in this version and no check ever
+  calls a face pair consistent (the clinician confirms every face pair); a face scan's scale has four states and
+  is millimetres only where verified; dental-face 0.1.0.dev1 registers a patient's scan in the clinic's ID table
+  (brief 4.4) and its result is taken only under the case's pseudonym; the size of a marked region is checked; a
+  cycle through an approximate edge lowers no other edge; a registration that did not hold weighs nothing; a
+  registration file that contradicts itself is refused; ten pending face parameters (none set). The runs on the
+  working tree before the commits of the fixes: the package suite 787 passed (every combination with it),
+  dental-face 157, the viewer's tests 27 (16 in headless Chrome), the repository tests 98; `breakages_phase4.py`
+  holds 199 (texts found; the earlier scripts' texts found too). **Not yet done at these commits: the re-check of
+  the fixes by another separate agent, the final runs in fresh copies with every breakage script, the gate
+  record.**
 
 ## What exists
 
@@ -87,9 +100,12 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   `scripts/make_demo_case.py` (a synthetic case the modules made, to open in the viewer); the viewer
   `apps/patient-viewer` (its own README).
 - `docs/hazards-inherited.csv`: the 111 hazards of the module registers with the platform's control for each.
-- Phase 4: `packages/dental-face` (its own README); `faces.py`; the adapter and the copies of dental-face's two
-  result schemas; `tests/phantom_faces.py` (the heads the tests make with dental-face's own commands);
-  `scripts/breakages_phase4.py`; glossary 0.6.0 draft; the demo case with three face scans; the viewer's face layers.
+- Phase 4: `packages/dental-face` 0.1.0.dev1 (its own README: the registered import `dentalface import --ids`,
+  the two registrations, the synthetic head); `faces.py`; the adapter and the copies of dental-face's two result
+  schemas; `tests/phantom_faces.py` (the heads the tests make with dental-face's own commands, among them the scan
+  of another visit that fits within every bound); `scripts/breakages_phase4.py`; glossary 0.6.0 draft (its terms
+  of phase 4 `proposed`, among them the reworded identity check of a face pair and «масштаб заявлено — зубами не
+  підтверджено»); the demo case with three face scans; the viewer's face layers.
 - Tests: see the latest gate record (`docs/gates/phase-3.md`, "Commands and results"; phase 4's follows its review).
 
 ## Open questions (all for the user)
@@ -107,11 +123,15 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 4, step 5 of `docs/phase4.md` ("Order of work"): run `scripts/breakages_phase4.py` in a copy (every one must be
-caught; a control no test holds gets its test), the independent review by a separate agent, its fixes and the
-re-check, the final runs in fresh copies (the package suites, the viewer, the repository tests, every breakage
-script), the gate record `docs/gates/phase-4.md`, the Project notes. Then phase 5 (the lenses: a specification
-before code for each; no thresholds of their own).
+Phase 4, the end of step 5 of `docs/phase4.md` ("Order of work"): the re-check of the review's fixes by another
+separate agent and its fixes, the final runs in fresh copies of the last commit (the package suites, the viewer,
+the repository tests, every breakage script - each N of N), the gate record `docs/gates/phase-4.md`, the Project
+notes. Then phase 5 (the lenses: a specification before code for each; no thresholds of their own).
+For the user to decide, none of it blocking (`docs/decisions.md`, Д-112…Д-117): whether a face link may ever be
+geometric (it needs a tooth-by-tooth comparison no module gives today); who may declare a scanner's calibration
+(now the clinician alone) and in which units (now millimetres alone); the largest share of a face that is still
+«лоб і глабела» and the other nine face parameters, each with its source; the comparison of every module's
+pseudonym with the case's (phase 7).
 Open beside it: the formative check of phase 3 with the user at the workstation (`docs/gates/phase-3.md`, "The
 formative check"; deferred by the user's instruction of 01.12, Д-87) - each of its findings becomes a decision and a
 fix, and glossary 0.5.0 is approved after it. Still open with the module chats: ЗК-01…ЗК-21, none sent (ЗК-18: a
@@ -218,3 +238,8 @@ runs the copy's code - check `dentalface.__file__` in the copy before a run).
   rules (commit `root:` 9b4e67c), the platform's part (case document 0.7.0, `faces.py`, the face's permission, the
   docs as built, Д-100…Д-111; commit `case:`), the viewer's (commit `viewer:`), the guard and the repository tests
   (commit `root:`). The breakages run, the independent review and the gate follow.
+- 2026-12-02: phase 4, the first run of its breakages (116 of 121) and the independent review (17 findings); every
+  finding confirmed and fixed, Д-112…Д-125: dental-face 0.1.0.dev1 (commit `face:`), the platform's rules of a face
+  pair's identity, scale, region, cycles, contradictions and attempts that did not hold, the adapter's consistency
+  rules, the docs (commit `case:`), the viewer's words (commit `viewer:`), the ID contract and the guard's pins
+  (commit `root:`); 78 new breakages (199). The re-check, the final runs and the gate record follow.

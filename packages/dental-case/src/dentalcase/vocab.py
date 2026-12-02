@@ -89,7 +89,8 @@ SEXES = ("female", "male", "unspecified")
 NOTICES = ("not_validated_notice", "automated_result_notice", "research_mode", "synthetic_data", "numbers_withheld",
            "approximate_link", "limits_not_validated", "scale_unverified")
 CONTRADICTION_TOPICS = ("dentition_stage", "age", "identity", "laterality", "tooth_presence", "date",
-                        "tooth_numbering")
+                        "tooth_numbering",
+                        "face_state")       # two results of one face surface that say different states (phase 4)
 WITHHOLDS = ("numbers", "result", "date", "link")   # what an unresolved contradiction withholds (date: the study's
                                                     # place in time, never its results; link: the registration of two
                                                     # studies, never their own results)
@@ -119,8 +120,9 @@ LINK_REASONS = ("semantic_in_v1", "not_implemented_in_this_version", "no_registr
                 "awaiting_clinician", "contradiction_unresolved", "no_result", "whole_result_withheld",
                 "no_analysis",
                 # of a face study (phase 4): two surfaces in one study; no registration that reaches a scan's upper
-                # jaw; registered only with a scan whose own jaw is not placed
-                "face_frames_ambiguous", "face_not_registered", "scan_not_placed")
+                # jaw; registered only with a scan whose own jaw is not placed; a registration whose inputs do not
+                # hold (a surface not in the case, the scan's document withheld or not in millimetres)
+                "face_frames_ambiguous", "face_not_registered", "scan_not_placed", "face_inputs_failed")
 LINK_SIDES = ("confirmed", "not_confirmed") + SIDE_STATES
 FRAME_KINDS = ("study", "scan", "canonical_arch", "patient", "named_system", "face_scan")
 FRAME_STATES = ("defined", "not_defined", "ambiguous", "not_available", "not_settled")
@@ -128,9 +130,10 @@ NAMED_SYSTEMS = ("occlusal_plane", "frankfort_horizontal", "natural_head_positio
 FRAME_CONVENTIONS = ("lps", "scan_as_exported", "seg_canonical_upper", "seg_canonical_lower", "face_as_exported")
 FRAME_UNITS = ("mm", "as_exported")         # a face scan's own units are millimetres only where its scale is verified
 # Phase 4: the face scan (faces.py; docs/phase4.md). A face scan's scale: verified by an independent reference (the
-# declared passport calibration of the scanner, or the teeth within the platform's tolerance), contradicted by the
-# teeth, or neither (brief 8: «міліметри не припускаються»).
-FACE_SCALE_STATES = ("verified", "unverified", "mismatch")
+# teeth of a scan the clinician confirmed as this patient's, within the platform's tolerance; or the scanner's
+# passport calibration a clinician declared, where no registration with the teeth leaves it unconfirmed), declared
+# and not confirmed by the teeth, contradicted by the teeth, or none of these (brief 8: «міліметри не припускаються»).
+FACE_SCALE_STATES = ("verified", "declared", "unverified", "mismatch")
 FACE_PAIR_KINDS = ("face_to_scan", "face_to_face")
 FACE_METHODS = ("retracted_face_scan_teeth", "stable_region")       # dental-face's own names of its two methods
 FACE_REGIONS = ("forehead_glabella",)       # the stable regions the platform knows, each with its source (Д-92)
@@ -142,7 +145,8 @@ TRANSFORM_UNITS = ("mm", "fixed_as_exported")   # the units of an edge's shift a
 REJECTION_CODES = ("not_json", "unknown_format", "unknown_version", "schema_invalid", "unexpected_keys",
                    "missing_keys", "unknown_status", "wrong_module", "clinic_study_without_protocol",
                    "module_not_in_profile", "identifier_suspect", "model_not_in_profile", "renumbered_from_scan",
-                   "run_failed", "rejected_by_clinician")
+                   "run_failed", "rejected_by_clinician",
+                   "subject_of_another_case")      # a dental-face result under another pseudonym than the case's
 PROFILES = ("personal_research", "product")
 
 # Phase 3: the files for display (decision Д-47) and the platform's review layer (review.py; Д-50).

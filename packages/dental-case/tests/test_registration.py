@@ -260,6 +260,7 @@ def test_a_cycle_above_its_closure_bound_is_never_geometric(fused):
     doc["transforms"].append(edge)
     d = registration.derive(doc, TEST)
     assert len(d["cycles"]) == 1 and d["cycles"][0]["state"] == "failed"
+    assert registration.NOT_WEIGHED not in d["cycles"][0]["codes"]      # both edges geometric on their own: weighed
     assert set(d["cycles"][0]["transforms"]) == {edge["transform_id"], reg_of(doc, "right", "lower")["transform_id"]}
     assert {d["transform_levels"][t] for t in d["cycles"][0]["transforms"]} == {"approximate"}
     # the registrations of the open cycle and their teeth fall with their transforms (never above them)
@@ -275,6 +276,36 @@ def test_a_cycle_above_its_closure_bound_is_never_geometric(fused):
     d = registration.derive(doc, unset)
     assert d["cycles"][0]["state"] == "not_assessed"
     assert {d["transform_levels"][t] for t in d["cycles"][0]["transforms"]} == {"approximate"}
+
+
+def test_a_cycle_through_an_edge_that_is_approximate_anyway_lowers_no_other_edge(fused):
+    """The review of phase 4, R4-07. The same two edges of one pair, the second turned - and now short of the
+    geometric level by its own checks (its crown fit beyond the bound). The loop is still measured and still open,
+    but it is not weighed: a loop cannot close better than its weakest edge, so it says nothing of the edge that
+    holds every check of its own - which keeps its level. With both edges geometric by their own checks (the test
+    above) the open loop lowers both."""
+    case_dir, _ = fused
+    doc = rebuild(case_dir)
+    good = reg_of(doc, "right", "lower")
+    reg = copy.deepcopy(good)
+    edge = copy.deepcopy(next(t for t in doc["transforms"] if t["registration_id"] == reg["registration_id"]))
+    a = math.radians(0.1)
+    turn = ((math.cos(a), -math.sin(a), 0.0, 0.0), (math.sin(a), math.cos(a), 0.0, 0.0), (0.0, 0.0, 1.0, 0.0),
+            (0.0, 0.0, 0.0, 1.0))
+    edge.update(transform_id="t-dental-ct:93:lower", registration_id="dental-ct:93:lower",
+                matrix=[list(r) for r in FR.compose(turn, edge["matrix"])])
+    reg.update(registration_id="dental-ct:93:lower", transform_id="t-dental-ct:93:lower")
+    reg["module_values"]["crown_fit_median_mm"] = 9.0               # beyond the test bound: approximate on its own
+    doc["registrations"].append(reg)
+    doc["transforms"].append(edge)
+    d = registration.derive(doc, TEST)
+    by = {r["registration_id"]: x for r, x in zip(doc["registrations"], d["registrations"])}
+    assert next(c for c in by[reg["registration_id"]]["checks"] if c["check"] == "residual")["state"] == "failed"
+    [cycle] = d["cycles"]
+    assert cycle["state"] == "failed" and registration.NOT_WEIGHED in cycle["codes"]
+    assert d["transform_levels"][edge["transform_id"]] == "approximate"
+    assert d["transform_levels"][good["transform_id"]] == "geometric"
+    assert registration.derive(rebuild(case_dir), TEST)["cycles"] == []        # the case itself holds no loop
 
 
 # ------------------------------------------------------------------------------------------------ the arithmetic

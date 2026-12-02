@@ -37,8 +37,10 @@ params:
     unit: days
     source: null
     used_by: "time: a layer older than this at the chosen date is flagged (section 8)"
-  # Phase 4: the face scan (docs/phase4.md, section 4; decisions Д-90, Д-96). None is set: no source gives the
-  # accuracy of dental-face's fits on people, and the scans that could measure it are the clinic's.
+  # Phase 4: the face scan (docs/phase4.md, section 4; decisions Д-90, Д-96, Д-112…). None is set: no source gives
+  # the accuracy of dental-face's fits on people, and the scans that could measure it are the clinic's. No face
+  # scan is at the geometric level in v1 whatever these are (Д-112): they decide what a check says, whether the
+  # teeth confirm a scan's millimetres, and what the platform calls an inconsistency.
   face_scale_tolerance:
     status: pending
     value: null
@@ -52,21 +54,24 @@ params:
     unit: mm
     source: null
     used_by: "face scan <-> upper scan: the median distance of the points dental-face used to the scan at most this
-      for a geometric link; above it, an inconsistency of the pair"
+      for the fit check to pass (the teeth then may confirm the scan's millimetres); above it, an inconsistency of
+      the pair. A bound that is not below dental-face's own band (`fit.band_final`) cannot fail: the check is then
+      «не оцінено»"
   face_teeth_fit_p95_mm:
     status: pending
     value: null
     unit: mm
     source: null
     used_by: "face scan <-> upper scan: the 95th percentile of those distances at most this; above it, an
-      inconsistency of the pair"
+      inconsistency of the pair. Below dental-face's own band, as the median's bound"
   face_states_fit_median_mm:
     status: pending
     value: null
     unit: mm
     source: null
     used_by: "face scan <-> face scan within the named region: the median distance of the points used at most this
-      for a geometric link (both scans' scales verified)"
+      for the fit check to pass (read only where the fixed scan's scale is verified). Below dental-face's own band,
+      as the bounds with the teeth"
   face_states_fit_p95_mm:
     status: pending
     value: null
@@ -87,18 +92,29 @@ params:
     unit: ratio
     source: null
     used_by: "a face scan's registration: dental-face's stability of the fit (the smallest over the largest
-      singular value of its rigid system) at least this for a geometric link - near zero the region lets the
+      singular value of its rigid system) at least this for the fit check to pass - near zero the region lets the
       surfaces slide on each other and a small residual says little (a forehead: measured below 0.1 on the
-      synthetic head)"
+      synthetic head). A larger region is more stable, which is why the region's own size has a bound of its own
+      (face_region_max_share)"
+  face_region_max_share:
+    status: pending
+    value: null
+    unit: ratio
+    source: null
+    used_by: "face scan <-> face scan: the share of the fixed scan's area the marked region covers at most this for
+      the region check to pass. dental-face takes any marks as the region they are named - spheres drawn ten times
+      too large cover the whole face and register all the same - and reports the share (measured on the synthetic
+      head: 0.08 for the forehead and glabella as marked there). What share is still that region needs a source"
   face_scan_max_gap_days:
     status: pending
     value: null
     unit: days
     source: null
-    used_by: "face scan <-> upper scan: the days between the two studies at most this for a geometric link (brief 4.4)"
+    used_by: "face scan <-> upper scan: the days between the two studies at most this for the time check to pass
+      (brief 4.4)"
   face_states_max_gap_days:
     status: pending
     value: null
     unit: days
     source: null
-    used_by: "face scan <-> face scan: the days between the two scans at most this for a geometric link"
+    used_by: "face scan <-> face scan: the days between the two scans at most this for the time check to pass"

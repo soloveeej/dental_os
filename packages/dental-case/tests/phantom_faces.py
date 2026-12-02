@@ -7,8 +7,12 @@ the three states, `dentalface register-teeth` and `register-states` register the
 `faces/`):
 
 - `right`: the head as it is (surface noise 0.05 mm), registered with the right scan, with the `wide` scan (another
-  arch form: the teeth of another anatomy) and between its states;
-- `declared`: the same three files imported again with the scanner's passport calibration declared;
+  arch form: the teeth of another anatomy), with the `other` visit's scan (the same arch with two teeth missing -
+  another anatomy a surface fit does not tell apart: the review of phase 4, R4-01) and between its states; and once
+  more with the right scan from the files as they are, which no software aligned (`unaligned`: a registration that
+  does not hold, written with its reason);
+- `declared`: the same three files imported again, a clinician declaring the scanner's passport calibration and the
+  file's unit;
 - `scaled`: the files exported at 1.05 units per millimetre; `cm`: in centimetres;
 - `mirrored`: the retractor file a mirror image.
 
@@ -28,7 +32,7 @@ from pathlib import Path
 
 import pytest
 
-from dentalcase import declare, intake, manifest, orchestrate, params as P
+from dentalcase import declare, frames as FR, intake, manifest, orchestrate, params as P
 
 from phantom_cases import CLINICIAN, STUDY, copy_of
 
@@ -44,11 +48,12 @@ PHASE2 = {"scan_cbct_crown_fit_median_mm": 0.5, "scan_cbct_crown_fit_p95_mm": 1.
 # test values only (docs/phase4.md): bounds the right head's fit with the teeth is within and the wider arch's is not
 FACE = {"face_scale_tolerance": 0.01, "face_teeth_fit_median_mm": 0.1, "face_teeth_fit_p95_mm": 0.3,
         "face_states_fit_median_mm": 0.15, "face_states_fit_p95_mm": 0.5, "face_fit_min_used_fraction": 0.95,
-        "face_fit_min_stability": 0.2, "face_scan_max_gap_days": 30, "face_states_max_gap_days": 30}
+        "face_fit_min_stability": 0.2, "face_region_max_share": 0.2, "face_scan_max_gap_days": 30,
+        "face_states_max_gap_days": 30}
 FACE_TEST = P.Params.for_test(**PHASE2, **FACE)
 # and with a floor a forehead's fit clears (measured on the synthetic head: its stability is 0.01-0.1)
 FACE_SLIDING = P.Params.for_test(**PHASE2, **{**FACE, "face_fit_min_stability": 0.005})
-VERSION = 3                 # of this file's heads: a kept folder of another version is made anew
+VERSION = 6                 # of this file's heads: a kept folder of another version is made anew
 
 
 def sha(path: Path) -> str:
@@ -61,9 +66,14 @@ def _run(*args) -> None:
         raise RuntimeError(f"dentalface {args[0]} failed: {proc.stdout[-300:]}{proc.stderr[-300:]}")
 
 
-def _rebound(pairs: Path, out: Path, **changes) -> Path:
+def _rebound(pairs: Path, out: Path, move=None, **changes) -> Path:
+    """The picked pairs bound to another fixed file; `move`: a 4×4 that takes the fixed points into that file's
+    frame (the same points of the anatomy, picked on a scan that lies elsewhere)."""
     doc = json.loads(pairs.read_text(encoding="utf-8"))
     doc.update(changes)
+    if move is not None:
+        for pair in doc["pairs"]:
+            pair["fixed"] = list(FR.apply(move, pair["fixed"]))
     out.write_text(json.dumps(doc), encoding="utf-8")
     return out
 
@@ -75,6 +85,7 @@ def _make(scans: Path, out: Path) -> None:
     anterior, up = [-T[i][1] for i in range(3)], [T[i][2] for i in range(3)]
     mesh = scans / "scans" / "right" / f"{made['variants']['right']['scan_ids']['upper']}.ply"
     wide = scans / "scans" / "wide" / f"{made['variants']['wide']['scan_ids']['upper']}.ply"
+    other = scans / "scans" / "other" / f"{made['variants']['other']['scan_ids']['upper']}.ply"
     for name, extra in HEADS.items():
         d = out / name
         _run("phantom", d, "--teeth", mesh, "--anterior", *anterior, "--up", *up, "--case-id", made["patient"],
@@ -89,13 +100,21 @@ def _make(scans: Path, out: Path) -> None:
     _run("register-teeth", right / "retractor", "--scan", wide, "--pairs",
          _rebound(right / "pairs_teeth.json", right / "pairs_wide.json", fixed_sha256=sha(wide)), "--out",
          right / "teeth_wide")
+    # the right head with the scan of another anatomy - the same arch, two teeth missing, a visit with a frame of
+    # its own: the same points of the anatomy, picked on that scan (the right scan's picks taken into its frame)
+    to_other = FR.compose(FR.matrix(made["variants"]["other"]["true_transform_cbct_to_scan"]), FR.inverse(FR.matrix(T)))
+    _run("register-teeth", right / "retractor", "--scan", other, "--pairs",
+         _rebound(right / "pairs_teeth.json", right / "pairs_other.json", move=to_other, fixed_sha256=sha(other)),
+         "--out", right / "teeth_other")
+    # the right head with the right scan as the two files are - nothing aligned them: the fit does not hold
+    _run("register-teeth", right / "retractor", "--scan", mesh, "--already-aligned", "--out", right / "teeth_unaligned")
     # the same three exported files imported once more, the scanner's passport calibration declared
     declared = out / "declared"
     raw = {"retractor": "retractor.obj", "rest": "rest.ply", "smile": "smile.stl"}
     for state in STATES:
         _run("import", right / "raw" / raw[state], "--state", state, "--source", "face_scanner", "--case-id",
              made["patient"], "--study-id", f"face-{state}", "--synthetic", "--calibration-declared-by",
-             "clinician:clin-01", "--out", declared / state)
+             "clinician:clin-01", "--declared-unit", "mm", "--out", declared / state)
     (out / "made_by.json").write_text(json.dumps({
         "version": VERSION, "scans_script_sha256": made["script_sha256"],
         "dentalface_sha256": _package_sha256()}), encoding="utf-8")
@@ -137,7 +156,9 @@ def registration_files(heads: Path, head: str = "right", which=("teeth", "rest",
     files = {"teeth": d / "teeth" / "face_registration_teeth.json",
              "rest": d / "to_retractor_rest" / "face_registration_states.json",
              "smile": d / "to_retractor_smile" / "face_registration_states.json",
-             "wide": d / "teeth_wide" / "face_registration_teeth.json"}
+             "wide": d / "teeth_wide" / "face_registration_teeth.json",
+             "other": d / "teeth_other" / "face_registration_teeth.json",
+             "unaligned": d / "teeth_unaligned" / "face_registration_teeth.json"}
     return {k: files[k] for k in which}
 
 

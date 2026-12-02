@@ -646,12 +646,22 @@ def _points(doc: dict, frame: str, body: str) -> list:
     return pts
 
 
-def cycles(doc: dict, params) -> list[dict]:
+NOT_WEIGHED = "not_weighed:edge_not_geometric"
+
+
+def cycles(doc: dict, params, own_levels: dict | None = None) -> list[dict]:
     """The cycles of the graph and their closure checks (docs/phase2.md, section 1), per body at that body's own
     points: above the bound, or with the bound unset, no edge of a cycle is geometric. The parser refuses an edge the
     graph cannot take before this runs (`structure_problems`): an error here is never silenced. A cycle through a
     face scan's frame (phase 4) is composed with each face edge's scale and measured at the points of the scan or
-    the CBCT it passes; one between face scans alone has no point to measure at and is not assessed."""
+    the CBCT it passes - a frame of the loop itself, never one beside it; one between face scans alone has no point
+    to measure at and is not assessed.
+
+    `own_levels`: transform id -> the level its own checks give it. A cycle is **weighed** - lowers its edges when it
+    does not close - only when every one of its edges is geometric by its own checks: a loop through an edge that
+    is approximate anyway cannot close better than that edge, so it says nothing of the others, and a dataset added
+    at the approximate level (a face scan) never takes the geometric level from a scan's own registration (the
+    review of phase 4, R4-07). Such a cycle is still measured and shown, with the code `not_weighed:…`."""
     bound = params.value("cycle_closure_mm")
     out = []
     for body in FR.BODIES:
@@ -668,6 +678,8 @@ def cycles(doc: dict, params) -> list[dict]:
                 state, codes = ("passed" if err <= bound else "failed"), [f"closure_mm={err}"]
             if err is not None and c["at"] != c["from"]:        # measured at another frame of the loop (a face
                 codes.append(f"measured_at={c['at']}")          # scan's frame holds no point of the data's own)
+            if own_levels is not None and any(own_levels.get(t) != "geometric" for t in c["edges"]):
+                codes.append(NOT_WEIGHED)
             out.append({"body": c["body"], "from": c["from"], "to": c["to"], "transforms": c["edges"],
                         "points": c["points"], "state": state, "codes": codes})
     return out
@@ -702,13 +714,14 @@ def derive(doc: dict, params) -> dict:
     face = FACES.derive(doc, params, decisions)
     by_face = {r["face_registration_id"]: d for r, d in zip(doc["face_registrations"], face["registrations"])}
     platform.update(face["platform"])
-    cyc = cycles(doc, params)
-    in_open_cycle = {t for c in cyc if c["state"] != "passed" for t in c["transforms"]}
-    levels = {}
+    own_levels = {}
     for t in doc["transforms"]:
         own = by_reg.get(t["registration_id"]) or by_face.get(t["registration_id"])
-        lv = own["level"] if own else "approximate"
-        levels[t["transform_id"]] = "approximate" if t["transform_id"] in in_open_cycle else lv
+        own_levels[t["transform_id"]] = own["level"] if own else "approximate"
+    cyc = cycles(doc, params, own_levels)
+    in_open_cycle = {t for c in cyc if c["state"] != "passed" and NOT_WEIGHED not in c["codes"]
+                     for t in c["transforms"]}
+    levels = {t: "approximate" if t in in_open_cycle else lv for t, lv in own_levels.items()}
     for reg, d in zip(doc["registrations"], regs):
         if reg["transform_id"] in levels:
             d["level"] = FR.worst([d["level"], levels[reg["transform_id"]]])

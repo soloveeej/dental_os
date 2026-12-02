@@ -76,7 +76,12 @@ own days are kept in its result (`module_dates`) and compared with the declarati
   centroids of a scan, dental-ct's crown centres of a CBCT, of that body's jaw) is a check with the bound [PARAM]
   (`cycle_closure_mm`); above the bound — or with the bound unset — no edge of the cycle is `geometric`, nor are its
   registrations and their teeth, and the cycle is listed with its error. A cycle only closes inside one body
-  (section 3).
+  (section 3). (Made precise on 2026-12-02, the review of phase 4, Д-118: a cycle is a simple loop, counted once -
+  two paths that share an edge or a frame between their ends are two loops, each found between its own frames; its
+  error is measured at a frame of the loop itself, in that frame's units; and a cycle lowers its edges only when
+  every one of them is geometric by its own checks - a loop through an edge that is approximate anyway cannot close
+  better than that edge and says nothing of the others: it is measured, listed and marked
+  `not_weighed:edge_not_geometric`.)
 - **3D → 2D.** A photo or a cephalogram is not a rigid edge: its link is semantic in v1 (brief 5.3).
 
 ## 2. Conventions in one place (`conventions.py`)
@@ -157,7 +162,11 @@ position between two studies needs a registration.
 
 ## 6. Identity — PLT-ID-01, PLT-H01
 
-- Who the data belong to comes from the case: its pseudonym, and the module pseudonyms every adapter checks (phase 1a).
+- Who the data belong to comes from the case: its pseudonym. (Corrected on 2026-12-02, the review of phase 4,
+  R4-06: this line said «and the module pseudonyms every adapter checks». An adapter keeps a module's own pseudonym
+  only when it has the form of one - phase 1a - and compares it with nothing: the modules' own synthetic examples
+  carry their own, dental-ct's results none. The comparison with the case's is built for dental-face alone, Д-117,
+  and is phase 7's for the other modules.)
   Geometry cross-checks it, never replaces it, from the modules' own verdicts only:
   - the jaw did not register (dental-ct writes an error for it);
   - dental-ct's numbering disagrees (`numbering_disagreements`, a crown on another CBCT tooth);
@@ -247,7 +256,7 @@ along their buccal direction). Planted faults:
 
 | Fault | Caught as |
 | --- | --- |
-| a module result or an input under another pseudonym | refused by the adapter or the intake (phase 1a/1b) |
+| a module result under another pseudonym | **not caught** in this phase (corrected on 2026-12-02; this row said «refused by the adapter or the intake»): an identifier that is no pseudonym is refused, another pseudonym is kept as the module wrote it. dental-face's results: refused since phase 4 (Д-117); the others: phase 7 |
 | a scan of another anatomy (other teeth) under the case's pseudonym | `pair_inconsistent`, `tooth_presence` contradictions |
 | a mirrored scan with mirrored numbering | lower jaw `laterality_conflict` and `pair_inconsistent`, upper `laterality_not_cross_checked` with `mirror_not_excluded`; neither jaw merged |
 | a scan document nobody reviewed (`auto`) | `scan_document` failed, `approximate` |

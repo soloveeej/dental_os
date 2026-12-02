@@ -591,7 +591,8 @@ M = [
 ]
 ARGS = [a for a in sys.argv[2:] if a != "--check"]
 CHECK = "--check" in sys.argv[2:]
-cache = os.environ.get("DENTAL_CASE_PHASE2_CACHE") or tempfile.mkdtemp(prefix="phase2-cache-")
+# a check of the texts makes no folder; a run without a cache of its own makes one
+cache = os.environ.get("DENTAL_CASE_PHASE2_CACHE") or (None if CHECK else tempfile.mkdtemp(prefix="phase2-cache-"))
 rows = []
 for name, f, old, new, tests in [m for m in M if not ARGS or any(w in m[0] for w in ARGS)]:
     p = ROOT / f if f.startswith("apps/") else SRC / f
