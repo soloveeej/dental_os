@@ -6,14 +6,17 @@ Used as a pre-commit hook (``.pre-commit-config.yaml``) and callable by hand:
     python3 scripts/guard_private_files.py path [path ...]
 
 Blocked:
-  * meshes, volumes, DICOM, archives and model weights - except small synthetic
-    fixtures under a package's ``tests/data/``;
+  * meshes, volumes, DICOM and model weights - by their name, and a PLY or an ASCII STL by its
+    content whatever its name - except small synthetic fixtures under a package's ``tests/data/``;
+  * archives (zip, tar, gz, bz2, xz, 7z, rar, zst, lz4) wherever they lie: what an archive holds is
+    not checked here. A gzipped NIfTI volume (``.nii.gz``) is a volume, and its content is read;
   * a face scan's surface - a file in dental-face's own surface format, known by its header
-    whatever its name and wherever it lies - except the synthetic head's surfaces, by their
-    sha256 as ``packages/dental-case/tests/data/modules/fixtures.json`` lists them (a parametric
-    surface, not a person's face; ``tests/test_face_surfaces.py`` makes the head again and
-    compares). A face is a biometric identifier that is never de-identified
-    (dental-case brief, section 10; PLT-SEC-03);
+    whatever its name and wherever it lies, the header as written or touched (bytes before it,
+    comment lines, other spaces or line ends, gzipped) - except the synthetic head's three
+    surfaces, each at its own path with its own sha256, written in this guard
+    (``SYNTHETIC_FACE_SURFACES``: a parametric surface, not a person's face;
+    ``tests/test_face_surfaces.py`` makes the head again and compares). A face is a biometric
+    identifier that is never de-identified (dental-case brief, section 10; PLT-SEC-03);
   * raster images (PNG, JPEG, TIFF, BMP: X-ray exports and photos) - except
     fixtures under ``tests/data/`` and figures under ``docs/img/``; one recorded exception
     (the user's decision of 17.11.2026): the synthetic key images of the dental-tmj-mri examples,
@@ -34,7 +37,8 @@ Blocked:
 
 Not caught: a surname or a card number alone, a date alone, names in other layouts; a face scan
 in another format than dental-face's own (a scanner's raw OBJ, STL or PLY: a mesh like any other -
-refused outside ``tests/data/``, and not told from a synthetic fixture inside it). The rules
+refused outside ``tests/data/``, and not told from a synthetic fixture inside it); a binary STL or
+an OBJ under a name that is no mesh's (their content has no mark the guard can rely on). The rules
 look at the files as they are; git history is not rewritten here.
 
 Exit status 1 with one line per offending file; 0 when everything is allowed.
@@ -52,6 +56,11 @@ BLOCKED_SUFFIXES = {
     ".stl", ".ply", ".obj", ".nii", ".nii.gz", ".dcm", ".npz", ".zip",
     ".pt", ".pth", ".ckpt", ".safetensors", ".h5", ".dicom",
 }
+# archives are refused wherever they lie - the guard does not look into them (the re-check of platform phase 4,
+# RC4-09: a face surface in a .ply.gz or a .tar passed); a gzipped NIfTI volume is a volume, its content is read
+ARCHIVE_SUFFIXES = (".zip", ".tar", ".tgz", ".tbz2", ".txz", ".gz", ".bz2", ".xz", ".7z", ".rar", ".zst", ".lz4")
+VOLUME_GZ = ".nii.gz"
+HEAD_BYTES = 4096
 # HEIC/HEIF (phones) and WebP: formats the photo module accepts (photo audit 17.11.2026, P3-04)
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".heic", ".heif", ".webp"}
 BLOCKED_NAMES = ("ids.csv", "*_private.csv", "*mapping*.csv", "pairs.csv", "*_pairs.csv", "test_patients.txt")
@@ -98,14 +107,63 @@ SYNTHETIC_FACE_SURFACES = {
 }
 
 
+# the same header line by line, as a file touched by hand may hold it (`is_face_head`)
+FACE_HEADER_LINES = (rb"ply", rb"format binary_little_endian 1\.0", rb"element vertex [1-9][0-9]{0,9}",
+                     rb"property double x", rb"property double y", rb"property double z",
+                     rb"element face [1-9][0-9]{0,9}", rb"property list uchar int vertex_indices", rb"end_header")
+
+
+def file_head(path_str: str) -> bytes:
+    """The first bytes of a file - of its content when it is gzipped (a `.gz`, whatever else its name says)."""
+    try:
+        with open(path_str, "rb") as fh:
+            head = fh.read(HEAD_BYTES)
+        if head[:2] == b"\x1f\x8b":
+            import gzip
+
+            with gzip.open(path_str, "rb") as fh:
+                return fh.read(HEAD_BYTES)
+        return head
+    except (OSError, EOFError, ValueError):
+        return b""
+
+
+def is_face_head(head: bytes) -> bool:
+    """Whether *head* - a file's first bytes - holds dental-face's surface header: as dental-face writes it
+    (`FACE_SURFACE_HEADER`), or touched by hand - bytes before it, comment lines, other spaces or line ends (the
+    re-check of platform phase 4, RC4-09: a surface with one comment line or one byte before its header passed)."""
+    if FACE_SURFACE_HEADER.match(head):
+        return True
+    at = head.find(b"ply")
+    while at != -1:
+        lines = []
+        for raw in head[at:].split(b"\n"):
+            line = b" ".join(raw.split())
+            if not line or line.startswith((b"comment", b"obj_info")):
+                continue
+            lines.append(line)
+            if len(lines) == len(FACE_HEADER_LINES):
+                break
+        if len(lines) == len(FACE_HEADER_LINES) and all(
+                re.fullmatch(rx, line) for rx, line in zip(FACE_HEADER_LINES, lines)):
+            return True
+        at = head.find(b"ply", at + 1)
+    return False
+
+
+def is_mesh_content(head: bytes) -> bool:
+    """A PLY or an ASCII STL by its content, whatever the file's name."""
+    bare = head.lstrip()
+    return bare[:4] in (b"ply\n", b"ply\r") or (bare[:6].lower() == b"solid " and b"facet" in bare)
+
+
 def check_face_surface(path_str: str, root: Path = ROOT) -> str | None:
     """A reason when the file *path_str* is a face scan's surface that is not one of the synthetic head's: let
     through only at its own path under *root* (the repository) and with its own sha256."""
+    if not is_face_head(file_head(path_str)):
+        return None
     try:
         with open(path_str, "rb") as fh:
-            if not FACE_SURFACE_HEADER.match(fh.read(512)):
-                return None
-            fh.seek(0)
             digest = hashlib.sha256(fh.read()).hexdigest()
     except OSError:
         return None
@@ -188,9 +246,15 @@ def check(path_str: str, read_header=True, read_contents=True) -> str | None:
         face = check_face_surface(path_str)
         if face:
             return face
+    lowered = name.lower()
+    if lowered.endswith(ARCHIVE_SUFFIXES) and not lowered.endswith(VOLUME_GZ):
+        return (f"{path}: an archive - what it holds is not checked here, so archives never enter git, not as "
+                f"fixtures either")
     hit = suffixes(path)
     if hit and not is_fixture(path):
         return f"{path}: {sorted(hit)[0]} files (data, meshes, volumes, archives, weights) stay outside git"
+    if read_contents and not is_fixture(path) and is_mesh_content(file_head(path_str)):
+        return f"{path}: a mesh (PLY or STL by its content, whatever its name) - meshes stay outside git"
     image = path.suffix.lower()
     if image in IMAGE_SUFFIXES and not (is_fixture(path) or is_figure(path)
                                         or SYNTHETIC_EXAMPLE_IMAGE.fullmatch(str(path))):

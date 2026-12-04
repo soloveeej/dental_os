@@ -64,10 +64,9 @@ def test_every_face_surface_of_the_repository_is_a_listed_fixture():
     listed = {e["sha256"]: e["file"] for e in _listed()}
     found = {}
     for path in _files_of_the_repository():
-        with open(path, "rb") as fh:
-            if guard.FACE_SURFACE_HEADER.match(fh.read(512)):
-                fh.seek(0)
-                found[hashlib.sha256(fh.read()).hexdigest()] = path.relative_to(ROOT).as_posix()
+        # the guard's own reading: the header as written or touched by hand, of a gzipped file too (RC4-09)
+        if guard.is_face_head(guard.file_head(str(path))):
+            found[hashlib.sha256(path.read_bytes()).hexdigest()] = path.relative_to(ROOT).as_posix()
     assert found, "the fixtures of the face scan are part of the repository"
     assert set(found) == set(listed), sorted(set(found.values()) - {f"{INDEX.parent.relative_to(ROOT).as_posix()}/{v}"
                                                                     for v in listed.values()})

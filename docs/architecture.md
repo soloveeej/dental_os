@@ -154,6 +154,16 @@ module's original.
     synthetic path's alone (`--synthetic`, for the phantom's files). The platform takes a dental-face result only
     under the case's own pseudonym; the same comparison for the other modules' results is not built yet (the
     platform's phase 7; its decision Д-117).
+  - a table whose first line is not its header (saved by a spreadsheet with «;», or another file): `dental-face`
+    refuses it before writing anything (`table_header`; the platform's decision Д-128) - no row of it can be read,
+    and a case would get a second ID. The other four tools add their missing columns to such a table and go on (by
+    their code, not run): an open request to their chats, ЗК-22.
+  - a table whose last line was left without its end (saved by an editor): `dental-face` starts its row on a new
+    line. The other four tools append as the file stands, so their row joins that line and both are spoilt (by
+    their code; dental-ceph's copy run by the re-check of phase 4): an open request, ЗК-23 (Д-129).
+  - a face scan the tables already hold (its file in `faces_private.csv`, its surface in the face rows of
+    `ids.csv`) is never registered twice, and never under two patients: `dental-face` stops and says what does not
+    agree (Д-129). A run of it that is refused or fails leaves no row, no anchor and no folder.
 - **Cephalogram** (`dental-ceph`) — input: the landmark file `<ID>_<image>_landmarks.json`
   (`packages/dental-ceph/src/dentalceph/schema/landmarks.schema.json`), whose points a person places in the
   annotator; output: `ceph/<ID>_<image>.json` (`ceph.schema.json`, schema_version 1.21: measurements with a status
@@ -257,10 +267,14 @@ synthetic head - a parametric surface, not a person's face - under
 `packages/dental-case/tests/data/modules/dental-face/` (three files, 38-112 KB), listed with their sha256 in
 `packages/dental-case/tests/data/modules/fixtures.json`. The guard holds the three itself, each by its path and its
 sha256 (`SYNTHETIC_FACE_SURFACES` in `scripts/guard_private_files.py`), and refuses any other file in dental-face's
-surface format, whatever its name and wherever it lies - a new surface cannot pass by listing itself;
+surface format, whatever its name and wherever it lies - its header as written or touched by hand (bytes before it,
+comment lines, other spaces or line ends) and gzipped too - a new surface cannot pass by listing itself;
 `tests/test_face_surfaces.py` makes the head again with `dentalface phantom` and holds the guard, the index and the
 files to one another. A face scan in a scanner's raw format (STL, OBJ, another PLY) is a mesh like any other to the
-guard - refused outside `tests/data/` - so none is ever put there.
+guard - refused outside `tests/data/` by its name, and a PLY or an ASCII STL by its content whatever its name - so
+none is ever put there. No archive enters git (zip, tar, gz, bz2, xz, 7z, rar, zst, lz4), not as a fixture either:
+what it holds is not checked; a gzipped NIfTI volume is a volume, and its content is read (the platform's
+decision Д-136).
 
 Any other model, image or dataset-derived file stays outside git.
 

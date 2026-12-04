@@ -197,6 +197,70 @@ def test_a_face_surface_is_refused_wherever_it_lies_and_whatever_its_name(tmp_pa
     assert guard.check(str(other)) is None
 
 
+@pytest.mark.parametrize("touch", ["comment_line", "leading_byte", "crlf", "spaces", "obj_info", "gzipped"])
+@pytest.mark.parametrize("name", ["face_comment.dat", "tests/data/face.ply", "notes.md", "tests/data/vol.nii.gz"])
+def test_a_face_surface_touched_by_hand_is_refused_all_the_same(tmp_path, touch, name):
+    """The re-check of platform phase 4, RC4-09: one comment line in the header, one byte before it, other line
+    ends or spaces - or the whole file gzipped - and a face surface passed under a name that is no mesh's, or as a
+    fixture. The guard reads the header as a reader of PLY would, and a gzipped file's content."""
+    import gzip
+
+    raw = _face_surface()
+    head, body = raw.split(b"end_header\n", 1)
+    head += b"end_header\n"
+    touched = {"comment_line": head.replace(b"ply\n", b"ply\ncomment made by hand\n", 1) + body,
+               "leading_byte": b" " + raw,
+               "crlf": head.replace(b"\n", b"\r\n") + body,
+               "spaces": head.replace(b"element vertex", b"element   vertex").replace(b"property double x",
+                                                                                     b"property\tdouble x") + body,
+               "obj_info": head.replace(b"end_header", b"obj_info scanner\nend_header") + body,
+               "gzipped": gzip.compress(raw)}[touch]
+    f = tmp_path / name
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(touched)
+    reason = guard.check(str(f))
+    assert reason and "a face scan's surface" in reason, (touch, name)
+    assert guard.is_face_head(guard.file_head(str(f)))
+
+
+def test_archives_are_refused_wherever_they_lie(tmp_path):
+    """What an archive holds is not checked: no archive enters git, not as a fixture either. A gzipped NIfTI
+    volume is a volume (refused outside tests/data/ by its name, read for a face surface everywhere)."""
+    import gzip
+
+    for name in ("face.ply.gz", "faces.tar", "tests/data/faces.tar", "tests/data/x.zip", "tests/data/x.7z",
+                 "packages/a/tests/data/scan.tgz", "notes.tar.bz2", "y.rar", "z.zst", "w.xz", "v.lz4"):
+        f = tmp_path / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(gzip.compress(b"anything") if name.endswith((".gz", ".tgz")) else b"anything")
+        reason = guard.check(str(f))
+        assert reason and ("archive" in reason or "a face scan's surface" in reason), name
+    volume = tmp_path / "packages" / "dental-ct" / "tests" / "data" / "phantom.nii.gz"
+    volume.parent.mkdir(parents=True)
+    volume.write_bytes(gzip.compress(b"\x5c\x01" + bytes(400)))
+    assert guard.check(str(volume)) is None
+
+
+def test_a_mesh_under_a_name_that_is_no_meshs_is_refused_outside_fixtures(tmp_path):
+    """A PLY or an ASCII STL is known by its content, whatever its name: outside tests/data/ it is refused like
+    a mesh named as one; inside, a mesh fixture (not a face) passes."""
+    ply = b"ply\nformat ascii 1.0\nelement vertex 0\nend_header\n"
+    stl = b"solid tooth\n facet normal 0 0 1\n  outer loop\n"
+    for raw in (ply, b"  " + ply, stl):
+        outside = tmp_path / "notes.dat"
+        outside.write_bytes(raw)
+        reason = guard.check(str(outside))
+        assert reason and "a mesh" in reason, raw[:12]
+        inside = tmp_path / "tests" / "data" / "scan.dat"
+        inside.parent.mkdir(parents=True, exist_ok=True)
+        inside.write_bytes(raw)
+        assert guard.check(str(inside)) is None
+    # ordinary text that names the formats is no mesh
+    text = tmp_path / "README.md"
+    text.write_text("A PLY file starts with 'ply'; an STL with 'solid'.\n", encoding="utf-8")
+    assert guard.check(str(text)) is None
+
+
 def test_the_synthetic_heads_surfaces_are_the_only_face_surfaces_let_through(tmp_path):
     """Each of the three by its own path and its own sha256, written in the guard itself; the fixtures index lists
     the same three."""
