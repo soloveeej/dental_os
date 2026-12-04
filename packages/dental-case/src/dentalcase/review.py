@@ -107,7 +107,9 @@ def subject_key(kind: str, subject: dict) -> str:
 
 def pair_key(subject: dict) -> tuple:
     """The pair of a subject as the registrations name it: (scan study, jaw, CBCT study), or for a face scan
-    ("face", face study, the study it is registered with) - `faces.pair_of`."""
+    ("face", face study, the study it is registered with) - `faces.pair_of`. A pair of two face scans is named in
+    one order only (`faces.pair_studies`: the two studies, whichever was placed on which): a subject that names
+    them the other way round is no pair of the case."""
     if is_face_pair(subject):
         return ("face", subject["face_study"], subject["with_study"])
     return (subject["scan_study"], subject["jaw"], subject["cbct_study"])
@@ -130,8 +132,9 @@ def pair_registrations(doc: dict, subject: dict) -> list[dict]:
     """The registrations of the pair (two fusions of one pair are one pair: registration.links; so are two
     registrations of one face scan with one study)."""
     if is_face_pair(subject):
-        return [r for r in doc["face_registrations"] if r["face_study"] == subject["face_study"]
-                and r["with_study"] == subject["with_study"]]
+        from . import faces as F
+
+        return [r for r in doc["face_registrations"] if F.pair_of(r) == pair_key(subject)]
     return [r for r in doc["registrations"] if r["scan_study"] == subject["scan_study"] and r["jaw"] == subject["jaw"]
             and r["cbct_study"] == subject["cbct_study"]]
 
@@ -509,10 +512,13 @@ def asked(doc: dict, kind: str, subject: dict, answer: str) -> bool:
     sides = [platform_side(r) for r in regs]
     # Д-57: a pair stopped asks for neither - by the platform's own checks, or by the clinician's stop of the other kind
     # in force (a cause named stops its side, a side that disagrees its identity: the re-check of 01.12). A face pair
-    # whose inputs do not hold is stopped whatever is answered (the review of phase 4, R4-09)
+    # that a failed check of its own stops - its inputs, its state, its region, its fit - is stopped whatever is
+    # answered (the review of phase 4, R4-09; its re-check, RC4-04)
+    from . import faces as F
+
     pair = pair_decisions(doc).get(pair_key(subject), {})
     stopped = "failed" in idents or "laterality_conflict" in sides or \
-        any(c["check"] == "face_inputs" and c["state"] == "failed" for r in regs for c in r["checks"]) or \
+        (is_face_pair(subject) and any(F.check_stops(r["checks"]) for r in regs)) or \
         any(d["answer"] in STOPS for k, d in pair.items() if k != kind)
     if answer == "same_patient":
         return not stopped and any(s not in ("passed", "failed") for s in idents)

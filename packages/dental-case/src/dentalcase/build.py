@@ -182,6 +182,14 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
                 refusal = {"code": "run_failed", "codes": ["run_state=failed"]}
             if read.accepted and not refusal and read.sha256 in not_used:
                 refusal = {"code": "rejected_by_clinician", "codes": [f"decision={not_used[read.sha256]}"]}
+                if module == "dental-face" and read.fields["kind"] == "face_registration":
+                    # set aside, a registration is evidence of nothing - and still one its face scans had: setting it
+                    # aside confirms no declaration of their calibration (Д-131: stopping never raises a scale).
+                    # The surfaces it named are kept for that, by their sha256 alone
+                    obs = read.fields["observations"]
+                    named = [obs["moving_surface_sha256"]] + (
+                        [obs["fixed_sha256"]] if obs["registration_kind"] == "face_to_face" else [])
+                    refusal["codes"] += [faces.SET_ASIDE] + [f"{faces.SET_ASIDE_SURFACE}{s}" for s in named]
             if refusal:
                 read = adapters.Read(module, read.sha256, False, rejection=refusal)
             i = len(results)

@@ -644,7 +644,7 @@
       "properties": {
         "contradiction_id": {"type": "string", "pattern": "^c[0-9]{1,4}$"},
         "topic": {"enum": ["dentition_stage", "age", "identity", "laterality", "tooth_presence", "date", "tooth_numbering",
-                           "face_state"]},
+                           "face_state", "face_surface"]},
         "sources": {
           "type": "array",
           "minItems": 1,
@@ -1029,9 +1029,10 @@
         "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
         "side": {"enum": ["agrees", "laterality_conflict", "laterality_not_cross_checked", "confirmed_by_clinician"]},
         "marks": {"type": "array", "items": {"enum": ["mirror_not_excluded"]}},
-        "identity": {"enum": ["consistent", "pair_inconsistent", "not_assessed", "confirmed_by_clinician"]},
-        "level": {"enum": ["geometric", "approximate", "semantic"],
-                  "description": "semantic: a registration that did not hold - it placed nothing; geometric only when every check passed, which the identity check of a face pair never does in v1"}
+        "identity": {"enum": ["pair_inconsistent", "not_assessed", "confirmed_by_clinician"],
+                     "description": "never consistent: the platform concludes from no fit whose teeth or whose face a scan shows (decision Д-112)"},
+        "level": {"enum": ["approximate", "semantic"],
+                  "description": "approximate: a registration that held; semantic: one that did not - it placed nothing. Never geometric in this version (decision Д-112)"}
       },
       "description": "dental-face's registration of a face scan with the upper jaw's scan or with another face scan, and what the platform found around it (observed), with its checks, outcomes and level (derived: faces.derive)"
     },
@@ -1090,6 +1091,11 @@
         },
         "level": {"enum": ["geometric", "approximate"]}
       },
+      "allOf": [
+        {"if": {"properties": {"method": {"enum": ["dental-face_teeth", "dental-face_region"]}}, "required": ["method"]},
+         "then": {"properties": {"level": {"const": "approximate"}}},
+         "description": "a face scan's edge is never geometric in this version (decision Д-112)"}
+      ],
       "description": "an edge of the graph: the module's rigid matrix as written, with its scale apart (observed); its level derived"
     },
     "frame": {
@@ -1183,12 +1189,21 @@
               "face_frames_ambiguous",
               "face_not_registered",
               "scan_not_placed",
-              "face_inputs_failed"
+              "face_inputs_failed",
+              "face_state_failed",
+              "face_region_failed",
+              "face_fit_failed"
             ]
           }
         },
         "scale": {"enum": ["verified", "declared", "unverified", "mismatch"], "description": "of a face scan's link: its frame's scale"}
       },
+      "allOf": [
+        {"if": {"properties": {"link_id": {"pattern": "^face:"}}, "required": ["link_id"]},
+         "then": {"properties": {"level": {"enum": ["approximate", "semantic"]},
+                                 "identity": {"enum": ["pair_inconsistent", "not_assessed", "confirmed_by_clinician"]}}},
+         "description": "a face scan's link is approximate at best and its pair never consistent by the platform in this version (decision Д-112)"}
+      ],
       "description": "the link of a dataset to the avatar (derived; brief 5.3)"
     },
     "tooth_map_entry": {

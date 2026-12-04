@@ -418,7 +418,7 @@ def _face_limits(doc: dict, links_read: bool) -> tuple[list[str], set, bool, str
     (`scale=unverified`, `scale=mismatch`); for the scan itself (`links_read` false) a surface the case does not hold
     or the platform did not take (`surface=missing`, `surface=<problem>`) and a frame that is not defined - with no
     surface taken at all, nothing is shown (`data_missing`); for the merge with the teeth (`links_read`) each scan's
-    link: placed short of the geometric level `level=`, not placed `link=` with its reasons - with no face scan
+    link: placed - approximately, always (Д-112) - `level=`, not placed `link=` with its reasons - with no face scan
     placed, the first of these that holds: `contradiction_unresolved`, `awaiting_clinician` (a pair waits for the
     clinician or is stopped by its inconsistency or its side), else `data_missing`."""
     frames = {f["study_key"]: f for f in doc["frames"] if f["kind"] == "face_scan"}
@@ -449,8 +449,7 @@ def _face_limits(doc: dict, links_read: bool) -> tuple[list[str], set, bool, str
             continue
         shown += 1
         levels.add(link["level"])
-        if link["level"] != "geometric":
-            codes.append(f"face={key}:level={link['level']}")
+        codes.append(f"face={key}:level={link['level']}")       # approximate, always (Д-112): said with the output
         if f["scale"] != "verified":
             codes.append(f"face={key}:scale={f['scale']}")
             unscaled = True

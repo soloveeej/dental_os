@@ -74,9 +74,22 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   registration file that contradicts itself is refused; ten pending face parameters (none set). The runs on the
   working tree before the commits of the fixes: the package suite 787 passed (every combination with it),
   dental-face 157, the viewer's tests 27 (16 in headless Chrome), the repository tests 98; `breakages_phase4.py`
-  holds 199 (texts found; the earlier scripts' texts found too). **Not yet done at these commits: the re-check of
-  the fixes by another separate agent, the final runs in fresh copies with every breakage script, the gate
-  record.**
+  holds 199 (texts found; the earlier scripts' texts found too). **02.12-05.12: the re-check of the fixes** by
+  another separate agent (its own copy of `c0e79da`): 13 of the 17 fixed, 4 partly (R4-02, R4-03, R4-05, R4-16),
+  one new major finding (RC4-01: a head exported in centimetres, declared in millimetres, read «mm, verified» for
+  its other states and after any stop of its pair) and ten minor ones (RC4-02…RC4-11), no path to a geometric face
+  edge or a «consistent» face pair - each reproduced and fixed, decisions Д-126…Д-137: the scale is its surface's,
+  shared by the surfaces of one unit, and no stop raises it; a pair of two face scans is one pair either way round,
+  stopped as a whole; a check that failed stops its pair and dental-face is asked again; one surface in two
+  studies is a contradiction; dental-face's engineering ratio waives no question (an eleventh pending parameter,
+  `face_mirror_max_cost_ratio`); the adapter refuses a cost the fit's numbers do not give and an id that could
+  spell a date; dental-face 0.1.0.dev1 imports one scan once and under one patient, reads its tables as written
+  and leaves nothing when refused (Д-128, Д-129; ЗК-22, ЗК-23 to the other modules, not sent); the guard refuses
+  archives and a face surface touched by hand (Д-136); the source of the region checked against PubMed (Д-130).
+  The runs on the working tree before the commits of these fixes: the package suite 801 passed without the slowest test, then the face and adapter tests 264 and that test (every combination) 1 after the last fix, dental-face 253
+  with the anchor contract (numeric warnings as errors), the viewer's tests 27 (16 in headless Chrome), the repository tests
+  124; `breakages_phase4.py` holds 286 (texts found; phase 3's moved with the code). **Not yet done at these
+  commits: the final runs in fresh copies with every breakage script, the gate record.**
 
 ## What exists
 
@@ -118,23 +131,24 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   its store's key): where the clinic keeps keys. Until then the chains show an edit or a cut, not a whole rewrite.
 - The numbers [PARAM] of phase 2 (`src/dentalcase/params.yaml`): none is set (no source, brief rule 4); until the
   clinician's confirmations of phase 3 or a set bound, nothing is merged.
-- Contract change requests to the modules: ЗК-01…ЗК-21 (`docs/phase0/step0a-report.md`, section 3;
-  `docs/decisions.md` for ЗК-17…ЗК-21). None is sent yet: they go to the modules' own chats (Р-8).
+- Contract change requests to the modules: ЗК-01…ЗК-23 (`docs/phase0/step0a-report.md`, section 3;
+  `docs/decisions.md` for ЗК-17…ЗК-23). None is sent yet: they go to the modules' own chats (Р-8).
 
 ## Next step
 
-Phase 4, the end of step 5 of `docs/phase4.md` ("Order of work"): the re-check of the review's fixes by another
-separate agent and its fixes, the final runs in fresh copies of the last commit (the package suites, the viewer,
-the repository tests, every breakage script - each N of N), the gate record `docs/gates/phase-4.md`, the Project
-notes. Then phase 5 (the lenses: a specification before code for each; no thresholds of their own).
-For the user to decide, none of it blocking (`docs/decisions.md`, Д-112…Д-117): whether a face link may ever be
-geometric (it needs a tooth-by-tooth comparison no module gives today); who may declare a scanner's calibration
-(now the clinician alone) and in which units (now millimetres alone); the largest share of a face that is still
-«лоб і глабела» and the other nine face parameters, each with its source; the comparison of every module's
+Phase 4, the end of step 5 of `docs/phase4.md` ("Order of work"): the final runs in fresh copies of the last
+commit (the package suites, the viewer, the repository tests, every breakage script - each N of N), the gate record
+`docs/gates/phase-4.md`, the Project notes. Then phase 5 (the lenses: a specification before code for each; no
+thresholds of their own).
+For the user to decide, none of it blocking (`docs/decisions.md`, Д-112…Д-117, Д-133, Д-135): whether a face link
+may ever be geometric (it needs a tooth-by-tooth comparison no module gives today); who may declare a scanner's
+calibration (now the clinician alone) and in which units (now millimetres alone); the largest share of a face that
+is still «лоб і глабела», the floor of a fit's stability (a forehead's is 0.037 on the synthetic head), the bound on
+the mirror's cost ratio and the other eight face parameters, each with its source; the comparison of every module's
 pseudonym with the case's (phase 7).
 Open beside it: the formative check of phase 3 with the user at the workstation (`docs/gates/phase-3.md`, "The
 formative check"; deferred by the user's instruction of 01.12, Д-87) - each of its findings becomes a decision and a
-fix, and glossary 0.5.0 is approved after it. Still open with the module chats: ЗК-01…ЗК-21, none sent (ЗК-18: a
+fix, and glossary 0.5.0 is approved after it. Still open with the module chats: ЗК-01…ЗК-23, none sent (ЗК-22: refuse an ID table whose first line is not its header; ЗК-23: append a row on a line of its own; ЗК-18: a
 dental-ct command that checks a phantom record without analysing the volume; ЗК-19: an STL scan's document as dental-ct
 can read it; ЗК-20: tell a tooth missing from one out of a partial field of view; ЗК-21: dental-ct's section images
 from `analyze`, or a slice export, for the CBCT's 2D view). dental-seg needs model weights to run `predict` (none are

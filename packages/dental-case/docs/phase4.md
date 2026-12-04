@@ -141,40 +141,47 @@ A registration with the teeth (`face_to_scan`), in order:
 
 | Check | Passed when | Otherwise |
 | --- | --- | --- |
-| `face_inputs` | the surface it names is the study's accepted face scan **and the case holds that surface as dental-face wrote it**; the scan mesh it names is the one the visit's upper-jaw dental-seg document was made of, in millimetres, not withheld | failed - and the pair is not placed, whatever is answered (Д-119) |
-| `face_state` | the face scan's state is `retractor`, by every accepted result of that surface | failed; two results that say different states - failed with `states_disagree`, and a contradiction (Д-116) |
-| `face_scale` | the factor is within `face_scale_tolerance` of 1 | failed (`scale_mismatch`); the parameter unset - not assessed |
-| `face_mirror` | `given_fits_better` | `mirrored_copy_fits_better` - failed with `laterality_conflict`; `undetermined` - failed with `mirror_not_excluded` |
-| `face_fit` | the fit converged; the residual's median and p95 within `face_teeth_fit_median_mm`, `face_teeth_fit_p95_mm`; the share of the near points it used and its stability at least `face_fit_min_used_fraction`, `face_fit_min_stability` (as built, Д-107) | failed; any of the four unset, the scan's units not millimetres, **or a residual's bound not below the band dental-face counted its points within** (such a bound cannot fail: Д-121) - not assessed |
+| `face_inputs` | the surface it names is the study's accepted face scan, **held by the case as dental-face wrote it and by no other study** (Д-134); the scan mesh it names is the one the visit's upper-jaw dental-seg document was made of, in millimetres, not withheld | failed - and the pair is stopped (`face_inputs_failed`), whatever is answered (Д-119, Д-133) |
+| `face_state` | the face scan's state is `retractor`, by every accepted result of that surface | failed - the pair is stopped (`face_state_failed`: Д-133); two results that say different states - failed with `states_disagree`, and a contradiction (Д-116) |
+| `face_scale` | the factor is within `face_scale_tolerance` of 1 | failed (`scale_mismatch`: said, stops nothing); the parameter unset - not assessed |
+| `face_mirror` | `given_fits_better` **and the cost of the scan as given at most `face_mirror_max_cost_ratio` of the mirrored copy's** (the platform's own bound: Д-135) | `mirrored_copy_fits_better` - failed with `laterality_conflict`; `undetermined`, or a ratio above the bound - failed with `mirror_not_excluded`; the bound unset or a cost not given - not assessed: the clinician is asked |
+| `face_fit` | the fit converged; the residual's median and p95 within `face_teeth_fit_median_mm`, `face_teeth_fit_p95_mm`; the share of the near points it used and its stability at least `face_fit_min_used_fraction`, `face_fit_min_stability` (as built, Д-107) | failed - the pair inconsistent where the residual or the used share is beyond its bound, else stopped (`face_fit_failed`: Д-133); any of the four unset, the scan's units not millimetres, **or a residual's bound not below the band dental-face counted its points within** (such a bound cannot fail: Д-121) - not assessed |
 | `face_identity` | **never** (Д-112): the platform compares no teeth of a face scan with the scan's | a residual or a used share beyond its bound - failed (`pair_inconsistent`); anything else - not assessed (`teeth_not_compared`), for the clinician |
 | `time` | both studies dated, the gap within `face_scan_max_gap_days` | failed; undated, a date withheld or unset - not assessed |
 
 Between states (`face_to_face`): `face_inputs` (both surfaces are their studies' accepted scans, both held by the
-case), `face_region` (the region is named, with its source, **and the share of the fixed scan's area that the marks
-cover is at most `face_region_max_share`** - unset, not assessed: Д-115), `face_scale` (both scans' own scales
-verified: the fit is rigid, dental-face estimates no scale between two face scans - Д-108), `face_mirror`, `face_fit`
+case and each by one study; the region's count of the fixed surface's triangles is the fixed scan's own - Д-135),
+`face_region` (the region is named, with its source, **and the share of the fixed scan's area that the marks cover
+is at most `face_region_max_share`** - unset, not assessed: Д-115), `face_scale` (both scans' own scales verified:
+the fit is rigid, dental-face estimates no scale between two face scans - Д-108), `face_mirror`, `face_fit`
 (`face_states_fit_*` and the two floors; read only where the fixed scan's units are millimetres), `time`
 (`face_states_max_gap_days`), and `face_identity` - never assessed by the platform: it draws no conclusion on who a
 person is from the shape of a face (brief 10: «облич … для ідентифікації не використовуємо»); the clinician confirms.
+A failed `face_inputs`, `face_region` or `face_fit` stops the pair whatever is answered (Д-133); a registration each
+way between the same two scans is one pair (Д-132).
 
 - Every parameter is `pending` without a value (no source: brief, rule 4): with the shipped parameters each of these
-  checks is «не оцінено», no face scan's scale is verified by teeth, and nothing is geometric. The tests set theirs.
-  There are ten (the tenth, the region's share, after the review).
-- **No face scan is at the geometric level in v1** (Д-112, extending Д-100): the level of an edge is `geometric`
-  when every check passed, and the identity check of a face pair never does - the platform never concludes from a
-  fit whose data these are. An edge is `approximate`; of a registration that did not hold there is none, and its
-  level is `semantic` (Д-120).
-- The side of a pair: `agrees` only when the mirror check passed (no sign of mirroring found - never a verified
-  side); `laterality_conflict` on a mirrored copy that fits better, which is also a contradiction - of dental-face's
+  checks is «не оцінено», no face scan's scale is verified by teeth, every side waits for the clinician, and
+  nothing is geometric. The tests set theirs. There are eleven (the tenth, the region's share, after the review; the
+  eleventh, the bound on the mirror's cost ratio, after its re-check: Д-135).
+- **No face scan is at the geometric level in v1** (Д-112, extending Д-100): the identity check of a face pair
+  never passes - the platform never concludes from a fit whose data these are - and the level of a registration
+  that held is `approximate`, stated in the code and held by the document's format, not left to follow from the
+  checks (Д-126). Of a registration that did not hold there is no edge, and its level is `semantic` (Д-120). What
+  the checks decide: a scan's scale, an inconsistency, the side, and the words on the screen.
+- The side of a pair: `agrees` only when the mirror check passed - dental-face found its mirrored copy fitting
+  worse, by the platform's own bound (Д-135); no sign of mirroring found, never a verified side;
+  `laterality_conflict` on a mirrored copy that fits better, which is also a contradiction - of dental-face's
   own results, the scan visit named in its codes (Д-116): it withholds the link of the two studies and nothing of the
   teeth; the clinician decides which file is not used; else `laterality_not_cross_checked`, with the mark
   `mirror_not_excluded`. The scan's own side is weighed on the link: a face link's side and identity are the worst
   of its path, the scan's jaw included (as built, Д-107).
 - The link of a face study: its path to the patient frame through the upper scan (and, for another state, through
   the retractor scan first), at the worst level of the path - approximate at best; stopped - semantic, no path -
-  when the inputs of a pair of the path do not hold, the pair is inconsistent, its sides conflict, a contradiction
-  withholds it, it waits for the clinician (the identity not assessed - of every face pair, until confirmed - or the
-  side not cross-checked) or the scan's own link is stopped. Only the registrations that held are weighed (Д-120).
+  when a check of a pair of the path failed (its inputs, the state, the region, the fit: Д-133), the pair is
+  inconsistent, its sides conflict, a contradiction withholds it (one that names any registration of the pair:
+  Д-132), it waits for the clinician (the identity not assessed - of every face pair, until confirmed - or the side
+  not cross-checked) or the scan's own link is stopped. Only the registrations that held are weighed (Д-120).
   The clinician's decisions `pair_identity` and `pair_side` are taken for a face pair as for a scan's (the review
   layer's subject names the two studies); a confirmation never makes a link geometric.
 - A cycle through a face frame is composed with each edge's scale and measured at the points of a frame of the loop
@@ -182,23 +189,30 @@ person is from the shape of a face (brief 10: «облич … для ідент
   no point of the data's own: not assessed. It is measured and shown and **not weighed**: a cycle lowers its edges
   only when every one of them is geometric by its own checks, which a face edge never is - a face scan added to a
   case never takes the level of a scan's own registration (Д-118, correcting Д-109).
-- The scale of a face study (Д-113, correcting Д-108). What the teeth say is read only from a registration that
-  held, whose inputs and state passed and whose pair is not stopped. `mismatch` when one of those contradicts
-  millimetres, whatever was declared; `verified` by the teeth when its scale and fit checks passed and **the
-  clinician confirmed the pair** as this patient's; else, with a calibration a clinician declared: `verified` when
-  none of those registrations leaves it unconfirmed, `declared` («масштаб заявлено — зубами не підтверджено») when
-  one does; else `unverified`. The frame's units are millimetres only where it is verified.
+- The scale of a face study (Д-113, correcting Д-108; Д-131 after the re-check) is its surface's. What the teeth
+  say is read only from a registration that held, whose inputs and state passed and whose pair is not stopped as a
+  whole. Surfaces a registration of two face scans holds together are of one unit. `mismatch` when the teeth
+  contradict millimetres for any surface of the unit, whatever was declared; `verified` by the teeth when its scale
+  and fit checks passed and **the clinician confirmed the pair** as this patient's; else, with a calibration a
+  clinician declared (in results nothing withholds): `verified` when no surface of the unit is left unconfirmed,
+  `declared` («масштаб заявлено — зубами не підтверджено») when one is - by any registration that is no usable
+  confirmation, a stopped pair's and one the clinician set aside included: **stopping never raises a scale**; else
+  `unverified`. The frame's units are millimetres only where it is verified.
 
 ## 5. The capability rows, the queue, the screens
 
 - «Обличчя в 3D» is available when the case holds an accepted face scan; «Обличчя, зведене із зубами» when a
-  registration with the teeth is in the case and its pair is not stopped - with the notice «наближено — не для
-  вимірів» unless geometric, and «масштаб не перевірено» while the scale is.
+  registration with the teeth is in the case and its pair is not stopped - always with the notice «наближено — не
+  для вимірів» (no face scan is geometric: Д-112, Д-126), and with «масштаб не перевірено» while the scale is.
 - The queue: a retractor scan beside upper-jaw scans with no registration that held (`dentalface register-teeth`),
-  a scan of another state tied to no face scan (`dentalface register-states`), a cause of an inconsistent pair, and
+  a scan of another state tied to no face scan (`dentalface register-states`) - each request naming what
+  dental-face said of the attempts that did not hold: its reason, and its verdict where a mirrored copy fitted
+  (Д-127) -, a cause of an inconsistent pair, and
   a pair's identity and side - asked only where the answer places a scan (as built, Д-106), never on a pair whose
-  inputs do not hold (Д-119), and of the registrations that held alone (Д-120); a contradiction of two results'
-  states (Д-116). A surface without its result is an intake question, not a queue item. A face study is asked only
+  inputs do not hold (Д-119), a check of its own stops (Д-133) or the clinician stopped, and of the registrations
+  that held alone (Д-120); dental-face is asked again for a pair a check stops, the request naming the check; a
+  contradiction of two results' states, or of one surface in two studies (Д-116, Д-134). A surface without its
+  result is an intake question, not a queue item. A face study is asked only
   for its day (Д-101); the mandible's state is its own all the same - `unknown` until declared (Д-124).
 - The page and the viewer show the face study with its state, its scale, its quality facts and advice, the list of
   what the module does not assess, the registration's values and the platform's checks.
@@ -223,6 +237,9 @@ teeth of dental-ct's phantom scan under a known similarity.
 | the right head, registered | the transform within the test's bound of the known one at known points; the scale factor within the test's tolerance; every check of the geometry passed - and the identity not assessed, the link approximate, the scale verified only once the clinician confirms the pair (Д-112, Д-113) |
 | a head exported at another scale (×1.05; in centimetres) | `face_scale` failed (`scale_mismatch`), the scale `mismatch`, no millimetres |
 | the same in centimetres with a calibration declared | `declared` with the tolerance unset, `mismatch` with it set - never millimetres (Д-113) |
+| the same, all three states declared and registered as usual; then each stop of the retractor scan's pair (after the re-check) | the three `declared` / `mismatch` alike (one unit); after a side that disagrees, a cause named, the registration set aside, or the surface said to be another state - `declared` or `unverified`, never millimetres (Д-131) |
+| a registration of two face scans whose region or fit fails its bound (after the re-check) | the pair stopped (`face_region_failed`, `face_fit_failed`), nothing asked, dental-face asked again (Д-133) |
+| one surface in two studies, in either order (after the re-check) | a contradiction (`face_surface`, or `face_state` when the two say different states), both results withheld, the registration's inputs failed (Д-134) |
 | no reference of scale at all | `scale_unverified`: display only |
 | a mirrored head | `face_mirror` failed with `laterality_conflict`, the link stopped, a contradiction of dental-face's own results; no output of the teeth changes (Д-116) |
 | the teeth of another anatomy the control can see - a scan of another arch form, 1.10 times wider (Д-111) | `face_fit` and `face_scale` failed with the test bounds, `pair_inconsistent`; the head's scale is not read from that pair; with the shipped ones the pair waits for the clinician |
@@ -335,6 +352,8 @@ confirmed before anything was changed; none was set aside. What each was and whe
 | R4-16 | a registration file that contradicts itself was taken; what the fit was made with was dropped; a bound above the band could not fail | Д-121 |
 | R4-17 (nit) | a registration that did not hold shown as an approximate layer; `face-2090-12` as a study id; a citation's pages not confirmed | Д-120, Д-114, Д-125 |
 | noted beside them | the mandible's state of a face study said «не застосовно» against brief 5.3 | Д-124 |
+| found by the first run of the fixes' own breakages | two rules no case reaches any more (a face link above its scan's level; a cycle lowering a face registration), and an untested path of the scene and the viewer for a geometric face scan drawn in place; the anchor of a patient whose anchor row is gone held by no test | Д-126; the tests added |
+| found by the re-check's own breakages | a declaration one of a surface's two results gives; the basis of a pair that holds only an attempt; an attempt whose mirrored copy fitted; a face test of the cycles that could not show an edge kept (the phantom's upper jaw is never geometric) | the tests added; Д-127 |
 
 The re-check of these fixes by another separate agent, the final runs and the breakages are in
 `docs/gates/phase-4.md`.

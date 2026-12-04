@@ -105,6 +105,16 @@ params:
       the region check to pass. dental-face takes any marks as the region they are named - spheres drawn ten times
       too large cover the whole face and register all the same - and reports the share (measured on the synthetic
       head: 0.08 for the forehead and glabella as marked there). What share is still that region needs a source"
+  face_mirror_max_cost_ratio:
+    status: pending
+    value: null
+    unit: ratio
+    source: null
+    used_by: "a face scan's registration: dental-face fits the scan as given and its mirrored copy and reports the
+      cost of each. The side is cross-checked only when the cost as given is at most this share of the mirrored
+      copy's; unset, the check is not assessed and the clinician is asked for the side of every face pair.
+      dental-face's own ratio for its verdict (0.8, an engineering number tried on a synthetic head) raises a
+      conflict when the mirrored copy fits better, and waives nothing"
   face_scan_max_gap_days:
     status: pending
     value: null

@@ -49,11 +49,11 @@ PHASE2 = {"scan_cbct_crown_fit_median_mm": 0.5, "scan_cbct_crown_fit_p95_mm": 1.
 FACE = {"face_scale_tolerance": 0.01, "face_teeth_fit_median_mm": 0.1, "face_teeth_fit_p95_mm": 0.3,
         "face_states_fit_median_mm": 0.15, "face_states_fit_p95_mm": 0.5, "face_fit_min_used_fraction": 0.95,
         "face_fit_min_stability": 0.2, "face_region_max_share": 0.2, "face_scan_max_gap_days": 30,
-        "face_states_max_gap_days": 30}
+        "face_states_max_gap_days": 30, "face_mirror_max_cost_ratio": 0.8}
 FACE_TEST = P.Params.for_test(**PHASE2, **FACE)
 # and with a floor a forehead's fit clears (measured on the synthetic head: its stability is 0.01-0.1)
 FACE_SLIDING = P.Params.for_test(**PHASE2, **{**FACE, "face_fit_min_stability": 0.005})
-VERSION = 6                 # of this file's heads: a kept folder of another version is made anew
+VERSION = 7                 # of this file's heads: a kept folder of another version is made anew
 
 
 def sha(path: Path) -> str:
@@ -92,10 +92,11 @@ def _make(scans: Path, out: Path) -> None:
              "--noise", NOISE, *extra)
         _run("register-teeth", d / "retractor", "--scan", mesh, "--pairs", d / "pairs_teeth.json", "--out",
              d / "teeth")
-    right = out / "right"
-    for state in ("rest", "smile"):
-        _run("register-states", right / state, right / "retractor", "--region", right / "region.json", "--pairs",
-             right / f"pairs_{state}.json", "--out", right / f"to_retractor_{state}")
+    right, cm = out / "right", out / "cm"
+    for head in (right, cm):            # the centimetre head too: its three states are of one unit (RC4-01)
+        for state in ("rest", "smile"):
+            _run("register-states", head / state, head / "retractor", "--region", head / "region.json", "--pairs",
+                 head / f"pairs_{state}.json", "--out", head / f"to_retractor_{state}")
     # the right head with the scan of another arch form: the picked pairs of the right scan, bound to that file
     _run("register-teeth", right / "retractor", "--scan", wide, "--pairs",
          _rebound(right / "pairs_teeth.json", right / "pairs_wide.json", fixed_sha256=sha(wide)), "--out",
@@ -109,12 +110,13 @@ def _make(scans: Path, out: Path) -> None:
     # the right head with the right scan as the two files are - nothing aligned them: the fit does not hold
     _run("register-teeth", right / "retractor", "--scan", mesh, "--already-aligned", "--out", right / "teeth_unaligned")
     # the same three exported files imported once more, the scanner's passport calibration declared
-    declared = out / "declared"
+    # ... and the centimetre head's, declared all the same: a declaration the teeth contradict ten to one (R4-02)
     raw = {"retractor": "retractor.obj", "rest": "rest.ply", "smile": "smile.stl"}
-    for state in STATES:
-        _run("import", right / "raw" / raw[state], "--state", state, "--source", "face_scanner", "--case-id",
-             made["patient"], "--study-id", f"face-{state}", "--synthetic", "--calibration-declared-by",
-             "clinician:clin-01", "--declared-unit", "mm", "--out", declared / state)
+    for head, into in ((right, out / "declared"), (cm, out / "cm_declared")):
+        for state in STATES:
+            _run("import", head / "raw" / raw[state], "--state", state, "--source", "face_scanner", "--case-id",
+                 made["patient"], "--study-id", f"face-{state}", "--synthetic", "--calibration-declared-by",
+                 "clinician:clin-01", "--declared-unit", "mm", "--out", into / state)
     (out / "made_by.json").write_text(json.dumps({
         "version": VERSION, "scans_script_sha256": made["script_sha256"],
         "dentalface_sha256": _package_sha256()}), encoding="utf-8")
@@ -175,7 +177,8 @@ def add_faces(case_dir: Path, root: Path, heads: Path, head: str = "right", stat
         (inbox / state).mkdir(parents=True)
         for name in ("face_scan.json", "face.ply"):
             shutil.copyfile(src / name, inbox / state / name)
-    for name, path in registration_files(heads, "right" if head == "declared" else head, registrations).items():
+    for name, path in registration_files(heads, {"declared": "right", "cm_declared": "cm"}.get(head, head),
+                                         registrations).items():
         (inbox / "registrations").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, inbox / "registrations" / f"{name}.json")
     rep = manifest.report(case_dir)

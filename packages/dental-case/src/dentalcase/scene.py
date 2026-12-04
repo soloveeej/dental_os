@@ -20,14 +20,17 @@ airway (pharynx), restorations (crown, bridge, implant).
 Phase 4 (decision Д-99; brief 5.3): the face scans.
 
 - `placed`: each face scan whose link reaches the drawn CBCT's frame, with the similarity that takes its surface
-  there (the edges of its path composed, each scale applied) and its link's level. A geometric one is a layer as the
-  others; an approximate one - with the shipped parameters, every one - is drawn only when the clinician turns it
-  on, semi-transparent, with «наближено — не для вимірів» on the screen while it is on and the section off; nothing
-  of the choice is kept. A face scan whose link is semantic is never drawn in place.
+  there (the edges of its path composed, each scale applied) and its link's level - approximate, always: no face
+  scan is at the geometric level in this version (Д-112), so none is drawn with the scene. A placed one is drawn
+  only when the clinician turns it on, semi-transparent, with «наближено — не для вимірів» on the screen while it
+  is on and the section off; nothing of the choice is kept. A face scan whose link is semantic is never drawn in
+  place.
 - `alone`: every face scan whose surface the platform takes can be looked at by itself, in its own frame («власна
   система скану — не суміщено»): its axes are the scanner's, so no side is marked and nothing is measured. A face
   study that is offered neither way says why among the studies not drawn: its surface is not in the case or was
-  not taken (`face_surface_not_held`), or its frame is not one surface's.
+  not taken (`face_surface_not_held`), the study holds more than one surface, so its frame is no one surface's
+  and none of them is shown (`face_frames_ambiguous`), or an unresolved contradiction withholds its result - as it
+  withholds a CBCT's analysis from the scene (`face_result_withheld`).
 - On a chosen day a face scan is offered in place only if it is that day's scan of its state.
 - An intraoral scan's own mesh is no file for display (a raw export; dental-seg writes no surface of it): a scan's
   jaw with an approximate link stays listed, not drawn (a limit of this phase).
@@ -79,6 +82,7 @@ def _faces(doc: dict, drawn_key: str | None, day: int | None, params) -> tuple[l
     frames = {f["frame_id"]: f for f in doc["frames"]}
     links = {x["link_id"]: x for x in doc["links"]}
     of_day = {x["study_key"] for x in registration.layers_on(doc, day, params)} if day is not None else None
+    held = registration.withheld_results(doc)
     placed, alone, not_of_day = [], [], set()
     for s in doc["studies"]:
         if s["modality"] != "face_scan":
@@ -88,6 +92,8 @@ def _faces(doc: dict, drawn_key: str | None, day: int | None, params) -> tuple[l
         view = next((v for v in doc["views"] if v["study_key"] == key and v["role"] == "surface"
                      and v["structure"] == "face" and v["accepted"]), None)
         if frame is None or frame["state"] != "defined" or view is None:
+            continue
+        if view["result_id"] in held:           # withheld by an unresolved contradiction: nothing of it is shown
             continue
         base = {"study_key": key, "view_id": view["view_id"], "sha256": view["sha256"],
                 "result_id": view["result_id"], "face_scan_state": s["face_scan_state"], "scale": frame["scale"]}
@@ -147,12 +153,18 @@ def scene(doc: dict, day: int | None, params, faces: bool = True) -> dict:
     placed, alone, face_not_of_day = _faces(doc, drawn_key if drawn else None, day, params) if faces else (
         [], [], set())
     offered = {a["study_key"] for a in alone}
-    on_request = {p["study_key"] for p in placed if p["level"] != "geometric"}
-    in_place = {p["study_key"] for p in placed if p["level"] == "geometric"}
+    several = {f["frame_id"].split(":", 1)[1] for f in doc["frames"]
+               if f["frame_id"].startswith("face:") and f["state"] == "ambiguous"}
+    withheld = registration.withheld_results(doc)
+    # a face scan result an unresolved contradiction withholds - whether or not its surface is held: the
+    # contradiction is what the clinician resolves first (one surface in two studies is held by one of them: Д-134)
+    face_withheld = {r["study_key"] for r in doc["module_results"] if r["accepted"] and r["kind"] == "face_scan"
+                     and r["result_id"] in withheld}
+    on_request = {p["study_key"] for p in placed}       # approximate, every one (Д-112): none is drawn with the scene
     not_drawn = []
     for s in doc["studies"]:
         key = s["study_key"]
-        if (key == drawn_key and drawn) or key in in_place:
+        if key == drawn_key and drawn:
             continue
         own = [x for x in doc["links"] if x["study_key"] == key]
         why = ["shown_on_request"] if key in on_request else (
@@ -160,8 +172,10 @@ def scene(doc: dict, day: int | None, params, faces: bool = True) -> dict:
         if s["modality"] == "face_scan" and not faces:
             why = ["face_not_shown_to_this_role"]
         elif s["modality"] == "face_scan" and key not in offered:
-            # nothing of it can be shown, alone or in place: said, never a study listed without a word (R4-09)
-            why = ["face_surface_not_held"]
+            # nothing of it can be shown, alone or in place: said, never a study listed without a word (R4-09) -
+            # and said as it is: a study of several surfaces holds them, it is its frame that is no one surface's
+            why = ["face_frames_ambiguous"] if key in several else (
+                ["face_result_withheld"] if key in face_withheld else ["face_surface_not_held"])
         if key == frame_key and day is not None and chosen != frame_key:
             why = ["not_the_layer_of_the_day"] + day_codes
         elif key == frame_key and analysis is None:

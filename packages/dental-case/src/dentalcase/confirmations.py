@@ -226,35 +226,69 @@ def _face_items(doc: dict, applied: set, links: dict) -> list[dict]:
     command - then the platform's, pair by pair, as a scan's."""
     out = []
     frames = {f["frame_id"]: f for f in doc["frames"]}
-    # a registration that did not hold is no registration: dental-face is asked for one again
+    # a registration that did not hold is no registration, and neither is one a failed check of its own stops (its
+    # region, its state, its fit: Д-133) - nothing anybody answers places a scan by it: dental-face is asked again
     held = [g for g in doc["face_registrations"] if g["module_values"]["registered"]]
+    sound = [g for g in held if not faces.check_stops(g["checks"])]
     upper_scans = sorted(f["study_key"] for f in doc["frames"] if f["kind"] == "scan" and f.get("jaw") == "upper"
                          and f["state"] == "defined")
     face_studies = [s for s in doc["studies"] if s["modality"] == "face_scan"
                     and frames.get(f"face:{s['study_key']}", {}).get("state") == "defined"]
     retractors = [s["study_key"] for s in face_studies if s["face_scan_state"] == "retractor"]
+
+    ended = {pair for pair, kinds in review.pair_decisions(doc).items()
+             if any(d["answer"] in review.STOPS for d in kinds.values())}
+
+    def attempts(key: str, kind: str) -> tuple[list[str], list[str]]:
+        """(codes, result ids) of the registrations of this scan that did not hold: what dental-face said of each -
+        its reason, and its verdict where a mirrored copy fitted while the file as given lay nowhere near. Such an
+        attempt weighs nothing on a pair (it placed nothing: R4-10) and is no contradiction of its own, but the
+        person asked to register again sees the module's words: a file that keeps failing may be a mirror image."""
+        codes, ids = [], []
+        for g in doc["face_registrations"]:
+            mv = g["module_values"]
+            if g["kind"] != kind or key not in (g["face_study"], g["with_study"]):
+                continue
+            if mv["registered"]:                # it held, and a check of its own stops it: named with that check
+                stops = faces.check_stops(g["checks"])
+                if stops:
+                    ids.append(g["result_id"])
+                    codes += [f"registration={g['face_registration_id']}:{stop}" for stop in stops]
+                continue
+            ids.append(g["result_id"])
+            codes.append(f"attempt={g['face_registration_id']}:reason={mv['reason']}")
+            if mv["mirror"]["verdict"] == "mirrored_copy_fits_better":
+                codes.append(f"attempt={g['face_registration_id']}:mirror=mirrored_copy_fits_better")
+        return codes, ids
+
     for s in face_studies:
         key, state = s["study_key"], s["face_scan_state"]
         ev = sorted(r["result_id"] for r in faces.face_scans(doc["module_results"]) if r["study_key"] == key)
-        if state == "retractor" and upper_scans and not any(g["kind"] == "face_to_scan" and g["face_study"] == key
-                                                            for g in held):
+        # a study the clinician stopped this scan's pair with (a cause named, a side that disagrees) is not offered
+        # to register it with again (the re-check of phase 4: «another patient's» was said, and the queue went on
+        # asking for the same two files)
+        scans = [k for k in upper_scans if ("face", key, k) not in ended]
+        if state == "retractor" and scans and not any(g["kind"] == "face_to_scan" and g["face_study"] == key
+                                                      for g in sound):
+            tried, tried_ids = attempts(key, "face_to_scan")
             out.append(_item("dental-face", "face_teeth_registration_missing", study_key=key,
-                             codes=[f"scan={k}" for k in upper_scans],
-                             tool=MODULE_TOOLS["face_teeth_registration_missing"], evidence=ev))
-        others = [k for k in retractors if k != key]
+                             codes=[f"scan={k}" for k in scans] + tried,
+                             tool=MODULE_TOOLS["face_teeth_registration_missing"], evidence=ev + tried_ids))
+        others = [k for k in retractors if k != key and ("face", *sorted((key, k))) not in ended]
         # a scan of another state reaches the teeth through a retractor scan: asked while it is tied to no face scan
         # either way
-        tied = any(g["kind"] == "face_to_face" and key in (g["face_study"], g["with_study"]) for g in held)
+        tied = any(g["kind"] == "face_to_face" and key in (g["face_study"], g["with_study"]) for g in sound)
         if state in ("rest", "smile") and others and not tied:
+            tried, tried_ids = attempts(key, "face_to_face")
             out.append(_item("dental-face", "face_states_registration_missing", study_key=key,
-                             codes=[f"face_scan={k}" for k in others],
-                             tool=MODULE_TOOLS["face_states_registration_missing"], evidence=ev))
+                             codes=[f"face_scan={k}" for k in others] + tried,
+                             tool=MODULE_TOOLS["face_states_registration_missing"], evidence=ev + tried_ids))
     # a pair is its registrations that held: one that did not register is no evidence either way (it is asked for
     # again above, and weighs nothing on a pair another registration places - R4-10)
     pairs: dict = {}
     for g in held:
-        if g["with_study"] is not None:
-            pairs.setdefault((g["face_study"], g["with_study"]), []).append(g)
+        if g["with_study"] is not None:         # of two face scans the pair is the two studies, either way round
+            pairs.setdefault(faces.pair_studies(g), []).append(g)
     for (face_study, with_study), regs in pairs.items():
         subject = {"face_study": face_study, "with_study": with_study}
         ev = [g["result_id"] for g in regs] + [k for g in regs for k in g["pairing"].values() if k]
@@ -268,9 +302,10 @@ def _face_items(doc: dict, applied: set, links: dict) -> list[dict]:
                              decision={"kind": "pair_identity", "subject": subject}, evidence=ev))
         # a confirmation is asked where it places a scan: the pair has an edge, nothing stops it for good, its other
         # end is placed and the scan itself is not (Д-57; a pair behind a jaw that waits is asked once the jaw is in).
-        # A pair whose inputs do not hold is stopped whatever is answered: nothing is asked on it (R4-09)
+        # A pair that a failed check of its own stops is stopped whatever is answered: nothing is asked on it (R4-09;
+        # Д-133)
         stopped = any(faces.stopped(doc, g, g["identity"], g["side"]) for g in regs) \
-            or any(ch["check"] == "face_inputs" and ch["state"] == "failed" for g in regs for ch in g["checks"])
+            or any(faces.check_stops(g["checks"]) for g in regs)
         placed = {k: bool((links.get(k) or {}).get("path")) for k in (
             f"face:{face_study}", f"face:{with_study}", f"scan:{with_study}:upper")}
         here = placed[f"face:{face_study}"]

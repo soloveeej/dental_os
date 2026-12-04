@@ -285,8 +285,15 @@ def _review_problems(doc: dict) -> list[str]:
     for r in doc["module_results"]:
         rej = r["rejection"] or {}
         if rej.get("code") == "rejected_by_clinician":
-            if r["sha256"] not in not_used or rej.get("codes") != [f"decision={not_used[r['sha256']]}"]:
+            codes = rej.get("codes") or []
+            if r["sha256"] not in not_used or codes[:1] != [f"decision={not_used[r['sha256']]}"]:
                 out.append(f"result {r['result_id']}: refused as rejected by the clinician without that decision")
+            # after the decision, only a dental-face registration's: its kind, then the one or two face surfaces it
+            # named (the builder's; Д-131)
+            rest = codes[1:]
+            if rest and (r["module"] != "dental-face" or rest[0] != faces.SET_ASIDE or not 2 <= len(rest) <= 3
+                         or not all(faces.SET_ASIDE_RE.match(c) for c in rest[1:])):
+                out.append(f"result {r['result_id']}: a result set aside with codes the builder does not give")
         elif r["accepted"] and r["sha256"] in not_used:
             out.append(f"result {r['result_id']}: the clinician decided it is not used, and it is accepted")
     return out

@@ -728,9 +728,7 @@ def derive(doc: dict, params) -> dict:
         d["teeth"] = [{"state": "not_registered" if why else "placed", "reasons": why, "marks": marks,
                        "level": "semantic" if why else ("approximate" if capped else d["level"])}
                       for why, marks, capped in d.pop("tooth_reasons")]
-    for reg, d in zip(doc["face_registrations"], face["registrations"]):
-        if reg["transform_id"] in levels:
-            d["level"] = FR.worst([d["level"], levels[reg["transform_id"]]])
+    # a face registration is approximate at best (faces.LEVEL, Д-112): no cycle has anything of it to lower
     return {"registrations": regs, "face_registrations": face["registrations"], "transform_levels": levels,
             "cycles": cyc, "frames": frame_register(doc, face["scales"]),
             "links": links(doc, levels, by_reg, by_face, face["scales"]), "tooth_map": tooth_map(doc, by_reg),

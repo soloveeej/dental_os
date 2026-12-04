@@ -155,7 +155,7 @@ M = [
   '        if v["accepted"] != (v["problem"] is None) or (v["problem"] is not None', '        if False and (v["problem"] is not None',
   VIEWS),
  ("parser: a result refused as the clinician's without that decision held", "case.py",
-  '            if r["sha256"] not in not_used or rej.get("codes") != [f"decision={not_used[r[\'sha256\']]}"]:',
+  '            if r["sha256"] not in not_used or codes[:1] != [f"decision={not_used[r[\'sha256\']]}"]:',
   '            if False:', REV),
  ("parser: a result the clinician does not use held as accepted", "case.py",
   '        elif r["accepted"] and r["sha256"] in not_used:', '        elif False:', REV),
@@ -368,8 +368,10 @@ M = [
   '    frame_key = by[0].split(":", 1)[1] if state == "defined" else None',
   '    frame_key = by[0].split(":", 1)[1] if by else None', SCENE),
  ("scene: a study not drawn left out of the list", "scene.py",
-  '        if (key == drawn_key and drawn) or key in in_place:\n            continue',
-  '        if (key != drawn_key or drawn) or key in in_place:\n            continue', SCENE),
+  '        if key == drawn_key and drawn:\n'
+  '            continue',
+  '        if key != drawn_key or drawn:\n'
+  '            continue', SCENE),
  ("scene: the canal not marked", "scene.py",
   '        marks.append({"mark": "canal_on_slices_only"', '        (lambda m: None)({"mark": "canal_on_slices_only"', SCENE),
  ("scene: the day's reason not given", "scene.py",
@@ -523,16 +525,15 @@ M = [
  ("page: the patient seen from behind", "apps/patient-viewer/web/viewer.js",
   'add(new Vector3(0, -1.9 * size, 0.15 * size));', 'add(new Vector3(0, 1.9 * size, 0.15 * size));', BROWSER),
  ("page: more surfaces drawn than the scene lists", "apps/patient-viewer/web/viewer.js",
-  'layer.surfaces.map((s) =>\n        api(', 'layer.surfaces.concat(layer.surfaces.slice(0, 1)).map((s) =>\n        api(',
-  BROWSER),
+  '    const fetched = await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>',
+  '    const fetched = await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.concat(layer.surfaces.slice(0, 1)).map((s) =>', BROWSER),
  ("page: a surface asked for by its view id alone", "apps/patient-viewer/web/viewer.js",
   '      api(`/api/views/${s.view_id}/${s.sha256}`).then(', '      api(`/api/views/${s.view_id}`).then(', BROWSER),
  ("page: a partial scene drawn", "apps/patient-viewer/web/viewer.js",
-  '      Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>\n'
-  '        api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf }))))),',
-  '      Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>\n'
-  '        api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf }), () => null))))'
-  '.then((xs) => xs.filter(Boolean)),', BROWSER),
+  '    const fetched = await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>\n'
+  '      api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf })))));',
+  '    const fetched = (await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>\n'
+  '      api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf }), () => null))))).filter(Boolean);', BROWSER),
  ("page: the scene drawn mirrored", "apps/patient-viewer/web/viewer.js",
   '      group.name = layer.layer;', '      group.name = layer.layer;\n      group.scale.x = -1;', BROWSER),
  ("page: the case not shown again after a refusal", "apps/patient-viewer/web/viewer.js",

@@ -90,7 +90,8 @@ NOTICES = ("not_validated_notice", "automated_result_notice", "research_mode", "
            "approximate_link", "limits_not_validated", "scale_unverified")
 CONTRADICTION_TOPICS = ("dentition_stage", "age", "identity", "laterality", "tooth_presence", "date",
                         "tooth_numbering",
-                        "face_state")       # two results of one face surface that say different states (phase 4)
+                        "face_state",       # two results of one face surface that say different states (phase 4)
+                        "face_surface")     # one face surface that two studies hold (Д-134)
 WITHHOLDS = ("numbers", "result", "date", "link")   # what an unresolved contradiction withholds (date: the study's
                                                     # place in time, never its results; link: the registration of two
                                                     # studies, never their own results)
@@ -121,8 +122,11 @@ LINK_REASONS = ("semantic_in_v1", "not_implemented_in_this_version", "no_registr
                 "no_analysis",
                 # of a face study (phase 4): two surfaces in one study; no registration that reaches a scan's upper
                 # jaw; registered only with a scan whose own jaw is not placed; a registration whose inputs do not
-                # hold (a surface not in the case, the scan's document withheld or not in millimetres)
-                "face_frames_ambiguous", "face_not_registered", "scan_not_placed", "face_inputs_failed")
+                # hold (a surface not in the case, the scan's document withheld or not in millimetres); a
+                # registration that another failed check of its own stops - the state of the scan placed on the
+                # teeth, the region between two states, the fit (Д-133)
+                "face_frames_ambiguous", "face_not_registered", "scan_not_placed", "face_inputs_failed",
+                "face_state_failed", "face_region_failed", "face_fit_failed")
 LINK_SIDES = ("confirmed", "not_confirmed") + SIDE_STATES
 FRAME_KINDS = ("study", "scan", "canonical_arch", "patient", "named_system", "face_scan")
 FRAME_STATES = ("defined", "not_defined", "ambiguous", "not_available", "not_settled")

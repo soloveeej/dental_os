@@ -639,6 +639,7 @@ FACE_FIT_NUMBERS = ("used_fraction", "residual_median", "residual_p95", "residua
 FACE_SCALE_SPAN = 1.0e4
 FACE_SHIFT_SPAN = 1.0e9
 FACE_ROUNDING = 2.0e-6          # dental-face writes its numbers to six decimals: what a comparison of two allows
+FACE_ID_DIGITS = re.compile(r"[0-9]+")   # the runs of digits of a dental-face id (its scan.identifier_like)
 
 
 def _number(v, where: str) -> float:
@@ -669,6 +670,11 @@ def _face(doc: dict) -> _Out:
     o.set("module_version", module["version"])
     case_id = ref(doc["case_id"], "case_id")
     study = doc["study_id"] if kind == "face_scan" else doc["moving"]["study_id"]
+    # dental-face's own rule for its ids - one number, of at most three digits (Д-114) - held here too, on a file
+    # edited by hand (the re-check of phase 4: `face-2090-12` was taken, a year and a month)
+    runs = FACE_ID_DIGITS.findall(str(study))
+    if len(runs) > 1 or any(len(r) > 3 for r in runs):
+        raise Refused("identifier_suspect", "study_id")
     o.set("subject", {"pseudonym": case_id, "study_ref": ref(study, "study_id")})
     o.set("synthetic", doc["synthetic"])
     o.set("source_review_status", None, "not_provided_by_module", fmt)     # the module has no review of its own
@@ -812,6 +818,13 @@ def _face_contradicts_itself(g: dict, registered: bool) -> str | None:
         return "fit.residual"                   # the points used lie within the band: none is farther than it
     if any(c is not None and c > fit["band_final"] + e for c in (a, b)):
         return "mirror.cost"                    # a cost counts no point farther than the band
+    # the cost of the copy as given is its fit's own (dental-face's fit.py): the root of the mean, over the near
+    # points, of their squared distances each cut at the final band - the points used lie within it, the others
+    # count as at it. So it is fixed by three numbers of the same file (the re-check of phase 4: the two costs
+    # swapped, or the given one lowered, turned a conflict of sides into an agreement)
+    used, rms, band = fit["points_used"] / fit["near_points"], fit["residual_rms"], fit["band_final"]
+    if abs(a * a - (used * rms * rms + (1.0 - used) * band * band)) > 2 * e * (a + rms + band) + 3 * e * e:
+        return "mirror.cost_given"
     return None
 
 
