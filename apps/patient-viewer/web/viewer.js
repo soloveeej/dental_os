@@ -25,8 +25,10 @@ const LAYER_STYLE = {
   sinuses: { color: 0x7fa7d6, opacity: 0.45, metalness: 0.0, roughness: 0.7 },
   airway: { color: 0x8fd3d0, opacity: 0.35, metalness: 0.0, roughness: 0.7 },
   restorations: { color: 0xc9b26b, opacity: 1.0, metalness: 0.4, roughness: 0.4 },
-  face: { color: 0xd9c7b8, opacity: 0.55, metalness: 0.0, roughness: 0.9 },
 };
+// A face scan is no layer of the scene: its link is approximate at best in this version (the platform's decision
+// Д-112), so it is drawn only on request (APPROXIMATE_OPACITY) or alone, in its own frame.
+const FACE_STYLE = { color: 0xd9c7b8, metalness: 0.0, roughness: 0.9 };
 const APPROXIMATE_OPACITY = 0.4;          // an approximate layer is always semi-transparent (brief 5.3): no control
 const ANSWERS = {
   pair_identity: ["same_patient", "another_patient", "mirrored_file", "anatomy_changed"],
@@ -247,13 +249,6 @@ function renderLeft() {
       layers.append(el("div", { class: "layer" }, box,
         el("span", { text: `${t("layer_" + layer.layer)} (${layer.surfaces.length})` }), range));
     }
-    // a face scan whose link is geometric is a layer as the others, with its bounds' mark (brief 5.5)
-    for (const p of sc.placed.filter((x) => x.level === "geometric")) {
-      const st = layerState("face");
-      const box = el("input", { type: "checkbox", checked: st.visible, "aria-label": t("layer_face") });
-      box.addEventListener("change", () => setLayer("face", box.checked, st.opacity));
-      layers.append(el("div", {}, box, " ", faceWords(p), tag(t("limits_not_validated"), "warn")));
-    }
   } else {
     layers.append(el("div", { class: "muted", text: t("viewer_schema") }));
   }
@@ -273,8 +268,7 @@ function renderLeft() {
 function renderApproximate() {
   const box = $("approx");
   const sc = state.scene;
-  const offered = !state.alone && !view.failed && sc.state === "patient_frame"
-    ? sc.placed.filter((p) => p.level !== "geometric") : [];
+  const offered = !state.alone && !view.failed && sc.state === "patient_frame" ? sc.placed : [];
   box.replaceChildren();
   if (!offered.length) { box.append(el("div", { class: "muted", text: t("page_none") })); return; }
   for (const p of offered) {
@@ -690,7 +684,7 @@ function faceGeometry(buf) {
 // A face scan's mesh: in place by the similarity the server composed (row-major, the scale in it), or alone in its
 // own frame (no matrix).
 function faceMesh(buf, matrix, opacity) {
-  const style = LAYER_STYLE.face;
+  const style = FACE_STYLE;
   const material = new MeshStandardMaterial({ color: style.color, metalness: style.metalness, roughness: style.roughness,
     side: DoubleSide, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
   const mesh = new Mesh(faceGeometry(buf), material);
@@ -788,12 +782,10 @@ async function drawScene() {
   delete document.body.dataset.sides;
   if (sc.state !== "patient_frame") { view.drawn = key; return true; }
   const loader = new STLLoader();
-  const geometric = sc.placed.filter((p) => p.level === "geometric");
   try {
-    const [fetched, faces] = await Promise.all([
-      Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>
-        api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf }))))),
-      Promise.all(geometric.map((p) => api(`/api/views/${p.view_id}/${p.sha256}`).then((buf) => ({ p, buf }))))]);
+    // the scene's own surfaces only: no face scan is drawn with it (each is asked for when its layer is turned on)
+    const fetched = await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>
+      api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf })))));
     if (gen !== view.gen) return false;
     for (const layer of sc.layers) {
       const group = new Group();
@@ -810,12 +802,6 @@ async function drawScene() {
       view.groups[layer].add(mesh);
       view.meshes.push(mesh);
     }
-    for (const { p, buf } of faces) {          // a face scan with a geometric link: a layer as the others
-      const mesh = faceMesh(buf, p.matrix, layerState("face").opacity);
-      mesh.visible = layerState("face").visible;
-      view.faces[p.study_key] = mesh;
-      view.scene.add(mesh);
-    }
   } catch (e) {
     if (gen !== view.gen) return false;
     clearScene();
@@ -829,7 +815,6 @@ async function drawScene() {
   view.scene.updateMatrixWorld(true);      // the box and the sides measured as the scene is drawn, groups and all
   view.box = new Box3();
   for (const m of view.meshes) view.box.expandByObject(m);
-  for (const m of Object.values(view.faces)) view.box.expandByObject(m);    // a face drawn in place is a layer too
   fitCamera();
   applySection();
   applyCaption();
@@ -863,7 +848,7 @@ async function toggleApproximate(p, on) {
   renderLeft();
 }
 
-const approximateOn = () => state.scene.placed.filter((p) => p.level !== "geometric" && view.approx[p.study_key]);
+const approximateOn = () => state.scene.placed.filter((p) => view.approx[p.study_key]);
 
 // What stands on the screen with the data (brief 5.3, 8): «наближено — не для вимірів» while an approximate layer is
 // on, «власна система скану — не суміщено» for a scan shown alone, «масштаб не перевірено» with either when so.
@@ -877,7 +862,6 @@ function applyCaption() {
   } else if (state.scene && state.scene.state === "patient_frame" && !view.failed) {
     shown = approximateOn();
     if (shown.length) words.push(t("approximate_not_for_measurement"));
-    shown = shown.concat(state.scene.placed.filter((p) => p.level === "geometric" && layerState("face").visible));
   }
   // a scale the teeth contradict is said as such; one a clinician declared and the teeth do not confirm, as such;
   // one without a reference, in the glossary's approved words - only a verified scale is millimetres
@@ -988,13 +972,6 @@ function setLayer(name, visible, opacity) {
 function applyLayer(name) {
   const st = layerState(name);
   if (view.groups[name]) view.groups[name].visible = st.visible;
-  if (name === "face") {           // the face scans drawn in place by a geometric link: shown or not, together
-    for (const p of state.scene.placed.filter((x) => x.level === "geometric")) {
-      if (view.faces[p.study_key]) view.faces[p.study_key].visible = st.visible;
-    }
-    applyCaption();
-    return;
-  }
   const m = view.materials[name];
   if (!m) return;
   m.opacity = st.opacity;
@@ -1025,8 +1002,7 @@ function applySection() {
     view.plane.constant = at;
   }
   for (const m of Object.values(view.materials)) { m.clippingPlanes = planes; m.needsUpdate = true; }
-  // a face scan drawn in place by a geometric link is cut as the other layers are; with an approximate one on, or a
-  // scan alone, there is no plane
+  // with an approximate layer on, or a scan alone, the section is off (no plane): a face scan is never cut
   for (const m of Object.values(view.faces)) { m.material.clippingPlanes = planes; m.material.needsUpdate = true; }
 }
 

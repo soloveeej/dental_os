@@ -99,7 +99,8 @@ def test_every_word_of_the_page_is_in_the_glossary():
         "mark_": ("canal_on_slices_only", "tmj") + vocab.REGISTRATION_MARKS,
         "scene_": ("not_the_layer_of_the_day", "no_dated_study_on_or_before_the_day", "studies_on_the_same_day",
                    "no_cbct_layer", "no_analysis_to_draw", "no_surface_written", "shown_on_request",
-                   "face_not_shown_to_this_role", "face_surface_not_held"),
+                   "face_not_shown_to_this_role", "face_surface_not_held", "face_frames_ambiguous",
+                   "face_result_withheld"),
         "view_": vocab.VIEW_ROLES, "view_problem_": vocab.VIEW_PROBLEMS, "quality_": vocab.QUALITY_CHECKS,
         # phase 4: a face scan's state, scale and pairs; the checks of its registrations among the others
         "face_state_": vocab.FACE_SCAN_STATES, "face_scale_": vocab.FACE_SCALE_STATES,
@@ -115,7 +116,8 @@ def test_every_code_the_scene_gives_for_a_study_not_drawn_has_its_words():
     of the page (`scene_<code>`). The day's own codes come from `registration.layers_on` and are held above."""
     src = Path(scene.__file__).read_text(encoding="utf-8")
     codes = set(re.findall(r'(?<![A-Za-z0-9_\])])\["([a-z_]+)"\]', src))          # a list of one code, not a subscript
-    assert codes == {"shown_on_request", "face_not_shown_to_this_role", "face_surface_not_held",
+    assert codes == {"shown_on_request", "face_not_shown_to_this_role", "face_surface_not_held", "face_frames_ambiguous",
+                     "face_result_withheld",
                      "not_the_layer_of_the_day", "no_surface_written", "no_analysis_to_draw", "no_cbct_layer"}
     assert sorted(c for c in codes if f"scene_{c}" not in _terms()) == []
 
