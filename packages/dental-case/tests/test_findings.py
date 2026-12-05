@@ -241,8 +241,9 @@ def test_a_dental_ct_verdicts_result_is_taken_only_while_it_is_enabled_and_as_wh
 def test_the_check_of_a_results_findings_names_what_the_case_could_not_hold():
     """`problems`, which the adapter runs before a case is built (the review of phase 5, R5-11): a quantity the
     contract does not name, another frame than the kind's, a tooth of another namespace, a code whose value could be a
-    date or a card, a number that is not finite, a finding the case's schema refuses - each named; the modules' own
-    findings none."""
+    date or a card, a number that is not finite, a text its contract does not take (the case's schema bounds it, the
+    screen of notes refuses it: the breakage run of phase 5), a finding the case's schema refuses - each named; the
+    modules' own findings none."""
     found = made("dental-ct", "cbct_analysis")
     assert FD.problems("dental-ct", "cbct_analysis", found) == []
     good = {k: v for k, v in one(found, "tooth:inclination_deg", fdi=11).items()}
@@ -253,6 +254,7 @@ def test_the_check_of_a_results_findings_names_what_the_case_could_not_hold():
                          ({"verdicts": [{"name": "x", "state": "enabled", "codes": ["seen=30.11.2026"], "values": {},
                                          "text": []}]}, "seen=30.11.2026"),
                          ({"value": float("inf")}, ": value"),
+                         ({"value": "seen_30_nov_2026"}, "value 'seen_30_nov_2026'"),
                          ({"entity": {**good["entity"], "fdi": 99}}, "")):
         said_now = FD.problems("dental-ct", "cbct_analysis", [{**copy.deepcopy(good), **change}])
         assert said_now and any(said in x for x in said_now), (change, said_now)

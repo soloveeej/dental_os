@@ -621,8 +621,8 @@ def problems(module: str, kind: str, findings: list[dict]) -> list[str]:
                 bad.append(f"{i}: {s!r}")
         if any(_screen(line) for v in f["verdicts"] for line in v["text"] if line != "redacted"):
             bad.append(f"{i}: words")
-        if isinstance(f["value"], float) and not math.isfinite(f["value"]):
-            bad.append(f"{i}: value")
-        elif not value_ok(module, kind, f["quantity"], f["value"]):
+        if not value_ok(module, kind, f["quantity"], f["value"]):
+            # a number that is not finite, or a text the platform does not take: a category the screen of notes
+            # refuses, a value its contract does not list (the breakage run of phase 5: one check, not two)
             bad.append(f"{i}: value {f['value']!r}")
     return bad
