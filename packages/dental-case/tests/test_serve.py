@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 import pytest
 
-from dentalcase import access_log, case, cli, confirmations, manifest, params as P, review, roles, serve
+from dentalcase import access_log, case, cli, confirmations, lenses, manifest, params as P, review, roles, serve
 
 from phantom_cases import CT, STUDY
 
@@ -119,6 +119,7 @@ def test_the_page_is_served_from_memory_with_its_security_policy_and_nothing_els
     (PAT, "/api/case", 403), (ADMIN, "/api/case", 403),
     (CLIN, "/api/logs", 403), (AUD, "/api/logs", 200), (ADMIN, "/api/logs", 200),
     (CLIN, "/api/queue", 200), (CLIN, "/api/scene", 200), (CLIN, "/api/session", 200), (CLIN, "/api/nothing", 404),
+    (CLIN, "/api/lenses", 200), (ASST, "/api/lenses", 200), (PAT, "/api/lenses", 403), (None, "/api/lenses", 401),
 ])
 def test_each_role_has_its_rights_and_no_more(running, actor, path, status):
     server, _ = running
@@ -150,6 +151,10 @@ def test_the_case_the_queue_and_the_scene_are_the_packages_own(running):
     assert call(server, "GET", "/api/scene?day=x", CLIN)[0] == 400
     session = js(call(server, "GET", "/api/session", ASST))
     assert session["may_decide"] is False and session["case_sha256"] == case.case_sha256(doc)
+    # the lenses on the case as stored (Д-142): the package's own view, computed on the request, never stored
+    got = js(call(server, "GET", "/api/lenses", CLIN))
+    assert got == {"case_version": doc["case_version"], "lenses": lenses.views(doc)}
+    assert case.load(case_dir / "case.json") == doc
 
 
 def test_a_surface_is_given_by_its_view_id_and_a_report_only_through_a_one_time_ticket(running):
@@ -425,6 +430,63 @@ def test_an_invalid_case_is_not_shown(running):
 # ------------------------------------------------------------------------------------------------ decisions
 def _evidence(server, actor, kind, subject):
     return call(server, "GET", f"/api/evidence?kind={kind}&subject={quote(json.dumps(subject))}", actor)
+
+
+def test_a_lens_entry_needs_the_lens_shown_first_and_its_evidence_is_the_lens(running):
+    """Phase 5 (Д-143, Д-146): the clinician's own entry on a lens's question is taken only after the lens was shown
+    to that person for that case version; its evidence is the lens, never the pairs' evidence route."""
+    server, case_dir = running
+    sha = js(call(server, "GET", "/api/session", CLIN))["case_sha256"]
+    subject = {"lens": "orthodontics", "question": "O-8"}
+    body = {"kind": "lens_entry", "subject": subject, "answer": "entry", "note": "the roots of 13 and 23",
+            "case_sha256": sha}
+    assert js(call(server, "POST", "/api/decisions", CLIN, body=body)) == {"error": "evidence_not_shown"}
+    assert _evidence(server, CLIN, "lens_entry", subject)[0] == 404
+    # the lenses' names, for the page's choice of a lens: nothing shown, so no evidence recorded (the review of phase 5)
+    names = js(call(server, "GET", "/api/lenses?ids=1", CLIN))
+    assert names["lenses"] == [{"lens": "orthodontics"}] and set(names) == {"case_version", "lenses"}
+    assert js(call(server, "POST", "/api/decisions", CLIN, body=body)) == {"error": "evidence_not_shown"}
+    js(call(server, "GET", "/api/lenses", ASST))                      # shown to another person: not to this one
+    assert js(call(server, "POST", "/api/decisions", CLIN, body=body)) == {"error": "evidence_not_shown"}
+    js(call(server, "GET", "/api/lenses", CLIN))
+    assert call(server, "POST", "/api/decisions", ASST, body=body)[0] == 403
+    out = js(call(server, "POST", "/api/decisions", CLIN, body=body))
+    after = case.load(case_dir / "case.json")
+    assert out["case_sha256"] == case.case_sha256(after)
+    items = lenses.view(after, "orthodontics")["problems"]["items"]
+    assert [(x["question"], x["note"], x["state"]) for x in items] == [("O-8", "the roots of 13 and 23", "applied")]
+    # a question no result rests on is offered no entry and takes none
+    js(call(server, "GET", "/api/lenses", CLIN))
+    o1 = {**body, "subject": {"lens": "orthodontics", "question": "O-1"}, "case_sha256": out["case_sha256"]}
+    assert js(call(server, "POST", "/api/decisions", CLIN, body=o1)) == {"error": "evidence_not_shown"}
+
+
+def test_a_lens_entry_whose_results_left_stays_revocable_and_takes_no_new_entry(running):
+    """The results a lens entry rests on may leave (a result the clinician sets aside): the entry goes stale and stays
+    in the draft list until revoked - revocable after the lens was shown, as a pair decision is; a new entry there is
+    refused, no result resting on it."""
+    server, case_dir = running
+    sha = js(call(server, "GET", "/api/session", CLIN))["case_sha256"]
+    subject = {"lens": "orthodontics", "question": "O-8"}
+    js(call(server, "GET", "/api/lenses", CLIN))
+    out = js(call(server, "POST", "/api/decisions", CLIN, body={"kind": "lens_entry", "subject": subject,
+                                                                  "answer": "entry", "note": "x", "case_sha256": sha}))
+    ct = next(r for r in case.load(case_dir / "case.json")["module_results"]
+              if r["accepted"] and r["kind"] == "cbct_analysis")
+    use = {"result_sha256": ct["sha256"]}
+    js(_evidence(server, CLIN, "result_use", use))
+    out = js(call(server, "POST", "/api/decisions", CLIN, body={"kind": "result_use", "subject": use,
+                                                                  "answer": "not_used", "note": "set aside",
+                                                                  "case_sha256": out["case_sha256"]}))
+    shown = js(call(server, "GET", "/api/lenses", CLIN))["lenses"][0]
+    o8 = next(x for x in shown["questions"] if x["id"] == "O-8")
+    assert not o8["results"] and [(x["question"], x["state"]) for x in shown["problems"]["items"]] == [("O-8", "stale")]
+    new = {"kind": "lens_entry", "subject": subject, "answer": "entry", "note": "y", "case_sha256": out["case_sha256"]}
+    assert js(call(server, "POST", "/api/decisions", CLIN, body=new)) == {"error": "subject_not_in_case"}
+    out = js(call(server, "POST", "/api/decisions", CLIN, body={**new, "answer": "revoked", "note": "results left"}))
+    after = case.load(case_dir / "case.json")
+    assert out["case_sha256"] == case.case_sha256(after)
+    assert lenses.view(after, "orthodontics")["problems"]["items"] == []
 
 
 def test_a_decision_needs_the_evidence_first_and_is_one_per_request(running):

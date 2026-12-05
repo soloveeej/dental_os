@@ -1,0 +1,92 @@
+# The findings contract (brief 5.5; phase 5, docs/phase5.md, section 1; decision Д-141): for each module result kind
+# that has findings, the frame its values are in and the quantities it gives - each a pattern of `quantity` (`*` one
+# part of it), the source in the module's own file, the lens questions it answers (docs/lenses/*.md). findings.py makes
+# them; tests/test_findings.py holds both to each other and to the modules' own fixtures. A row is added by the lens
+# that asks for it, with its test. A value is taken only where the module's own status says it gave one (ceph `ok`,
+# dental-seg `measured` or `estimated`, photo `determined`, MRI `assessed`; dental-ct: none it marks `not_assessed` on the
+# way to it, its `limited` marks said with it); otherwise it is null with that status. A row's `values` lists the values
+# its module's own code writes for that quantity (`values_source`), taken as written; any other value is a category of
+# lower-case letters, digits and `_`, or not taken (`value_not_taken`).
+version: 0.1.0
+kinds:
+  - module: dental-ceph
+    kind: ceph_analysis
+    frame: cephalogram
+    quantities:
+      - {pattern: "measurement:*", source: "measurements.<key>: value (where status is ok), unit, status, hidden_reason, group, uncertainty, norm", lens: [O-1, O-2, O-3]}
+      - {pattern: "rule:sagittal_class", source: "interpretation.rules.sagittal_class: enabled, result, note_uk; interpretation.z_threshold_confirmed", values: [class_I, class_II, class_III, conflict], values_source: "dental-ceph measure.py _sagittal_class: class_I, class_II, class_III, or the rule's `otherwise` (conflict by default)", lens: [O-1]}
+      - {pattern: "rule:vertical_type", source: "interpretation.rules.vertical_type: enabled, result (dental-ceph evaluates none yet), note_uk", lens: [O-2]}
+      - {pattern: "rule:incisors", source: "interpretation.rules.incisors: enabled, result (dental-ceph evaluates none yet), note_uk", lens: [O-3]}
+  - module: dental-ct
+    kind: cbct_analysis
+    frame: cbct
+    quantities:
+      - {pattern: "tooth:angulation_deg", source: "teeth.<fdi>.angulation_deg", lens: [O-8]}
+      - {pattern: "tooth:inclination_deg", source: "teeth.<fdi>.inclination_deg", lens: [O-8]}
+      - {pattern: "tooth:tilt_from_plane_normal_deg", source: "teeth.<fdi>.tilt_from_plane_normal_deg", lens: [O-8]}
+      - {pattern: "bone", source: "teeth.<fdi>.bone when the module gives none (null, its reasons in not_assessed)", lens: [O-9, O-10]}
+      - {pattern: "tooth:verdict:short_root", source: "teeth.<fdi>.verdicts.short_root and its result short_root", lens: [O-8]}
+      - {pattern: "tooth:verdict:bone_loss", source: "teeth.<fdi>.verdicts.bone_loss and its result bone_loss", lens: [O-9]}
+      - {pattern: "bone:verdict:thin_bone", source: "teeth.<fdi>.bone.verdicts.thin_bone and its result thin_bone (a list of thin sites: whether it holds any, with their count)", lens: [O-9]}
+      - {pattern: "bone_thickness_below_crest:*:*", source: "teeth.<fdi>.bone.thickness_below_crest.<level>.<side>", lens: [O-9]}
+      - {pattern: "bone_thickness_apical:*", source: "teeth.<fdi>.bone.thickness_apical.<side>", lens: [O-9]}
+      - {pattern: "dehiscence_fenestration:*:margin_below_cej_mm", source: "teeth.<fdi>.bone.dehiscence_fenestration.<side>.margin_below_cej_mm", lens: [O-10]}
+      - {pattern: "dehiscence_fenestration:*:below_interproximal_crest_mm", source: "teeth.<fdi>.bone.dehiscence_fenestration.<side>.below_interproximal_crest_mm", lens: [O-10]}
+      - {pattern: "dehiscence_fenestration:*:verdict:*", source: "teeth.<fdi>.bone.dehiscence_fenestration.<side>.verdicts.<name> and its result <name>", lens: [O-10]}
+      - {pattern: "eruption", source: "structures.eruption when the module gives none (its reasons)", lens: [O-11]}
+      - {pattern: "eruption:tip_below_plane_mm", source: "structures.eruption.<fdi>.tip_below_plane_mm", lens: [O-11]}
+      - {pattern: "eruption:verdict:status", source: "structures.eruption.<fdi>.verdicts.status and its result status (its words: carried as the verdict's lines)", lens: [O-11]}
+      - {pattern: "eruption:verdict:winter", source: "structures.eruption.<fdi>.verdicts.winter and its result winter", values: [vertical, mesioangular, horizontal, "inverted / bucco-lingual", distoangular], values_source: "dental-ct analysis/structures.py winter_class", lens: [O-11]}
+      - {pattern: "eruption:verdict:pell_gregory_depth", source: "structures.eruption.<fdi>.verdicts.pell_gregory_depth and its result pell_gregory_depth", values: [A, B, C], values_source: "dental-ct analysis/structures.py eruption_status", lens: [O-11]}
+      - {pattern: "transverse", source: "structures.transverse when the module gives none (its reasons)", lens: [O-12]}
+      - {pattern: "transverse:intermolar_crown_width_mm", source: "structures.transverse.<jaw>", lens: [O-12]}
+      - {pattern: "transverse:alveolar_width_furcation_mm", source: "structures.transverse.<jaw>", lens: [O-12]}
+      - {pattern: "transverse:alveolar_width_apical_mm", source: "structures.transverse.<jaw>", lens: [O-12]}
+      - {pattern: "transverse:molar_inclination_deg", source: "structures.transverse.<jaw>.inclination_deg.<fdi>", lens: [O-12]}
+      - {pattern: "transverse:upper_minus_lower_furcation_mm", source: "structures.transverse.upper_minus_lower_furcation_mm (both jaws given)", lens: [O-12]}
+      - {pattern: "transverse:upper_minus_lower_apical_mm", source: "structures.transverse.upper_minus_lower_apical_mm (both jaws given)", lens: [O-12]}
+      - {pattern: "airway", source: "structures.airway when the module gives none (its reasons, e.g. no_class:pharynx)", lens: [O-13]}
+      - {pattern: "airway:volume_cm3", source: "structures.airway", lens: [O-13]}
+      - {pattern: "airway:min_area_mm2", source: "structures.airway", lens: [O-13]}
+      - {pattern: "airway:length_mm", source: "structures.airway", lens: [O-13]}
+      - {pattern: "airway:min_area_level_vs_occlusal_plane_mm", source: "structures.airway", lens: [O-13]}
+      - {pattern: "airway:verdict:*", source: "structures.airway.verdicts.<name> and its result <name>", lens: [O-13]}
+      - {pattern: "inventory:missing", source: "inventory.missing[] (a tooth it says is missing)", lens: [O-16]}
+      - {pattern: "inventory:third_molar_absent", source: "inventory.third_molars_absent[]", lens: [O-16]}
+      - {pattern: "inventory:unnumbered_teeth_left", source: "inventory.unnumbered_teeth_left[] (a jaw's teeth left as one label: upper_teeth, lower_teeth)", lens: [O-16]}
+  - module: dental-seg
+    kind: scan_segmentation
+    frame: scan
+    quantities:
+      - {pattern: "tooth:mesiodistal_width_mm", source: "teeth[].mesiodistal_width_mm (a value where status is measured or estimated)", lens: [O-5]}
+      - {pattern: "tooth:crown_height_mm", source: "teeth[].crown_height_mm", lens: [O-5]}
+      - {pattern: "tooth:unnumbered", source: "teeth[] without fdi (a supernumerary tooth): nearest_fdi, supernumerary, code", lens: [O-16]}
+      - {pattern: "arch_width:*", source: "arch.widths.<name>", lens: [O-4]}
+      - {pattern: "arch:arch_curve", source: "arch.arch_curve (given or not)", lens: [O-4]}
+      - {pattern: "arch:dental_midline", source: "arch.dental_midline (given or not)", lens: [O-7]}
+      - {pattern: "arch:occlusal_plane_functional", source: "arch.occlusal_plane_functional (given or not)", lens: [O-4]}
+      - {pattern: "arch:occlusal_plane_anatomical", source: "arch.occlusal_plane_anatomical (given or not)", lens: [O-4]}
+      - {pattern: "occlusion", source: "occlusion (given or not); null_reasons.occlusion", lens: [O-6]}
+      - {pattern: "edentulous:state", source: "edentulous.state (none, partial, complete)", lens: [O-4, O-5, O-16]}
+  - module: dental-photo
+    kind: photo_analysis
+    frame: photo
+    quantities:
+      - {pattern: "parameter:*", source: "parameters[]: key, value (where status is determined), unit, value_ci95, status, reliability_class, laterality, value_source, fdi; flag as its verdict", lens: [O-7, O-14]}
+  - module: dental-tmj-mri
+    kind: tmj_findings
+    frame: mri
+    quantities:
+      - {pattern: "disc_closed:category", source: "joints[].disc_closed", lens: [O-15]}
+      - {pattern: "disc_closed:summary", source: "joints[].disc_closed", lens: [O-15]}
+      - {pattern: "disc_closed:position_detail", source: "joints[].disc_closed", lens: [O-15]}
+      - {pattern: "disc_open:reduction", source: "joints[].disc_open", lens: [O-15]}
+      - {pattern: "effusion:binary", source: "joints[].effusion", lens: [O-15]}
+      - {pattern: "effusion:rdc_tmd", source: "joints[].effusion", lens: [O-15]}
+      - {pattern: "effusion:larheim", source: "joints[].effusion", lens: [O-15]}
+      - {pattern: "osseous:djd_category", source: "joints[].osseous", lens: [O-15]}
+      - {pattern: "condyle_mobility:mobility", source: "joints[].condyle_mobility", lens: [O-15]}
+      - {pattern: "condyle_mobility:condyle_translation_mm", source: "joints[].condyle_mobility", lens: [O-15]}
+      - {pattern: "direction:sagittal_component", source: "joints[].direction", lens: [O-15]}
+      - {pattern: "direction:ml_component", source: "joints[].direction", lens: [O-15]}
+      - {pattern: "direction:extent", source: "joints[].direction", lens: [O-15]}

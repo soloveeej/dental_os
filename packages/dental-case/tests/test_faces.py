@@ -684,7 +684,7 @@ def test_no_face_scan_is_ever_at_the_geometric_level(fresh):
     assert {t["level"] for t in doc["transforms"] if t["method"].startswith("dental-face")} == {"approximate"}
     assert faces.LEVEL == "approximate"
     # nor can a document say otherwise: its format holds no geometric level and no «consistent» for a face scan -
-    # of a registration, of its edge, of its link (a case document 0.7.0 cannot carry one)
+    # of a registration, of its edge, of its link (the case document cannot carry one: its schema since 0.7.0)
     def refused(edit, where: str) -> bool:
         forged = copy.deepcopy(doc)
         edit(forged)

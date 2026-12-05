@@ -154,6 +154,7 @@ def problems(doc: Any, derived: bool = True, params=None) -> list[str]:
     out += registration.structure_problems(doc)
     out += _view_problems(doc, by_id)
     out += _review_problems(doc)
+    out += _finding_problems(doc)
     if derived and not out:
         out += derived_problems(doc, params)
     return out
@@ -296,6 +297,39 @@ def _review_problems(doc: dict) -> list[str]:
                 out.append(f"result {r['result_id']}: a result set aside with codes the builder does not give")
         elif r["accepted"] and r["sha256"] in not_used:
             out.append(f"result {r['result_id']}: the clinician decided it is not used, and it is accepted")
+    return out
+
+
+def _finding_problems(doc: dict) -> list[str]:
+    """The findings (Д-141): numbered in order; each of an accepted result whose kind has findings, in that module's
+    frame and namespace, of a quantity its contract names (`findings.yaml`), with a value the platform takes."""
+    from . import findings as FD
+
+    out = []
+    kinds = FD.families()
+    by_id = {r["result_id"]: r for r in doc["module_results"]}
+    for n, f in enumerate(doc["findings"]):
+        where = f"finding {f['finding_id']}"
+        if f["finding_id"] != f"f{n + 1}":
+            out.append(f"{where}: not numbered in order")
+        r = by_id.get(f["result_id"])
+        if r is None or not r["accepted"]:
+            out.append(f"{where}: of no accepted result")
+            continue
+        spec = kinds.get((r["module"], r["kind"]))
+        if spec is None:
+            out.append(f"{where}: a result whose kind has no findings")
+            continue
+        if f["frame"] != spec["frame"]:
+            out.append(f"{where}: not in its module's frame")
+        if f["entity"]["kind"] == "tooth" and f["entity"].get("namespace") != r["module"]:
+            out.append(f"{where}: a tooth outside its module's namespace")
+        if not FD.named(r["module"], r["kind"], f["quantity"]):
+            out.append(f"{where}: a quantity its module's contract does not name")
+        elif not FD.value_ok(r["module"], r["kind"], f["quantity"], f["value"]):
+            # a text the case's schema bounds but the platform never takes: a category of its own, or a value the
+            # contract lists for the quantity (Д-166)
+            out.append(f"{where}: a value its module's contract does not take")
     return out
 
 

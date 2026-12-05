@@ -1,0 +1,628 @@
+"""The finding record (brief 5.5; phase 5, `docs/phase5.md`, sections 1 and 8; decision Д-141).
+
+`extract(module, kind, doc)` gives the findings of one accepted module result: each value a lens asks for, **as the
+module gave it** - nothing measured, converted or judged here. A value the module did not give is a finding with
+`value: None` and the module's own reasons, never left out (PLT-H06). The quantities each module gives are the rows of
+`findings.yaml` (the contract); `tests/test_findings.py` holds the two to each other and to the modules' own examples.
+The adapter reads a result's findings with its file and refuses the file when `problems` finds any (a structure, a
+name, a state or a value the case document cannot hold): one odd file never stops the building of a case.
+
+A finding here is the module's part of the record: entity, quantity, value, unit, frame, its uncertainties each with
+its kind (a 95 % interval, a 95 % range, a spread of samples - never renamed into a probability), the module's own
+status of the value, its own verdicts on it (each with its state, its codes, its numbers and its words), and the
+module's own evidence of it (the key slice, the landmarks, the points used). What a module says is carried as codes
+`name=value` (`adapters.code`: ASCII, no date in digits, no run of five digits; then `_screen`: no date in words and no
+number grouped like a card's or a phone's - a value that fails is `redacted`), a value is a number, a truth value, a
+category of lower-case letters, digits and `_` that the screen of notes passes, or one of the values the contract lists
+for its quantity as the module's own code writes them (`class_I`, `A`); a module's words (a norm's source, its notes)
+as screened lines. A value or a unit the module did not give is `None` with its reasons under `_nulls` - the builder
+moves them to the document's `null_reasons` (PLT-CASE-02): `not_provided_by_module`, or `value_not_taken` where the
+module gave a value the case document cannot hold. The rest of brief 5.5 - the source (module, version,
+schema, sha256), the display status, mode, validation, review, the day, the link level - is the result's and its
+study's, joined by `result_id`, so it is never written twice.
+"""
+from __future__ import annotations
+
+import copy
+import math
+import re
+from functools import lru_cache
+from importlib import resources
+from typing import Any
+
+import yaml
+
+from .adapters import code, notice_lines, suspect
+
+CATEGORY = re.compile(r"[a-z][a-z0-9_]{0,40}")      # a module's category as the case document holds it
+LISTED = re.compile(r"[A-Za-z][A-Za-z0-9_ /-]{0,40}")   # the bound of a value the contract lists (the case schema's)
+# digits grouped like a card's or a phone's: three groups or more, nine digits or more (a code's `_` read as a space)
+_GROUPED_DIGITS = re.compile(r"(?<![\d.])\d{2,}(?:[ _-]\d{2,}){2,}(?![\d.])")
+
+
+def _screen(text: str) -> bool:
+    """Whether a module's code value or line of words could carry a date or a card or phone number (Д-169): a date in
+    digits or a run of five digits (`adapters.suspect`), a date in words, in Roman numerals or spaced
+    (`review.date_words`), digits grouped like a card's or a phone's. A hash is the module's own reference, and a
+    literature year or a measurement in its words is no date."""
+    from .review import date_words              # (review reads this module's lenses: imported when first used)
+
+    t = re.sub(r"[_:]", " ", text)
+    return suspect(t) or date_words(t) or any(len(re.sub(r"\D", "", m.group())) >= 9
+                                              for m in _GROUPED_DIGITS.finditer(t))
+
+
+def _screened_code(c: str) -> str:
+    name, _, value = c.partition("=")
+    return f"{name}=redacted" if _screen(value) else c
+
+
+def _lines(texts) -> list[str]:
+    """A module's words as the lines of a notice, each screened: a line that could carry a date or a number is
+    `redacted`."""
+    return ["redacted" if _screen(line) else line for line in notice_lines([t for t in texts if isinstance(t, str)])]
+
+
+class UnknownStatus(ValueError):
+    """A verdict state the platform does not know: it stops the intake of the result (brief 5.5), never guessed."""
+
+
+@lru_cache(maxsize=None)
+def contract() -> dict:
+    return yaml.safe_load(resources.files("dentalcase").joinpath("findings.yaml").read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=None)
+def families() -> dict:
+    """{(module, kind): {"frame": ..., "patterns": (...)}} of the contract."""
+    return {(k["module"], k["kind"]): {"frame": k["frame"], "patterns": tuple(q["pattern"] for q in k["quantities"])}
+            for k in contract()["kinds"]}
+
+
+@lru_cache(maxsize=None)
+def _listed_rows() -> dict:
+    """{(module, kind): ((pattern, values), ...)} of the contract's rows that list their values."""
+    return {(k["module"], k["kind"]): tuple((q["pattern"], tuple(q["values"])) for q in k["quantities"] if q.get("values"))
+            for k in contract()["kinds"]}
+
+
+def _matches(pattern: str, quantity: str) -> bool:
+    parts, pat = quantity.split(":"), pattern.split(":")
+    return len(pat) == len(parts) and all(a == "*" or a == b for a, b in zip(pat, parts))
+
+
+def listed(module: str, kind: str, quantity: str) -> tuple:
+    """The values the contract lists for a quantity, as the module's own code writes them (its source named in
+    `findings.yaml`): a value among them is taken as it is."""
+    return tuple(v for p, vs in _listed_rows().get((module, kind), ()) if _matches(p, quantity) for v in vs)
+
+
+def value_ok(module: str, kind: str, quantity: str, value: Any) -> bool:
+    """Whether the case document holds this value of a finding: a finite number, a truth value, a category that
+    passes the screen of notes, or one the contract lists for its quantity (the parser asks it of a stored document)."""
+    if isinstance(value, str):
+        return _value(value, listed(module, kind, quantity)) == value
+    return value is None or isinstance(value, bool) or _number(value) is not None
+
+
+def named(module: str, kind: str, quantity: str) -> bool:
+    """Whether the contract names `quantity` for that module's kind (`*` stands for one part between colons)."""
+    spec = families().get((module, kind))
+    if spec is None:
+        return False
+    parts = quantity.split(":")
+    return any(len(p.split(":")) == len(parts) and all(a == "*" or a == b for a, b in zip(p.split(":"), parts))
+               for p in spec["patterns"])
+
+
+def _number(v: Any) -> Any:
+    """A finite number as the module gives it, else None."""
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+
+def _value(v: Any, listed_values: tuple = ()) -> Any:
+    """A module's value as the case document may hold it: a finite number, a truth value, a category - lower-case
+    letters, digits and `_`, which the screen of notes passes (no date in words, no number that could be a phone or a
+    card) -, or a value the contract lists for its quantity, as written; anything else is no value, said by `_nulls`
+    (`value_not_taken`)."""
+    from .review import note_suspect             # (review reads this module's lenses: imported when first used)
+
+    if isinstance(v, bool) or v is None:
+        return v
+    if isinstance(v, (int, float)):
+        return _number(v)
+    if isinstance(v, str) and listed_values:     # a quantity whose values the contract lists: those alone
+        return v if v in listed_values and LISTED.fullmatch(v) else None
+    if isinstance(v, str) and CATEGORY.fullmatch(v) and not note_suspect(v.replace("_", " ")):
+        return v
+    return None
+
+
+def _f(entity: dict, quantity: str, value: Any, unit: str | None, frame: str, *, uncertainty: list | None = None,
+       status: list[str] | None = None, verdicts: list | None = None, why: list[str] | None = None,
+       evidence: list[str] | None = None, listed_values: tuple = ()) -> dict:
+    taken = _value(value, listed_values)
+    nulls = {}
+    if taken is None:
+        codes = list(why or [])
+        if value is not None:
+            # a value the module gave that the case document cannot hold as it is: the platform's refusal, never said
+            # as the module's (Д-173)
+            codes.append("value_not_taken")
+        nulls["value"] = {"reason": "value_not_taken" if value is not None else "not_provided_by_module",
+                          "codes": codes}
+    if unit is None:                     # a category, a verdict: no unit (a measured value's unit the module gives)
+        nulls["unit"] = {"reason": "not_applicable"}
+    return {"entity": entity, "quantity": quantity, "value": taken, "unit": unit, "frame": frame,
+            "uncertainty": (uncertainty or []) if taken is not None else [], "source_status": status or [],
+            "verdicts": verdicts or [], "evidence": evidence or [], "_nulls": nulls}
+
+
+def _interval(kind: str, pair: Any) -> list[dict]:
+    """A 95 % interval or range as the module gives it ([low, high]) - never renamed into a probability."""
+    if isinstance(pair, list) and len(pair) == 2 and all(_number(x) is not None for x in pair):
+        return [{"kind": kind, "low": pair[0], "high": pair[1]}]
+    return []
+
+
+def _verdict(name: str, state: str, codes: list[str] | None = None, values: dict | None = None,
+             text: list[str] | None = None) -> dict:
+    return {"name": name, "state": state, "codes": codes or [],
+            "values": {k: x for k, x in (values or {}).items() if _number(x) is not None}, "text": text or []}
+
+
+def _verdicts(table: Any) -> list[dict]:
+    """A module's own verdicts on a value: name, state, the parameters it waits for and its reasons, as codes."""
+    out = []
+    for name, v in sorted((table or {}).items()):
+        if isinstance(v, dict):
+            out.append(_verdict(code("verdict", name)[8:], code("state", v.get("status"))[6:],
+                                [code("param", p) for p in v.get("params") or []]
+                                + [code("reason", r) for r in v.get("reasons") or []]))
+    return out
+
+
+def _tooth(fdi: Any, namespace: str, **more) -> dict:
+    return {"kind": "tooth", "fdi": int(fdi), "namespace": namespace, **more}
+
+
+def _fdi_keys(table: Any) -> list[str]:
+    """The keys of a module's table by tooth that are tooth numbers (a table of marks beside them is no tooth)."""
+    return sorted((k for k in (table or {}) if isinstance(k, str) and k.isdigit()), key=int)
+
+
+# ------------------------------------------------------------------------------------------------- dental-ceph
+NORM_VALUES = ("z", "deviation", "threshold")
+NORM_RANGES = ("z_range", "z_ci95", "deviation_range")
+
+
+def _ceph(doc: dict) -> list[dict]:
+    out = []
+    for key, m in sorted(doc["measurements"].items()):
+        u = m.get("uncertainty") if isinstance(m.get("uncertainty"), dict) else {}
+        # its 95 % interval where its uncertainty holds; its 95 % range over the unknown side of a point of one
+        # contour (`single_contour.range95`: the module's own words for it are in its report)
+        sc = m.get("single_contour") if isinstance(m.get("single_contour"), dict) else {}
+        unc = (_interval("ci95", u.get("ci95")) if u.get("status") == "ok" else []) + \
+            _interval("range95", sc.get("range95"))
+        n = m["norm"]
+        # its numbers as numbers (a z of 0.6666666666666666 as a code would be screened as a possible card number);
+        # one it does not give is said by a code `name=null`; its source in its own words, screened as notices are
+        values = {k: n[k] for k in NORM_VALUES}
+        for k in NORM_RANGES:
+            pair = n.get(k)
+            if isinstance(pair, list) and len(pair) == 2:
+                values.update({f"{k}_low": pair[0], f"{k}_high": pair[1]})
+        norm = _verdict("norm", code("s", n["status"])[2:],
+                        [code("set", n.get("set")), code("selection", n["selection"]), code("verify", n.get("verify")),
+                         code("reason", n.get("reason")), code("threshold_confirmed", n["threshold_confirmed"])]
+                        + [code(k, None) for k in NORM_VALUES if _number(n[k]) is None],
+                        values, _lines([n.get("source"), n.get("population_uk"), n.get("note_uk")]))
+        # the population its norm is of, as the module writes it (its age band, whether the patient is inside it)
+        pop = n.get("population") if isinstance(n.get("population"), dict) else {}
+        population = [code(f"population.{k}", "_to_".join("null" if x is None else str(x) for x in v)
+                           if isinstance(v, list) else v) for k, v in sorted(pop.items())]
+        status = [code("status", m["status"]), code("group", m["group"]), code("uncertainty", u.get("status")),
+                  code("definition_verify", m.get("definition_verify"))] + \
+            [code("flag", f) for f in m.get("flags") or []] + population
+        why = [code("status", m["status"])] + ([code("hidden_reason", m["hidden_reason"])]
+                                               if m.get("hidden_reason") else [])
+        # a value only where the module's own status says it is shown (`ok`): a hidden, missing or degenerate one is
+        # no value, whatever the file holds beside it
+        value = m["value"] if m["status"] == "ok" else None
+        out.append(_f({"kind": "profile"}, f"measurement:{code('m', key)[2:]}", value, m["unit"], "cephalogram",
+                      uncertainty=unc, status=status, verdicts=[norm], why=why,
+                      evidence=[code("point", p) for p in m.get("points_used") or []]))
+    interp = doc.get("interpretation") or {}
+    for name, r in sorted((interp.get("rules") or {}).items()):
+        if not isinstance(r, dict):
+            continue
+        state = "enabled" if r.get("enabled") is True else "disabled"
+        # its result only while the rule is enabled (it gives none while it is off)
+        quantity = f"rule:{code('r', name)[2:]}"
+        out.append(_f({"kind": "profile"}, quantity, r.get("result") if state == "enabled"
+                      else None, None, "cephalogram", status=[code("enabled", r.get("enabled") is True)],
+                      verdicts=[_verdict(code("r", name)[2:], state,
+                                         [code("z_threshold_confirmed", interp.get("z_threshold_confirmed") is True)],
+                                         text=_lines([r.get("note_uk")]))],
+                      why=[code("rule", state)], listed_values=listed("dental-ceph", "ceph_analysis", quantity)))
+    return out
+
+
+# --------------------------------------------------------------------------------------------------- dental-ct
+CT_TOOTH_ANGLES = ("angulation_deg", "inclination_deg", "tilt_from_plane_normal_deg")
+CT_SIDES = ("buccal", "lingual")
+CT_JAWS = ("upper", "lower")
+CT_VERDICT_STATES = ("enabled", "disabled")      # its analysis/status.py: enabled only when every parameter is approved
+CT_TRANSVERSE = ("intermolar_crown_width_mm", "alveolar_width_furcation_mm", "alveolar_width_apical_mm")
+CT_TRANSVERSE_KEY = re.compile(r"(intermolar_crown_width|alveolar_width_[a-z]{1,20})_mm")
+CT_TRANSVERSE_DIFF = re.compile(r"upper_minus_lower_[a-z]{1,20}_mm")
+
+
+def _ct_marks(doc: dict, path: tuple) -> tuple[list[str], list[str]]:
+    """dental-ct's own marks on the way to a value (its `analysis/status.py`): an entity's `limited[<key>]` keeps the
+    value and says why, its `not_assessed[<key>]` nulls it and says why - the value's own entity's, any above it (a
+    tooth's whole `bone`), or the file's by the dotted path (`not_assessed["structures.eruption"]`). The limits as
+    codes `limited.<key>=<reason>`, the reasons it is not assessed as `<key>=<reason>`."""
+    lim: list[str] = []
+    na: list[str] = []
+    node: Any = doc
+    for i, key in enumerate(path):
+        k = str(key)
+        for table, out, prefix in (("limited", lim, "limited."), ("not_assessed", na, "")):
+            reasons = list(((node.get(table) or {}).get(k) or []) if isinstance(node, dict) else [])
+            if i > 0:
+                reasons += list((doc.get(table) or {}).get(".".join(str(x) for x in path[:i + 1])) or [])
+            out += [c for c in (code(prefix + k, r) for r in reasons) if c not in out]
+        node = node.get(k) if isinstance(node, dict) else None
+    return lim, na
+
+
+def _ct_at(doc: dict, path: tuple) -> Any:
+    node: Any = doc
+    for k in path:
+        node = node.get(str(k)) if isinstance(node, dict) else None
+    return node
+
+
+def _ct_f(doc: dict, path: tuple, entity: dict, quantity: str, unit: str | None, *, status: list[str] | None = None,
+          verdicts: list | None = None) -> dict:
+    """A dental-ct value at `path` of its file, with its own marks: a value it says is not assessed is none, whatever
+    the file holds there; a limited one keeps its value and says its limits."""
+    lim, na = _ct_marks(doc, path)
+    v = _ct_at(doc, path)
+    return _f(entity, quantity, None if na else v, unit, "cbct", status=(status or []) + lim, verdicts=verdicts,
+              why=na)
+
+
+def _ct_absent(doc: dict, path: tuple, entity: dict, quantity: str, status: list[str] | None = None,
+               unit: str | None = None, why: list[str] | None = None) -> dict:
+    """A part of the file dental-ct does not give (null, or not written): one finding without a value, with the
+    module's reasons where it says them - never left out (H06)."""
+    _, na = _ct_marks(doc, path)
+    return _f(entity, quantity, None, unit, "cbct", status=status, why=na + (why or []))
+
+
+def _ct_verdicts(doc: dict, path: tuple, entity: dict, prefix: str, status: list[str] | None = None) -> list[dict]:
+    """dental-ct's verdicts on a part (`verdicts: {name: {status, params, reasons}}` beside the result `name`): one
+    finding each. Its result is taken only while the verdict is enabled (dental-ct enables one only when every
+    parameter it rests on is approved); a list of results is said as whether it holds any, with their count; a table
+    of results is not taken (said so); a state the platform does not know stops the intake (brief 5.5)."""
+    node = _ct_at(doc, path)
+    if not isinstance(node, dict):
+        return []
+    lim, _ = _ct_marks(doc, path)
+    out = []
+    for v in _verdicts(node.get("verdicts")):
+        if v["state"] not in CT_VERDICT_STATES:
+            raise UnknownStatus(f"verdict {v['name']}: {v['state']}")
+        # not assessed (its own mark on the result, or above it): no result, whatever is there - as for any value
+        _, na = _ct_marks(doc, path + (v["name"],))
+        result, more = (node.get(v["name"]) if v["state"] == "enabled" and not na else None), []
+        quantity = f"{prefix}:verdict:{v['name']}"
+        values = listed("dental-ct", "cbct_analysis", quantity)
+        if isinstance(result, list):
+            result, more = bool(result), [code("result_items", len(node[v["name"]]))]
+        elif isinstance(result, dict):
+            # a table of results: no value the case document holds - the platform's refusal, said with what it is
+            # (Д-173), never as the module's silence
+            more = [code("result", "table")]
+        elif isinstance(result, str) and not values and not CATEGORY.fullmatch(result):
+            # a result its module gives in words (an eruption's status; the contract lists no values for it): it holds,
+            # its words carried as screened lines
+            v = dict(v, text=_lines([result]))
+            result, more = True, [code("result", "text")]
+        out.append(_f(entity, quantity, result, None, "cbct", status=(status or []) + lim + more,
+                      verdicts=[v], why=na + [code("verdict", v["state"])], listed_values=values))
+    return out
+
+
+def _ct(doc: dict) -> list[dict]:
+    out = []
+    for key in _fdi_keys(doc["teeth"]):
+        t = doc["teeth"][key]
+        if not isinstance(t, dict):
+            continue
+        tooth = _tooth(key, "dental-ct")
+        base = ("teeth", key)
+        # the tooth's number as the module holds it: limited or not assessed (its rule 3.6) - said with every value
+        number = [code("limited.numbering", r) for r in (t.get("limited") or {}).get("numbering") or []] + \
+            [code("not_assessed.numbering", r) for r in (t.get("not_assessed") or {}).get("numbering") or []]
+        for q in CT_TOOTH_ANGLES:
+            out.append(_ct_f(doc, base + (q,), tooth, f"tooth:{q}", "deg", status=number))
+        # the module's own verdicts on the tooth (short root, bone loss) and on its bone (thin bone), as they stand
+        out += _ct_verdicts(doc, base, tooth, "tooth", number)
+        bone = t.get("bone")
+        if not isinstance(bone, dict):
+            out.append(_ct_absent(doc, base + ("bone",), tooth, "bone", status=number))
+            continue
+        out += _ct_verdicts(doc, base + ("bone",), tooth, "bone", number)
+        for level, sides in sorted((bone.get("thickness_below_crest") or {}).items(), key=lambda kv: float(kv[0])):
+            for side in CT_SIDES:
+                v = (sides or {}).get(side) or {}
+                out.append(_ct_f(doc, base + ("bone", "thickness_below_crest", level, side, "thickness_mm"), tooth,
+                                 f"bone_thickness_below_crest:{level}:{side}", "mm",
+                                 status=number + [code("bone_present", v.get("bone_present"))]))
+        for side in CT_SIDES:
+            v = ((bone.get("thickness_apical") or {}).get(side)) or {}
+            out.append(_ct_f(doc, base + ("bone", "thickness_apical", side, "thickness_mm"), tooth,
+                             f"bone_thickness_apical:{side}", "mm",
+                             status=number + [code("bone_present", v.get("bone_present"))]))
+            for q in ("margin_below_cej_mm", "below_interproximal_crest_mm"):
+                out.append(_ct_f(doc, base + ("bone", "dehiscence_fenestration", side, q), tooth,
+                                 f"dehiscence_fenestration:{side}:{q}", "mm", status=number))
+            # the module's own verdicts on that side, each a finding of its own
+            out += _ct_verdicts(doc, base + ("bone", "dehiscence_fenestration", side), tooth,
+                                f"dehiscence_fenestration:{side}", number)
+    # its inventory: the teeth it says are missing, the third molars it says are absent, and how many teeth it left
+    # without a number (its own words; a tooth it does not hold is no absence where it says it does not assess the
+    # jaw - `missing_not_assessed`)
+    inv = doc.get("inventory") if isinstance(doc.get("inventory"), dict) else {}
+    for key, name in (("missing", "missing"), ("third_molars_absent", "third_molar_absent")):
+        for t in sorted(x for x in inv.get(key) or [] if isinstance(x, int) and not isinstance(x, bool)):
+            out.append(_f(_tooth(t, "dental-ct"), f"inventory:{name}", True, None, "cbct"))
+    for name in inv.get("unnumbered_teeth_left") or []:     # a jaw's teeth it left as one label, without numbers
+        jaw = next((j for j in CT_JAWS if isinstance(name, str) and name.startswith(j)), None)
+        out.append(_f({"kind": "jaw", "jaw": jaw} if jaw else {"kind": "structure", "name": "inventory"},
+                      "inventory:unnumbered_teeth_left", True, None, "cbct", status=[code("label", name)]))
+    st = doc.get("structures") or {}
+    if isinstance(st.get("eruption"), dict):
+        for key in _fdi_keys(st["eruption"]):
+            if isinstance(st["eruption"][key], dict):
+                path = ("structures", "eruption", key)
+                out.append(_ct_f(doc, path + ("tip_below_plane_mm",), _tooth(key, "dental-ct"),
+                                 "eruption:tip_below_plane_mm", "mm"))
+                # its verdicts (unerupted, Winter's class, Pell and Gregory's depth), each a finding of its own: a
+                # result only while enabled, a state the platform does not know refusing the file
+                out += _ct_verdicts(doc, path, _tooth(key, "dental-ct"), "eruption")
+    else:
+        out.append(_ct_absent(doc, ("structures", "eruption"), {"kind": "structure", "name": "eruption"}, "eruption"))
+    out += _ct_transverse(doc, st)
+    air = st.get("airway")
+    airway = {"kind": "structure", "name": "airway"}
+    if isinstance(air, dict):
+        for q, unit in (("volume_cm3", "cm3"), ("min_area_mm2", "mm2"), ("length_mm", "mm"),
+                        ("min_area_level_vs_occlusal_plane_mm", "mm")):
+            out.append(_ct_f(doc, ("structures", "airway", q), airway, f"airway:{q}", unit,
+                             status=[code("complete_in_fov", air.get("complete_in_fov"))]))
+        out += _ct_verdicts(doc, ("structures", "airway"), airway, "airway")
+    else:
+        out.append(_ct_absent(doc, ("structures", "airway"), airway, "airway"))
+    return out
+
+
+def _ct_transverse(doc: dict, st: dict) -> list[dict]:
+    """dental-ct's transverse table: per jaw the intermolar crown width, the alveolar widths at its levels and the
+    molars' inclination; the difference of the jaws at each level where it gives both. A jaw it leaves out (it measures
+    between the first molars) is said for each of its values, with no reason of the platform's own (`not_given`)."""
+    tr_all = st.get("transverse")
+    if not isinstance(tr_all, dict):
+        return [_ct_absent(doc, ("structures", "transverse"), {"kind": "structure", "name": "transverse"},
+                           "transverse")]
+    out = []
+    for jaw in CT_JAWS:
+        entity = {"kind": "jaw", "jaw": jaw}
+        tr = tr_all.get(jaw)
+        if not isinstance(tr, dict):
+            out += [_ct_absent(doc, ("structures", "transverse", jaw), entity, f"transverse:{q}", unit="mm",
+                               why=[code(f"transverse.{jaw}", "not_given")]) for q in CT_TRANSVERSE]
+            continue
+        for q in sorted(k for k in tr if isinstance(k, str) and CT_TRANSVERSE_KEY.fullmatch(k)):
+            out.append(_ct_f(doc, ("structures", "transverse", jaw, q), entity, f"transverse:{q}", "mm"))
+        for key in _fdi_keys(tr.get("inclination_deg")):
+            out.append(_ct_f(doc, ("structures", "transverse", jaw, "inclination_deg", key), _tooth(key, "dental-ct"),
+                             "transverse:molar_inclination_deg", "deg"))
+    for q in sorted(k for k in tr_all if isinstance(k, str) and CT_TRANSVERSE_DIFF.fullmatch(k)):
+        out.append(_ct_f(doc, ("structures", "transverse", q), {"kind": "structure", "name": "transverse"},
+                         f"transverse:{q}", "mm"))
+    return out
+
+
+# -------------------------------------------------------------------------------------------------- dental-seg
+SEG_TOOTH = ("mesiodistal_width_mm", "crown_height_mm")
+SEG_GIVEN = ("measured", "estimated")             # dental-seg 2.0 `metric.status` with a value
+SEG_ARCH = ("arch_curve", "dental_midline", "occlusal_plane_functional", "occlusal_plane_anatomical")
+
+
+def _measure(entity: dict, quantity: str, m: Any) -> dict:
+    """A dental-seg measurement object: value, unit, status, ci95, its own null reasons."""
+    if not isinstance(m, dict):
+        return _f(entity, quantity, None, None, "scan", why=[code(quantity.split(":")[-1], "absent")])
+    reasons = m.get("null_reasons") or {}
+    given = m.get("status") in SEG_GIVEN          # the module's own: measured or estimated (`status=` says which)
+    return _f(entity, quantity, m.get("value") if given else None, m.get("unit"), "scan",
+              uncertainty=_interval("ci95", m.get("ci95")) if given else [],
+              status=[code("status", m.get("status")), code("definition", m.get("definition"))],
+              why=[code(k, v) for k, v in sorted(reasons.items())] + ([] if given else [code("status", m.get("status"))]))
+
+
+def _seg(doc: dict) -> list[dict]:
+    out = []
+    jaw = code("jaw", doc["jaw"])[4:]
+    for t in doc.get("teeth") or []:
+        if not isinstance(t, dict):
+            continue
+        if not isinstance(t.get("fdi"), int) or isinstance(t.get("fdi"), bool):
+            # a tooth it gives no number (a supernumerary one): said, with its nearest number and its own code
+            out.append(_f({"kind": "arch", "jaw": jaw}, "tooth:unnumbered", True, None, "scan",
+                          status=[code("nearest_fdi", t.get("nearest_fdi")), code("supernumerary", t.get("supernumerary")),
+                                  code("code", t.get("code"))]))
+            continue
+        for q in SEG_TOOTH:
+            out.append(_measure(_tooth(t["fdi"], "dental-seg", jaw=jaw), f"tooth:{q}", t.get(q)))
+    reasons = doc.get("null_reasons") or {}
+    # an arch the module does not give at all says its own reason for each of its parts (an edentulous jaw's
+    # `edentulous_site`), not each part's absence
+    arch_why = [] if isinstance(doc.get("arch"), dict) else [code("arch", reasons.get("arch"))]
+    arch = doc["arch"] if isinstance(doc.get("arch"), dict) else {}
+    for name, m in sorted((arch.get("widths") or {}).items()):
+        out.append(_measure({"kind": "arch", "jaw": jaw}, f"arch_width:{code('w', name)[2:]}", m))
+    for name in SEG_ARCH:
+        given = arch.get(name) is not None
+        out.append(_f({"kind": "arch", "jaw": jaw}, f"arch:{name}", True if given else None, None, "scan",
+                      why=[] if given else (arch_why or [code(name, None)])))
+    # whether the jaw has teeth, as the module says it (`edentulous.state`: none, partial, complete)
+    ed = doc.get("edentulous") if isinstance(doc.get("edentulous"), dict) else {}
+    out.append(_f({"kind": "arch", "jaw": jaw}, "edentulous:state", ed.get("state"), None, "scan",
+                  why=[code("edentulous.state", None)]))
+    reason = reasons.get("occlusion")
+    given = doc.get("occlusion") is not None
+    out.append(_f({"kind": "arch", "jaw": jaw}, "occlusion", True if given else None, None, "scan",
+                  why=[] if given else [code("occlusion", reason)]))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ dental-photo
+PHOTO_AREAS = ("smile", "face", "rest", "occlusion")
+
+
+def _photo(doc: dict) -> list[dict]:
+    out = []
+    for p in doc.get("parameters") or []:
+        if not isinstance(p, dict) or not isinstance(p.get("key"), str):
+            continue
+        area = p["key"].split(".", 1)[0]
+        fdi = p.get("fdi")
+        entity = _tooth(fdi, "dental-photo") if isinstance(fdi, int) and not isinstance(fdi, bool) else \
+            {"kind": area if area in PHOTO_AREAS else "face"}
+        given = p.get("status") == "determined"   # the module's own: undetermined or not applicable is no value
+        # its flag is its own verdict on the value against its norm (`not_evaluated` while it compares with none)
+        flag = [_verdict("flag", code("s", p["flag"])[2:])] if p.get("flag") is not None else []
+        # its interval, and the share of its samples within the tolerance of their median (`confidence`, its
+        # ADR-0005: "not a calibrated probability of being right") - a spread of samples, never a probability
+        unc = _interval("ci95", p.get("value_ci95"))
+        if _number(p.get("confidence")) is not None:
+            unc.append({"kind": "sample_spread", "value": p["confidence"]})
+        evidence = [code("image", i) for i in p.get("source_image_ids") or []] + \
+            [code("landmark", f"{x.get('image_id')}:{x.get('name')}")
+             for x in ((p.get("evidence") or {}).get("landmarks") or []) if isinstance(x, dict)]
+        out.append(_f(entity, f"parameter:{code('k', p['key'])[2:]}", p.get("value") if given else None, p.get("unit"),
+                      "photo", uncertainty=unc,
+                      status=[code("status", p.get("status")), code("reliability_class", p.get("reliability_class")),
+                              code("laterality", p.get("laterality")), code("side_dependent", p.get("side_dependent")),
+                              code("value_source", p.get("value_source"))],
+                      verdicts=flag, evidence=evidence,
+                      why=[code("status", p.get("status"))] + ([code("undetermined_reason", p["undetermined_reason"])]
+                                                               if p.get("undetermined_reason") else [])))
+    return out
+
+
+# --------------------------------------------------------------------------------------------- dental-tmj-mri
+TMJ_ASPECTS = {"disc_closed": ("category", "summary", "position_detail"),
+               "disc_open": ("reduction",),
+               "effusion": ("binary", "rdc_tmd", "larheim"),
+               "osseous": ("djd_category",),
+               "condyle_mobility": ("mobility", "condyle_translation_mm"),
+               "direction": ("sagittal_component", "ml_component", "extent")}
+
+
+def _tmj_evidence(items: Any) -> list[str]:
+    """The module's own evidence of an aspect: its key slices (role and index), the image of each, its series."""
+    out = []
+    for e in items or []:
+        if isinstance(e, dict):
+            out += [code("key_slice", f"{e.get('slice_role')}:{e.get('slice_index')}"), code("image", e.get("image_ref")),
+                    code("series", e.get("series_ref"))]
+    return out
+
+
+def _tmj(doc: dict) -> list[dict]:
+    out = []
+    provisional = [code("rules_provisional", p) for p in doc.get("rules_provisional_params") or []]
+    for j in doc.get("joints") or []:
+        if not isinstance(j, dict):
+            continue
+        joint = {"kind": "joint", "side": code("side", j.get("side"))[5:],
+                 "side_confirmed": j.get("laterality_confirmed") is True}
+        for aspect, fields in TMJ_ASPECTS.items():
+            a = j.get(aspect) if isinstance(j.get(aspect), dict) else {}
+            # the aspect's status, validation and review, the joint's own review, its reasons, and the provisional
+            # parameters of the module's rules - with every value of it
+            reasons = [code("reason", r) for r in a.get("reasons") or []]
+            status = [code("status", a.get("status")), code("validation_status", a.get("validation_status")),
+                      code("needs_review", a.get("needs_review")), code("joint.needs_review", j.get("needs_review"))] + \
+                reasons + provisional
+            given = a.get("status") == "assessed"   # not assessable, not implemented: no value, whatever is beside
+            for field in fields:
+                out.append(_f(joint, f"{aspect}:{field}", a.get(field) if given else None,
+                              "mm" if field.endswith("_mm") else None, "mri", status=status,
+                              why=[code("status", a.get("status"))] + reasons,
+                              evidence=_tmj_evidence(a.get("evidence"))))
+    return out
+
+
+EXTRACT = {("dental-ceph", "ceph_analysis"): _ceph, ("dental-ct", "cbct_analysis"): _ct,
+           ("dental-seg", "scan_segmentation"): _seg, ("dental-photo", "photo_analysis"): _photo,
+           ("dental-tmj-mri", "tmj_findings"): _tmj}
+
+
+def extract(module: str, kind: str, doc: dict) -> list[dict]:
+    """The findings of one accepted result (its module's file, already read by its adapter); none for a kind no lens
+    asks about yet. A verdict state it does not know raises `UnknownStatus`. Every code is screened (`_screen`)."""
+    fn = EXTRACT.get((module, kind))
+    found = fn(doc) if fn else []
+    for f in found:
+        f["source_status"] = [_screened_code(c) for c in f["source_status"]]
+        f["evidence"] = [_screened_code(c) for c in f["evidence"]]
+        for v in f["verdicts"]:
+            v["codes"] = [_screened_code(c) for c in v["codes"]]
+    return found
+
+
+@lru_cache(maxsize=None)
+def _finding_validator():
+    import json
+
+    from jsonschema import Draft202012Validator
+
+    s = json.loads(resources.files("dentalcase").joinpath("schemas/case.schema.json").read_text(encoding="utf-8"))
+    return Draft202012Validator({"$defs": s["$defs"], "$ref": "#/$defs/finding"})
+
+
+def problems(module: str, kind: str, findings: list[dict]) -> list[str]:
+    """What keeps a result's findings out of the case document - as the case's own parser would refuse them, here,
+    before the case is built: a finding its schema refuses (a name, a state, a tooth number, a value), a quantity the
+    contract does not name, another frame than the kind's, a tooth outside its module's namespace, a code whose value
+    could be a date or a card, a number that is not finite."""
+    bad = []
+    frame = (families().get((module, kind)) or {}).get("frame")
+    for i, f in enumerate(findings):
+        shaped = {k: v for k, v in copy.deepcopy(f).items() if k != "_nulls"}
+        shaped.update(finding_id="f1", result_id=f"{module}:1")
+        bad += [f"{i}: {e.message[:120]}" for e in _finding_validator().iter_errors(shaped)]
+        if not named(module, kind, f["quantity"]):
+            bad.append(f"{i}: quantity {f['quantity']} not in the contract")
+        if f["frame"] != frame:
+            bad.append(f"{i}: frame {f['frame']}")
+        if f["entity"].get("kind") == "tooth" and f["entity"].get("namespace") != module:
+            bad.append(f"{i}: a tooth outside its module's namespace")
+        for s in f["source_status"] + f["evidence"] + [c for v in f["verdicts"] for c in v["codes"]]:
+            if not isinstance(s, str) or "=" not in s or _screen(s.split("=", 1)[1]):
+                bad.append(f"{i}: {s!r}")
+        if any(_screen(line) for v in f["verdicts"] for line in v["text"] if line != "redacted"):
+            bad.append(f"{i}: words")
+        if isinstance(f["value"], float) and not math.isfinite(f["value"]):
+            bad.append(f"{i}: value")
+        elif not value_ok(module, kind, f["quantity"], f["value"]):
+            bad.append(f"{i}: value {f['value']!r}")
+    return bad

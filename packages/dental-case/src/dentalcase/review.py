@@ -66,6 +66,9 @@ KINDS = {
     "pair_identity": ("same_patient", "another_patient", "mirrored_file", "anatomy_changed", "revoked"),
     "pair_side": ("side_agrees", "side_disagrees", "revoked"),
     "result_use": ("not_used", "revoked"),
+    # the clinician's own entry in a lens's draft problem list (phase 5, Д-143): its note is the entry; its basis the
+    # results the lens's question rests on, so that it goes stale when they change
+    "lens_entry": ("entry", "revoked"),
 }
 CONFIRMING = ("same_patient", "side_agrees")             # no note needed
 CAUSES = ("another_patient", "mirrored_file", "anatomy_changed")
@@ -100,6 +103,8 @@ def is_face_pair(subject: dict) -> bool:
 def subject_key(kind: str, subject: dict) -> str:
     if kind == "result_use":
         return f"result_use:{subject['result_sha256']}"
+    if kind == "lens_entry":
+        return f"lens_entry:{subject['lens']}:{subject['question']}"
     if is_face_pair(subject):       # `/` is in no study key: never the key of a scan's pair
         return f"{kind}:face_pair/{subject['face_study']}/{subject['with_study']}"
     return f"{kind}:{subject['scan_study']}:{subject['jaw']}:{subject['cbct_study']}"
@@ -121,6 +126,13 @@ def _subject_ok(kind: str, subject) -> bool:
     if kind == "result_use":
         return set(subject) == {"result_sha256"} and isinstance(subject["result_sha256"], str) \
             and _SHA.fullmatch(subject["result_sha256"]) is not None
+    if kind == "lens_entry":
+        from . import lenses as L
+
+        return set(subject) == {"lens", "question"} and subject["lens"] in L.LENS_IDS \
+            and isinstance(subject["question"], str) and subject["question"] in L.question_ids(subject["lens"])
+    if set(subject) & {"lens", "question"}:
+        return False
     if set(subject) == {"face_study", "with_study"}:
         return all(isinstance(subject[k], str) and _KEY.fullmatch(subject[k]) for k in ("face_study", "with_study")) \
             and subject["face_study"] != subject["with_study"]
@@ -167,6 +179,10 @@ def basis(doc: dict, kind: str, subject: dict) -> list[str]:
     sha = {r["result_id"]: r["sha256"] for r in doc["module_results"]}
     if kind == "result_use":
         return [subject["result_sha256"]] if subject["result_sha256"] in sha.values() else []
+    if kind == "lens_entry":
+        from . import lenses as L
+
+        return sorted({sha[i] for i in L.question_results(doc, subject["lens"], subject["question"])})
     # of a face pair, the registrations that say something of it (`weighed_registrations`): an attempt that did not
     # hold is no part of what a confirmation rests on - one more of them, or one fewer, leaves a decision as it is.
     # A pair that holds nothing else is still its records (a cause can be named on it)
@@ -282,6 +298,15 @@ def note_suspect(note: str) -> bool:
         if not re.fullmatch(r"[1-8]\.[1-8]", m.group()):     # «1.6»: a tooth written with a dot, not a date
             return True
     return any(_teeth(m.group()) is None for m in _DIGIT_RUN.finditer(note))
+
+
+def date_words(text: str) -> bool:
+    """A date written in words, in Roman numerals, spaced or in digits with its year - the parts of `note_suspect` a
+    module's codes and words are screened with (phase 5, decision Д-169): a hash there is the module's own reference,
+    and a run of digits a literature year or a measurement («Steiner 1953 (130 чи 131°)»), never a note."""
+    return bool(_MONTH_WORDS.search(text) or _MONTH_BESIDE_A_DAY.search(text) or _ROMAN_MONTH.search(text)
+                or _DATE_DIGITS.search(text) or _spaced_date(text)
+                or any(not re.fullmatch(r"[1-8]\.[1-8]", m.group()) for m in _DAY_MONTH.finditer(text)))
 
 
 def key_suspect(key: str) -> bool:
@@ -507,6 +532,8 @@ def asked(doc: dict, kind: str, subject: dict, answer: str) -> bool:
     if kind == "result_use":
         return answer != "not_used" or any(r["sha256"] == subject["result_sha256"] and r["accepted"]
                                            for r in doc["module_results"])
+    if kind == "lens_entry":                     # the clinician's own, whenever the lens shows the question
+        return True
     regs = weighed_registrations(doc, subject)
     idents = [next(c for c in r["checks"] if c["check"] in ("identity", "face_identity"))["state"] for r in regs]
     sides = [platform_side(r) for r in regs]
@@ -560,7 +587,7 @@ def pair_decisions(doc: dict) -> dict:
     basis (a stale cause or disagreement stops until it is revoked: Д-69)."""
     out: dict = {}
     for d in doc["review"]["decisions"]:
-        if d["kind"] == "result_use":
+        if d["kind"] in ("result_use", "lens_entry"):         # not of a pair
             continue
         if basis(doc, d["kind"], d["subject"]) != d["basis"] and d["answer"] not in STOPS:
             continue
@@ -597,6 +624,8 @@ def states(doc: dict, platform: dict) -> list[str]:
             out.append("stale")
         elif d["kind"] == "result_use":
             out.append("applied" if rejected.get(d["basis"][0]) == "rejected_by_clinician" else "not_applicable")
+        elif d["kind"] == "lens_entry":
+            out.append("applied")
         else:
             regs = weighed_registrations(doc, d["subject"])
             if d["answer"] in CAUSES or d["answer"] == "side_disagrees":

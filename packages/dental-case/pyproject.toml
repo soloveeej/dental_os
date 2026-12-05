@@ -26,7 +26,7 @@ dev = ["pytest>=8"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-dentalcase = ["*.yaml", "schemas/*.json", "module_schemas/*/*.json"]
+dentalcase = ["*.yaml", "lenses/*.yaml", "schemas/*.json", "module_schemas/*/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

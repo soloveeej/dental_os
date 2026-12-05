@@ -118,7 +118,7 @@ def main(argv=None) -> int:
     asked = {k: m for k, m in studies.items() if m != "face_scan"}        # a face scan is asked only for its day
     declare.declare(case_dir, clinician, dentition_stage={k: "permanent" for k in asked}, sex="female",
                     age_at_study={k: (29, "years") for k in asked}, days_from_anchor={k: 0 for k in studies},
-                    mandible_state={k: "habitual_occlusion" for k, m in studies.items() if m in ("intraoral_scan", "cbct")})
+                    mandible_state={k: "habitual_occlusion" for k, m in studies.items() if m in ("intraoral_scan", "cbct", "ceph")})
     doc = orchestrate.run(case_dir, clinician)
     print(f"demo case: {case_dir} (version {doc['case_version']}, {len(doc['module_results'])} module results, "
           f"{len(doc['views'])} files for display)")

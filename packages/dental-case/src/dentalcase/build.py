@@ -29,7 +29,8 @@ from pathlib import Path
 
 import yaml
 
-from . import __version__, adapters, capabilities, case, faces, locks, params as P, registration, review, views, vocab
+from . import (__version__, adapters, capabilities, case, faces, locks, params as P, registration, review, views,
+               vocab)
 
 MODULE_PATH = re.compile(r"modules/(?P<study>[a-z][a-z0-9_-]{0,63})/(?:with-(?P<partner>[a-z][a-z0-9_-]{0,63})/)?"
                          r"(?P<module>dental-(?:seg|ct|ceph|tmj-mri|photo|face))(?:-run)?-[0-9]{1,4}\.json")
@@ -157,6 +158,7 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
     not_used = review.withdrawn(rv)        # {sha256: decision id}: results the clinician decided are not used (Д-50)
     nulls: dict[str, dict] = {}
     studies, results, shown = [], [], []
+    found: list[tuple[str, dict]] = []
     geometry: dict[str, dict] = {}
     counters: dict[str, int] = {}
     for s in manifest["studies"]:
@@ -204,6 +206,8 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
                 for name, why in read.nulls.items():
                     nulls[f"/module_results/{i}/" + name.replace(".", "/")] = why
                 nulls[f"/module_results/{i}/rejection"] = {"reason": "not_applicable"}
+                # its findings (Д-141): the values the lenses ask for, as the module gave them
+                found += [(rid, f) for f in read.findings]       # read with the file by its adapter
             else:
                 why = "rejected_by_clinician" if read.rejection["code"] == "rejected_by_clinician" \
                     else "result_not_accepted"
@@ -310,6 +314,7 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
         "outputs": [], "contradictions": [],
         "frames": [], "transforms": [], "registrations": [], "face_registrations": [], "cycles": [], "links": [],
         "tooth_map": [],
+        "findings": [],
         "views": shown,
         "review": {"decisions": [dict(d, state="not_applicable") for d in rv["decisions"]],   # registration.apply
                    "journal_head": rv["journal_head"]},                                    # derives each state
@@ -325,6 +330,10 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
         "null_reasons": {},
     }
     nulls["/previous_version_sha256"] = {"reason": "not_applicable"}
+    for n, (rid, f) in enumerate(found):
+        doc["findings"].append({"finding_id": f"f{n + 1}", "result_id": rid,
+                                **{k: v for k, v in f.items() if k != "_nulls"}})
+        nulls.update({f"/findings/{n}/{k}": v for k, v in f["_nulls"].items()})
     if rv["journal_head"] is None:
         nulls["/review/journal_head"] = {"reason": "not_applicable"}
     for i, d in enumerate(rv["decisions"]):
@@ -384,9 +393,9 @@ def write(case_dir, doc: dict) -> dict:
 
 
 # the case document's earlier schemas whose versions a write keeps as they are (a case made with phase 2's code, or
-# with the first code of phase 3 - 0.5, before `quality_check` - is made again with this one: its last version
-# stays, unread, under versions/; Д-59, Д-64)
-EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6")
+# with the first code of phase 3 - 0.5, before `quality_check` -, or with phase 4's - 0.7, before `findings` - is
+# made again with this one: its last version stays, unread, under versions/; Д-59, Д-64, Д-141)
+EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6", "dental-case/0.7")
 
 
 def _stored(current: Path) -> dict:

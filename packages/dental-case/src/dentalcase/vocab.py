@@ -18,8 +18,17 @@ from __future__ import annotations
 # from its result, the frames `face:<study>` with their scale, the registrations of a face scan with the upper jaw's
 # scan and with another face scan (`face_registrations`), their edges among the transforms (a scale of their own),
 # the link of every face study, the face surface among the views (faces.py; decisions Д-94…Д-96).
-SCHEMA = "dental-case/0.7"
-SCHEMA_VERSION = "0.7.0"
+# 0.8.0 (phase 5): the findings (brief 5.5; findings.py, `findings.yaml`; decision Д-141) - each value a lens asks
+# for, from each accepted result as its module gave it: entity, quantity, value, unit, frame, uncertainty, the
+# module's status and own verdicts as codes; a value it did not give is null with its reason.
+SCHEMA = "dental-case/0.8"
+SCHEMA_VERSION = "0.8.0"
+
+# The finding (Д-141): what it is of, in which frame, with which kind of uncertainty (brief 5.5: «95 %
+# інтервал, розкид вибірок, немає»; a spread of samples is never renamed into a probability).
+FINDING_ENTITIES = ("tooth", "jaw", "arch", "joint", "structure", "profile", "face", "smile", "rest", "occlusion")
+FINDING_FRAMES = ("cephalogram", "cbct", "scan", "photo", "mri")
+UNCERTAINTY_KINDS = ("ci95", "range95", "sample_spread")   # brief 5.5; a value without any: an empty list
 
 # The six modalities of brief section 4.1 that a module analyses.
 MODALITIES = ("intraoral_scan", "cbct", "ceph", "tmj_mri", "photo", "face_scan")
@@ -60,6 +69,7 @@ NULL_REASONS = (
     "rejected_by_clinician",            # the clinician rejected the module's result
     "not_applicable",                   # the field has no meaning here (e.g. no previous version)
     "no_tooth_registered",              # the jaws placed hold no tooth whose root may be joined (phase 2)
+    "value_not_taken",                  # the module gave a value the case document cannot hold (phase 5, Д-173)
 )
 
 # Display vocabulary of the clinician's review (brief 5.5: proposed by the engineer, approved by the user).
@@ -157,9 +167,9 @@ PROFILES = ("personal_research", "product")
 VIEW_ROLES = ("report", "surface")
 VIEW_PROBLEMS = ("structure", "header", "size", "not_text", "not_html", "active_content",    # views.py (Д-58)
                  "content")         # a face surface whose numbers are no surface (phase 4)
-DECISION_KINDS = ("pair_identity", "pair_side", "result_use")
+DECISION_KINDS = ("pair_identity", "pair_side", "result_use", "lens_entry")     # lens_entry: phase 5 (Д-143)
 DECISION_ANSWERS = ("same_patient", "another_patient", "mirrored_file", "anatomy_changed", "side_agrees",
-                    "side_disagrees", "not_used", "revoked")
+                    "side_disagrees", "not_used", "entry", "revoked")
 DECISION_STATES = ("applied", "stale", "not_applicable")
 # How a module checked its input's quality (decision Д-64, brief 4.2; adapters.py).
 QUALITY_CHECKS = ("own_rules", "headers_only", "not_checked", "not_applicable")

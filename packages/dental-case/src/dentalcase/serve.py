@@ -39,8 +39,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import (access_log, capabilities, case, confirmations, manifest, params as P, registration, review, roles,
-               scene, views)
+from . import (access_log, capabilities, case, confirmations, lenses, manifest, params as P, registration, review,
+               roles, scene, views)
 
 HOST = "127.0.0.1"
 TICKET_SECONDS = 120
@@ -52,7 +52,8 @@ ROUTES = (("GET", re.compile(r"/api/session"), "GET /api/session"), ("GET", re.c
           ("GET", re.compile(r"/api/views/v[0-9]{1,5}/[0-9a-f]{64}"), "GET /api/views/<view>/<sha256>"),
           ("POST", re.compile(r"/api/views/v[0-9]{1,5}/[0-9a-f]{64}/ticket"), "POST /api/views/<view>/<sha256>/ticket"),
           ("POST", re.compile(r"/api/decisions"), "POST /api/decisions"), ("GET", re.compile(r"/api/logs"), "GET /api/logs"),
-          ("GET", re.compile(r"/api/glossary"), "GET /api/glossary"))
+          ("GET", re.compile(r"/api/glossary"), "GET /api/glossary"),
+          ("GET", re.compile(r"/api/lenses"), "GET /api/lenses"))
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                 ".css": "text/css; charset=utf-8", ".txt": "text/plain; charset=utf-8",
                 ".svg": "image/svg+xml", ".png": "image/png"}
@@ -433,6 +434,28 @@ def _handler(server: CaseServer):
                     raise Refusal(400, "day")
                 return 200, scene.scene(server.doc(), int(day) if day else None, server.params,
                                         faces=roles.may(actor, "view_face")), "scene"
+            if method == "GET" and path == "/api/lenses":
+                # the lenses on the case as stored (Д-142): computed here, never stored; one that fails says so.
+                # Shown to this person for this case version, each question may take their own entry (Д-143, Д-146).
+                # `?ids=1`: their names alone, for the page's choice of a lens - nothing shown, no evidence recorded
+                roles.require(actor, "view_case")
+                doc = server.doc()
+                if q.get("ids") == ["1"]:
+                    return 200, {"case_version": doc["case_version"],
+                                 "lenses": [{"lens": i} for i in lenses.LENS_IDS]}, "lenses"
+                shown = lenses.views(doc)
+                sha = case.case_sha256(doc)
+                with server._lock:
+                    for v in shown:
+                        # a question that rests on results, or that holds an entry in force (whose results may have
+                        # left since: revocable, as a pair decision is)
+                        entries = {x["question"] for x in (v.get("problems") or {}).get("items", [])
+                                   if x["source"] == "clinician"}
+                        for q in v.get("questions", []):
+                            if q["results"] or q["id"] in entries:
+                                server.evidence.add((actor.id, review.subject_key(
+                                    "lens_entry", {"lens": v["lens"], "question": q["id"]}), sha))
+                return 200, {"case_version": doc["case_version"], "lenses": shown}, "lenses"
             if method == "GET" and path == "/api/evidence":
                 roles.require(actor, "view_case")
                 doc = server.doc()
@@ -441,8 +464,8 @@ def _handler(server: CaseServer):
                     subject = json.loads((q.get("subject") or [""])[0])
                 except (json.JSONDecodeError, RecursionError):
                     raise Refusal(400, "subject") from None
-                if kind not in review.KINDS or not review._subject_ok(kind, subject):
-                    raise Refusal(404, "subject_not_in_case")
+                if kind not in review.KINDS or kind == "lens_entry" or not review._subject_ok(kind, subject):
+                    raise Refusal(404, "subject_not_in_case")      # a lens entry's evidence is the lens shown
                 key = review.subject_key(kind, subject)
                 in_force = any(review.subject_key(d["kind"], d["subject"]) == key for d in doc["review"]["decisions"])
                 if not review.basis(doc, kind, subject) and not in_force:   # a decision whose results left: revocable

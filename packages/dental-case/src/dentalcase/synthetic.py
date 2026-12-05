@@ -124,9 +124,11 @@ def manifest(modalities, *, jaws: str = "both", bite: bool = True, clinical: str
         days = {} if spec["day"] is None else {
             s["study_key"]: {"value": spec["day"], "declared_by": "clinician"}
             for s in studies if s["modality"] != "attachment"}
-        # the scans of both jaws in the bite: their mandible state is habitual occlusion (brief 5.3, П-18)
+        # the scans of both jaws in the bite: their mandible state is habitual occlusion (brief 5.3, П-18); the
+        # cephalogram is taken in it too (its measurements wait for it: Д-174)
         mandible = {s["study_key"]: {"value": "habitual_occlusion", "declared_by": "clinician"}
-                    for s in studies if s["modality"] == "intraoral_scan" and bite and jaws == "both"}
+                    for s in studies if (s["modality"] == "intraoral_scan" and bite and jaws == "both")
+                    or s["modality"] == "ceph"}
         clinical_input = {"dentition_stage": stages, "age_at_study": ages, "mandible_state": mandible,
                           "days_from_anchor": days, "sex": spec["sex"]}
     if damaged and any(s["results"] for s in studies):

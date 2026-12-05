@@ -17,6 +17,10 @@ the reasons it asks for a review - never its findings, measurements, norms or me
 says how the module checked its input's quality (Д-64, brief 4.2): by its own rules, from the headers only, not at all
 («якість не перевірялась»), or not applicable (a file derived from another result).
 
+Its findings (phase 5, Д-141) - the values the lenses ask for, as the module gave them - are read with the file
+(`findings.extract`): a structure the findings contract cannot read refuses the file (`schema_invalid`, code
+`findings`), as any other structure the contract does not describe; it never stops the building of a case.
+
 Privacy (repository rule 4): an identifier a module writes reaches the case document only if it has the form of a
 pseudonym (no date, no run of five digits, no space or non-ASCII letter); otherwise the file is refused
 (`identifier_suspect`) and the value is not repeated. Every code is screened the same way, and so is every line of
@@ -69,6 +73,7 @@ class Read:
     fields: dict = field(default_factory=dict)       # the module_result fields of RESULT_FIELDS
     nulls: dict = field(default_factory=dict)        # field -> {"reason": ..., "codes": [...]} for null fields
     rejection: dict | None = None
+    findings: list = field(default_factory=list)     # the values the lenses ask for (findings.extract, Д-141)
 
 
 def _data(name: str) -> str:
@@ -1224,6 +1229,17 @@ def _read(module: str, raw: bytes, digest: str) -> Read:
         except (KeyError, TypeError, AttributeError, IndexError, ValueError):
             # a structure the contract does not describe (e.g. `provenance: null`): refused, never a crash
             raise Refused("schema_invalid", "structure") from None
+        from . import findings as FD             # (findings reads this module's code screening)
+        try:
+            found = FD.extract(module, fields["kind"], doc)
+        except FD.UnknownStatus:                 # a verdict state the platform does not know (brief 5.5)
+            raise Refused("unknown_status", "findings") from None
+        except (KeyError, TypeError, AttributeError, IndexError, ValueError):
+            raise Refused("schema_invalid", "findings") from None
+        if FD.problems(module, fields["kind"], found):
+            # a finding the case document cannot hold as the module wrote it (a name, a state, a tooth number, a
+            # value): the file is refused here, before the case is built - never the whole case
+            raise Refused("schema_invalid", "findings")
     except Refused as r:
         return Read(module, digest, False, rejection={"code": r.code, **({"codes": r.codes} if r.codes else {})})
-    return Read(module, digest, True, fields, nulls)
+    return Read(module, digest, True, fields, nulls, findings=found)
