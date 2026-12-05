@@ -1931,6 +1931,29 @@ def test_a_pair_of_two_face_scans_is_one_pair_whichever_way_it_was_registered(fr
     assert own["path"] == [] and "laterality_conflict" in own["reasons"]
 
 
+def test_the_queue_names_a_pair_of_two_face_scans_in_one_order_however_it_was_registered(fresh):
+    """Д-132: the queue asks about a pair of two face scans under the pair's one name - its two studies in one
+    order (`faces.subject_of`) - also when its only registration was made the other way round, so the clinician's
+    answer names a pair the review layer knows (a subject the other way round names none and is refused)."""
+    case_dir, doc = fresh
+    doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_SLIDING)
+    doc = decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient",
+                 params=FACE_SLIDING)
+    f = face_studies(doc)
+    reg = face_reg(doc, f["rest"], f["retractor"])
+    named = faces.subject_of(reg)
+    # the same registration, made the other way round: the retractor scan placed on the rest scan, and no other
+    back = copy.deepcopy(reg)
+    back.update(face_study=f["retractor"], with_study=f["rest"])
+    back["pairing"] = dict(reg["pairing"], moving_result=reg["pairing"]["fixed_result"],
+                           fixed_result=reg["pairing"]["moving_result"])
+    doc["face_registrations"] = [g for g in doc["face_registrations"] if g is not reg] + [back]
+    assert faces.subject_of(back) == named and review.pair_key(named) == faces.pair_of(back)
+    asked = [i for i in confirmations.items(doc) if i["what"] == "face_pair_identity"
+             and {i["study_key"], i["detail"]} == {f["rest"], f["retractor"]}]
+    assert [i["decision"]["subject"] for i in asked] == [named]
+
+
 def test_one_face_surface_in_two_studies_is_a_contradiction_whatever_comes_first(fused, heads, tmp_path):
     """Д-134 (the re-check of phase 4, RC4-03): one scan is one study. The retractor scan's surface brought once
     more under another study id: the two results are withheld until the clinician decides which is not used -
