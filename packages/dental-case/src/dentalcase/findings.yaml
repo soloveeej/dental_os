@@ -6,7 +6,10 @@
 # dental-seg `measured` or `estimated`, photo `determined`, MRI `assessed`; dental-ct: none it marks `not_assessed` on the
 # way to it, its `limited` marks said with it); otherwise it is null with that status. A row's `values` lists the values
 # its module's own code writes for that quantity (`values_source`), taken as written; any other value is a category of
-# lower-case letters, digits and `_`, or not taken (`value_not_taken`).
+# lower-case letters, digits and `_`, or not taken (`value_not_taken`); a value of dental-ct's with a unit is a finite
+# number alone (Д-206: the extractor and the parser alike). A verdict's row may list the results its module
+# itself flags (`flagged`, from `flagged_source`): only those enter a lens's draft problem list (R5C-01) - an empty list,
+# none; a row without one leaves it to the rule of Д-166.
 version: 0.1.0
 kinds:
   - module: dental-ceph
@@ -21,30 +24,33 @@ kinds:
     kind: cbct_analysis
     frame: cbct
     quantities:
-      - {pattern: "tooth:angulation_deg", source: "teeth.<fdi>.angulation_deg", lens: [O-8]}
-      - {pattern: "tooth:inclination_deg", source: "teeth.<fdi>.inclination_deg", lens: [O-8]}
-      - {pattern: "tooth:tilt_from_plane_normal_deg", source: "teeth.<fdi>.tilt_from_plane_normal_deg", lens: [O-8]}
-      - {pattern: "bone", source: "teeth.<fdi>.bone when the module gives none (null, its reasons in not_assessed)", lens: [O-9, O-10]}
+      - {pattern: "tooth:angulation_deg", source: "teeth.<fdi>.angulation_deg", lens: [O-8, B-1]}
+      - {pattern: "tooth:inclination_deg", source: "teeth.<fdi>.inclination_deg", lens: [O-8, B-1]}
+      - {pattern: "tooth:tilt_from_plane_normal_deg", source: "teeth.<fdi>.tilt_from_plane_normal_deg", lens: [O-8, B-1]}
+      - {pattern: "tooth:axis", source: "teeth.<fdi>.axis: given or not (a direction in the CBCT's frame: never its coordinates); anything there that is no three numbers the platform's refusal (axis=not_a_point)", lens: [B-1]}
+      - {pattern: "tooth:crown_tip", source: "teeth.<fdi>.crown_tip: given or not (a point in the CBCT's frame: never its coordinates); anything there that is no three numbers the platform's refusal (crown_tip=not_a_point)", lens: [B-1]}
+      - {pattern: "bone", source: "teeth.<fdi>.bone when the module gives none (null, its reasons in not_assessed)", lens: [O-9, O-10, B-4]}
       - {pattern: "tooth:verdict:short_root", source: "teeth.<fdi>.verdicts.short_root and its result short_root", lens: [O-8]}
       - {pattern: "tooth:verdict:bone_loss", source: "teeth.<fdi>.verdicts.bone_loss and its result bone_loss", lens: [O-9]}
-      - {pattern: "bone:verdict:thin_bone", source: "teeth.<fdi>.bone.verdicts.thin_bone and its result thin_bone (a list of thin sites: whether it holds any, with their count)", lens: [O-9]}
-      - {pattern: "bone_thickness_below_crest:*:*", source: "teeth.<fdi>.bone.thickness_below_crest.<level>.<side>", lens: [O-9]}
-      - {pattern: "bone_thickness_apical:*", source: "teeth.<fdi>.bone.thickness_apical.<side>", lens: [O-9]}
-      - {pattern: "dehiscence_fenestration:*:margin_below_cej_mm", source: "teeth.<fdi>.bone.dehiscence_fenestration.<side>.margin_below_cej_mm", lens: [O-10]}
-      - {pattern: "dehiscence_fenestration:*:below_interproximal_crest_mm", source: "teeth.<fdi>.bone.dehiscence_fenestration.<side>.below_interproximal_crest_mm", lens: [O-10]}
-      - {pattern: "dehiscence_fenestration:*:verdict:*", source: "teeth.<fdi>.bone.dehiscence_fenestration.<side>.verdicts.<name> and its result <name>", lens: [O-10]}
+      - {pattern: "bone:verdict:thin_bone", source: "teeth.<fdi>.bone.verdicts.thin_bone and its result thin_bone (a list of thin sites: whether it holds any, with their count)", lens: [O-9, B-4]}
+      - {pattern: "bone_thickness_below_crest:*:*", source: "teeth.<fdi>.bone.thickness_below_crest.<level>.<side>; a level the file gives for its other teeth and not this one said (thickness_below_crest.<level>=no_entry: dental-ct leaves a level too close to the apex out without a reason, request ЗК-29)", lens: [O-9, B-4]}
+      - {pattern: "bone_thickness_apical:*", source: "teeth.<fdi>.bone.thickness_apical.<side>", lens: [O-9, B-4]}
+      - {pattern: "bone_envelope:*:*", source: "teeth.<fdi>.bone.envelope.<side>.<level> (buccal, lingual; cervical, middle, apical), in the CBCT's frame: a level that holds a number is given unless a mark on it, on its side or above says it is not assessed; anything else that is no number the platform's refusal (Д-206); a null one says its not_assessed (param_pending:envelope_margin_mm, awaiting_review, dependency:bone_thickness …: this dental-ct's analysis passes no review to it, so it gives none) named by side and level (envelope.<side>.<level>=…), the margin it took with each (margin_mm=…)", lens: [B-4]}
+      - {pattern: "dehiscence_fenestration:*:margin_below_cej_mm", source: "teeth.<fdi>.bone.dehiscence_fenestration.<side>.margin_below_cej_mm", lens: [O-10, B-4]}
+      - {pattern: "dehiscence_fenestration:*:below_interproximal_crest_mm", source: "teeth.<fdi>.bone.dehiscence_fenestration.<side>.below_interproximal_crest_mm", lens: [O-10, B-4]}
+      - {pattern: "dehiscence_fenestration:*:verdict:*", source: "teeth.<fdi>.bone.dehiscence_fenestration.<side>.verdicts.<name> and its result <name>", lens: [O-10, B-4]}
       - {pattern: "eruption", source: "structures.eruption when the module gives none (its reasons)", lens: [O-11]}
       - {pattern: "eruption:tip_below_plane_mm", source: "structures.eruption.<fdi>.tip_below_plane_mm", lens: [O-11]}
       - {pattern: "eruption:verdict:status", source: "structures.eruption.<fdi>.verdicts.status and its result status (its words: carried as the verdict's lines)", lens: [O-11]}
-      - {pattern: "eruption:verdict:winter", source: "structures.eruption.<fdi>.verdicts.winter and its result winter", values: [vertical, mesioangular, horizontal, "inverted / bucco-lingual", distoangular], values_source: "dental-ct analysis/structures.py winter_class", lens: [O-11]}
-      - {pattern: "eruption:verdict:pell_gregory_depth", source: "structures.eruption.<fdi>.verdicts.pell_gregory_depth and its result pell_gregory_depth", values: [A, B, C], values_source: "dental-ct analysis/structures.py eruption_status", lens: [O-11]}
-      - {pattern: "transverse", source: "structures.transverse when the module gives none (its reasons)", lens: [O-12]}
-      - {pattern: "transverse:intermolar_crown_width_mm", source: "structures.transverse.<jaw>", lens: [O-12]}
-      - {pattern: "transverse:alveolar_width_furcation_mm", source: "structures.transverse.<jaw>", lens: [O-12]}
-      - {pattern: "transverse:alveolar_width_apical_mm", source: "structures.transverse.<jaw>", lens: [O-12]}
-      - {pattern: "transverse:molar_inclination_deg", source: "structures.transverse.<jaw>.inclination_deg.<fdi>", lens: [O-12]}
-      - {pattern: "transverse:upper_minus_lower_furcation_mm", source: "structures.transverse.upper_minus_lower_furcation_mm (both jaws given)", lens: [O-12]}
-      - {pattern: "transverse:upper_minus_lower_apical_mm", source: "structures.transverse.upper_minus_lower_apical_mm (both jaws given)", lens: [O-12]}
+      - {pattern: "eruption:verdict:winter", source: "structures.eruption.<fdi>.verdicts.winter and its result winter - a third molar's measured against its second molar, named with it (measured_against=<n>); a third molar it gives none for said (eruption.winter=no_entry: no reason in its code, request ЗК-31)", values: [vertical, mesioangular, horizontal, "inverted / bucco-lingual", distoangular], values_source: "dental-ct analysis/structures.py winter_class", flagged: [], flagged_source: "dental-ct analysis/findings.py collect_flags (no flag of its own: a class is a word of its unerupted flag, whose own verdict is status)", lens: [O-11]}
+      - {pattern: "eruption:verdict:pell_gregory_depth", source: "structures.eruption.<fdi>.verdicts.pell_gregory_depth and its result pell_gregory_depth - measured against the second molar, named with it (measured_against=<n>); a third molar it gives none for said (eruption.pell_gregory_depth=no_entry, ЗК-31)", values: [A, B, C], values_source: "dental-ct analysis/structures.py eruption_status", flagged: [], flagged_source: "dental-ct analysis/findings.py collect_flags (no flag of its own: a depth is a word of its unerupted flag, whose own verdict is status)", lens: [O-11]}
+      - {pattern: "transverse", source: "structures.transverse when the module gives none (its reasons)", lens: [O-12, B-4]}
+      - {pattern: "transverse:intermolar_crown_width_mm", source: "structures.transverse.<jaw>; the first molars it is measured between (molar=<n>, the table's molars); a width it leaves out of a jaw it gives said (transverse.<jaw>.<key>=no_entry: no reason in its code, request ЗК-30)", lens: [O-12, B-4]}
+      - {pattern: "transverse:alveolar_width_furcation_mm", source: "structures.transverse.<jaw>; the first molars it is measured between (molar=<n>, the table's molars); a width it leaves out of a jaw it gives said (transverse.<jaw>.<key>=no_entry: no reason in its code, request ЗК-30)", lens: [O-12, B-4]}
+      - {pattern: "transverse:alveolar_width_apical_mm", source: "structures.transverse.<jaw>; the first molars it is measured between (molar=<n>, the table's molars); a width it leaves out of a jaw it gives said (transverse.<jaw>.<key>=no_entry: no reason in its code, request ЗК-30)", lens: [O-12, B-4]}
+      - {pattern: "transverse:molar_inclination_deg", source: "structures.transverse.<jaw>.inclination_deg.<fdi>", lens: [O-12, B-4]}
+      - {pattern: "transverse:upper_minus_lower_furcation_mm", source: "structures.transverse.upper_minus_lower_furcation_mm (both jaws given); the first molars it is measured between (molar=<n>, the table's molars); with both jaws given and no difference at the level, said (transverse.upper_minus_lower_furcation_mm=no_entry)", lens: [O-12, B-4]}
+      - {pattern: "transverse:upper_minus_lower_apical_mm", source: "structures.transverse.upper_minus_lower_apical_mm (both jaws given); the first molars it is measured between (molar=<n>, the table's molars); with both jaws given and no difference at the level, said (transverse.upper_minus_lower_apical_mm=no_entry)", lens: [O-12, B-4]}
       - {pattern: "airway", source: "structures.airway when the module gives none (its reasons, e.g. no_class:pharynx)", lens: [O-13]}
       - {pattern: "airway:volume_cm3", source: "structures.airway", lens: [O-13]}
       - {pattern: "airway:min_area_mm2", source: "structures.airway", lens: [O-13]}
@@ -54,22 +60,32 @@ kinds:
       - {pattern: "inventory:missing", source: "inventory.missing[] (a tooth it says is missing)", lens: [O-16]}
       - {pattern: "inventory:third_molar_absent", source: "inventory.third_molars_absent[]", lens: [O-16]}
       - {pattern: "inventory:unnumbered_teeth_left", source: "inventory.unnumbered_teeth_left[] (a jaw's teeth left as one label: upper_teeth, lower_teeth)", lens: [O-16]}
-      - {pattern: "interdental", source: "pairs.interdental when the module gives none (its reasons), an entry of it that names no two teeth, or a jaw of the analysis's teeth (two or more) with no entry in it (no_entry: ЗК-27)", lens: [A-2]}
+      - {pattern: "interdental", source: "pairs.interdental when the module gives none (its reasons), an entry of it that names no two teeth, a jaw of the analysis's teeth (two or more) with no entry in it (no_entry: ЗК-27), or a pair another of its tables per pair lists (interdental.<a>-<b>=no_entry)", lens: [A-2]}
       - {pattern: "interdental:contact_gap_mm", source: "pairs.interdental[] (a pair of neighbours, `pair`): the gap between the crowns where it sees one; not_assessed (below_resolution …) and limited, per entry", lens: [A-2]}
       - {pattern: "interdental:contact_to_crest_mm", source: "pairs.interdental[]: the contact's height above the crest; its not_assessed (no_contact, walk_in_root …) and limited (cej_not_found)", lens: [A-2]}
-      - {pattern: "interdental:verdict:*", source: "pairs.interdental[].verdicts.<name> and its result <name> (papilla_risk)", lens: [A-2]}
+      - {pattern: "interdental:verdict:papilla_risk", source: "pairs.interdental[].verdicts.papilla_risk and its result papilla_risk", values: [low, moderate, high], values_source: "dental-ct analysis/bone.py interdental", flagged: [high], flagged_source: "dental-ct analysis/findings.py collect_flags (a black-triangle flag for high alone)", lens: [A-2]}
+      - {pattern: "interdental:verdict:*", source: "pairs.interdental[].verdicts.<name> and its result <name>: a verdict of the table other than papilla_risk, should dental-ct write one (no value listed, no result flagged)", lens: [A-2]}
+      - {pattern: "parallelism", source: "pairs.parallelism when the module gives none (its reasons), an entry of it that names no two teeth, a jaw of the analysis's teeth (two or more) with no entry in it (no_entry: ЗК-27), or a pair another of its tables per pair lists (parallelism.<a>-<b>=no_entry)", lens: [B-2]}
+      - {pattern: "parallelism:md_angle_difference_deg", source: "pairs.parallelism[] (a pair of neighbours, `pair`): the difference of the two axes' mesio-distal angles (+ = the roots diverge apically, the module's own sign); its limited (dependency:frame_<jaw>, param_pending:min_teeth_plane); the sign said with it (sign=positive_when_the_roots_diverge_apically)", lens: [B-2]}
+      - {pattern: "root_proximity", source: "pairs.root_proximity when the module gives none (its reasons), an entry of it that names no two teeth, a jaw of the analysis's teeth (two or more) with no entry in it (no_entry: ЗК-27), or a pair another of its tables per pair lists (root_proximity.<a>-<b>=no_entry: a pair it drops)", lens: [B-2]}
+      - {pattern: "root_proximity:min_root_distance_mm", source: "pairs.root_proximity[]: the smallest distance between the two roots below their crests; not_assessed (below_resolution, param_pending:resolution_limit_mm) - the pair then marked suspicion possible_contact, said with it and with the verdict - and limited, per entry", lens: [B-2]}
+      - {pattern: "root_proximity:at_height_above_apex_mm", source: "pairs.root_proximity[]: where the two roots come closest, its height above the mean of the two apices along the pair's axis (its point: never its coordinates); said with it (height_from=the_apices_mean_along_the_pairs_axis)", lens: [B-2]}
+      - {pattern: "root_proximity:verdict:proximity", source: "pairs.root_proximity[].verdicts.proximity and its result proximity", values: [critical, attention, none], values_source: "dental-ct analysis/teeth.py root_proximity", flagged: [attention, critical], flagged_source: "dental-ct analysis/findings.py collect_flags (a root-proximity flag for attention and critical alone)", lens: [B-2]}
+      - {pattern: "tad_sites", source: "structures.tad_sites when the module gives none (its reasons), an entry of it that names no two teeth, a jaw of the analysis's teeth (two or more) with no entry in it (no_entry), a pair another of its tables per pair lists (tad_sites.<a>-<b>=no_entry: its scope starts at a position of the arch, its own parameter - ЗК-27), or an entry whose table of levels is none (inter_radicular_mm=null) or no table (not_a_table, the platform's refusal)", lens: [B-3]}
+      - {pattern: "tad_sites:inter_radicular_mm:*", source: "structures.tad_sites[] (a pair of neighbours, `pair`): the distance between the two roots at each level below the crest (inter_radicular_mm.<level>, mm); its not_assessed (below_resolution, dependency:contact_to_crest_mm, dependency:roots_at_level …) and limited (cej_not_found, dependency:frame_<jaw> …) per level or for the whole table, and the file's above the table; the site's suspicion possible_contact with a level below the resolution and the verdict", lens: [B-3]}
+      - {pattern: "tad_sites:verdict:suitability", source: "structures.tad_sites[].verdicts.suitability and its result suitability", values: [suitable, borderline, "not suitable"], values_source: "dental-ct analysis/structures.py tad_sites", flagged: [], flagged_source: "dental-ct analysis/findings.py collect_flags (no flag for a mini-screw site)", lens: [B-3]}
   - module: dental-ct
     kind: cbct_planner_scan_frame
     frame: scan
     quantities:
-      - {pattern: "tooth:root", source: "teeth.<fdi>.files.sha256.root: given or not (as evidence); files.root_boundary (cej_enamel or estimated); with every value of a tooth, dental-ct's marks on the tooth as a whole (limited.registration, limited.root_boundary, limited.numbering …)", lens: [A-3]}
-      - {pattern: "tooth:apex", source: "teeth.<fdi>.apex (and apices[]): given or not, their count", lens: [A-3]}
-      - {pattern: "tooth:axis", source: "teeth.<fdi>.axis: given or not", lens: [A-3]}
-      - {pattern: "tooth:center_of_resistance", source: "teeth.<fdi>.center_of_resistance: given or not; limited (param_pending:cres_root_fraction_*)", lens: [A-3]}
-      - {pattern: "tooth:cej", source: "teeth.<fdi>.cej: given or not; cej_status, cej_method, boundary_estimated", lens: [A-3]}
-      - {pattern: "tooth:root_length_mm", source: "teeth.<fdi>.root_length_mm; not_assessed (cej_not_found …)", lens: [A-3]}
+      - {pattern: "tooth:root", source: "teeth.<fdi>.files.sha256.root: given or not (as evidence; anything there that is no hash the platform's refusal, root=not_a_file); files.root_boundary (cej_enamel or estimated); with every value of a tooth, dental-ct's marks on the tooth as a whole (limited.registration, limited.root_boundary, limited.numbering …)", lens: [A-3]}
+      - {pattern: "tooth:apex", source: "teeth.<fdi>.apex (and apices[]): given or not, their count; anything there that is no point the platform's refusal (apex=not_a_point)", lens: [A-3]}
+      - {pattern: "tooth:axis", source: "teeth.<fdi>.axis: given or not; anything there that is no three numbers the platform's refusal (axis=not_a_point)", lens: [A-3]}
+      - {pattern: "tooth:center_of_resistance", source: "teeth.<fdi>.center_of_resistance: given or not (anything else there the platform's refusal); limited (param_pending:cres_root_fraction_*)", lens: [A-3]}
+      - {pattern: "tooth:cej", source: "teeth.<fdi>.cej: given or not (anything else there the platform's refusal); cej_status, cej_method, boundary_estimated", lens: [A-3]}
+      - {pattern: "tooth:root_length_mm", source: "teeth.<fdi>.root_length_mm (a number, else the platform's refusal: Д-206); not_assessed (cej_not_found …)", lens: [A-3]}
       - {pattern: "tooth:n_roots", source: "teeth.<fdi>.n_roots", lens: [A-3]}
-      - {pattern: "envelope:*:*", source: "teeth.<fdi>.envelope_mm.<side>.<level> (buccal, lingual; cervical, middle, apical): a level that holds a number is given; a null one says not_assessed.envelope_mm (param_pending:envelope_margin_mm, awaiting_review, dependency:bone_thickness …)", lens: [A-4]}
+      - {pattern: "envelope:*:*", source: "teeth.<fdi>.envelope_mm.<side>.<level> (buccal, lingual; cervical, middle, apical): a level that holds a number is given; anything else that is no number the platform's refusal (Д-206); a null one says not_assessed.envelope_mm (param_pending:envelope_margin_mm, awaiting_review, dependency:bone_thickness …)", lens: [A-4]}
       - {pattern: "tooth", source: "teeth.<fdi> when the file says the tooth is not assessed whole (not_assessed teeth.<fdi>)", lens: [A-3, A-4]}
   - module: dental-seg
     kind: scan_segmentation
@@ -88,8 +104,11 @@ kinds:
       - {pattern: "tooth:crown_mesh", source: "teeth[].crown_mesh: given or not (a file reference: its sha256 as evidence); null_reasons.crown_mesh", lens: [A-1]}
       - {pattern: "tooth:closed_crown", source: "teeth[].closed_crown: given or not; null_reasons.closed_crown", lens: [A-1]}
       - {pattern: "tooth:surfaces", source: "teeth[].surfaces: given or not; null_reasons.surfaces", lens: [A-1]}
-      - {pattern: "tooth:frame", source: "teeth[].frame: given or not; null_reasons.frame", lens: [A-1]}
-      - {pattern: "tooth:long_axis_crown", source: "teeth[].long_axis_crown: given or not; null_reasons.long_axis_crown", lens: [A-1]}
+      - {pattern: "tooth:frame", source: "teeth[].frame: given or not; null_reasons.frame", lens: [A-1, B-1]}
+      - {pattern: "tooth:long_axis_crown", source: "teeth[].long_axis_crown: given or not; null_reasons.long_axis_crown", lens: [A-1, B-1]}
+      - {pattern: "tooth:zenith", source: "teeth[].zenith: given or not; null_reasons.zenith", lens: [B-1]}
+      - {pattern: "tooth:landmarks", source: "teeth[].landmarks: given (their count) or not - an empty list with no null reason says no absence (request ЗК-28)", lens: [B-1]}
+      - {pattern: "tooth:landmark:*", source: "teeth[].landmarks[] by its family: its position given or not (never its coordinates), its id, name, provenance and confidence, its null reasons - those of a landmark whose position is given too (null_reason.<key>=<reason>) - (its family one of its schema's, $defs.landmark.family: the document is checked against the schema on intake)", lens: [B-1]}
       - {pattern: "tooth:gingival_margin", source: "teeth[].gingival_margin: given or not, closed", lens: [A-1]}
       - {pattern: "tooth:restoration", source: "teeth[].restoration", values: [none, filling_estimated, inlay_onlay, veneer, full_crown, implant_crown, pontic, temporary_crown, prepared, endocrown, access_cavity, root_remnant, fragment], values_source: "dental-seg 2.0 schema, $defs.tooth.restoration", lens: [A-1]}
       - {pattern: "tooth:eruption", source: "teeth[].eruption", values: [erupted, partially_erupted, unerupted_visible], values_source: "dental-seg 2.0 schema, $defs.tooth.eruption", lens: [A-1]}

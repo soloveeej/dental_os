@@ -24,8 +24,11 @@ from __future__ import annotations
 # 0.9.0 (phase 5, lens 2: aligners; decision Д-178): a finding of a pair of neighbouring teeth (`tooth_pair`: `fdi`
 # and `fdi2`, in its module's namespace), the part `interdental` of dental-ct's analysis, the findings of dental-ct's
 # planner file in the frame of a scan (`cbct_planner_scan_frame`).
-SCHEMA = "dental-case/0.9"
-SCHEMA_VERSION = "0.9.0"
+# 0.10.0 (phase 5, lens 3: brackets; decision Д-197): an entry on the bracket lens; the findings of dental-ct's tables
+# per pair of neighbouring teeth (`parallelism`, `root_proximity`), its mini-screw sites (`tad_sites`), its teeth's axis
+# and crown tip and their bone envelope in the CBCT's frame, dental-seg's cervical zeniths and landmarks.
+SCHEMA = "dental-case/0.10"
+SCHEMA_VERSION = "0.10.0"
 
 # The finding (Д-141): what it is of, in which frame, with which kind of uncertainty (brief 5.5: «95 %
 # інтервал, розкид вибірок, немає»; a spread of samples is never renamed into a probability).

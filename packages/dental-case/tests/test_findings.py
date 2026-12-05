@@ -25,6 +25,10 @@ def raw(module: str, kind: str) -> dict:
     return json.loads((MODULE_FIXTURES / FIXTURES[(module, kind)]).read_text(encoding="utf-8"))
 
 
+def _flat(x) -> list:
+    return [y for v in x for y in _flat(v)] if isinstance(x, (list, tuple)) else [x]
+
+
 def made(module: str, kind: str, doc: dict | None = None) -> list[dict]:
     return FD.extract(module, kind, raw(module, kind) if doc is None else doc)
 
@@ -73,7 +77,9 @@ MADE_BY_A_TEST = {("dental-ct", "cbct_analysis"): {
     ("dental-seg", "scan_segmentation"): {
     "contact:gap_mm": "test_dental_segs_crown_surfaces_objects_and_contacts_are_said_per_tooth_as_it_gives_them",
     # its example relates its one object to a numbered tooth; its code relates none (ЗК-26)
-    "object": "test_an_object_dental_seg_relates_to_no_numbered_tooth_is_said_and_a_tooths_flags_go_with_it"}}
+    "object": "test_an_object_dental_seg_relates_to_no_numbered_tooth_is_said_and_a_tooths_flags_go_with_it",
+    # its code and example write no landmark yet (ЗК-28): a landmark is made by this test
+    "tooth:landmark:*": "test_dental_segs_zenith_and_landmarks_are_said_per_tooth_each_by_its_family_given_or_not"}}
 
 
 @pytest.mark.parametrize("key", sorted(FIXTURES))
@@ -655,7 +661,12 @@ def test_the_parser_refuses_a_finding_the_builder_does_not_make(full_case, chang
 
 @pytest.mark.parametrize("quantity,value", [("rule:sagittal_class", "Petrenko"), ("rule:sagittal_class", "class_ii"),
                                             ("eruption:verdict:winter", "seen 30 nov"),
-                                            ("edentulous:state", "seen_30_nov_2026")])
+                                            ("edentulous:state", "seen_30_nov_2026"),
+                                            # a category or a truth value where dental-ct writes a number (Д-206,
+                                            # RC5D-05)
+                                            ("parallelism:md_angle_difference_deg", "wide"),
+                                            ("tooth:angulation_deg", True),
+                                            ("transverse:intermolar_crown_width_mm", "wide")])
 def test_the_parser_refuses_a_value_its_modules_contract_does_not_take(full_case, quantity, value):
     """Д-166 (the re-check of phase 5, RC5-04): a stored document holding, for a quantity whose values the contract
     lists, a value it does not list - or, for another, a text that is no category the screen of notes passes - is
@@ -897,7 +908,8 @@ def test_dental_cts_interdental_table_is_read_pair_by_pair_with_each_entrys_own_
     doc = raw("dental-ct", "cbct_analysis")
     found = made("dental-ct", "cbct_analysis", doc)
     entries = doc["pairs"]["interdental"]
-    pairs = sorted({(f["entity"]["fdi"], f["entity"]["fdi2"]) for f in found if f["entity"]["kind"] == "tooth_pair"})
+    pairs = sorted({(f["entity"]["fdi"], f["entity"]["fdi2"]) for f in found if f["entity"]["kind"] == "tooth_pair"
+                    and f["quantity"].startswith("interdental:")})
     assert pairs == sorted(tuple(e["pair"]) for e in entries)
     assert all(f["entity"]["namespace"] == "dental-ct" for f in found if f["entity"]["kind"] == "tooth_pair")
     touching = next(e for e in entries if e["pair"] == [17, 16])
@@ -920,7 +932,8 @@ def test_dental_cts_interdental_table_is_read_pair_by_pair_with_each_entrys_own_
     entries += [{"pair": [17, "x"], "contact_gap_mm": 1.0}, {"pair": [16, 16], "contact_gap_mm": 1.0}]
     found = made("dental-ct", "cbct_analysis", doc)
     assert one(found, "interdental:verdict:papilla_risk", fdi=17, fdi2=16)["value"] == "moderate"
-    assert len([f for f in found if f["entity"]["kind"] == "tooth_pair"]) == 3 * len(pairs)
+    assert len([f for f in found if f["entity"]["kind"] == "tooth_pair" and f["quantity"].startswith("interdental:")]) \
+        == 3 * len(pairs)
     nameless = [f for f in found if f["quantity"] == "interdental"]
     assert [(f["entity"], f["value"], f["_nulls"]["value"]["codes"]) for f in nameless] == 2 * [
         ({"kind": "structure", "name": "interdental"}, None, ["interdental.pair=not_two_tooth_numbers"])]
@@ -931,11 +944,379 @@ def test_dental_cts_interdental_table_is_read_pair_by_pair_with_each_entrys_own_
     lower = one(found, "interdental", kind="jaw")
     assert (lower["entity"], lower["_nulls"]["value"]["codes"]) == ({"kind": "jaw", "jaw": "lower"},
                                                                     ["interdental.lower=no_entry"])
-    assert [f for f in found if f["entity"]["kind"] == "tooth_pair"]
+    assert [f for f in found if f["entity"]["kind"] == "tooth_pair" and f["quantity"].startswith("interdental:")]
     doc["pairs"] = {}
     doc.setdefault("not_assessed", {})["pairs"] = ["orientation_unconfirmed"]
     absent = one(made("dental-ct", "cbct_analysis", doc), "interdental", name="interdental")
     assert absent["value"] is None and absent["_nulls"]["value"]["codes"] == ["pairs=orientation_unconfirmed"]
+
+
+def test_dental_cts_root_tables_and_mini_screw_sites_are_read_pair_by_pair_with_each_entrys_own_marks():
+    """Lens 3, B-2 and B-3: dental-ct's parallelism, root proximity and mini-screw sites per pair of neighbouring teeth
+    (a finding of the pair, in its numbering) - each value with the entry's own marks: its `not_assessed` and
+    `limited` for the value, its level or the whole table, the entry's `suspicion` (a distance below the resolution,
+    never a measured contact) with a value it does not give below its resolution and its verdicts only (R5C-06,
+    RC5C-05) -, the levels of a site in
+    their order, each named by its table and level, the module's sense of a signed or relative value (R5C-13), its
+    verdict as it stands (a result only while enabled, one of the values its code writes); its points never read."""
+    doc = raw("dental-ct", "cbct_analysis")
+    found = made("dental-ct", "cbct_analysis", doc)
+    par, prox, sites = doc["pairs"]["parallelism"], doc["pairs"]["root_proximity"], doc["structures"]["tad_sites"]
+    for name, table in (("parallelism", par), ("root_proximity", prox), ("tad_sites", sites)):
+        got = sorted({(f["entity"]["fdi"], f["entity"]["fdi2"]) for f in found if f["entity"]["kind"] == "tooth_pair"
+                      and f["quantity"].startswith(name + ":")})
+        assert got == sorted(tuple(e["pair"]) for e in table), name
+    first = one(found, "parallelism:md_angle_difference_deg", fdi=17, fdi2=16)
+    assert (first["value"], first["unit"], first["source_status"]) == (
+        par[0]["md_angle_difference_deg"], "deg", ["sign=positive_when_the_roots_diverge_apically"])
+    # a distance below the resolution: no value, its reasons, the pair's suspicion with it and with the verdict
+    close = next(e for e in prox if e.get("suspicion"))
+    a, b = close["pair"]
+    d = one(found, "root_proximity:min_root_distance_mm", fdi=a, fdi2=b)
+    assert d["value"] is None and d["_nulls"]["value"]["codes"] == [
+        f"min_root_distance_mm={r}" for r in close["not_assessed"]["min_root_distance_mm"]]
+    assert d["source_status"] == ["suspicion=possible_contact"]
+    assert "suspicion=possible_contact" in one(found, "root_proximity:verdict:proximity", fdi=a, fdi2=b)["source_status"]
+    height = one(found, "root_proximity:at_height_above_apex_mm", fdi=a, fdi2=b)
+    assert (height["value"], height["unit"]) == (close["at_height_above_apex_mm"], "mm")
+    assert height["source_status"] == ["height_from=the_apices_mean_along_the_pairs_axis"]   # measured: no suspicion
+    measured = one(found, "root_proximity:min_root_distance_mm", fdi=17, fdi2=16)
+    assert measured["value"] == prox[0]["min_root_distance_mm"] and measured["source_status"] == []
+    verdict = one(found, "root_proximity:verdict:proximity", fdi=17, fdi2=16)
+    assert verdict["value"] is None and verdict["verdicts"][0]["state"] == "disabled"
+    # a site: its levels in their order, each named by its table and level; the whole table's limit with each
+    site = sites[0]
+    levels = [f for f in found if f["quantity"].startswith("tad_sites:inter_radicular_mm:")
+              and (f["entity"]["fdi"], f["entity"]["fdi2"]) == tuple(site["pair"])]
+    assert [f["quantity"].rsplit(":", 1)[1] for f in levels] == sorted(site["inter_radicular_mm"], key=float)
+    assert [f["value"] for f in levels] == [site["inter_radicular_mm"][k] for k in sorted(site["inter_radicular_mm"], key=float)]
+    assert all(f["source_status"] == [f"limited.inter_radicular_mm={r}" for r in site["limited"]["inter_radicular_mm"]]
+               for f in levels)
+    # a site with a level below the resolution: that level without a value, its reasons and the site's suspicion; a
+    # level it measured without the suspicion (R5C-06)
+    thin = next(e for e in sites if e.get("suspicion") and any(FD._number(x) is not None for x in e["inter_radicular_mm"].values()))
+    a, b = thin["pair"]
+    low = next(k for k in thin["inter_radicular_mm"]
+               if "below_resolution" in thin.get("not_assessed", {}).get(f"inter_radicular_mm.{k}", []))
+    shut = one(found, f"tad_sites:inter_radicular_mm:{low}", fdi=a, fdi2=b)
+    assert shut["value"] is None and shut["_nulls"]["value"]["codes"] == [
+        f"inter_radicular_mm.{low}={r}" for r in thin["not_assessed"][f"inter_radicular_mm.{low}"]]
+    assert "suspicion=possible_contact" in shut["source_status"]
+    wide = next(k for k, x in thin["inter_radicular_mm"].items() if FD._number(x) is not None)
+    assert "suspicion=possible_contact" not in one(found, f"tad_sites:inter_radicular_mm:{wide}", fdi=a, fdi2=b)["source_status"]
+    # a level the site leaves out for another reason (too little root at it) says its own reason alone: the suspicion
+    # comes from a distance below the resolution, never from it (RC5C-05)
+    e, k = next((e, k) for e in sites if e.get("suspicion") for k in e["inter_radicular_mm"]
+                if "below_resolution" not in (e.get("not_assessed") or {}).get(f"inter_radicular_mm.{k}", ["below_resolution"]))
+    other = one(found, f"tad_sites:inter_radicular_mm:{k}", fdi=e["pair"][0], fdi2=e["pair"][1])
+    assert other["value"] is None and "suspicion=possible_contact" not in other["source_status"]
+    assert other["_nulls"]["value"]["codes"] == [
+        f"inter_radicular_mm.{k}={r}" for r in e["not_assessed"][f"inter_radicular_mm.{k}"]]
+    # no point of an entry read: a planner's input, never a value of a lens
+    assert not [c for f in found for c in f["source_status"] + f["evidence"] if "point" in c]
+    # enabled: the result as dental-ct's code writes it, words with a space included; one it never writes refused
+    site["verdicts"]["suitability"]["status"] = "enabled"
+    site["suitability"] = "not suitable"
+    close["verdicts"]["proximity"]["status"] = "enabled"
+    close["proximity"] = "critical"
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert one(found, "tad_sites:verdict:suitability", fdi=17, fdi2=16)["value"] == "not suitable"
+    assert one(found, "root_proximity:verdict:proximity", fdi=close["pair"][0], fdi2=close["pair"][1])["value"] == "critical"
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    site["suitability"] = "maybe later"
+    refused = one(made("dental-ct", "cbct_analysis", doc), "tad_sites:verdict:suitability", fdi=17, fdi2=16)
+    assert refused["value"] is None
+
+
+def test_a_level_or_value_dental_ct_marks_as_not_assessed_is_none_whatever_its_file_holds_there():
+    """R5C-02, R5C-04: a site's level that holds a number under its own mark, under the whole table's mark, or under a
+    mark of the file above the table (`not_assessed["structures.tad_sites"]`, `["pairs"]`), and an envelope level that
+    holds a number beside its own mark: no value - the module's reasons said, never the number."""
+    doc = raw("dental-ct", "cbct_analysis")
+    site = next(e for e in doc["structures"]["tad_sites"] if all(FD._number(x) is not None for x in e["inter_radicular_mm"].values()))
+    a, b = site["pair"]
+    first, second = sorted(site["inter_radicular_mm"], key=float)[:2]
+    site.setdefault("not_assessed", {})[f"inter_radicular_mm.{first}"] = ["below_resolution"]
+    found = made("dental-ct", "cbct_analysis", doc)
+    marked = one(found, f"tad_sites:inter_radicular_mm:{first}", fdi=a, fdi2=b)
+    assert marked["value"] is None and marked["_nulls"]["value"]["codes"] == [f"inter_radicular_mm.{first}=below_resolution"]
+    assert one(found, f"tad_sites:inter_radicular_mm:{second}", fdi=a, fdi2=b)["value"] == site["inter_radicular_mm"][second]
+    site["not_assessed"] = {"inter_radicular_mm": ["dependency:contact_to_crest_mm"]}
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert all(f["value"] is None and "inter_radicular_mm=dependency:contact_to_crest_mm" in f["_nulls"]["value"]["codes"]
+               for f in found if f["quantity"].startswith("tad_sites:inter_radicular_mm:")
+               and (f["entity"]["fdi"], f["entity"]["fdi2"]) == (a, b))
+    del site["not_assessed"]
+    doc.setdefault("not_assessed", {}).update({"structures.tad_sites": ["orientation_unconfirmed"],
+                                               "pairs": ["orientation_unconfirmed"]})
+    found = made("dental-ct", "cbct_analysis", doc)
+    for prefix in ("tad_sites:", "root_proximity:", "parallelism:", "interdental:"):
+        mine = [f for f in found if f["quantity"].startswith(prefix) and f["entity"]["kind"] == "tooth_pair"]
+        assert mine and all(f["value"] is None for f in mine), prefix
+    assert all("tad_sites=orientation_unconfirmed" in f["_nulls"]["value"]["codes"]
+               for f in found if f["quantity"].startswith("tad_sites:"))
+    # an envelope level that holds a number beside its own mark: none, its reason said
+    doc = raw("dental-ct", "cbct_analysis")
+    key = next(k for k, t in doc["teeth"].items() if isinstance(t, dict) and isinstance(t.get("bone"), dict))
+    env = doc["teeth"][key]["bone"]["envelope"]
+    env["buccal"]["middle"] = 2.0                         # its mark `param_pending:envelope_margin_mm` kept
+    cell = one(made("dental-ct", "cbct_analysis", doc), "bone_envelope:buccal:middle", fdi=int(key))
+    assert cell["value"] is None and cell["_nulls"]["value"]["codes"] == [
+        f"envelope.buccal.middle={r}" for r in env["buccal"]["not_assessed"]["middle"]]
+
+
+def test_a_malformed_value_of_a_pair_table_is_one_finding_never_the_whole_file_refused():
+    """R5C-05: a value no number where one belongs, or a site's table of levels that is none, is one finding the
+    platform did not take (or the module's null) - the file and its other findings kept (Д-173)."""
+    doc = raw("dental-ct", "cbct_analysis")
+    spaced = next(e for e in doc["pairs"]["interdental"] if FD._number(e.get("contact_gap_mm")) is not None)
+    spaced["contact_gap_mm"] = {"value": 0.4}               # a gap the module measured, written as no number
+    doc["structures"]["tad_sites"][0]["inter_radicular_mm"] = None
+    doc["structures"]["tad_sites"][1]["inter_radicular_mm"] = 4.2
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    a, b = spaced["pair"]
+    gap = one(found, "interdental:contact_gap_mm", fdi=a, fdi2=b)
+    assert gap["value"] is None and gap["_nulls"]["value"]["reason"] == "value_not_taken"
+    # RC5C-04: a category or a truth value where a number belongs is no measurement either, in a table per pair, in
+    # a level and in any value of the file with a unit
+    words = raw("dental-ct", "cbct_analysis")
+    words["pairs"]["parallelism"][0]["md_angle_difference_deg"] = "wide"
+    words["pairs"]["parallelism"][1]["md_angle_difference_deg"] = True
+    site = next(e for e in words["structures"]["tad_sites"] if FD._number(e["inter_radicular_mm"].get("4")) is not None)
+    site["inter_radicular_mm"]["4"] = "wide"
+    words["structures"]["transverse"]["upper"]["intermolar_crown_width_mm"] = True
+    got = made("dental-ct", "cbct_analysis", words)
+    assert FD.problems("dental-ct", "cbct_analysis", got) == []
+    for f in (one(got, "parallelism:md_angle_difference_deg", fdi=words["pairs"]["parallelism"][i]["pair"][0],
+                  fdi2=words["pairs"]["parallelism"][i]["pair"][1]) for i in (0, 1)):
+        assert f["value"] is None and f["_nulls"]["value"]["reason"] == "value_not_taken"
+    level = one(got, "tad_sites:inter_radicular_mm:4", fdi=site["pair"][0], fdi2=site["pair"][1])
+    width = one(got, "transverse:intermolar_crown_width_mm", jaw="upper")
+    assert all(f["value"] is None and f["_nulls"]["value"]["reason"] == "value_not_taken" for f in (level, width))
+    for i, (code_, reason) in enumerate((("inter_radicular_mm=null", "not_provided_by_module"),
+                                         ("inter_radicular_mm=not_a_table", "value_not_taken"))):
+        a, b = doc["structures"]["tad_sites"][i]["pair"]
+        f = one(found, "tad_sites", fdi=a, fdi2=b)
+        assert f["value"] is None and code_ in f["_nulls"]["value"]["codes"] and f["_nulls"]["value"]["reason"] == reason
+
+
+def test_a_pair_one_table_lists_and_another_leaves_out_and_a_jaw_without_entries_are_said():
+    """R5C-07, R5C-11: a pair of neighbouring teeth one of dental-ct's tables per pair lists and another does not - the
+    central pairs its mini-screw sites leave out (its own scope), a pair its root proximity drops - is said for that
+    table by the pair's two numbers (`<table>.<a>-<b>=no_entry`: the file's own tables compared, nothing computed); a
+    jaw of the analysis's teeth with no entry in a table, a table it does not give and an entry that names no two teeth
+    are said too."""
+    doc = raw("dental-ct", "cbct_analysis")
+    sites = {tuple(e["pair"]) for e in doc["structures"]["tad_sites"]}
+    inter = {tuple(e["pair"]) for e in doc["pairs"]["interdental"]}
+    found = made("dental-ct", "cbct_analysis", doc)
+    out_of_scope = sorted(inter - sites)
+    assert out_of_scope and sorted((f["entity"]["fdi"], f["entity"]["fdi2"]) for f in found
+                                   if f["quantity"] == "tad_sites" and f["entity"]["kind"] == "tooth_pair") == out_of_scope
+    a, b = out_of_scope[0]
+    assert one(found, "tad_sites", fdi=a, fdi2=b)["_nulls"]["value"]["codes"] == [f"tad_sites.{a}-{b}=no_entry"]
+    dropped = doc["pairs"]["root_proximity"].pop(3)["pair"]
+    doc["structures"]["tad_sites"].append({"pair": [16, 16], "inter_radicular_mm": {"2": 3.0}})
+    doc["pairs"]["parallelism"] = [e for e in doc["pairs"]["parallelism"] if e["pair"][0] // 10 in (1, 2)]
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert one(found, "root_proximity", fdi=dropped[0], fdi2=dropped[1])["_nulls"]["value"]["codes"] == [
+        f"root_proximity.{dropped[0]}-{dropped[1]}=no_entry"]
+    assert one(found, "tad_sites", name="tad_sites")["_nulls"]["value"]["codes"] == ["tad_sites.pair=not_two_tooth_numbers"]
+    assert one(found, "parallelism", kind="jaw")["_nulls"]["value"]["codes"] == ["parallelism.lower=no_entry"]
+    for name in ("root_proximity", "tad_sites"):
+        table = doc["pairs"] if name == "root_proximity" else doc["structures"]
+        kept = table[name]
+        table[name] = [e for e in kept if isinstance(e["pair"], list) and e["pair"][0] // 10 in (1, 2)]
+        assert one(made("dental-ct", "cbct_analysis", doc), name, kind="jaw")["_nulls"]["value"]["codes"] == [
+            f"{name}.lower=no_entry"]
+        table[name] = kept
+    doc["pairs"].pop("root_proximity")
+    absent = one(made("dental-ct", "cbct_analysis", doc), "root_proximity", name="root_proximity")
+    assert absent["value"] is None
+
+
+def test_a_bone_level_dental_ct_gives_for_other_teeth_and_not_for_one_is_said_for_it():
+    """R5C-08: a level below the crest the file gives the bone's thickness at for its other teeth and not for one tooth
+    (dental-ct leaves a level too close to the apex out without a reason: request ЗК-29) is said for that tooth on both
+    sides, never a silence."""
+    doc = json.loads((MODULE_FIXTURES / "dental-ct/small_field/analysis.json").read_text(encoding="utf-8"))
+    levels = {k: set((t.get("bone") or {}).get("thickness_below_crest") or {}) for k, t in doc["teeth"].items()
+              if isinstance(t, dict)}
+    allx = set().union(*levels.values())
+    short = next(k for k, v in levels.items() if v and v != allx)
+    found = made("dental-ct", "cbct_analysis", doc)
+    for level in sorted(allx - levels[short], key=float):
+        for side in ("buccal", "lingual"):
+            f = one(found, f"bone_thickness_below_crest:{level}:{side}", fdi=int(short))
+            assert f["value"] is None and f["_nulls"]["value"]["codes"] == [f"thickness_below_crest.{level}=no_entry"]
+
+
+def test_a_value_of_dental_ct_that_is_no_number_or_no_point_is_the_platforms_refusal_never_its_null():
+    """Д-206, RC5D-01, RC5D-02: in dental-ct's analysis and in its planner file, an envelope level, a root length or
+    another value with a unit that holds anything but a number, and a point or a direction that is no three numbers (a
+    root no file's hash), is the platform's refusal (`value_not_taken`, with what it is not) - never said as the
+    module's null, never taken; the file and its other findings kept."""
+    doc = raw("dental-ct", "cbct_analysis")
+    key = next(k for k, t in doc["teeth"].items() if isinstance(t, dict) and isinstance(t.get("bone"), dict))
+    env = doc["teeth"][key]["bone"]["envelope"]
+    env["buccal"]["cervical"], env["lingual"]["middle"] = "wide", True
+    for side, level in (("buccal", "cervical"), ("lingual", "middle")):
+        env[side]["not_assessed"].pop(level, None)
+    doc["teeth"][key]["axis"], doc["teeth"][key]["crown_tip"] = "up", {"x": 1}
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    for q, codes in (("bone_envelope:buccal:cervical", ["value_not_taken"]),
+                     ("bone_envelope:lingual:middle", ["value_not_taken"]),
+                     ("tooth:axis", ["axis=not_a_point", "value_not_taken"]),
+                     ("tooth:crown_tip", ["crown_tip=not_a_point", "value_not_taken"])):
+        f = one(found, q, fdi=int(key))
+        assert f["value"] is None and f["_nulls"]["value"] == {"reason": "value_not_taken", "codes": codes}, q
+    plan = raw("dental-ct", "cbct_planner_scan_frame")
+    pk = next(k for k, t in plan["teeth"].items() if isinstance(t, dict) and t.get("axis") is not None)
+    t = plan["teeth"][pk]
+    t["root_length_mm"], t["axis"], t["center_of_resistance"] = "long", "up", [1.0, 2.0]
+    t["envelope_mm"]["buccal"]["cervical"] = True
+    t["files"]["sha256"]["root"] = 5
+    found = FD.extract("dental-ct", "cbct_planner_scan_frame", plan)
+    assert FD.problems("dental-ct", "cbct_planner_scan_frame", found) == []
+    for q, codes in (("tooth:root_length_mm", ["value_not_taken"]), ("envelope:buccal:cervical", ["value_not_taken"]),
+                     ("tooth:axis", ["axis=not_a_point", "value_not_taken"]),
+                     ("tooth:center_of_resistance", ["center_of_resistance=not_a_point", "value_not_taken"]),
+                     ("tooth:root", ["root=not_a_file", "value_not_taken"])):
+        f = one(found, q, fdi=int(pk))
+        assert f["value"] is None and f["_nulls"]["value"] == {"reason": "value_not_taken", "codes": codes}, q
+    t["root_length_mm"] = True
+    f = one(FD.extract("dental-ct", "cbct_planner_scan_frame", plan), "tooth:root_length_mm", fdi=int(pk))
+    assert f["value"] is None and f["_nulls"]["value"]["reason"] == "value_not_taken"
+
+
+def test_a_third_molar_dental_ct_gives_no_class_or_depth_for_is_said():
+    """RC5D-08: dental-ct writes a third molar's Winter class and Pell and Gregory depth only beside its second molar
+    and its jaw's frame - with neither, it writes neither and no reason (request ЗК-31): each said, never a silence."""
+    doc = raw("dental-ct", "cbct_analysis")
+    e = doc["structures"]["eruption"]["38"]
+    for name in ("winter", "pell_gregory_depth", "winter_angle_deg"):
+        e.pop(name, None)
+        e["verdicts"].pop(name, None)
+    found = made("dental-ct", "cbct_analysis", doc)
+    for q in ("winter", "pell_gregory_depth"):
+        f = one(found, f"eruption:verdict:{q}", fdi=38)
+        assert f["value"] is None and f["verdicts"] == [] and f["_nulls"]["value"]["codes"] == [f"eruption.{q}=no_entry"]
+    assert one(found, "eruption:verdict:status", fdi=38)["verdicts"]
+
+
+def test_a_third_molars_class_and_depth_name_the_second_molar_they_are_measured_against():
+    """RC5C-07: dental-ct measures a third molar's Winter class against its second molar's axis and its Pell and
+    Gregory depth against that tooth's crown tip and CEJ: both verdicts name it (`measured_against=<n>`), so that no
+    lens shows them where dental-ct withholds or limits that tooth's number; its status (below the occlusal plane) and
+    its depth below the plane rest on no other tooth."""
+    doc = raw("dental-ct", "cbct_analysis")
+    found = made("dental-ct", "cbct_analysis", doc)
+    eighths = [int(k) for k in doc["structures"]["eruption"] if int(k) % 10 == 8]
+    assert eighths
+    for t in eighths:
+        for q in ("eruption:verdict:winter", "eruption:verdict:pell_gregory_depth"):
+            assert f"measured_against={t - 1}" in one(found, q, fdi=t)["source_status"], (t, q)
+        for q in ("eruption:verdict:status", "eruption:tip_below_plane_mm"):
+            assert not [c for c in one(found, q, fdi=t)["source_status"] if c.startswith("measured_against=")], (t, q)
+
+
+def test_dental_cts_axis_crown_tip_and_envelope_in_the_cbcts_frame_are_said_given_or_not():
+    """Lens 3, B-1 and B-4: per tooth of dental-ct's analysis, whether its axis and its crown tip are given - never
+    their coordinates -, and its envelope per side and level in the CBCT's frame: none while its margin is not
+    approved (its own reasons), a number once it gives one, with the margin it took; each transverse width names the
+    first molars it is measured between (R5C-14)."""
+    doc = raw("dental-ct", "cbct_analysis")
+    key = next(k for k, t in doc["teeth"].items() if isinstance(t, dict) and isinstance(t.get("bone"), dict))
+    fdi = int(key)
+    found = made("dental-ct", "cbct_analysis", doc)
+    # never their coordinates (RC5C-01: a code turns "[", "," and a space into "_", so a list in a code would show no
+    # "["): the point's codes are the number's and dental-ct's own marks alone, none holds a number of the point, and
+    # no code of the whole file carries the point as a code would write it
+    for name in ("axis", "crown_tip"):
+        f = one(found, f"tooth:{name}", fdi=fdi)
+        point = [str(x) for x in _flat(doc["teeth"][key][name])]
+        assert f["value"] is True and f["evidence"] == [] and point
+        assert all(c.startswith(("limited.", "not_assessed.numbering=")) for c in f["source_status"])
+        assert not [c for c in f["source_status"] if any(x in c for x in point)]
+        written = adapters.code(name, doc["teeth"][key][name]).split("=", 1)[1]
+        assert not [c for g in found for c in g["source_status"] + g["evidence"] if written in c]
+    env = doc["teeth"][key]["bone"]["envelope"]
+    cell = one(found, "bone_envelope:buccal:cervical", fdi=fdi)
+    assert cell["value"] is None and cell["_nulls"]["value"]["codes"] == [
+        f"envelope.buccal.cervical={r}" for r in env["buccal"]["not_assessed"]["cervical"]]
+    assert "margin_mm=null" in cell["source_status"]
+    molars = doc["structures"]["transverse"]["upper"]["molars"]
+    width = one(found, "transverse:intermolar_crown_width_mm", jaw="upper")
+    assert [c for c in width["source_status"] if c.startswith("molar=")] == [f"molar={n}" for n in molars]
+    # a width it leaves out of a jaw it gives (no crest found for a molar: no reason in its code) said, with the
+    # molars (RC5C-03)
+    gap = copy.deepcopy(doc)
+    del gap["structures"]["transverse"]["upper"]["alveolar_width_apical_mm"]
+    left = one(made("dental-ct", "cbct_analysis", gap), "transverse:alveolar_width_apical_mm", jaw="upper")
+    assert left["value"] is None and left["_nulls"]["value"]["codes"] == [
+        "transverse.upper.alveolar_width_apical_mm=no_entry"]
+    assert [c for c in left["source_status"] if c.startswith("molar=")] == [f"molar={n}" for n in molars]
+    # a difference of the jaws names both jaws' molars; a molar that is no tooth number is not said as one; with both
+    # jaws given, a difference it does not give at a level said
+    tr = copy.deepcopy(doc)
+    tr["structures"]["transverse"]["lower"] = {"molars": [46, None], "intermolar_crown_width_mm": 45.1}
+    tr["structures"]["transverse"]["upper_minus_lower_furcation_mm"] = 2.4
+    got = made("dental-ct", "cbct_analysis", tr)
+    diff = one(got, "transverse:upper_minus_lower_furcation_mm", name="transverse")
+    assert [c for c in diff["source_status"] if c.startswith("molar=")] == [f"molar={n}" for n in molars] + ["molar=46"]
+    assert [c for c in one(got, "transverse:intermolar_crown_width_mm", jaw="lower")["source_status"]
+            if c.startswith("molar")] == ["molar=46"]
+    apical = one(got, "transverse:upper_minus_lower_apical_mm", name="transverse")
+    assert apical["value"] is None and apical["_nulls"]["value"]["codes"] == [
+        "transverse.upper_minus_lower_apical_mm=no_entry"]
+    lower = {f["quantity"]: f for f in got if f["entity"].get("jaw") == "lower" and f["quantity"].startswith("transverse:")}
+    assert lower["transverse:alveolar_width_furcation_mm"]["_nulls"]["value"]["codes"] == [
+        "transverse.lower.alveolar_width_furcation_mm=no_entry"]
+    del tr["structures"]["transverse"]["lower"]
+    assert not [f for f in made("dental-ct", "cbct_analysis", tr) if f["quantity"].startswith("transverse:upper_minus")
+                and f["value"] is None and "no_entry" in str(f["_nulls"])]
+    # its margin approved and the tooth reviewed (a later dental-ct): the value given, with the margin it took
+    env["buccal"]["cervical"], env["margin_mm"] = 1.2, 0.5
+    del env["buccal"]["not_assessed"]["cervical"]
+    doc["teeth"][key]["axis"] = None
+    doc["teeth"][key].setdefault("not_assessed", {})["crown_tip"] = ["dependency:crown"]
+    found = made("dental-ct", "cbct_analysis", doc)
+    cell = one(found, "bone_envelope:buccal:cervical", fdi=fdi)
+    assert (cell["value"], cell["unit"]) == (1.2, "mm") and "margin_mm=0.5" in cell["source_status"]
+    assert one(found, "tooth:axis", fdi=fdi)["_nulls"]["value"]["codes"] == ["axis=null"]
+    tip = one(found, "tooth:crown_tip", fdi=fdi)
+    assert tip["value"] is None and tip["_nulls"]["value"]["codes"] == ["crown_tip=dependency:crown"]
+
+
+def test_dental_segs_zenith_and_landmarks_are_said_per_tooth_each_by_its_family_given_or_not():
+    """Lens 3, B-1: per tooth of dental-seg's document, its cervical zenith given or not with its own reason, its
+    landmarks - an empty list with no reason is no value (request ЗК-28) -, each landmark by its family, its position
+    given or not (never its coordinates), with its id, name, provenance and confidence and its own null reasons, those
+    of a landmark given included (R5C-09)."""
+    doc = raw("dental-seg", "scan_segmentation")
+    t = next(x for x in doc["teeth"] if isinstance(x.get("fdi"), int))
+    found = made("dental-seg", "scan_segmentation", doc)
+    z = one(found, "tooth:zenith", fdi=t["fdi"])
+    assert z["value"] is None and z["_nulls"]["value"]["codes"] == [f"zenith={t['null_reasons']['zenith']}"]
+    marks = one(found, "tooth:landmarks", fdi=t["fdi"])
+    assert t["landmarks"] == [] and marks["value"] is None
+    assert marks["_nulls"]["value"]["codes"] == ["landmarks=empty_list"]
+    t["landmarks"] = [
+        {"id": "L1", "family": "facial_axis", "name": None, "position": [1.0, 2.0, 3.0], "confidence": None,
+         "provenance": "measured", "null_reasons": {"confidence": "not_calibrated"}},
+        {"id": "L2", "family": "cusp", "name": "mesio_buccal", "position": None, "confidence": None,
+         "provenance": None, "null_reasons": {"position": "not_detected"}}]
+    found = made("dental-seg", "scan_segmentation", doc)
+    assert one(found, "tooth:landmarks", fdi=t["fdi"])["source_status"][:1] == ["landmarks=2"]
+    fa = one(found, "tooth:landmark:facial_axis", fdi=t["fdi"])
+    assert fa["value"] is True and fa["source_status"][:5] == ["landmark=L1", "name=null", "provenance=measured",
+                                                              "confidence=null", "null_reason.confidence=not_calibrated"]
+    assert not any("1.0" in c or "[" in c for c in fa["source_status"] + fa["evidence"])
+    cusp = one(found, "tooth:landmark:cusp", fdi=t["fdi"])
+    assert cusp["value"] is None and cusp["_nulls"]["value"]["codes"] == ["position=not_detected"]
+    assert FD.problems("dental-seg", "scan_segmentation", found) == []
 
 
 def test_dental_cts_planner_file_in_the_scans_frame_says_each_point_given_or_not_with_its_marks():

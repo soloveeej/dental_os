@@ -1,9 +1,10 @@
 # Phase 5 — the lenses
 
 Design and order of work, written on 2026-12-05 before any code of the phase, while the last breakage runs of phase 4
-ran (its gate: `docs/gates/phase-4.md`); what was built, and where it differs from the design, is section 8, and
-lens 2 (aligners) section 9. The choices are decisions Д-140…Д-147, those of the review of what was built Д-148…Д-162
-and of its re-check Д-163…Д-176, lens 2's Д-177…Д-179 and those of its review and two re-checks Д-180…Д-195 (`decisions.md`),
+ran (its gate: `docs/gates/phase-4.md`); what was built, and where it differs from the design, is section 8,
+lens 2 (aligners) section 9 and lens 3 (brackets) section 10. The choices are decisions Д-140…Д-147, those of the
+review of what was built Д-148…Д-162 and of its re-check Д-163…Д-176, lens 2's Д-177…Д-179 and those of its review and
+two re-checks Д-180…Д-195, lens 3's Д-196…Д-198 and those of its review and two checks Д-199…Д-210 (`decisions.md`),
 taken under the user's standing
 instruction of 2026-11-30 (repeated on 2026-12-01 and 2026-12-04): the brief has the user approve each lens's
 specification (section 6, «Затверджую я»); the instruction says to answer the user's questions as is best and record
@@ -15,7 +16,8 @@ thresholds of its own) and, new with this phase, PLT-FIND-01 (the finding record
 PLT-LENS-02 (a lens's three parts; an error in one lens changes neither the model nor the other lenses), PLT-LENS-03
 (the general orthodontic lens: every question a finding or «не оцінено» with its reason), PLT-INV-01 (the inventory
 of teeth across modalities, the clinician's object of brief 5.2), PLT-LENS-04 (the aligner lens: the diagnostic inputs
-of `dental-plan` as the modules give them, a value in a scan's frame only where that scan's jaw is placed). Hazards: PLT-H17 (a lens introduces its own
+of `dental-plan` as the modules give them, a value in a scan's frame only where that scan's jaw is placed),
+PLT-LENS-05 (the bracket lens: the inputs of a fixed appliance as the modules give them). Hazards: PLT-H17 (a lens introduces its own
 problem / no-problem rule), H06 (a missing finding read as normal), H13 (an illusion of completeness), H05 (an
 unreviewed, unvalidated or research finding shown as a fact), H14 (automation bias), H15 (one study's mandible
 position shown as the patient's bite), H02 (a side swapped), H04 (old data shown as current).
@@ -222,7 +224,9 @@ Where it differs from sections 1-5:
   approved), dental-ceph's interpretation rule enabled with `z_threshold_confirmed: true` - on a finding the lens
   shows: a condition only with a result that holds (true, a list with items; never one its module gives as false,
   empty or not at all), a classification (a class, a depth) whatever its value - the platform judges no class
-  (Д-166). dental-ceph's norm comparisons are not source 1: a deviation from a norm enters only from a norm the user
+  (Д-166) -, unless its contract names the results its module's own flags raise (`flagged`): then those alone, none
+  where it names none (dental-ct's root proximity, papilla risk, mini-screw site, a third molar's class and depth:
+  Д-199, Д-204). dental-ceph's norm comparisons are not source 1: a deviation from a norm enters only from a norm the user
   verified (source 2, phase 6's register), and the photo module's flag compares with norms the user has not verified.
   `rules` says whether any verdict of the results a question's sources hold is so enabled, shown or held back
   (Д-170): `none_approved` - «немає затверджених правил» - today, since none is; `approved_shown` counts the shown
@@ -346,3 +350,69 @@ Its one-page specification is `docs/lenses/aligners.md` (recorded before code, �
   it holds back (`held`) apart from the findings without a value it holds with them (`held_not_given`); each jaw's row
   says what stops its registration (`stops`); dental-seg's `not_requested` is the platform's reason (`not_requested`);
   whether the platform's step should ask dental-seg for its crowns is the user's decision (Д-194).
+
+## 10. Lens 3 — brackets: the inputs of a fixed appliance (as built, 2026-12-05; Д-196…Д-210)
+
+Its one-page specification is `docs/lenses/brackets.md` (recorded before code, Д-196). What it took to build:
+
+- **The facts** (the modules' fixtures and code): dental-seg gives per tooth a null frame, crown axis and cervical
+  zenith (`requires_landmarks`) and an empty list of landmarks with no null reason (its code and its example: request
+  ЗК-28); its schema has each landmark by its family (`facial_axis`, `cusp`, `incisal_edge_mid`, `marginal_ridge_*`,
+  `cervical_zenith`…), its position or null with its reasons, its provenance and confidence. dental-ct's analysis gives
+  per tooth its axis and crown tip (points and a direction in the CBCT's frame) and its envelope beside the bone
+  thickness (`bone.envelope`, per side at the cervical, middle and apical level: null with `param_pending:envelope_margin_mm`
+  or `awaiting_review` until its margin is approved and the tooth reviewed, its `margin_mm` null till then - its
+  analysis passes no review to it, so this version never gives a level); per pair of
+  neighbouring teeth its parallelism (`pairs.parallelism`, `md_angle_difference_deg`, + = the roots diverge apically,
+  limited where the plane was borrowed) and root proximity (`pairs.root_proximity`: `min_root_distance_mm` between the
+  roots below their crests - not determined below its resolution, the pair then `suspicion: possible_contact` -, where
+  it is (`at_height_above_apex_mm` above the mean of the two apices along the pair's axis, `point`), its verdict
+  `proximity`: critical, attention or none, disabled until its two thresholds are approved; its own flags raise
+  attention and critical alone); its mini-screw sites from a position of the arch on (`structures.tad_sites`: the
+  distance between the roots at each depth below the crest, `inter_radicular_mm.<depth>`, each with its own marks -
+  `dependency:contact_to_crest_mm` where no crest was found, `dependency:roots_at_level` where too little root -, the
+  site's `suspicion`, its verdict `suitability`: suitable, borderline or not suitable, disabled until its thresholds and
+  levels are approved; no flag of its own); a jaw it does not assess is said in its inventory
+  (`missing_<jaw>`: `out_of_fov`, or too few teeth to tell). A pair it leaves out of a table is left out without a
+  reason (ЗК-27) - the central pairs from its sites by their own scope, a pair from its proximity where it found no
+  root -, a bone level too close to the apex likewise (ЗК-29); a site outside the alveolar process no module measures.
+- **The finding record** (case document 0.10.0, Д-197): an entry on the bracket lens; the rows of `findings.yaml` for
+  the sources above - one function reads dental-ct's four tables per pair (interdental, parallelism, root proximity,
+  sites; the interdental findings as before, and a pair another table lists said - Д-202): each value with the entry's
+  own marks for the value, its level or the
+  whole table, and the file's above the table (`not_assessed["pairs"]`, `["structures.tad_sites"]`), named by its
+  table and level (`inter_radicular_mm.2=below_resolution`), the entry's suspicion with the values it does not give
+  below its resolution and with its verdicts (a level measured, or left out for another reason, carries none: Д-206),
+  the sign or origin of a signed value with it
+  (`sign=positive_when_the_roots_diverge_apically`, `height_from=the_apices_mean_along_the_pairs_axis`); a table it
+  does not give, an entry that names no two teeth, a jaw of the analysis's teeth with no entry and a pair one table
+  lists and another leaves out (`tad_sites.11-21=no_entry`) said; a value that is no finite number where dental-ct
+  writes one with a unit (a table, a list, a category, a truth value), or a site's levels that are no table, one
+  finding the platform did not take, never the file refused (Д-202, Д-206); a point never read. A tooth's axis and crown tip said as given or not; its envelope per side and level named by both
+  (`envelope.buccal.cervical=param_pending:envelope_margin_mm`), with the margin it took; a bone level the file gives
+  for its other teeth and not one said for it (`thickness_below_crest.9.0=no_entry`); each transverse width with the
+  first molars it is measured between (`molar=16`); a width it leaves out of a jaw it gives said, and, with both jaws
+  given, a difference of the jaws it does not give at a level (`transverse.upper.alveolar_width_apical_mm=no_entry`:
+  request ЗК-30); a third molar's Winter class and depth with the second molar they are measured against
+  (`measured_against=37`, Д-205), and said where it gives none (`eruption.winter=no_entry`: request ЗК-31); a point
+  that is no three numbers, an envelope level or another value with a unit that is no number the platform's refusal
+  (Д-206, Д-208). dental-seg's zenith given or not, its landmarks (an empty list no
+  value: `landmarks=empty_list`) and each landmark by its family, given or not, with its own null reasons. The verdicts'
+  results are the values dental-ct's code writes (`values` in the contract), and the results its own flags raise are
+  named with them (`flagged`: proximity attention and critical, the papilla's high, no site, no Winter class or depth -
+  those are words of its «unerupted» flag, whose own verdict is the status) - only those enter a draft problem list
+  (Д-199, Д-204).
+- **The lens** (`lenses/brackets.yaml`): B-1 the crowns' reference points and axes (dental-seg and dental-ct, each in
+  its own frame, each point or axis given or not) with dental-ct's angles; B-2 the parallelism and proximity tables;
+  B-3 the sites, and `not_in_v1` for a site outside the alveolar process; B-4 the bone thickness and the thin-bone
+  verdict, dehiscence and fenestration, the envelope in the CBCT's frame and the transverse table. Every value waits for its study's
+  declarations; a tooth or a pair with a number dental-ct withholds, and a width measured between such a molar, is held
+  back and counted (Д-201). A jaw a source does not cover is said (`jaws`, Д-200): dental-ct's own word that it does
+  not assess a jaw (`jaw=upper`, `missing_upper=out_of_fov`), per study - a planner file in a scan's frame by its
+  study's analysis, which says it (`no_result`, `jaws=not_assessed` with none in the case: Д-205); a jaw no scan of the
+  case has an accepted dental-seg result of, once for the case (`no_result`, `jaw=lower`) - lenses 1 and 2 likewise
+  (O-4…O-12, A-1…A-4).
+  No source of the lens is a dental-ct file in a scan's frame: none needs a link (B-1's dental-seg findings are in the
+  scan's own frame, by its own numbering, as lens 1's).
+- **The page**: nothing new - a pair of teeth is written by its two numbers, a finding's codes as codes, each reason
+  with its codes and counts (sections 8 and 9).

@@ -332,7 +332,7 @@ def _finding_problems(doc: dict) -> list[str]:
             out.append(f"{where}: a second tooth number on what is no pair of teeth")
         if not FD.named(r["module"], r["kind"], f["quantity"]):
             out.append(f"{where}: a quantity its module's contract does not name")
-        elif not FD.value_ok(r["module"], r["kind"], f["quantity"], f["value"]):
+        elif not FD.value_ok(r["module"], r["kind"], f["quantity"], f["value"], f["unit"]):
             # a text the case's schema bounds but the platform never takes: a category of its own, or a value the
             # contract lists for the quantity (Д-166)
             out.append(f"{where}: a value its module's contract does not take")

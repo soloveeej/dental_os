@@ -1,0 +1,33 @@
+# The bracket lens: the diagnostic inputs of a fixed appliance (brief 6; its one-page specification
+# docs/lenses/brackets.md, decision Д-196). As lenses 1 and 2: each question names the findings that answer it (module,
+# result kind, quantity patterns of findings.yaml) and the modality they come from; `needs_declarations` (no value
+# without the study's dentition stage and age; a tooth or a pair of teeth by number never without them), `jaws` (each
+# jaw the source does not cover said, as lens 1's: R5C-03, Д-200), `not_in_v1` (a
+# part the case cannot answer yet: no modality, the reason alone). The lens places no bracket, chooses no slot, torque,
+# wire or mini-screw site, measures nothing and has no threshold of its own: a point or an axis is said as given or
+# not, never by its coordinates.
+id: brackets
+version: 0.1.0
+# the scene's layers its questions look at: the teeth with their roots (B-1, B-2, B-3), the bone (B-3, B-4)
+layers: [teeth, bone]
+questions:
+  - id: B-1
+    term: lens_q_crown_reference
+    sources:
+      - {modality: intraoral_scan, module: dental-seg, kind: scan_segmentation, jaws: true, patterns: ["tooth:frame", "tooth:long_axis_crown", "tooth:zenith", "tooth:landmarks", "tooth:landmark:*", "tooth:unnumbered", "edentulous:state"], needs_declarations: true}
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["tooth:axis", "tooth:crown_tip", "tooth:angulation_deg", "tooth:inclination_deg", "tooth:tilt_from_plane_normal_deg"], needs_declarations: true}
+  - id: B-2
+    term: lens_q_root_parallelism_proximity
+    sources:
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["parallelism:md_angle_difference_deg", "parallelism", "root_proximity:min_root_distance_mm", "root_proximity:at_height_above_apex_mm", "root_proximity:verdict:proximity", "root_proximity"], needs_declarations: true}
+  - id: B-3
+    term: lens_q_tad_sites
+    sources:
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["tad_sites:inter_radicular_mm:*", "tad_sites:verdict:suitability", "tad_sites"], needs_declarations: true}
+      # a site outside the alveolar process (the palate, the buccal shelf, the infrazygomatic crest): no module
+      # measures one
+      - {not_in_v1: tad_sites_outside_alveolar_process}
+  - id: B-4
+    term: lens_q_bone_torque_expansion
+    sources:
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["bone_thickness_below_crest:*:*", "bone_thickness_apical:*", "bone:verdict:thin_bone", "dehiscence_fenestration:*:margin_below_cej_mm", "dehiscence_fenestration:*:below_interproximal_crest_mm", "dehiscence_fenestration:*:verdict:*", "bone_envelope:*:*", "bone", "transverse:*", "transverse"], needs_declarations: true}

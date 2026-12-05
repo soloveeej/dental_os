@@ -3,7 +3,8 @@
 # of findings.yaml) and the modality they come from; `needs_declarations` (no value without the study's dentition stage
 # and age; a tooth or a pair of teeth by number never without them), `needs_link` (a value in a scan's frame only where
 # the registration it rests on stands, its scan's jaw is placed on the patient frame through that registration's own CBCT
-# and its tooth is placed by it: phase 2, Д-180; a finding without a value is said with its reasons), `not_in_v1` (a
+# and its tooth is placed by it: phase 2, Д-180; a finding without a value is said with its reasons), `jaws` (each jaw
+# the source does not cover said, as lens 1's: R5C-03, Д-200), `not_in_v1` (a
 # question the case cannot answer yet: no modality, the reason alone). The lens plans nothing, measures nothing and has no threshold of
 # its own; the planner's coefficients and limits per aligner are no findings (docs/planner-parameters-pending.md).
 id: aligners
@@ -14,20 +15,20 @@ questions:
   - id: A-1
     term: lens_q_crowns_attachments
     sources:
-      - {modality: intraoral_scan, module: dental-seg, kind: scan_segmentation, patterns: ["tooth:crown_mesh", "tooth:closed_crown", "tooth:surfaces", "tooth:frame", "tooth:long_axis_crown", "tooth:gingival_margin", "tooth:restoration", "tooth:eruption", "tooth:object", "object", "tooth:unnumbered", "edentulous:state"], needs_declarations: true}
+      - {modality: intraoral_scan, module: dental-seg, kind: scan_segmentation, jaws: true, patterns: ["tooth:crown_mesh", "tooth:closed_crown", "tooth:surfaces", "tooth:frame", "tooth:long_axis_crown", "tooth:gingival_margin", "tooth:restoration", "tooth:eruption", "tooth:object", "object", "tooth:unnumbered", "edentulous:state"], needs_declarations: true}
   - id: A-2
     term: lens_q_contacts_separation
     sources:
-      - {modality: cbct, module: dental-ct, kind: cbct_analysis, patterns: ["interdental:contact_gap_mm", "interdental:contact_to_crest_mm", "interdental:verdict:*", "interdental"], needs_declarations: true}
-      - {modality: intraoral_scan, module: dental-seg, kind: scan_segmentation, patterns: ["tooth:contacts", "contact:gap_mm", "edentulous:state"], needs_declarations: true}
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["interdental:contact_gap_mm", "interdental:contact_to_crest_mm", "interdental:verdict:*", "interdental"], needs_declarations: true}
+      - {modality: intraoral_scan, module: dental-seg, kind: scan_segmentation, jaws: true, patterns: ["tooth:contacts", "contact:gap_mm", "edentulous:state"], needs_declarations: true}
   - id: A-3
     term: lens_q_roots_cres_scan
     sources:
-      - {modality: cbct, module: dental-ct, kind: cbct_planner_scan_frame, patterns: ["tooth:root", "tooth:apex", "tooth:axis", "tooth:center_of_resistance", "tooth:cej", "tooth:root_length_mm", "tooth:n_roots", "tooth"], needs_declarations: true, needs_link: true}
+      - {modality: cbct, module: dental-ct, kind: cbct_planner_scan_frame, jaws: true, patterns: ["tooth:root", "tooth:apex", "tooth:axis", "tooth:center_of_resistance", "tooth:cej", "tooth:root_length_mm", "tooth:n_roots", "tooth"], needs_declarations: true, needs_link: true}
   - id: A-4
     term: lens_q_bone_limits
     sources:
-      - {modality: cbct, module: dental-ct, kind: cbct_planner_scan_frame, patterns: ["envelope:*:*", "tooth"], needs_declarations: true, needs_link: true}
+      - {modality: cbct, module: dental-ct, kind: cbct_planner_scan_frame, jaws: true, patterns: ["envelope:*:*", "tooth"], needs_declarations: true, needs_link: true}
   - id: A-5
     term: lens_q_movement_types
     # the types of movement need the target state (brief 7; dental-plan), which the case does not hold

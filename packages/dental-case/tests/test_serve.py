@@ -457,7 +457,7 @@ def test_a_lens_entry_needs_the_lens_shown_first_and_its_evidence_is_the_lens(ru
     shown = js(call(server, "GET", "/api/lenses?lens=aligners", CLIN))
     assert [v["lens"] for v in shown["lenses"]] == ["aligners"] and shown["case_version"] == names["case_version"]
     assert js(call(server, "POST", "/api/decisions", CLIN, body=body)) == {"error": "evidence_not_shown"}
-    for bad in ("/api/lenses?lens=brackets", "/api/lenses?lens=aligners&lens=orthodontics"):
+    for bad in ("/api/lenses?lens=no_such_lens", "/api/lenses?lens=aligners&lens=orthodontics"):
         assert call(server, "GET", bad, CLIN)[0] == 400, bad
     # an empty choice is no choice: every lens, shown to nobody
     assert len(js(call(server, "GET", "/api/lenses?lens=", CLIN))["lenses"]) == len(lenses.LENS_IDS)

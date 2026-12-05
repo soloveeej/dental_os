@@ -24,9 +24,9 @@ from importlib import resources
 
 import yaml
 
-from .. import registration
+from .. import findings, registration
 
-LENS_IDS = ("orthodontics", "aligners")
+LENS_IDS = ("orthodontics", "aligners", "brackets")
 # why a question (or a part of it) has no finding: a closed list (Д-142)
 # (`data_missing`: no study of the modality; `no_result`: a study of it holds no result of the kind - its module has not
 # run on it, waits to run again after a change of what it ran from, or its step stopped: the case document does not
@@ -193,6 +193,75 @@ def _numbers(f: dict) -> tuple:
     return (e["fdi"],) if e["kind"] == "tooth" else (e["fdi"], e["fdi2"]) if e["kind"] == "tooth_pair" else ()
 
 
+# the codes of a finding that name a tooth its value is measured against or between (findings.py)
+RESTS_ON = ("molar=", "measured_against=")
+
+
+def _named_teeth(f: dict) -> tuple:
+    """The tooth numbers a finding is shown by or rests on: its own (a tooth, a pair of teeth), the teeth a jaw's or
+    the jaws' value of dental-ct is measured between (`molar=<n>`: its transverse table's first molars) and the tooth a
+    third molar's class and depth are measured against (`measured_against=<n>`, its second molar) - a value resting on
+    a tooth whose number dental-ct withholds or limits is held back with it (R5C-14, RC5C-07; Д-201)."""
+    rests = tuple(int(c.split("=", 1)[1]) for c in f["source_status"]
+                  if c.startswith(RESTS_ON) and c.split("=", 1)[1].isdigit())
+    return _numbers(f) + rests
+
+
+# the module result kinds a lens's source may ask to say each jaw it does not cover (`jaws`, R5C-03; a planner file in
+# a scan's frame by its study's analysis, RC5C-02)
+JAW_KINDS = (("dental-seg", "scan_segmentation"), ("dental-ct", "cbct_analysis"),
+             ("dental-ct", "cbct_planner_scan_frame"))
+
+
+def _uncovered_ct_jaws(ctx: dict, k: str, used: list[dict]) -> list[dict]:
+    """The jaws dental-ct's analysis of a study says it does not assess (R5C-03): outside its field of view, or too few
+    teeth to tell a missing tooth from one out of view (its inventory, `missing_not_assessed`), each once with its
+    codes - never a silence beside the other jaw's values (H06, H13). A planner file says no jaw of its own: its jaws
+    are its study's analyses' (as its numbering is: `_withheld_numbers`); with none accepted in the case that is said -
+    the platform's refusals of its study's analyses where it refused one (`module_refused`, RC5D-03), else
+    `no_result` - with `jaws=not_assessed` (RC5C-02)."""
+    jaws: dict = {}
+    out = []
+    for r in used:
+        if r["kind"] == "cbct_analysis":
+            sources = [r]
+        else:
+            sources = [ctx["by_id"][i] for i in ctx["studies"][k]["result_ids"]
+                       if ctx["by_id"][i]["accepted"] and ctx["by_id"][i]["kind"] == "cbct_analysis"]
+            if not sources and not out:
+                refused = [f"{a['result_id']}:{a['rejection']['code']}"
+                           for a in (ctx["by_id"][i] for i in ctx["studies"][k]["result_ids"])
+                           if not a["accepted"] and a["kind"] in ("cbct_analysis", None)]
+                out.append(_reason("module_refused", *refused, "jaws=not_assessed", study=k) if refused else
+                           _reason("no_result", "result=cbct_analysis", "jaws=not_assessed", study=k))
+        for a in sources:
+            for jaw, codes in ((a["observations"] or {}).get("missing_not_assessed") or {}).items():
+                jaws.setdefault(jaw, [])
+                jaws[jaw] += [c for c in codes if c not in jaws[jaw]]
+    return out + [_reason("module_cannot", f"jaw={jaw}", *codes, study=k) for jaw, codes in sorted(jaws.items())]
+
+
+def _uncovered_scan_jaws(ctx: dict, src: dict, keys: list[str]) -> list[dict]:
+    """The jaws no accepted dental-seg result of the case's scans is of (R5C-03): each said (`no_result`, the jaw), with
+    the results of the kind the platform refused in a study that has another (one of them may be that jaw's; a study
+    with none says its refusals already) - never a silence beside the other jaw's values (H06, H13). A jaw another scan
+    study of the case covers is no silence: its values are shown with their own study's day. Nothing is said where no
+    study has a result (each study says why)."""
+    results = {k: [ctx["by_id"][i] for i in ctx["studies"][k]["result_ids"] if ctx["by_id"][i]["module"] == src["module"]]
+               for k in keys}
+    good = [r for k in keys for r in results[k] if r["accepted"] and r["kind"] == src["kind"]]
+    if not good:
+        return []
+    covered = {(r["observations"] or {}).get("jaw") for r in good}
+    out = [_reason("no_result", f"result={src['kind']}", f"jaw={jaw}") for jaw in ("upper", "lower") if jaw not in covered]
+    for k in keys if out else ():
+        refused = [f"{r['result_id']}:{r['rejection']['code']}" for r in results[k]
+                   if not r["accepted"] and r["kind"] in (src["kind"], None)]
+        if refused and any(r["accepted"] and r["kind"] == src["kind"] for r in results[k]):
+            out.append(_reason("module_refused", *refused, study=k))
+    return out
+
+
 def _jaw(fdi: int) -> str:
     """The jaw of an FDI number (quadrants 1, 2, 5, 6 the upper; 3, 4, 7, 8 the lower)."""
     return "upper" if fdi // 10 in (1, 2, 5, 6) else "lower"
@@ -295,6 +364,8 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
             # what no study of the case answers (the types of movement need the target state: lens 2, A-5)
             reasons.append(_reason("not_in_v1", src["not_in_v1"]))
             continue
+        if src.get("jaws") and (src["module"], src["kind"]) not in JAW_KINDS:
+            raise ValueError(f"jaws on a source of {src['module']} {src['kind']}")
         keys = [k for k, s in ctx["studies"].items() if s["modality"] == src["modality"]]
         if not keys:
             reasons.append(_reason("data_missing", f"modality={src['modality']}"))
@@ -324,6 +395,9 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
             if src.get("needs_declarations") and undeclared:
                 reasons.append(_reason("awaiting_clinician", *undeclared, study=k))
                 continue
+            if src.get("jaws") and src["module"] == "dental-ct":
+                reasons += _uncovered_ct_jaws(ctx, k, [r for r in good if r["result_id"] not in ctx["withheld"]
+                                                       and not r["whole_result_blocked"]])
             for r in good:
                 rid = r["result_id"]
                 if rid in ctx["withheld"]:
@@ -351,8 +425,9 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
                 held |= {n for f in fs if r["module"] == "dental-ct" and
                          any(c.startswith(("limited.numbering=", "not_assessed.numbering=")) for c in f["source_status"])
                          for n in _numbers(f)}
-                gone = [f for f in fs if set(_numbers(f)) & held
-                        or {registration.segment_of(n) for n in _numbers(f)} & segments]
+                # (a width measured between such a tooth too: R5C-14)
+                gone = [f for f in fs if set(_named_teeth(f)) & held
+                        or {registration.segment_of(n) for n in _named_teeth(f)} & segments]
                 if gone:
                     reasons.append(_reason("module_blocked", *(f"numbering_withheld={t}" for t in sorted(held)),
                                            *(f"numbering_not_assessed={x}" for x in sorted(segments)),
@@ -432,6 +507,8 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
                     reasons.append(_reason("module_cannot", *(codes or (["not_provided_by_module"] if none else
                                                                        ["no_finding"])), study=k,
                                            findings=[f["finding_id"] for f in none]))
+        if src.get("jaws") and src["module"] == "dental-seg":
+            reasons += _uncovered_scan_jaws(ctx, src, keys)
     state = "seen" if seen and not reasons else "partly_seen" if seen else "not_assessed"
     # `links`: the scan links its values in a scan's frame rest on (lens 2), each shown with its level on the page;
     # `placements`: each tooth so shown, with the registration that places it, its level, its marks and its move between
@@ -452,8 +529,8 @@ def _inventory(doc: dict, ctx: dict, q: dict) -> dict:
     withholds is not listed (its rule 3.6), nor a tooth it says is missing or absent in a quadrant where it withholds a
     number - it assesses the numbering per segment (its `qa.dentition.segments`), and such an absence rests on the
     numbering of that segment (Д-168); a jaw whose missing teeth dental-ct does not assess is said (H06), and so are a
-    jaw dental-seg says has no tooth, the results' partial blocks and the unresolved contradictions on teeth, in the
-    case's order. Each value held back is counted on its reason, never shown. Nothing renumbered, no absence read from a
+    jaw no scan result of the case is of (Д-200), a jaw dental-seg says has no tooth, the results' partial blocks and
+    the unresolved contradictions on teeth, in the case's order. Each value held back is counted on its reason, never shown. Nothing renumbered, no absence read from a
     tooth a result lacks."""
     rows, reasons, used, not_assessed, blocks = [], [], [], [], []
     regs = {g["registration_id"]: g for g in doc["registrations"]}
@@ -471,6 +548,10 @@ def _inventory(doc: dict, ctx: dict, q: dict) -> dict:
         refused = [f"{r['result_id']}:{r['rejection']['code']}" for r in results if not r["accepted"]]
         reasons.append(_reason("module_refused", *refused, study=k) if refused else
                        _reason("no_result", f"result={kind}", study=k))
+    # a jaw no accepted scan result of the case is of: said once, as every question that reads the scans per jaw says
+    # it (Д-200; RC5D-07)
+    reasons += _uncovered_scan_jaws(ctx, {"module": "dental-seg", "kind": "scan_segmentation"},
+                                    [k for k in studies if ctx["studies"][k]["modality"] == "intraoral_scan"])
     for r in doc["module_results"]:
         if not r["accepted"] or r["kind"] not in INVENTORY_KINDS:
             continue
@@ -549,13 +630,18 @@ def _problems(doc: dict, ctx: dict, s: dict, questions: list[dict]) -> dict:
     module verdict of the results the lens's sources hold is so enabled, shown or held back (`approved`, whatever its
     result: Д-170); `none_approved` - «немає затверджених правил» - otherwise; `approved_shown` counts those shown. A
     condition enters the list only with a result that holds - true, a list with items -, never one its module gives as
-    false, empty or not at all; a classification (a class, a depth) whatever its value (Д-166)."""
+    false, empty or not at all; a classification (a class, a depth) whatever its value (Д-166), unless its contract
+    names the results its module's own flags raise (`flagged`): those alone, none where it names none (Д-199, Д-204)."""
     by_id = {f["finding_id"]: f for f in doc["findings"]}
     items, shown = [], 0
     for q in questions:
         for fid in dict.fromkeys(q["findings"] + q["verdicts"]):
             f = by_id[fid]
-            rule = APPROVED.get(ctx["by_id"][f["result_id"]]["module"])
+            r = ctx["by_id"][f["result_id"]]
+            rule = APPROVED.get(r["module"])
+            # the results of a graded verdict its module itself flags (its contract's `flagged`, R5C-01): only those
+            # are its module's problem - dental-ct's root proximity `none` (not close) or a site `suitable` are not
+            flags = findings.flagged(r["module"], r["kind"], f["quantity"])
             for v in f["verdicts"]:
                 if rule is not None and rule(v):
                     shown += 1
@@ -563,7 +649,10 @@ def _problems(doc: dict, ctx: dict, s: dict, questions: list[dict]) -> dict:
                     # holds - an item; false, an empty list or no result is the module saying it does not, or giving
                     # nothing - no item, the finding stays in its question. A classification (a class, a depth, a
                     # relation) has no such sense: it enters whatever its value - the platform judges no class
-                    # (Д-166)
+                    # (Д-166) -, unless its contract names the results its module flags (`flagged`): then with those
+                    # alone, none where it names none - dental-ct's class and depth of a third molar (Д-199, Д-204)
+                    if flags is not None and f["value"] not in flags:
+                        continue
                     if f["value"] is not None and f["value"] is not False:
                         items.append({"source": "module_verdict", "question": q["id"], "finding_id": fid,
                                       "verdict": v["name"], "state": v["state"]})

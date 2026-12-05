@@ -139,7 +139,31 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   (Д-180…Д-195); the server test of an entry on the aligner lens found that the case schema took a lens entry on the
   first lens alone (the entry broke the case) - fixed and held. `scripts/breakages_phase5.py` holds 346 (texts
   found, syntax holds). The runs: on the working tree before the commits, the package suite 926 passed (every
-  combination with it), the viewer's 32 in headless Chrome on a fresh demo case, the repository tests 124.
+  combination with it), the viewer's 32 in headless Chrome on a fresh demo case, the repository tests 124. Commits
+  `case:` b862305, `viewer:` 33e7646. Lens 2's breakage run (fresh copies of 33e7646): Python 279 of 281 caught, the
+  page 17 of 17 - the two not caught are held by new tests (Д-207). **05.12: lens 3, brackets** (`docs/lenses/brackets.md`, B-1…B-4; Д-196…Д-210;
+  `docs/phase5.md`, section 10), in the working tree: case document 0.10.0 (an entry on the bracket lens); the findings
+  of dental-ct's parallelism, root proximity and mini-screw sites per pair of neighbouring teeth (one function reads
+  every table per pair, the interdental one as before: each value with the entry's own marks named by table and level,
+  its suspicion; its verdicts as they stand), a tooth's axis and crown tip given or not and its envelope in the CBCT's
+  frame, dental-seg's zenith and landmarks (an empty list no value: request ЗК-28); a site outside the alveolar process
+  not in v1. Its independent review (R5C-01…R5C-14: three major, eleven minor) is fixed in the working tree
+  (Д-199…Д-203): a graded verdict enters the draft list only with a result its module flags (`flagged` in the
+  contract); a jaw a per-jaw source does not cover is said in every lens (`jaws`: dental-ct's own word that a jaw is
+  out of its field, a jaw no scan result of the case covers); a width between a molar whose number dental-ct withholds
+  is held back; dental-ct's tables read with the marks above them, a malformed value one finding, the suspicion on the
+  values it concerns, a pair one table lists and another leaves out, a bone level left out, a landmark's reasons and a
+  signed value's sense said (requests ЗК-29, ЗК-27 extended). Its re-check (RC5C-01…RC5C-09: four major, five minor;
+  R5C 13 fixed, 1 partly) - each fix of the code held by a test and a breakage entry, two of them words (Д-204…Д-207):
+  a planner file says its jaws by its study's analysis; a
+  transverse width left out of a jaw dental-ct gives is said (request ЗК-30); a third molar's class and depth are held
+  back with its second molar's number and never enter the draft list by themselves; a dental-ct value with a unit is a
+  number or the platform's refusal; the suspicion goes with a value below the resolution alone; the coordinate checks
+  can fail. A third check (RC5D-01…RC5D-08: one major, seven minor; RC5C 7 fixed, 2 partly; lens 2's two entries now
+  caught) - fixed (Д-208…Д-210): every value of dental-ct's is a number, a point or the platform's refusal, in the
+  extractor and the parser; a refused analysis, a jaw no scan covers in O-16 and a third molar without its class said
+  (request ЗК-31). Next: the runs, the commits and lens 3's breakage run (none of its entries run yet but on a copy by
+  the third check: the eighteen of the re-check's section, all caught).
 
 ## What exists
 
@@ -169,8 +193,9 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   of another visit that fits within every bound); `scripts/breakages_phase4.py`; glossary 0.6.0 draft (its terms
   of phase 4 `proposed`, among them the reworded identity check of a face pair and «масштаб заявлено — зубами не
   підтверджено»); the demo case with three face scans; the viewer's face layers.
-- Phase 5: the finding record in the case document (0.9.0, `findings`; `findings.py`, the contract `findings.yaml`);
-  the lenses (`lenses/__init__.py`, `lenses/orthodontics.yaml`, `lenses/aligners.yaml`; `dentalcase lens`,
+- Phase 5: the finding record in the case document (0.10.0, `findings`; `findings.py`, the contract `findings.yaml`);
+  the lenses (`lenses/__init__.py`, `lenses/orthodontics.yaml`, `lenses/aligners.yaml`, `lenses/brackets.yaml`;
+  `dentalcase lens`,
   `GET /api/lenses?lens=<id>`); the clinician's `lens_entry` decisions; the viewer's lens tab; glossary 0.7.0 draft (its
   lens terms `proposed`); `scripts/breakages_phase5.py`.
 - Tests: see the latest gate record (`docs/gates/phase-4.md`, "Commands and results").
@@ -185,10 +210,12 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   its store's key): where the clinic keeps keys. Until then the chains show an edit or a cut, not a whole rewrite.
 - The numbers [PARAM] of phase 2 (`src/dentalcase/params.yaml`): none is set (no source, brief rule 4); until the
   clinician's confirmations of phase 3 or a set bound, nothing is merged.
-- Contract change requests to the modules: ЗК-01…ЗК-27 (`docs/phase0/step0a-report.md`, section 3;
-  `docs/decisions.md` for ЗК-17…ЗК-27: ЗК-24 dental-seg's empty contacts, ЗК-25 dental-ct's centre of resistance left
+- Contract change requests to the modules: ЗК-01…ЗК-31 (`docs/phase0/step0a-report.md`, section 3;
+  `docs/decisions.md` for ЗК-17…ЗК-31: ЗК-24 dental-seg's empty contacts, ЗК-25 dental-ct's centre of resistance left
   out without a reason, ЗК-26 dental-seg's relations of objects to teeth, ЗК-27 dental-ct's neighbouring pairs left out
-  of its tables). None is sent yet: they go to the modules' own chats (Р-8).
+  of its tables - its mini-screw sites' scope and the pairs its root proximity drops included -, ЗК-28 dental-seg's
+  empty landmarks, ЗК-29 dental-ct's bone level left out near the apex, ЗК-30 its transverse width left out, ЗК-31 its
+  third molar's class and depth left out). None is sent yet: they go to the modules' own chats (Р-8).
 - Phase 5, recorded under the standing instruction, each for the user to change: the specification of the general
   orthodontic lens (`docs/lenses/orthodontics.md`, Д-144); which of a cephalogram's measurements do not depend on the
   mandible's position (until named, every value of a cephalogram waits for its study's habitual occlusion, Д-174);
@@ -198,14 +225,20 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   (`docs/lenses/aligners.md`, Д-177): its inputs as the modules give them, the planner's coefficients and limits per
   aligner no finding (Д-3, still `pending`, each with the user's source to check); whether the platform's dental-seg step
   should ask for its crown meshes (`--crowns`: meshes from its unreviewed labels; until then A-1's crown mesh is never
-  given in a case the platform runs, said as the platform's own `not_requested` - Д-194).
+  given in a case the platform runs, said as the platform's own `not_requested` - Д-194); the specification of the
+  bracket lens (`docs/lenses/brackets.md`, Д-196): its inputs as the modules give them, «опора» read as the mini-screw
+  sites between the roots dental-ct measures, a site outside the alveolar process not in v1; which results of a graded
+  verdict are a problem (now those its module's own flags raise: proximity attention and critical, the papilla's high,
+  no mini-screw site - Д-199); whether a jaw's transverse widths are held back with a molar whose number dental-ct
+  withholds (now they are, stricter than the module - Д-201); whether a third molar's Winter class and depth may
+  enter the draft list by themselves (now not: dental-ct flags them only inside its «unerupted» flag - Д-204).
 
 ## Next step
 
 Phase 5, the lenses, in the order of decision Р-5: general orthodontics (with the inventory of teeth across
 modalities; built, reviewed and re-checked) → aligners (built, reviewed and checked twice again - section "Phase") →
-brackets (next: dental-ct's tables of root proximity and parallelism, its TAD sites, the crowns' reference points of
-dental-seg and dental-ct) → implantology and augmentation → prosthodontics → endodontics and restorative → the rest. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,
+brackets (built, reviewed and re-checked, its fixes in the working tree; the runs, the commits and the breakages
+next) → implantology and augmentation → prosthodontics → endodontics and restorative → the rest. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,
 the source of each norm) recorded as a decision under the standing instruction → code → tests; a lens reads the case
 document only and has no thresholds of its own (brief, section 6).
 For the user to decide, none of it blocking (`docs/decisions.md`, Д-112…Д-117, Д-133, Д-135): whether a face link
@@ -217,7 +250,7 @@ pseudonym with the case's (phase 7).
 Open beside it: the user's own test scans of a face (phase 4, Д-139: on the user's decision, on the clinic computer
 alone); the formative check of phase 3 with the user at the workstation (`docs/gates/phase-3.md`, "The
 formative check"; deferred by the user's instruction of 01.12, Д-87) - each of its findings becomes a decision and a
-fix, and glossary 0.5.0 is approved after it. Still open with the module chats: ЗК-01…ЗК-27, none sent (ЗК-22: refuse an ID table whose first line is not its header; ЗК-23: append a row on a line of its own; ЗК-18: a
+fix, and glossary 0.5.0 is approved after it. Still open with the module chats: ЗК-01…ЗК-31, none sent (ЗК-22: refuse an ID table whose first line is not its header; ЗК-23: append a row on a line of its own; ЗК-18: a
 dental-ct command that checks a phantom record without analysing the volume; ЗК-19: an STL scan's document as dental-ct
 can read it; ЗК-20: tell a tooth missing from one out of a partial field of view; ЗК-21: dental-ct's section images
 from `analyze`, or a slice export, for the CBCT's 2D view). dental-seg needs model weights to run `predict` (none are
