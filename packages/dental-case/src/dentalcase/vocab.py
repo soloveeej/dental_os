@@ -27,8 +27,11 @@ from __future__ import annotations
 # 0.10.0 (phase 5, lens 3: brackets; decision Д-197): an entry on the bracket lens; the findings of dental-ct's tables
 # per pair of neighbouring teeth (`parallelism`, `root_proximity`), its mini-screw sites (`tad_sites`), its teeth's axis
 # and crown tip and their bone envelope in the CBCT's frame, dental-seg's cervical zeniths and landmarks.
-SCHEMA = "dental-case/0.10"
-SCHEMA_VERSION = "0.10.0"
+# 0.11.0 (phase 5, lens 4: implantology and augmentation; decision Д-212): an entry on the implant lens; the findings of
+# dental-ct's sites of missing teeth (`implant_sites`) and its roots' relation to the sinus and the canal
+# (`sinus_canal`), dental-seg's saddles and ridge; a value the contract lists of up to 61 characters with parentheses.
+SCHEMA = "dental-case/0.11"
+SCHEMA_VERSION = "0.11.0"
 
 # The finding (Д-141): what it is of, in which frame, with which kind of uncertainty (brief 5.5: «95 %
 # інтервал, розкид вибірок, немає»; a spread of samples is never renamed into a probability).

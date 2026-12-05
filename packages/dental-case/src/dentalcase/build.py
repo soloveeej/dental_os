@@ -394,10 +394,11 @@ def write(case_dir, doc: dict) -> dict:
 
 # the case document's earlier schemas whose versions a write keeps as they are (a case made with phase 2's code, or
 # with the first code of phase 3 - 0.5, before `quality_check` -, or with phase 4's - 0.7, before `findings` -, or
-# with lens 1's - 0.8, before a pair of teeth -, or with lens 2's - 0.9, before an entry on the bracket lens - is made
-# again with this one: its last version stays, unread, under versions/; Д-59, Д-64, Д-141, Д-178, Д-197)
+# with lens 1's - 0.8, before a pair of teeth -, or with lens 2's - 0.9, before an entry on the bracket lens -, or with
+# lens 3's - 0.10, before an entry on the implant lens and its sites - is made again with this one: its last version
+# stays, unread, under versions/; Д-59, Д-64, Д-141, Д-178, Д-197, Д-212)
 EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6", "dental-case/0.7", "dental-case/0.8",
-                   "dental-case/0.9")
+                   "dental-case/0.9", "dental-case/0.10")
 
 
 def _stored(current: Path) -> dict:

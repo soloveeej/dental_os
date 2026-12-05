@@ -2,9 +2,10 @@
 
 Design and order of work, written on 2026-12-05 before any code of the phase, while the last breakage runs of phase 4
 ran (its gate: `docs/gates/phase-4.md`); what was built, and where it differs from the design, is section 8,
-lens 2 (aligners) section 9 and lens 3 (brackets) section 10. The choices are decisions Д-140…Д-147, those of the
+lens 2 (aligners) section 9, lens 3 (brackets) section 10 and lens 4 (implants) section 11. The choices are decisions Д-140…Д-147, those of the
 review of what was built Д-148…Д-162 and of its re-check Д-163…Д-176, lens 2's Д-177…Д-179 and those of its review and
-two re-checks Д-180…Д-195, lens 3's Д-196…Д-198 and those of its review and two checks Д-199…Д-210 (`decisions.md`),
+two re-checks Д-180…Д-195, lens 3's Д-196…Д-198 and those of its review and two checks Д-199…Д-210, lens 4's Д-211…Д-214 and those of its review and re-check Д-215…Д-221
+(`decisions.md`),
 taken under the user's standing
 instruction of 2026-11-30 (repeated on 2026-12-01 and 2026-12-04): the brief has the user approve each lens's
 specification (section 6, «Затверджую я»); the instruction says to answer the user's questions as is best and record
@@ -416,3 +417,68 @@ Its one-page specification is `docs/lenses/brackets.md` (recorded before code, �
   scan's own frame, by its own numbering, as lens 1's).
 - **The page**: nothing new - a pair of teeth is written by its two numbers, a finding's codes as codes, each reason
   with its codes and counts (sections 8 and 9).
+
+## 11. Lens 4 — implantology and augmentation: the inputs of an implant site (as built, 2026-12-05; Д-211…Д-221)
+
+Its one-page specification is `docs/lenses/implants.md` (recorded before code, Д-211); Р-5 makes implantology and
+augmentation one step, so one lens (`implants`, I-1…I-6). Reviewed by a separate agent (R5E-01…R5E-14: one critical,
+seven major, six minor) and fixed (Д-215…Д-219); the fixes re-checked by another (RC5E-01…RC5E-07: two major, five
+minor; R5E 13 fixed, 1 partly) and fixed (Д-220, Д-221). What it took to build:
+
+- **The facts** (the modules' fixtures and code): dental-ct's analysis gives a site per missing tooth of the positions
+  its `tooth_scope.implant_site_to_position` covers (`structures.implant_sites`: its `status` - `site`, `implant
+  present`, `no bone found under the site` -; its share of the gap between the nearest present teeth of its quadrant,
+  the gap estimated from their crown centres and typical half-widths and apportioned among its missing teeth by their
+  typical crown widths (`typical_md_width_mm`, pending); for a site the bone's height, the ridge's width at its
+  `ridge_width_levels_mm` below the crest, the crest's distance to the canal (lower) or the sinus floor (upper) - not
+  determined below its resolution, the site then `suspicion: possible_contact` -, its verdict `available_length_mm`, a
+  length, disabled until its margins are approved, with `limited_by` and `safety_margin_mm`; its points `site_point`,
+  `crest_point`). A site's neighbours, its place along the arch and its jaw are its quadrant's teeth's: it rests on that
+  quadrant's numbering, which dental-ct withholds per segment or limits per tooth, and writes the sites untouched. It
+  takes a gap below its technical `implant_min_space_mm` as no site and writes nothing for it, nor for a place beyond its
+  scope (a third molar's); an upper site whose column reaches no sinus floor has no distance and no reason; a ridge
+  level with no bone segment is null with no reason. Per tooth of its scope (upper from its `sinus_from_position`, lower
+  from its `canal_from_position`) it gives the root's and the apex's distance to the sinus or the canal of its side
+  (`structures.sinus_canal`, `relation`: possible contact, contact, close, separate; its flags raise a contact and a
+  possible contact alone), and nothing for a tooth outside that scope; a root it relates to nothing (the structure not
+  in its segmentation, the tooth no root points) gets a record of every value not assessed with the reason, the
+  relation too, the side and no verdict. It names no tooth a site lies between. dental-seg's edentulous block gives its
+  state and the ridge's crest line and profile, each with its own null reason (its code: none of them yet,
+  `not_implemented_in_this_version`; its example of an edentulous arch: a crest line), and its saddles - its code an
+  empty list with no reason -, a saddle by its `from_site` and `to_site`, which it does not define further. Its
+  numbering checks (a tooth across the midline, an arch order reversed, the upper teeth below the lower) limit the teeth
+  they name, every tooth for the last, and leave the sites untouched; teeth it leaves without numbers
+  (`unnumbered_teeth_left`) get no site and no relation. No module gives the mucosa's thickness, a defect's volume, the sinus's
+  septa, membrane or volume, or bone density (a CBCT has no Hounsfield units).
+- **The finding record** (case document 0.11.0, Д-212): an entry on the implant lens; the structures `implant_sites` and
+  `sinus_canal`; a value the contract lists may hold parentheses and run to 61 characters (dental-ct's «possible contact
+  (below the resolution limit)», 45). A site is a finding of the missing tooth's number in dental-ct's numbering, each
+  with `rests_on_quadrant=<q>` (Д-215): `implant_site:state`, `:mesiodistal_space_mm` (with
+  `basis=share_of_the_gap_by_typical_crown_widths`, Д-216), `:bone_height_mm`, `:crest_to_canal_mm`,
+  `:crest_to_sinus_floor_mm`, `:ridge_width_mm:<level>`, `:verdict:available_length_mm` (its unit mm in the record, a
+  number or the platform's refusal: Д-216; with `limited_by=…`, `safety_margin_mm=…`), each value with its own marks,
+  the site's suspicion with a distance below the resolution and with its verdict (Д-206); a distance a site does not
+  write (`crest_to_sinus_floor_mm=no_entry`), a missing tooth or an absent third molar with no site
+  (`implant_sites.<fdi>=no_entry`: the file's inventory and its sites compared), an entry that names no tooth and
+  widths that are no table said. A root's relation per tooth by the structure dental-ct names (`root_to_sinus:*`,
+  `root_to_canal:*`, with its verdict; an entry of another structure refused alone; a root related to nothing read value
+  by value with its reason, the relation said too); a tooth of the analysis outside its scope said by the structure of
+  its jaw (`root_to_sinus`, `root_to_canal`: `sinus_canal.<fdi>=no_entry`, Д-216). dental-seg's edentulous state with
+  its own reason, its ridge's crest line and profile said as given or not (never their points or the file), its saddles
+  each a finding of its arch with `from_site=` and `to_site=` (its words: Д-216) and its length, an empty list no value
+  (`saddles=empty_list`). The relation's results flagged as dental-ct flags them (`flagged`), an available length never
+  (dental-ct's note on every site with a length selects none: Д-214; every `flagged` list of dental-ct's held to its
+  `collect_flags` by a repository test).
+- **The lens** (`lenses/implants.yaml`): I-1 the sites (and `not_in_v1` bone density), I-2 the roots' angles and their
+  relation to the sinus and the canal, a tooth outside dental-ct's scope said (and `not_in_v1` the site's neighbours),
+  I-3 the scan's edentulous state, ridge, saddles, restorations, objects and occlusion - the occlusion only from a study
+  declared in habitual occlusion (H15; Д-215) - (and `not_in_v1` the mucosa's thickness), I-4 `not_in_v1` (the target
+  state), I-5 the ridge's crest line and profile as dental-seg gives them (and `not_in_v1` a defect's geometry and
+  volume), I-6 the sinus as dental-ct gives it (and `not_in_v1` its septa, membrane and volume). Every CBCT and scan
+  source waits for its study's declarations and says the jaws it does not cover (`jaws`); a root with a number
+  dental-ct withholds is held back and counted, and a site in a quadrant where it withholds a number (rule 3.6: Д-168's
+  rule for an absence), in a jaw one of whose numbers its numbering checks limit (the tooth they name may stand in the
+  other quadrant: Д-220) or in a jaw whose teeth it left partly unnumbered (Д-215); the teeth it left unnumbered are said
+  in I-1, I-2 and I-6 (Д-220). A verdict two questions show is one item of the draft list (Д-215). Its layers: the bone, the teeth, the sinuses and the restorations.
+- **The page** (Д-217): what any lens does not assess in this version is said in the glossary's words beside its code
+  (`lens_nv_<code>`, uk and en, for the ten codes of lenses 1-4).

@@ -72,14 +72,19 @@ MADE_BY_A_TEST = {("dental-ct", "cbct_analysis"): {
     "airway": "test_a_part_dental_ct_does_not_give_is_one_finding_with_its_reasons",
     "inventory:unnumbered_teeth_left": "test_dental_ct_teeth_it_leaves_without_a_number_are_said",
     "transverse:upper_minus_lower_furcation_mm": "test_dental_cts_transverse_table_is_read_jaw_by_jaw",
-    "transverse:upper_minus_lower_apical_mm": "test_dental_cts_transverse_table_is_read_jaw_by_jaw"},
+    "transverse:upper_minus_lower_apical_mm": "test_dental_cts_transverse_table_is_read_jaw_by_jaw",
+    # its fixtures hold no upper site and no ridge widths that are no table: made by lens 4's test of a changed site
+    "implant_site:crest_to_sinus_floor_mm": "test_dental_cts_sites_of_missing_teeth_are_read_site_by_site_as_it_writes_them",
+    "implant_site:ridge_width_mm": "test_dental_cts_sites_of_missing_teeth_are_read_site_by_site_as_it_writes_them"},
     # dental-seg's code and example write no contact yet (ЗК-24): a contact's gap is made by this test
     ("dental-seg", "scan_segmentation"): {
     "contact:gap_mm": "test_dental_segs_crown_surfaces_objects_and_contacts_are_said_per_tooth_as_it_gives_them",
     # its example relates its one object to a numbered tooth; its code relates none (ЗК-26)
     "object": "test_an_object_dental_seg_relates_to_no_numbered_tooth_is_said_and_a_tooths_flags_go_with_it",
     # its code and example write no landmark yet (ЗК-28): a landmark is made by this test
-    "tooth:landmark:*": "test_dental_segs_zenith_and_landmarks_are_said_per_tooth_each_by_its_family_given_or_not"}}
+    "tooth:landmark:*": "test_dental_segs_zenith_and_landmarks_are_said_per_tooth_each_by_its_family_given_or_not",
+    # its code writes no saddle yet (ЗК-34): a saddle is made by this test
+    "edentulous:saddle_length_mm": "test_dental_segs_saddles_are_said_span_by_span_an_empty_list_no_value"}}
 
 
 @pytest.mark.parametrize("key", sorted(FIXTURES))
@@ -1374,3 +1379,241 @@ def test_the_parser_holds_a_pair_of_teeth_to_its_modules_namespace_and_both_its_
     assert any(problem in p for p in case.problems(doc)), problem
     shaped = {k: v for k, v in f.items() if k not in ("finding_id", "result_id")}
     assert any(problem.split(" ", 1)[1] in p for p in FD.problems("dental-ct", "cbct_analysis", [{**shaped, "_nulls": {}}]))
+
+
+# ------------------------------------------------------------------------------------- lens 4: implants (Д-211, Д-212)
+def test_dental_cts_sites_of_missing_teeth_are_read_site_by_site_as_it_writes_them():
+    """Lens 4, I-1 and I-6: dental-ct's sites of missing teeth, each a finding of the missing tooth's number resting on
+    the numbering of its quadrant (`rests_on_quadrant`: R5E-01) - its state as dental-ct writes it (a site, an implant
+    present: words its code writes, taken as written), its share of the gap between its quadrant's nearest present
+    teeth said as dental-ct apportions it (by typical crown widths: R5E-04), for a site its bone's height, the ridge's
+    width at each level and the distance from the crest to the canal (lower) or the sinus floor (upper) with their own
+    marks and the site's suspicion only with a distance below the resolution (and with its verdict), its verdict as it
+    stands - a length in millimetres, a number or the platform's refusal (R5E-05) - with what limits it and the margin
+    it took; its points never read; a distance it does not write, a level that is none, widths that are no table, an
+    entry that names no tooth and a tooth its inventory says is missing - or a third molar it says is absent - with no
+    site said (R5E-03)."""
+    doc = raw("dental-ct", "cbct_analysis")
+    sites = {e["fdi"]: e for e in doc["structures"]["implant_sites"]}
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    s46 = sites[46]
+    assert one(found, "implant_site:state", fdi=46)["value"] == "site"
+    assert one(found, "implant_site:state", fdi=36)["value"] == "implant present"
+    assert all(f["source_status"][-1:] == [f"rests_on_quadrant={f['entity']['fdi'] // 10}"] for f in found
+               if f["quantity"].startswith("implant_site") and f["entity"]["kind"] == "tooth")
+    for q, codes in (("mesiodistal_space_mm", ["basis=share_of_the_gap_by_typical_crown_widths"]),
+                     ("bone_height_mm", []), ("crest_to_canal_mm", [])):
+        f = one(found, f"implant_site:{q}", fdi=46)
+        assert (f["value"], f["unit"], f["source_status"]) == (s46[q], "mm", codes + ["rests_on_quadrant=4"]), q
+    assert [(f["quantity"].rsplit(":", 1)[1], f["value"]) for f in found if f["quantity"].startswith(
+        "implant_site:ridge_width_mm:") and f["entity"]["fdi"] == 46] == sorted(s46["ridge_width_mm"].items(),
+                                                                                  key=lambda kv: float(kv[0]))
+    v = one(found, "implant_site:verdict:available_length_mm", fdi=46)
+    assert v["value"] is None and v["unit"] == "mm" and v["verdicts"][0]["state"] == "disabled"
+    assert v["source_status"] == ["limited_by=null", "safety_margin_mm=null", "rests_on_quadrant=4"]
+    # an implant present: its state and space, no measurement of a site
+    assert [f["quantity"] for f in found if f["entity"].get("fdi") == 36 and f["quantity"].startswith("implant_site")] \
+        == ["implant_site:state", "implant_site:mesiodistal_space_mm"]
+    # no point of a site read
+    assert not [c for f in found if f["quantity"].startswith("implant_site") for c in f["source_status"] + f["evidence"]
+                if "point" in c or "[" in c]
+    # enabled (its margin approved): its length in millimetres, what limits it and the margin; a result that is no
+    # number - a truth value, a word, a list - no value of a length: the platform's refusal (R5E-05)
+    s46["verdicts"]["available_length_mm"]["status"] = "enabled"
+    s46.update(available_length_mm=9.5, limited_by="canal", safety_margin_mm=2.0)
+    v = one(made("dental-ct", "cbct_analysis", doc), "implant_site:verdict:available_length_mm", fdi=46)
+    assert (v["value"], v["unit"]) == (9.5, "mm")
+    assert v["source_status"] == ["limited_by=canal", "safety_margin_mm=2.0", "rests_on_quadrant=4"]
+    for odd in (True, "long", [9.5], {"mm": 9.5}):
+        s46["available_length_mm"] = odd
+        v = one(made("dental-ct", "cbct_analysis", doc), "implant_site:verdict:available_length_mm", fdi=46)
+        assert v["value"] is None and v["_nulls"]["value"]["reason"] == "value_not_taken", odd
+        assert FD.value_ok("dental-ct", "cbct_analysis", v["quantity"], odd, "mm") is False, odd
+    s46["available_length_mm"] = 9.5
+    # an upper site whose crest reaches no sinus floor in its column (it writes no reason: ЗК-33), one whose distance
+    # is below the resolution (the site's suspicion with it), a level of the ridge it found no bone at, widths that are
+    # no table, an entry that names no tooth, a tooth its inventory says is missing with no site and a third molar it
+    # says is absent (beyond its `implant_site_to_position`: no site, no reason)
+    up = dict(s46, fdi=16, mesiodistal_space_mm=None, ridge_width_mm={"1": None, "3": 12.0})
+    up.pop("crest_to_canal_mm")
+    low = dict(s46, fdi=45, crest_to_canal_mm=None, suspicion="possible_contact",
+               not_assessed={"crest_to_canal_mm": ["below_resolution"]}, ridge_width_mm=5)
+    doc["structures"]["implant_sites"] += [up, low, {"fdi": "46"}]
+    doc["inventory"]["missing"] = [46, 36, 26]
+    doc["inventory"]["third_molars_absent"] = [18, 38]
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    sinus = one(found, "implant_site:crest_to_sinus_floor_mm", fdi=16)
+    assert sinus["value"] is None and sinus["_nulls"]["value"]["codes"] == ["crest_to_sinus_floor_mm=no_entry"]
+    assert one(found, "implant_site:mesiodistal_space_mm", fdi=16)["_nulls"]["value"]["codes"] == [
+        "mesiodistal_space_mm=null"]
+    assert one(found, "implant_site:ridge_width_mm:1", fdi=16)["_nulls"]["value"]["codes"] == ["ridge_width_mm.1=null"]
+    assert one(found, "implant_site:ridge_width_mm:3", fdi=16)["value"] == 12.0
+    canal = one(found, "implant_site:crest_to_canal_mm", fdi=45)
+    assert canal["value"] is None and canal["source_status"] == ["suspicion=possible_contact", "rests_on_quadrant=4"]
+    assert canal["_nulls"]["value"]["codes"] == ["crest_to_canal_mm=below_resolution"]
+    assert "suspicion=possible_contact" not in one(found, "implant_site:bone_height_mm", fdi=45)["source_status"]
+    assert "suspicion=possible_contact" in one(found, "implant_site:verdict:available_length_mm", fdi=45)["source_status"]
+    widths = one(found, "implant_site:ridge_width_mm", fdi=45)
+    assert widths["_nulls"]["value"] == {"reason": "value_not_taken", "codes": ["ridge_width_mm=not_a_table",
+                                                                                "value_not_taken"]}
+    assert one(found, "implant_site", name="implant_sites")["_nulls"]["value"]["codes"] == [
+        "implant_sites.fdi=not_a_tooth_number"]
+    for t in (26, 18, 38):
+        f = one(found, "implant_site", fdi=t)
+        assert f["_nulls"]["value"]["codes"] == [f"implant_sites.{t}=no_entry"], t
+        assert f["source_status"] == [f"rests_on_quadrant={t // 10}"], t
+    assert not [f for f in found if f["quantity"] == "implant_site" and f["entity"].get("fdi") in (46, 36)]
+
+
+def test_the_marks_above_the_sites_and_the_roots_tables_go_with_each_of_their_findings():
+    """R5E-12 (R5C-04's rule): a mark dental-ct puts above a whole table goes with every finding of it - a limit said with
+    each value of its sites, which it keeps; a reason it is not assessed nulls every value of its roots, the relation
+    and a tooth outside its scope included, and is said with each."""
+    doc = raw("dental-ct", "cbct_analysis")
+    doc.setdefault("limited", {})["structures.implant_sites"] = ["dependency:frame"]
+    doc.setdefault("not_assessed", {})["structures.sinus_canal"] = ["dependency:crest"]
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    sites = [f for f in found if f["quantity"].startswith("implant_site") and f["entity"]["kind"] == "tooth"]
+    assert sites and all("limited.implant_sites=dependency:frame" in f["source_status"] for f in sites)
+    assert one(found, "implant_site:bone_height_mm", fdi=46)["value"] is not None
+    roots = [f for f in found if f["quantity"].startswith(("root_to_sinus", "root_to_canal"))]
+    assert {f["quantity"] for f in roots} >= {"root_to_sinus:min_root_distance_mm", "root_to_canal:verdict:relation",
+                                              "root_to_sinus"}
+    assert all(f["value"] is None and "sinus_canal=dependency:crest" in f["_nulls"]["value"]["codes"] for f in roots)
+
+
+def test_dental_cts_roots_relation_to_the_sinus_and_the_canal_is_read_tooth_by_tooth():
+    """Lens 4, I-2 and I-6: per tooth of dental-ct's scope, its root's and its apex's distance to the sinus (upper) or
+    the canal (lower) of its side, each with its own marks and the tooth's suspicion only with a distance below the
+    resolution, and its verdict `relation` as it stands (a result its code writes, taken as written - words with a
+    space and parentheses included); its closest point never read; an entry of no structure it names refused alone."""
+    doc = raw("dental-ct", "cbct_analysis")
+    table = doc["structures"]["sinus_canal"]
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    for key, e in table.items():
+        prefix = {"sinus": "root_to_sinus", "canal": "root_to_canal"}[e["structure"]]
+        for q in ("min_root_distance_mm", "apex_distance_mm"):
+            f = one(found, f"{prefix}:{q}", fdi=int(key))
+            na = (e.get("not_assessed") or {}).get(q)
+            assert f["value"] == (None if na else e[q]) and f["unit"] == "mm", (key, q)
+            assert ("suspicion=possible_contact" in f["source_status"]) == bool(
+                na and "below_resolution" in na and e.get("suspicion")), (key, q)
+        assert one(found, f"{prefix}:verdict:relation", fdi=int(key))["verdicts"][0]["state"] == "disabled"
+    assert not [c for f in found if f["quantity"].startswith("root_to_") for c in f["source_status"] if "point" in c]
+    key = next(k for k, e in table.items() if e.get("suspicion"))
+    e = table[key]
+    e["verdicts"]["relation"]["status"] = "enabled"
+    e["relation"] = "possible contact (below the resolution limit)"
+    prefix = {"sinus": "root_to_sinus", "canal": "root_to_canal"}[e["structure"]]
+    rel = one(made("dental-ct", "cbct_analysis", doc), f"{prefix}:verdict:relation", fdi=int(key))
+    assert rel["value"] == "possible contact (below the resolution limit)" and "suspicion=possible_contact" in rel[
+        "source_status"]
+    e["relation"] = "very near"
+    assert one(made("dental-ct", "cbct_analysis", doc), f"{prefix}:verdict:relation", fdi=int(key))["value"] is None
+    e["structure"] = "nerve"
+    found = made("dental-ct", "cbct_analysis", doc)
+    odd = one(found, "sinus_canal", fdi=int(key))
+    assert odd["_nulls"]["value"] == {"reason": "value_not_taken", "codes": ["structure=nerve", "value_not_taken"]}
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    # a root dental-ct relates to nothing (the sinus not in the segmentation, the tooth no root points): the record its
+    # relation_or_not_assessed writes - every value not assessed with the reason, the relation too, no verdict, the
+    # side - read value by value with that reason; the relation said, never a silence
+    doc = raw("dental-ct", "cbct_analysis")
+    key = next(k for k, e in doc["structures"]["sinus_canal"].items() if e["structure"] == "sinus")
+    side = {"1": "right", "2": "left"}[key[0]]
+    rec = {"structure": "sinus", "side": side, "not_assessed": {}}
+    for k in ("min_root_distance_mm", "apex_distance_mm", "relation"):
+        rec[k], rec["not_assessed"][k] = None, [f"not_found:sinus_{side}"]
+    doc["structures"]["sinus_canal"][key] = rec
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    for k in ("min_root_distance_mm", "apex_distance_mm", "verdict:relation"):
+        f = one(found, f"root_to_sinus:{k}", fdi=int(key))
+        assert f["value"] is None and f["source_status"] == [f"side={side}"], k
+        assert f["_nulls"]["value"] == {"reason": "not_provided_by_module",
+                                        "codes": [f"{k.split(':')[-1]}=not_found:sinus_{side}"]}, k
+
+
+def test_dental_segs_saddles_are_said_span_by_span_an_empty_list_no_value():
+    """Lens 4, I-3: dental-seg's saddles - each edentulous span a finding of its arch with its `from_site` and `to_site`
+    as codes, its own words (whether they are the span's first and last missing sites or its abutments it does not say:
+    ЗК-34; R5E-11), and its length as it measures it; its code writes none yet, and an empty list with no reason among
+    its null reasons says no absence (request ЗК-34): no value. The saddles of the test are ones dental-seg's schema
+    takes (the intake's check: R5E-11)."""
+    doc = raw("dental-seg", "scan_segmentation")
+    found = made("dental-seg", "scan_segmentation", doc)
+    empty = one(found, "edentulous:saddles", kind="arch")
+    assert doc["edentulous"]["saddles"] == [] and empty["value"] is None
+    assert empty["_nulls"]["value"]["codes"] == ["saddles=empty_list"]
+    metric = {"value": 21.5, "unit": "mm", "status": "measured", "definition": "MP-TEST-SADDLE", "landmarks": [],
+              "ci95": [20.9, 22.1], "null_reasons": {}}
+    doc["edentulous"]["saddles"] = [{"from_site": 14, "to_site": 16, "length_mm": metric},
+                                    {"from_site": 26, "to_site": 26, "length_mm": dict(
+                                        metric, value=None, status=None, ci95=None,
+                                        null_reasons={"value": "not_calibrated"})}]
+    adapters._schema_check("dental-seg", "dental-seg-2.0.schema.json", doc)
+    found = made("dental-seg", "scan_segmentation", doc)
+    assert FD.problems("dental-seg", "scan_segmentation", found) == []
+    spans = [f for f in found if f["quantity"] == "edentulous:saddle_length_mm"]
+    assert [f["entity"]["kind"] for f in spans] == ["arch", "arch"]
+    assert [f["source_status"][:2] for f in spans] == [["from_site=14", "to_site=16"], ["from_site=26", "to_site=26"]]
+    assert (spans[0]["value"], spans[0]["unit"]) == (21.5, "mm")
+    assert spans[0]["uncertainty"] == [{"kind": "ci95", "low": 20.9, "high": 22.1}]
+    assert spans[1]["value"] is None and spans[1]["_nulls"]["value"]["codes"] == ["value=not_calibrated",
+                                                                                  "status=null"]
+    # one dental-seg's schema refuses (a saddle without its numbers) never reaches the extractor; should one, it is the
+    # platform's refusal
+    doc["edentulous"]["saddles"].append({"from_site": "x", "to_site": 16, "length_mm": metric})
+    bad = one(made("dental-seg", "scan_segmentation", doc), "edentulous:saddles", kind="arch")
+    assert bad["_nulls"]["value"] == {"reason": "value_not_taken", "codes": ["saddle=not_two_sites", "value_not_taken"]}
+
+
+def test_dental_segs_ridge_and_its_own_reasons_are_said_as_given_or_not():
+    """Lens 4, I-3 and I-5 (R5E-06, R5E-07): dental-seg's edentulous state with its own reason where it gives none, the
+    ridge's crest line and the profile of its width and height said as given or not with its own reasons - never their
+    points nor the profile's file; one its schema would refuse is the platform's refusal."""
+    doc = raw("dental-seg", "scan_segmentation")
+    jaw = doc["jaw"]
+    doc["edentulous"] = {"state": None, "ridge_crest": None, "ridge_profile": None, "saddles": [], "kennedy": None,
+                         "surveying": None, "denture_landmarks": [], "vibrating_line": None,
+                         "null_reasons": {"state": "not_implemented_in_this_version",
+                                          "ridge_crest": "not_implemented_in_this_version",
+                                          "ridge_profile": "not_implemented_in_this_version",
+                                          "kennedy": "not_implemented_in_this_version",
+                                          "surveying": "not_requested", "vibrating_line": "not_derivable_from_scan"}}
+    adapters._schema_check("dental-seg", "dental-seg-2.0.schema.json", doc)
+    found = made("dental-seg", "scan_segmentation", doc)
+    assert FD.problems("dental-seg", "scan_segmentation", found) == []
+    for q in ("state", "ridge_crest", "ridge_profile"):
+        f = one(found, f"edentulous:{q}", kind="arch", jaw=jaw)
+        assert f["value"] is None and f["_nulls"]["value"] == {
+            "reason": "not_provided_by_module", "codes": [f"edentulous.{q}=not_implemented_in_this_version"]}, q
+    doc["edentulous"].update(state="partial", ridge_crest={"points": [[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]],
+                                                           "closed": False},
+                             ridge_profile={"file": "profiles/ridge.json", "sha256": "0" * 64})
+    found = made("dental-seg", "scan_segmentation", doc)
+    for q, value in (("state", "partial"), ("ridge_crest", True), ("ridge_profile", True)):
+        f = one(found, f"edentulous:{q}", kind="arch", jaw=jaw)
+        assert f["value"] == value and f["source_status"] == [], q
+    assert not [c for f in found if f["quantity"].startswith("edentulous:") for c in f["source_status"] + f["evidence"]
+                if "profiles" in c or "ridge.json" in c or "[" in c]
+    doc["edentulous"]["ridge_crest"] = {"points": [[0.0, 1.0]], "closed": False}
+    f = one(made("dental-seg", "scan_segmentation", doc), "edentulous:ridge_crest", kind="arch", jaw=jaw)
+    assert f["value"] is None and f["_nulls"]["value"]["reason"] == "value_not_taken"
+
+
+def test_the_case_document_holds_dental_cts_relation_in_its_own_words(full_case):
+    """Д-212: a result the contract lists is held as its module's code writes it - dental-ct's «possible contact (below
+    the resolution limit)» has parentheses and 45 characters: the case document's schema and its parser take it, as they
+    take no text the contract does not list for the quantity."""
+    doc = copy.deepcopy(full_case)
+    n, f = next((n, x) for n, x in enumerate(doc["findings"]) if x["quantity"] == "root_to_canal:verdict:relation")
+    doc["null_reasons"].pop(f"/findings/{n}/value")                  # the verdict enabled: its result given
+    f["value"] = "possible contact (below the resolution limit)"
+    assert case.problems(doc) == []
+    f["value"] = "possible contact (below the limit of what dental-ct resolves here)"
+    assert case.problems(doc)

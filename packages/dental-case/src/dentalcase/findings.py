@@ -35,7 +35,7 @@ import yaml
 from .adapters import code, notice_lines, suspect
 
 CATEGORY = re.compile(r"[a-z][a-z0-9_]{0,40}")      # a module's category as the case document holds it
-LISTED = re.compile(r"[A-Za-z][A-Za-z0-9_ /-]{0,40}")   # the bound of a value the contract lists (the case schema's)
+LISTED = re.compile(r"[A-Za-z][A-Za-z0-9_ /()-]{0,60}")   # the bound of a value the contract lists (the case schema's)
 # digits grouped like a card's or a phone's: three groups or more, nine digits or more (a code's `_` read as a space)
 _GROUPED_DIGITS = re.compile(r"(?<![\d.])\d{2,}(?:[ _-]\d{2,}){2,}(?![\d.])")
 
@@ -321,6 +321,17 @@ def _point(x: Any) -> bool:
     return isinstance(x, list) and len(x) == 3 and all(_number(c) is not None for c in x)
 
 
+def _polyline(x: Any) -> bool:
+    """A line as dental-seg writes one (its `$defs.polyline`): two points or more, each three finite numbers."""
+    return isinstance(x, dict) and isinstance(x.get("points"), list) and len(x["points"]) >= 2 \
+        and all(_point(p) for p in x["points"])
+
+
+def _file_ref(x: Any) -> bool:
+    """A file dental-seg refers to (its `$defs.file_ref`): a file and its sha256 - the platform takes neither."""
+    return isinstance(x, dict) and isinstance(x.get("file"), str) and isinstance(x.get("sha256"), str)
+
+
 def _refused(f: dict) -> dict:
     """A finding whose value the module gave and the platform did not take (Д-173): its null said as the platform's
     refusal, never as the module's silence."""
@@ -337,12 +348,14 @@ def _ct_absent(doc: dict, path: tuple, entity: dict, quantity: str, status: list
 
 
 def _ct_verdicts(doc: dict, path: tuple, entity: dict, prefix: str, status: list[str] | None = None,
-                 above: tuple = ((), ())) -> list[dict]:
+                 above: tuple = ((), ()), units: dict | None = None) -> list[dict]:
     """dental-ct's verdicts on a part (`verdicts: {name: {status, params, reasons}}` beside the result `name`): one
     finding each. Its result is taken only while the verdict is enabled (dental-ct enables one only when every
     parameter it rests on is approved); a list of results is said as whether it holds any, with their count; a table
     of results is not taken (said so); a state the platform does not know stops the intake (brief 5.5). `above`: the
-    marks of the file above `doc` where `doc` is an entry of a table (limits, reasons not assessed: R5C-04)."""
+    marks of the file above `doc` where `doc` is an entry of a table (limits, reasons not assessed: R5C-04). `units`: a
+    verdict whose result is a measurement (an implant site's available length): its unit in the record, its result a
+    finite number or the platform's refusal (R5E-05)."""
     node = _ct_at(doc, path)
     if not isinstance(node, dict):
         return []
@@ -357,7 +370,10 @@ def _ct_verdicts(doc: dict, path: tuple, entity: dict, prefix: str, status: list
         result, more = (node.get(v["name"]) if v["state"] == "enabled" and not na else None), []
         quantity = f"{prefix}:verdict:{v['name']}"
         values = listed("dental-ct", "cbct_analysis", quantity)
-        if isinstance(result, list):
+        unit = (units or {}).get(v["name"])
+        if unit is not None:
+            pass                # a measurement: a number, or no value the case document holds (`numeric` below)
+        elif isinstance(result, list):
             result, more = bool(result), [code("result_items", len(node[v["name"]]))]
         elif isinstance(result, dict):
             # a table of results: no value the case document holds - the platform's refusal, said with what it is
@@ -368,8 +384,9 @@ def _ct_verdicts(doc: dict, path: tuple, entity: dict, prefix: str, status: list
             # its words carried as screened lines
             v = dict(v, text=_lines([result]))
             result, more = True, [code("result", "text")]
-        out.append(_f(entity, quantity, result, None, "cbct", status=(status or []) + lim + more,
-                      verdicts=[v], why=na + [code("verdict", v["state"])], listed_values=values))
+        out.append(_f(entity, quantity, result, unit, "cbct", status=(status or []) + lim + more,
+                      verdicts=[v], why=na + [code("verdict", v["state"])], listed_values=values,
+                      numeric=unit is not None))
     return out
 
 
@@ -497,6 +514,9 @@ def _ct(doc: dict) -> list[dict]:
                      meaning={"at_height_above_apex_mm": [code("height_from", "the_apices_mean_along_the_pairs_axis")]})
     out += _ct_pairs(doc, CT_PAIR_TABLES["tad_sites"], "tad_sites", (("inter_radicular_mm", "mm"),),
                      levels=("inter_radicular_mm",))
+    # lens 4 (I-1, I-2, I-6): the sites of missing teeth, and each root's relation to the sinus or the canal
+    out += _ct_implant_sites(doc)
+    out += _ct_sinus_canal(doc)
     air = st.get("airway")
     airway = {"kind": "structure", "name": "airway"}
     if isinstance(air, dict):
@@ -507,6 +527,166 @@ def _ct(doc: dict) -> list[dict]:
         out += _ct_verdicts(doc, ("structures", "airway"), airway, "airway")
     else:
         out.append(_ct_absent(doc, ("structures", "airway"), airway, "airway"))
+    return out
+
+
+def _fdi(x: Any) -> int | None:
+    """A tooth number as a module writes it in a table's entry (an integer of the case's range), or none."""
+    return x if isinstance(x, int) and not isinstance(x, bool) and 11 <= x <= 88 else None
+
+
+# the distances of an implant site from its crest, by its jaw (dental-ct's structures.py implant_sites)
+CT_SITE_TO = {"lower": "crest_to_canal_mm", "upper": "crest_to_sinus_floor_mm"}
+# how dental-ct gives a site's space (its structures.py implant_sites): the gap between the nearest present teeth of the
+# quadrant, estimated from their crown centres along the arch and their typical half-widths, apportioned among the
+# missing teeth in it by their typical crown widths (`typical_md_width_mm`) - a share, not a measured space (R5E-04)
+CT_SITE_MEANING = {"mesiodistal_space_mm": [code("basis", "share_of_the_gap_by_typical_crown_widths")]}
+
+
+def _ct_quadrant(fdi: int) -> int:
+    """The quadrant of an FDI number (1-4; a primary tooth's that of its permanent successor)."""
+    return (fdi // 10 - 1) % 4 + 1
+
+
+def _ct_implant_sites(doc: dict) -> list[dict]:
+    """Lens 4, I-1 and I-6: dental-ct's sites of missing teeth (`structures.implant_sites`), each a finding of the
+    missing tooth's number in its numbering, resting on the numbering of its quadrant (`rests_on_quadrant=<q>`: its
+    neighbours, its place along the arch and its jaw are that quadrant's teeth's - a lens holds it back where dental-ct
+    withholds or limits a number there: R5E-01): its state as dental-ct writes it (`status`: a site, an implant present,
+    no bone found under it); its share of the gap between the nearest present teeth of its quadrant
+    (`mesiodistal_space_mm`, said with how dental-ct apportions it - by its typical crown widths: R5E-04 -, none at the
+    end of a row); for a site its bone's height, the ridge's width at each of its levels below the crest and the
+    distance from the crest to the canal (lower) or the sinus floor (upper) - each with dental-ct's own marks, the
+    site's `suspicion` with a distance below the resolution and with its verdict -; and its verdict
+    `available_length_mm` as it stands, a length in millimetres (R5E-05), with what limits it and the margin it took.
+    Its points (`site_point`, `crest_point`) are never read. A table not given, an entry that names no tooth, a distance
+    a site does not write and a tooth dental-ct's own inventory says is missing - or a third molar it says is absent -
+    with no site in its table are said (its own two tables compared, nothing computed: request ЗК-33; R5E-03)."""
+    path = ("structures", "implant_sites")
+    table = _ct_at(doc, path)
+    if not isinstance(table, list):
+        return [_ct_absent(doc, path, {"kind": "structure", "name": "implant_sites"}, "implant_site")]
+    above_lim, above_na = _ct_marks(doc, path)
+    out, listed_sites = [], set()
+    for e in table:
+        fdi = _fdi(e.get("fdi")) if isinstance(e, dict) else None
+        if fdi is None:
+            out.append(_f({"kind": "structure", "name": "implant_sites"}, "implant_site", None, None, "cbct",
+                          status=list(above_lim), why=above_na + [code("implant_sites.fdi", "not_a_tooth_number")]))
+            continue
+        listed_sites.add(fdi)
+        tooth = _tooth(fdi, "dental-ct")
+        rests = [code("rests_on_quadrant", _ct_quadrant(fdi))]
+        suspicion = [code("suspicion", e["suspicion"])] if e.get("suspicion") is not None else []
+        state = e.get("status")
+        lim, na = _ct_marks(e, ("status",))
+        out.append(_f(tooth, "implant_site:state", None if above_na or na else state, None, "cbct",
+                      status=above_lim + lim + rests,
+                      why=above_na + na or ([] if state is not None else [code("status", None)]),
+                      listed_values=listed("dental-ct", "cbct_analysis", "implant_site:state")))
+        values = ["mesiodistal_space_mm"]
+        if state == "site":
+            values += ["bone_height_mm", CT_SITE_TO[_jaw_of(fdi)]]
+        for q in values:
+            lim, na = _ct_marks(e, (q,))
+            lim, na = above_lim + lim, above_na + na
+            v = e.get(q)
+            out.append(_f(tooth, f"implant_site:{q}", None if na else v, "mm", "cbct",
+                          status=(suspicion if _below_resolution(na) else []) + lim + CT_SITE_MEANING.get(q, [])
+                          + rests,
+                          why=na or ([] if v is not None else [code(q, "no_entry" if q not in e else None)]),
+                          numeric=True))
+        if state == "site":
+            widths = e.get("ridge_width_mm")
+            if not isinstance(widths, dict):
+                f = _f(tooth, "implant_site:ridge_width_mm", None, None, "cbct", status=above_lim + rests,
+                       why=above_na + [code("ridge_width_mm", None if widths is None else "not_a_table")])
+                out.append(_refused(f) if widths is not None and not above_na else f)
+            else:
+                for level in sorted(widths, key=_level_order):
+                    lim, na = _ct_marks(e, ("ridge_width_mm", level))
+                    lim, na = above_lim + lim, above_na + na
+                    v = widths.get(level)
+                    out.append(_f(tooth, f"implant_site:ridge_width_mm:{code('l', level)[2:]}", None if na else v,
+                                  "mm", "cbct", status=lim + rests,
+                                  why=na or ([] if v is not None else [code(f"ridge_width_mm.{level}", None)]),
+                                  numeric=True))
+        # its verdict, as it stands - a length in millimetres while enabled (a number or the platform's refusal), with
+        # what limits it and the margin it took
+        for f in _ct_verdicts(e, (), tooth, "implant_site", suspicion, above=(above_lim, above_na),
+                              units={"available_length_mm": "mm"}):
+            if f["quantity"] == "implant_site:verdict:available_length_mm":
+                f["source_status"] += [code("limited_by", e.get("limited_by")),
+                                       code("safety_margin_mm", e.get("safety_margin_mm"))]
+            f["source_status"] += rests
+            out.append(f)
+    # a tooth its inventory says is missing - or a third molar it says is absent - with no site in the table (a gap
+    # below its `implant_min_space_mm`, no neighbour in the quadrant, no frame of the jaw, a position beyond its
+    # `implant_site_to_position`: it writes no reason)
+    inv = doc.get("inventory") if isinstance(doc.get("inventory"), dict) else {}
+    absent = {x for key in ("missing", "third_molars_absent") for x in (inv.get(key) or []) if _fdi(x) is not None}
+    for fdi in sorted(absent - listed_sites):
+        out.append(_f(_tooth(fdi, "dental-ct"), "implant_site", None, None, "cbct",
+                      status=above_lim + [code("rests_on_quadrant", _ct_quadrant(fdi))],
+                      why=above_na + [code(f"implant_sites.{fdi}", "no_entry")]))
+    return out
+
+
+# a root's relation by the structure dental-ct names in its entry (its structures.py sinus_and_canal: the sinus for an
+# upper tooth, the canal for a lower one)
+CT_ROOT_TO = {"sinus": "root_to_sinus", "canal": "root_to_canal"}
+
+
+def _ct_sinus_canal(doc: dict) -> list[dict]:
+    """Lens 4, I-2 and I-6: dental-ct's relation of each root to the sinus (upper teeth) or the canal (lower teeth) of
+    its side (`structures.sinus_canal`, from the positions its `tooth_scope` names): the smallest distance from the root
+    and from its apex to the structure, each with its own marks (not found in the segmentation, no crest, a numbering
+    check, the canal without its side…) and the tooth's `suspicion` with a distance below the resolution, and its
+    verdict `relation` as it stands - a root it relates to nothing (its record of every value not assessed, the
+    relation too, and no verdict) read with that reason. A root's closest point is never read. A table not given, an
+    entry of no structure it names and a tooth of the analysis outside its scope (no entry, no reason: R5E-03) are
+    said."""
+    path = ("structures", "sinus_canal")
+    table = _ct_at(doc, path)
+    if not isinstance(table, dict):
+        return [_ct_absent(doc, path, {"kind": "structure", "name": "sinus_canal"}, "sinus_canal")]
+    above_lim, above_na = _ct_marks(doc, path)
+    out = []
+    for key in _fdi_keys(table):
+        e = table[key]
+        tooth = _tooth(key, "dental-ct")
+        prefix = CT_ROOT_TO.get(e.get("structure")) if isinstance(e, dict) else None
+        if prefix is None:
+            f = _f(tooth, "sinus_canal", None, None, "cbct", status=list(above_lim),
+                   why=above_na + [code("structure", e.get("structure") if isinstance(e, dict) else None)])
+            out.append(_refused(f) if not above_na else f)
+            continue
+        suspicion = [code("suspicion", e["suspicion"])] if e.get("suspicion") is not None else []
+        for q in ("min_root_distance_mm", "apex_distance_mm"):
+            lim, na = _ct_marks(e, (q,))
+            lim, na = above_lim + lim, above_na + na
+            v = e.get(q)
+            out.append(_f(tooth, f"{prefix}:{q}", None if na else v, "mm", "cbct",
+                          status=(suspicion if _below_resolution(na) else []) + lim + [code("side", e.get("side"))
+                                                                                       ] * ("side" in e),
+                          why=na or ([] if v is not None else [code(q, None)]), numeric=True))
+        found = _ct_verdicts(e, (), tooth, prefix, suspicion, above=(above_lim, above_na))
+        # a root dental-ct relates to nothing (the structure not in the segmentation, the tooth no root points): its
+        # record has every value not assessed with the reason - the relation too - and no verdict; said with that
+        # reason, never a silence
+        if not any(f["quantity"] == f"{prefix}:verdict:relation" for f in found):
+            lim, na = _ct_marks(e, ("relation",))
+            found.append(_f(tooth, f"{prefix}:verdict:relation", None, None, "cbct",
+                            status=above_lim + lim + [code("side", e.get("side"))] * ("side" in e),
+                            why=above_na + na or [code("relation", "no_entry" if "relation" not in e else None)]))
+        out += found
+    # a tooth of the analysis its table does not list - outside its `tooth_scope` (upper teeth from its
+    # `sinus_from_position`, lower from its `canal_from_position`): it writes no entry and no reason - said by the
+    # structure of its jaw, never a silence (R5E-03)
+    for key in _fdi_keys(doc.get("teeth")):
+        if key not in table:
+            out.append(_f(_tooth(key, "dental-ct"), "root_to_sinus" if _jaw_of(int(key)) == "upper" else "root_to_canal",
+                          None, None, "cbct", status=list(above_lim), why=above_na + [code(f"sinus_canal.{key}", "no_entry")]))
     return out
 
 
@@ -755,10 +935,39 @@ def _seg(doc: dict) -> list[dict]:
         given = arch.get(name) is not None
         out.append(_f({"kind": "arch", "jaw": jaw}, f"arch:{name}", True if given else None, None, "scan",
                       why=[] if given else (arch_why or [code(name, None)])))
-    # whether the jaw has teeth, as the module says it (`edentulous.state`: none, partial, complete)
+    # whether the jaw has teeth, as the module says it (`edentulous.state`: none, partial, complete) - with its own
+    # reason where it gives none (its code: `not_implemented_in_this_version`, R5E-07)
     ed = doc.get("edentulous") if isinstance(doc.get("edentulous"), dict) else {}
+    ed_why = ed.get("null_reasons") if isinstance(ed.get("null_reasons"), dict) else {}
     out.append(_f({"kind": "arch", "jaw": jaw}, "edentulous:state", ed.get("state"), None, "scan",
-                  why=[code("edentulous.state", None)]))
+                  why=[code("edentulous.state", ed_why.get("state"))]))
+    # its ridge (lens 4, I-3 and I-5): the crest line and the profile of the ridge's width and height, each said as
+    # given or not with its own reason - never their points, nor the profile's file (R5E-06)
+    for name, given in (("ridge_crest", _polyline(ed.get("ridge_crest"))),
+                        ("ridge_profile", _file_ref(ed.get("ridge_profile")))):
+        f = _f({"kind": "arch", "jaw": jaw}, f"edentulous:{name}", True if given else None, None, "scan",
+               why=[] if given else [code(f"edentulous.{name}", ed_why.get(name))])
+        out.append(_refused(f) if ed.get(name) is not None and not given else f)
+    # its saddles (lens 4, I-3): each edentulous span as dental-seg names it - its `from_site` and `to_site`, its own
+    # words, as codes of the arch's finding (whether they are the span's first and last missing sites or its abutments
+    # it does not say: request ЗК-34; R5E-11) - with its length as it measures it; an empty list with no reason among
+    # its null reasons says no absence (its code writes none in this version: ЗК-34), so it is no value
+    saddles = ed.get("saddles")
+    if isinstance(saddles, list) and saddles:
+        for sd in saddles:
+            a, b = (_fdi(sd.get("from_site")), _fdi(sd.get("to_site"))) if isinstance(sd, dict) else (None, None)
+            if a is None or b is None:
+                out.append(_refused(_f({"kind": "arch", "jaw": jaw}, "edentulous:saddles", None, None, "scan",
+                                       why=[code("saddle", "not_two_sites")])))
+                continue
+            f = _measure({"kind": "arch", "jaw": jaw}, "edentulous:saddle_length_mm", sd.get("length_mm"))
+            f["source_status"] = [code("from_site", a), code("to_site", b)] + f["source_status"]
+            out.append(f)
+    else:
+        f = _f({"kind": "arch", "jaw": jaw}, "edentulous:saddles", None, None, "scan",
+               why=[code("saddles", ed_why.get("saddles") or ("empty_list" if saddles == [] else
+                                                              None if saddles is None else "not_a_list"))])
+        out.append(_refused(f) if saddles is not None and not isinstance(saddles, list) else f)
     reason = reasons.get("occlusion")
     given = doc.get("occlusion") is not None
     out.append(_f({"kind": "arch", "jaw": jaw}, "occlusion", True if given else None, None, "scan",

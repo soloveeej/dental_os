@@ -26,7 +26,7 @@ import yaml
 
 from .. import findings, registration
 
-LENS_IDS = ("orthodontics", "aligners", "brackets")
+LENS_IDS = ("orthodontics", "aligners", "brackets", "implants")
 # why a question (or a part of it) has no finding: a closed list (Д-142)
 # (`data_missing`: no study of the modality; `no_result`: a study of it holds no result of the kind - its module has not
 # run on it, waits to run again after a change of what it ran from, or its step stopped: the case document does not
@@ -195,6 +195,12 @@ def _numbers(f: dict) -> tuple:
 
 # the codes of a finding that name a tooth its value is measured against or between (findings.py)
 RESTS_ON = ("molar=", "measured_against=")
+# the code of a finding that rests on the numbering of a whole quadrant (an implant site: its neighbours, its place
+# along the arch and its jaw are that quadrant's teeth's - findings.py, R5E-01)
+RESTS_ON_QUADRANT = "rests_on_quadrant="
+# dental-ct's segments (its qa.dentition.segment_of; registration.segment_of) and their quadrants; a jaw's quadrants
+SEGMENT_QUADRANT = {"upper_right": 1, "upper_left": 2, "lower_left": 3, "lower_right": 4}
+JAW_QUADRANTS = {"upper": {1, 2}, "lower": {3, 4}}
 
 
 def _named_teeth(f: dict) -> tuple:
@@ -205,6 +211,50 @@ def _named_teeth(f: dict) -> tuple:
     rests = tuple(int(c.split("=", 1)[1]) for c in f["source_status"]
                   if c.startswith(RESTS_ON) and c.split("=", 1)[1].isdigit())
     return _numbers(f) + rests
+
+
+def _rests_on_quadrants(f: dict) -> set[int]:
+    """The quadrants whose numbering a finding rests on as a whole: those its codes name (`rests_on_quadrant=<q>`), and
+    a site of a missing tooth's own - whatever its codes say, a case document without the code being one the parser
+    takes (RC5E-04)."""
+    out = {int(c.split("=", 1)[1]) for c in f["source_status"]
+           if c.startswith(RESTS_ON_QUADRANT) and c.split("=", 1)[1].isdigit()}
+    if f["quantity"].split(":")[0] == "implant_site" and f["entity"]["kind"] == "tooth":
+        out.add(_quadrant(f["entity"]["fdi"]))
+    return out
+
+
+def _numbering_checked_jaws(doc: dict, ctx: dict, r: dict) -> set[str]:
+    """The jaws of a tooth dental-ct's numbering checks limit (`limited.numbering` on the tooth's findings, of the
+    result or of its study's analysis: a tooth across the midline, an arch order reversed, the upper teeth below the
+    lower - its pipeline limits the teeth a check names, every tooth for the last): there a tooth by its number may
+    stand in the other quadrant of its jaw, and a site of a missing tooth may lie where it stands (RC5E-01). Rule 3.6's
+    segments (`not_assessed.numbering`) stay per quadrant."""
+    if r["module"] != "dental-ct":
+        return set()
+    ids = {r["result_id"]} | {i for i in ctx["studies"][r["study_key"]]["result_ids"]
+                              if ctx["by_id"][i]["accepted"] and ctx["by_id"][i]["kind"] == "cbct_analysis"}
+    return {_jaw(n) for i in sorted(ids) for f in _findings_of(doc, ctx, i)
+            if any(c.startswith("limited.numbering=") for c in f["source_status"]) for n in _numbers(f)}
+
+
+def _unnumbered_quadrants(doc: dict, ctx: dict, r: dict) -> tuple[set[int], list[str]]:
+    """The quadrants of a jaw dental-ct left teeth of without numbers (its inventory's `unnumbered_teeth_left`, of the
+    result or of its study's analysis), and their labels as codes: there a missing tooth - and a site of one - may be
+    a tooth it did not number (H06; R5E-08). A label of no jaw it names: every quadrant."""
+    if r["module"] != "dental-ct":
+        return set(), []
+    ids = {r["result_id"]} | {i for i in ctx["studies"][r["study_key"]]["result_ids"]
+                              if ctx["by_id"][i]["accepted"] and ctx["by_id"][i]["kind"] == "cbct_analysis"}
+    quadrants, codes = set(), []
+    for i in sorted(ids):
+        for f in _findings_of(doc, ctx, i):
+            if f["quantity"] == "inventory:unnumbered_teeth_left" and f["value"] is True:
+                jaw = f["entity"].get("jaw") if f["entity"]["kind"] == "jaw" else None
+                quadrants |= {1, 2} if jaw == "upper" else {3, 4} if jaw == "lower" else {1, 2, 3, 4}
+                codes += [f"unnumbered_teeth_left={c.split('=', 1)[1]}" for c in f["source_status"]
+                          if c.startswith("label=")] or ["unnumbered_teeth_left=unknown"]
+    return quadrants, sorted(set(codes))
 
 
 # the module result kinds a lens's source may ask to say each jaw it does not cover (`jaws`, R5C-03; a planner file in
@@ -425,14 +475,27 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
                 held |= {n for f in fs if r["module"] == "dental-ct" and
                          any(c.startswith(("limited.numbering=", "not_assessed.numbering=")) for c in f["source_status"])
                          for n in _numbers(f)}
-                # (a width measured between such a tooth too: R5C-14)
+                # (a width measured between such a tooth too: R5C-14) - and a site of a missing tooth by any number of
+                # its quadrant, whose numbering it rests on, or in a jaw whose teeth dental-ct left partly unnumbered
+                # (Д-168's rule for an absence; R5E-01, R5E-08)
+                unnumbered, unnumbered_codes = _unnumbered_quadrants(doc, ctx, r)
+                # a jaw a numbering check names: every site of it (the tooth it names may stand in the other quadrant:
+                # RC5E-01)
+                checked = _numbering_checked_jaws(doc, ctx, r)
+                quadrants = ({_quadrant(t) for t in held} | {SEGMENT_QUADRANT[x] for x in segments
+                                                             if x in SEGMENT_QUADRANT}
+                             | {q for j in checked for q in JAW_QUADRANTS[j]})
                 gone = [f for f in fs if set(_named_teeth(f)) & held
-                        or {registration.segment_of(n) for n in _named_teeth(f)} & segments]
-                if gone:
+                        or {registration.segment_of(n) for n in _named_teeth(f)} & segments
+                        or _rests_on_quadrants(f) & quadrants]
+                by_label = [f for f in fs if f not in gone and _rests_on_quadrants(f) & unnumbered]
+                if gone or by_label:
                     reasons.append(_reason("module_blocked", *(f"numbering_withheld={t}" for t in sorted(held)),
                                            *(f"numbering_not_assessed={x}" for x in sorted(segments)),
-                                           study=k, held=gone))
-                    fs = [f for f in fs if f not in gone]
+                                           *(f"numbering_checked_jaw={j}" for j in sorted(checked)
+                                             if any(_rests_on_quadrants(f) & JAW_QUADRANTS[j] for f in gone)),
+                                           *(unnumbered_codes if by_label else []), study=k, held=gone + by_label))
+                    fs = [f for f in fs if f not in gone and f not in by_label]
                 # a value in a scan's frame only where the registration it rests on stands and places its tooth
                 # (phase 2; brief 5.3: a tooth that failed the registration's control is never drawn in place):
                 # otherwise it may be another jaw's, a mirror's, another patient's (lens 2, A-3, A-4). A finding without
@@ -631,11 +694,17 @@ def _problems(doc: dict, ctx: dict, s: dict, questions: list[dict]) -> dict:
     result: Д-170); `none_approved` - «немає затверджених правил» - otherwise; `approved_shown` counts those shown. A
     condition enters the list only with a result that holds - true, a list with items -, never one its module gives as
     false, empty or not at all; a classification (a class, a depth) whatever its value (Д-166), unless its contract
-    names the results its module's own flags raise (`flagged`): those alone, none where it names none (Д-199, Д-204)."""
+    names the results its module's own flags raise (`flagged`): those alone, none where it names none (Д-199, Д-204). A
+    verdict two questions show is one item, counted once (R5E-09)."""
     by_id = {f["finding_id"]: f for f in doc["findings"]}
-    items, shown = [], 0
+    items, shown, seen = [], 0, set()
     for q in questions:
         for fid in dict.fromkeys(q["findings"] + q["verdicts"]):
+            # one module verdict is one item and one count, under the first question that shows it (a root's relation
+            # to the sinus answers I-2 and I-6 alike: R5E-09)
+            if fid in seen:
+                continue
+            seen.add(fid)
             f = by_id[fid]
             r = ctx["by_id"][f["result_id"]]
             rule = APPROVED.get(r["module"])

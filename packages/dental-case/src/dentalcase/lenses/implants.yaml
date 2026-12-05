@@ -1,0 +1,56 @@
+# The implant lens: the diagnostic inputs of an implant site, implantology and augmentation (brief 6; its one-page
+# specification docs/lenses/implants.md, decision Д-211). As lenses 1-3: each question names the findings that answer it
+# (module, result kind, quantity patterns of findings.yaml) and the modality they come from; `needs_declarations` (no
+# value without the study's dentition stage and age; a tooth, a site or a pair of teeth by number never without them),
+# `jaws` (each jaw the source does not cover said: Д-200), `not_in_v1` (a part the case cannot answer yet: the reason
+# alone). The lens proposes no implant, axis, diameter or length, no graft and no class of a ridge or a defect, measures
+# nothing and has no threshold of its own: a site's point, its crest point and a root's closest point are never values.
+id: implants
+version: 0.1.0
+# the scene's layers its questions look at: the bone (I-1, I-5, I-6), the teeth with their roots (I-2, I-3), the
+# sinuses (I-6), the restorations (I-1: an implant present, I-3: an implant crown)
+layers: [bone, teeth, sinuses, restorations]
+questions:
+  - id: I-1
+    term: lens_q_implant_sites
+    sources:
+      # with the teeth of a jaw dental-ct left without numbers (no site there is sure, and none of their roots is
+      # related: said in I-1, I-2 and I-6 whatever their sites - RC5E-02)
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["implant_site:state", "implant_site:mesiodistal_space_mm", "implant_site:bone_height_mm", "implant_site:crest_to_canal_mm", "implant_site:crest_to_sinus_floor_mm", "implant_site:ridge_width_mm", "implant_site:ridge_width_mm:*", "implant_site:verdict:*", "implant_site", "inventory:unnumbered_teeth_left"], needs_declarations: true}
+      # bone density: a CBCT gives no Hounsfield units (brief 6: «Чого лінза не оцінює, вона називає прямо»)
+      - {not_in_v1: bone_density_hounsfield_units}
+  - id: I-2
+    term: lens_q_neighbouring_roots
+    sources:
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["tooth:angulation_deg", "tooth:inclination_deg", "tooth:tilt_from_plane_normal_deg", "root_to_sinus:*", "root_to_sinus:verdict:*", "root_to_canal:*", "root_to_canal:verdict:*", "root_to_sinus", "root_to_canal", "sinus_canal", "inventory:unnumbered_teeth_left"], needs_declarations: true}
+      # which teeth a site lies between: dental-ct does not name them (request ЗК-32) - the clinician reads them by number
+      - {not_in_v1: implant_site_neighbours_not_named}
+  - id: I-3
+    term: lens_q_space_antagonists_mucosa
+    sources:
+      # the antagonists: dental-seg's occlusion only from a study declared in habitual occlusion, as O-6 (H15; R5E-02)
+      - {modality: intraoral_scan, module: dental-seg, kind: scan_segmentation, jaws: true, patterns: ["edentulous:state", "edentulous:ridge_crest", "edentulous:ridge_profile", "edentulous:saddles", "edentulous:saddle_length_mm", "tooth:restoration", "tooth:object", "object", "occlusion"], needs_declarations: true, occlusal: ["occlusion"]}
+      # the mucosa's thickness: from the scan and the CBCT together, a value no module gives (a new requirement)
+      - {not_in_v1: soft_tissue_thickness}
+  - id: I-4
+    term: lens_q_target_crown_position
+    sources:
+      # the future crown's position: the target state is not in the case (brief 7, block 3 of dental-plan)
+      - {not_in_v1: target_crown_position}
+  - id: I-5
+    term: lens_q_ridge_defect
+    sources:
+      # the ridge as dental-seg gives it: its crest line and the profile of its width and height, said as given or not
+      # (R5E-06) - the input of a defect's geometry, which the lens does not compute
+      - {modality: intraoral_scan, module: dental-seg, kind: scan_segmentation, jaws: true, patterns: ["edentulous:ridge_crest", "edentulous:ridge_profile"], needs_declarations: true}
+      # the defect relative to a prosthetically driven crown position needs that position; no module measures a
+      # defect's volume - the ridge's measurements are I-1's, its line and profile I-3's and this question's, without
+      # classifications
+      - {not_in_v1: ridge_defect_relative_to_target_crown}
+      - {not_in_v1: defect_volume}
+  - id: I-6
+    term: lens_q_sinus_anatomy
+    sources:
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["implant_site:crest_to_sinus_floor_mm", "root_to_sinus:*", "root_to_sinus:verdict:*", "root_to_sinus", "sinus_canal", "inventory:unnumbered_teeth_left"], needs_declarations: true}
+      # the sinus's septa, membrane and volume: no module gives them
+      - {not_in_v1: sinus_septa_membrane_volume}
