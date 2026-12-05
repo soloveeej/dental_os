@@ -2059,6 +2059,40 @@ def test_a_centimetre_head_declared_in_millimetres_is_never_millimetres_whatever
     assert (now[f["rest"]], now[f["smile"]]) == ("declared", "declared")
 
 
+def test_a_pair_its_own_fit_stops_confirms_no_declaration_whatever_its_other_registrations(fused, heads, tmp_path):
+    """Д-131, Д-133: a registration with the teeth whose fit fails without being the pair's inconsistency (here a
+    floor of the fit's stability above the synthetic teeth's own) stops its pair as a whole. The teeth then confirm
+    nothing: a declared calibration stays `declared`, never millimetres - and so it does beside another registration
+    of the same pair that clears every check, the stop being the pair's, not one registration's."""
+    case_dir = copy_of(fused, tmp_path)
+    add_faces(case_dir, tmp_path, heads, "declared", scans_from="declared", states=("retractor",),
+              registrations=("teeth",))
+    doc = manifest.refresh(case_dir, params=FACE_TEST)
+    key = face_studies(doc)["retractor"]
+    reg = face_reg(doc, key, STUDY["right"])
+    assert checks(reg)["face_scale"] == checks(reg)["face_fit"] == "passed"
+    assert faces.derive(doc, FACE_TEST, {})["scales"][key] == "verified"         # nothing contradicts the declaration
+    stability = reg["module_values"]["fit"]["stability"]
+    floor = P.Params.for_test(**PHASE2, **{**FACE, "face_fit_min_stability": stability + 0.1})
+    doc = manifest.refresh(case_dir, params=floor)
+    reg = face_reg(doc, key, STUDY["right"])
+    assert (checks(reg)["face_fit"], checks(reg)["face_identity"]) == ("failed", "not_assessed")
+    assert "stability_below_bound" in codes(reg, "face_fit")
+    assert faces.check_stops(reg["checks"]) == ["face_fit_failed"]
+    frame = next(x for x in doc["frames"] if x["frame_id"] == f"face:{key}")
+    assert (frame["scale"], frame["units"]) == ("declared", "as_exported")
+    # a second registration of the same pair whose fit clears the floor: the pair stays stopped by the first
+    again = copy.deepcopy(reg)
+    again.update(face_registration_id="dental-face:98", result_id="dental-face:98")
+    again["module_values"]["fit"]["stability"] = stability + 0.2
+    _copy_of_result(doc, _result(doc, reg["result_id"]), "dental-face:98", sha256="8" * 64)
+    doc["face_registrations"].append(again)
+    own = faces.teeth_checks(doc, again, floor)
+    assert {c["check"]: c["state"] for c in own}["face_fit"] == "passed" and faces.check_stops(own) == []
+    assert faces.pair_of(again) == faces.pair_of(reg)
+    assert faces.derive(doc, floor, {})["scales"][key] == "declared"
+
+
 def test_a_cause_named_or_a_side_that_disagrees_stops_a_face_pair(fresh):
     case_dir, doc = fresh
     f = face_studies(doc)

@@ -184,11 +184,22 @@ M = [
  ("faces: a scale confirmed by teeth nobody confirmed as the patient's", "faces.py",
   '                and identity == "confirmed_by_clinician":\n            by_teeth.add(surface)',
   '                and True:\n            by_teeth.add(surface)', FACES),
+ # since Д-133 a failed state or inputs check stops its pair as well: the scale's own condition and that stop each
+ # keep such a registration's teeth from the scale, so these two take both away (either alone changes nothing)
  ("faces: a scale read from the teeth of a scan of another state", "faces.py",
-  '            and by["face_state"] == "passed" and not pair_stopped(reg)', '            and not pair_stopped(reg)', FACES),
+  '        usable = reg["module_values"]["registered"] and by["face_inputs"] == "passed" \\\n'
+  '            and by["face_state"] == "passed" and not pair_stopped(reg)',
+  '        usable = reg["module_values"]["registered"] and by["face_inputs"] == "passed" \\\n'
+  '            and not any(stopped(doc, g, *outcome_of[g["face_registration_id"]])\n'
+  '                        or [s for s in check_stops(checks_of[g["face_registration_id"]]) if s != "face_state_failed"]\n'
+  '                        for g in by_pair.get(pair_of(reg), []))', FACES),
  ("faces: a scale read from a registration whose inputs do not hold", "faces.py",
-  '        usable = reg["module_values"]["registered"] and by["face_inputs"] == "passed" \\\n',
-  '        usable = reg["module_values"]["registered"] \\\n', FACES),
+  '        usable = reg["module_values"]["registered"] and by["face_inputs"] == "passed" \\\n'
+  '            and by["face_state"] == "passed" and not pair_stopped(reg)',
+  '        usable = reg["module_values"]["registered"] \\\n'
+  '            and by["face_state"] == "passed" and not any(stopped(doc, g, *outcome_of[g["face_registration_id"]])\n'
+  '                        or [s for s in check_stops(checks_of[g["face_registration_id"]]) if s != "face_inputs_failed"]\n'
+  '                        for g in by_pair.get(pair_of(reg), []))', FACES),
  ("faces: a scale read from a pair that is stopped", "faces.py",
   '            and by["face_state"] == "passed" and not pair_stopped(reg)', '            and by["face_state"] == "passed"',
   FACES),
