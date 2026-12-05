@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -1096,3 +1097,44 @@ def test_the_aligner_lens_shows_the_inputs_of_the_planner_in_glossary_words_and_
     # an entry is offered only on a question a result answers: never on the types of movement (no result answers them)
     assert report["entry_questions_offered"] == [x["id"] for x in view["questions"] if x["results"]]
     assert "A-5" not in report["entry_questions_offered"] and "A-3" in report["entry_questions_offered"]
+
+
+
+def test_the_bracket_lens_shows_the_inputs_of_a_fixed_appliance_in_glossary_words_and_places_nothing(demo, tmp_path):
+    """Lens 3 (Д-196, Д-197): the bracket lens is offered and chosen, and shows each of its questions in both languages
+    - a pair of neighbouring teeth by its module's two numbers, a value its module did not give counted with its codes,
+    a site outside the alveolar process said as not in this version - and its draft list empty: «немає затверджених
+    правил», no module verdict enabled, no entry; no point by its coordinates."""
+    from dentalcase import lenses
+
+    case_dir = _pristine(demo, tmp_path / "case")
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))
+    try:
+        report = _check(served.url, tmp_path / "shots", "--lens", "brackets")
+        doc = case.load(case_dir / "case.json")
+    finally:
+        served.close()
+    assert report["errors"] == [] and report["lens_options"] == ["", *lenses.LENS_IDS] and "brackets" in lenses.LENS_IDS
+    view = lenses.view(doc, "brackets")
+    pane, pane_en = _flat(report["lens_pane"]), _flat(report["lens_pane_en"])
+    assert pane.startswith(f"{_word('lens_brackets')} {_word('not_validated_notice')}")
+    for q in view["questions"]:
+        assert _word(q["term"]) in pane and _word(q["term"], "en") in pane_en, q["id"]
+        for r in q["not_assessed"]:
+            assert _word("lens_reason_" + r["reason"]) in pane, (q["id"], r["reason"])
+            assert all(c in pane for c in r["codes"]), (q["id"], r["codes"])
+            if r.get("held"):
+                assert f"{_word('lens_values_held')}: {r['held']}" in pane, q["id"]
+            if r.get("held_not_given"):
+                assert f"{_word('lens_not_given_held')}: {r['held_not_given']}" in pane, q["id"]
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    pairs = [by_id[i]["entity"] for q in view["questions"] for i in q["findings"] + q["verdicts"]
+             if by_id[i]["entity"]["kind"] == "tooth_pair"]
+    assert pairs and all(f"fdi={e['fdi']}-{e['fdi2']}" in pane for e in pairs)
+    assert "tad_sites_outside_alveolar_process" in pane and _word("lens_reason_not_in_v1") in pane
+    assert report["lens_parts"]["lens-no-rules"] == _word("lens_rules_none_approved")
+    assert view["problems"]["items"] == [] and report["lens_parts"]["lens-entries"] is None
+    # no point's coordinates: neither as a list nor as a code would carry one (the platform's codes turn "[", "," and a
+    # space into "_": RC5C-01)
+    assert "[object" not in pane and not re.search(r"\[-?\d+\.\d+, ?-?\d+\.\d+", pane)
+    assert not re.search(r"-?\d+\.\d+_+-?\d+\.\d+", pane)
