@@ -60,6 +60,11 @@ def _flat(text: str) -> str:
     return " ".join(text.split())
 
 
+def _js(v) -> str:
+    """A number as the page writes it (JavaScript's String: 13.0 is «13»)."""
+    return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
+
+
 def _all_words_shown(doc: dict, caveats: str) -> list[str]:
     """The lines of every accepted result's own words (Д-48, Д-63) that are not on the screen: none may be."""
     shown = _flat(caveats)
@@ -1136,5 +1141,59 @@ def test_the_bracket_lens_shows_the_inputs_of_a_fixed_appliance_in_glossary_word
     assert view["problems"]["items"] == [] and report["lens_parts"]["lens-entries"] is None
     # no point's coordinates: neither as a list nor as a code would carry one (the platform's codes turn "[", "," and a
     # space into "_": RC5C-01)
+    assert "[object" not in pane and not re.search(r"\[-?\d+\.\d+, ?-?\d+\.\d+", pane)
+    assert not re.search(r"-?\d+\.\d+_+-?\d+\.\d+", pane)
+
+
+def test_the_implant_lens_shows_the_inputs_of_an_implant_site_in_glossary_words_and_proposes_nothing(demo, tmp_path):
+    """Lens 4 (Д-211, Д-212): the implant lens is offered and chosen, and shows each of its six questions in both
+    languages, each reason with its codes and what it holds back - what the lens cannot assess said as not in this
+    version in the glossary's words beside its code (bone density, a site's neighbours, the mucosa's thickness, the
+    target crown, a defect, the sinus's septa: R5E-13) -, each site by its number with its state and a value with its
+    unit (R5E-10), and its draft list empty: «немає затверджених правил», no entry; no point by its coordinates."""
+    from dentalcase import lenses
+
+    case_dir = _pristine(demo, tmp_path / "case")
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))
+    try:
+        report = _check(served.url, tmp_path / "shots", "--lens", "implants")
+        doc = case.load(case_dir / "case.json")
+    finally:
+        served.close()
+    assert report["errors"] == [] and report["lens_options"] == ["", *lenses.LENS_IDS] and "implants" in lenses.LENS_IDS
+    view = lenses.view(doc, "implants")
+    pane, pane_en = _flat(report["lens_pane"]), _flat(report["lens_pane_en"])
+    assert pane.startswith(f"{_word('lens_implants')} {_word('not_validated_notice')}")
+    for q in view["questions"]:
+        assert _word(q["term"]) in pane and _word(q["term"], "en") in pane_en, q["id"]
+        for r in q["not_assessed"]:
+            assert _word("lens_reason_" + r["reason"]) in pane, (q["id"], r["reason"])
+            assert all(c in pane for c in r["codes"]), (q["id"], r["codes"])
+            if r.get("held"):
+                assert f"{_word('lens_values_held')}: {r['held']}" in pane, q["id"]
+            if r.get("held_not_given"):
+                assert f"{_word('lens_not_given_held')}: {r['held_not_given']}" in pane, q["id"]
+    # what the lens cannot assess: the glossary's words beside each code, in both languages (brief 6; R5E-13)
+    nv = [c for x in view["questions"] for r in x["not_assessed"] if r["reason"] == "not_in_v1" for c in r["codes"]]
+    assert set(nv) == {"bone_density_hounsfield_units", "implant_site_neighbours_not_named", "soft_tissue_thickness",
+                       "target_crown_position", "ridge_defect_relative_to_target_crown", "defect_volume",
+                       "sinus_septa_membrane_volume"}
+    for c in nv:
+        assert f"{_word('lens_reason_not_in_v1')} {_word('lens_nv_' + c)} {c}" in pane, c
+        assert f"{_word('lens_reason_not_in_v1', 'en')} {_word('lens_nv_' + c, 'en')} {c}" in pane_en, c
+    # each site I-1 shows, by its number: its state as dental-ct writes it - an implant present among them - with the
+    # quadrant it rests on, and a value with its unit (R5E-10)
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    i1 = next(x for x in view["questions"] if x["id"] == "I-1")
+    states = [by_id[i] for i in i1["findings"] if by_id[i]["quantity"] == "implant_site:state"]
+    assert "implant present" in {f["value"] for f in states} and "site" in {f["value"] for f in states}
+    for f in states:
+        n = f["entity"]["fdi"]
+        assert f"fdi={n} implant_site:state {f['value']} rests_on_quadrant={n // 10}" in pane, n
+    heights = [by_id[i] for i in i1["findings"] if by_id[i]["quantity"] == "implant_site:bone_height_mm"]
+    assert heights and all(f"fdi={f['entity']['fdi']} implant_site:bone_height_mm {_js(f['value'])} mm" in pane
+                           for f in heights)
+    assert report["lens_parts"]["lens-no-rules"] == _word("lens_rules_none_approved")
+    assert view["problems"]["items"] == [] and report["lens_parts"]["lens-entries"] is None
     assert "[object" not in pane and not re.search(r"\[-?\d+\.\d+, ?-?\d+\.\d+", pane)
     assert not re.search(r"-?\d+\.\d+_+-?\d+\.\d+", pane)

@@ -18,7 +18,7 @@ import {
 // rejection_<code>, level_<level>, link_reason_<reason>, identity_<state>, side_<state>, link_side_<state>,
 // mark_<mark>, check_<check>, check_state_<state>, tooth_state_<state>, topic_<topic>, withholds_<what>,
 // scene_<code>, error_<code>, view_<role>, view_problem_<problem>, quality_<how the module checked its input>,
-// face_state_<state>, face_scale_<state>, face_pair_<kind>.
+// face_state_<state>, face_scale_<state>, face_pair_<kind>, lens_nv_<what a lens does not assess in this version>.
 const LAYER_STYLE = {
   teeth: { color: 0xf1ead8, opacity: 1.0, metalness: 0.0, roughness: 0.55 },
   bone: { color: 0xd8d2c4, opacity: 0.5, metalness: 0.0, roughness: 0.8 },
@@ -622,6 +622,10 @@ function renderLens() {
       // counted, never shown (no number, no tooth: the re-check of phase 5, RC5-01)
       missing.push(el("details", { open: true, "data-question": q.id }, el("summary", { text: `${q.id} · ${t(q.term)}` }),
         el("ul", { class: "list" }, q.not_assessed.map((r) => el("li", {}, t("lens_reason_" + r.reason), " ",
+          // what this version does not do, in the glossary's words beside its code (brief 6: «Чого лінза не оцінює,
+          // вона називає прямо»; R5E-13)
+          ...(r.reason === "not_in_v1" ? r.codes.flatMap((c) => [el("span", { class: "lens-nv", text: t("lens_nv_" + c) }),
+            " "]) : []),
           ...r.codes.flatMap((c) => [code(c), " "]), r.study_key ? code(r.study_key) : null,
           r.held ? [" ", el("span", { class: "tag warn lens-held", text: `${t("lens_values_held")}: ${r.held}` })] : null,
           // the findings without a value held back with them: counted apart, never as values (RC5B-01)

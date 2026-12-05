@@ -113,6 +113,9 @@ def test_every_word_of_the_page_is_in_the_glossary():
         "lens_inventory_": ("present", "missing", "third_molar_absent", "unnumbered", "placed", "missing_not_assessed",
                             "contradictions"),
         "lens_uncertainty_": vocab.UNCERTAINTY_KINDS, "mandible_": vocab.MANDIBLE_STATES,
+        # what each lens does not assess in this version, in words beside its code (R5E-13)
+        "lens_nv_": tuple(src["not_in_v1"] for i in lenses.LENS_IDS for x in lenses.spec(i)["questions"]
+                          for src in x.get("sources", []) if src.get("not_in_v1")),
         "identity_": vocab.IDENTITY_STATES, "link_side_": vocab.LINK_SIDES,
     }
     missing = [p + v for p, values in families.items() for v in values if p + v not in terms]
