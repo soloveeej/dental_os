@@ -166,7 +166,18 @@ async function loadAll() {
 async function loadLens() {
   state.lenses = null;
   state.lensError = "";
-  const got = await api("/api/lenses");
+  // the chosen lens alone: the server records it - and no other - as shown to this person (the review of lens 2, R5A-03);
+  // the answer for a lens no longer chosen - a success or a failure, whoever asked: a choice or the case shown again -
+  // is dropped: the chosen lens's own answer is awaited (RC5A-04)
+  const want = state.lens;
+  let got;
+  try {
+    got = await api(`/api/lenses?lens=${encodeURIComponent(want)}`);
+  } catch (e) {
+    if (state.lens !== want) return;
+    throw e;
+  }
+  if (state.lens !== want) return;
   if (!state.doc || got.case_version !== state.doc.case_version) {
     throw Object.assign(new Error("case_changed"), { code: "case_changed" });
   }
@@ -456,8 +467,9 @@ async function chooseLens(id, question) {
 // stand with their numbers and words, and its own evidence.
 function findingText(f) {
   const e = f.entity;
-  const who = e.kind === "tooth" ? `fdi=${e.fdi}` : e.kind === "joint" ? `side=${e.side}` :
-    e.jaw ? `jaw=${e.jaw}` : e.name || e.kind;
+  // a tooth, or a pair of neighbouring teeth, by its module's numbers (lens 2: dental-ct's interdental table)
+  const who = e.kind === "tooth" ? `fdi=${e.fdi}` : e.kind === "tooth_pair" ? `fdi=${e.fdi}-${e.fdi2}` :
+    e.kind === "joint" ? `side=${e.side}` : e.jaw ? `jaw=${e.jaw}` : e.name || e.kind;
   const value = f.value === null ? "—" : typeof f.value === "number" ? `${f.value}${f.unit ? " " + f.unit : ""}` :
     String(f.value);
   return el("li", { "data-finding": f.finding_id }, code(who),
@@ -503,7 +515,7 @@ function notValidated(r) {
 
 // The findings of a question under their result: which module, which study, which day - each group with the mark
 // «не валідовано — не для клінічних рішень» while its module is not validated (brief 5.5).
-function byResult(v, ids, byId) {
+function byResult(v, ids, byId, placements) {
   const groups = new Map();
   for (const i of ids) {
     const f = byId[i];
@@ -513,11 +525,36 @@ function byResult(v, ids, byId) {
   const out = [];
   for (const [rid, fs] of groups) {
     const r = state.doc.module_results.find((x) => x.result_id === rid);
+    // values in a scan's frame rest on the scan links of their jaws, each with its level and reasons - never on their
+    // CBCT study's own link (the review of lens 2, R5A-10; its re-check, RC5A-05)
+    const here = (placements || []).filter((x) => x.result_id === rid);
     out.push(el("div", { class: "muted" }, code(rid), " ", code(r.study_key), " ", lensDay(v, r.study_key),
-      ...lensLinks(v, r.study_key), notValidated(r) ? [" ", tag(t("not_validated_notice"), "warn")] : null),
+      ...resultLinks(v, rid, r.study_key),
+      notValidated(r) ? [" ", tag(t("not_validated_notice"), "warn")] : null),
       el("ul", { class: "list" }, fs.map(findingText)));
+    // each tooth so shown that its registration marks: its marks, its move between the studies and its level (4.4)
+    const marked = here.filter((x) => x.marks.length);
+    if (marked.length) {
+      out.push(el("ul", { class: "list lens-placements" }, marked.map((x) => el("li", { "data-placement": `${x.registration_id}:${x.fdi}` },
+        t("lens_tooth_marks"), " ", code(`fdi=${x.fdi}`), " ", code(x.registration_id),
+        ...x.marks.flatMap((m) => [" ", tag(t("tooth_mark_" + m), "warn")]),
+        x.moved_mm === null ? null : [" ", tag(`${t("page_moved_mm")}: ${x.moved_mm}`)],
+        " ", tag(`${t("link_level")}: ${t("level_" + x.level)}`)))));
+    }
   }
   return out;
+}
+
+// The links a result's values rest on: a file in a scan's frame, the scan link of each of its jaws (the registration
+// that holds it, its level and reasons; none where no registration holds the jaw); any other result, its study's own.
+function resultLinks(v, rid, studyKey) {
+  const rows = (v.scan_frames || {})[rid];
+  if (!rows) return lensLinks(v, studyKey);
+  return [" ", t("lens_links"), ...rows.flatMap((x) => [" ", code(`jaw=${x.jaw}`), " ", x.link_id ? code(x.link_id) : "—",
+    " ", tag(`${t("link_level")}: ${t("level_" + x.level)}`, x.level === "semantic" ? "warn" : ""),
+    ...x.reasons.flatMap((c) => [" ", tag(t("link_reason_" + c), "warn")]),
+    // what stops the registration the file rests on, as the gate weighs it (RC5B-02)
+    ...x.stops.flatMap((c) => [" ", tag(t("lens_stop_" + c), "warn")])])];
 }
 
 // The inventory of teeth (O-16): each result's own teeth in its module's numbering, with what its module says of each
@@ -565,7 +602,7 @@ function renderLens() {
     return el("div", { class: "item", "data-result": rid }, el("header", {}, el("strong", { text: `${rid} · ${r.module}` }),
       " ", tag(r.study_key), " ", lensDay(v, r.study_key), " ",
       tag(`${t("mandible_state")}: ${t("mandible_" + st.mandible_state)}`, st.mandible_state === "habitual_occlusion" ? "" : "warn"),
-      ...lensLinks(v, r.study_key)),
+      ...resultLinks(v, rid, r.study_key)),
       el("div", {}, resultTags(r)), notices(r, shownNotices), reportButtons(rid));
   });
   const seen = [], missing = [];
@@ -573,7 +610,8 @@ function renderLens() {
     const title = `${q.id} · ${t(q.term)} · ${t("lens_state_" + q.state)}`;
     if (q.findings.length || q.inventory) {
       const body = q.inventory ? inventoryRows(q.inventory) : [];
-      body.push(...byResult(v, q.findings, byId));
+      // (the scan links its values in a scan's frame rest on, each with its level, in its group: lens 2, A-3, A-4)
+      body.push(...byResult(v, q.findings, byId, q.placements));
       if (q.module_blocks.length) {
         body.push(el("div", { class: "muted lens-blocks" }, t("lens_reason_module_blocked"), " ", ...q.module_blocks.flatMap((c) => [code(c), " "])));
       }
@@ -586,6 +624,9 @@ function renderLens() {
         el("ul", { class: "list" }, q.not_assessed.map((r) => el("li", {}, t("lens_reason_" + r.reason), " ",
           ...r.codes.flatMap((c) => [code(c), " "]), r.study_key ? code(r.study_key) : null,
           r.held ? [" ", el("span", { class: "tag warn lens-held", text: `${t("lens_values_held")}: ${r.held}` })] : null,
+          // the findings without a value held back with them: counted apart, never as values (RC5B-01)
+          r.held_not_given ? [" ", el("span", { class: "tag lens-held-not-given",
+            text: `${t("lens_not_given_held")}: ${r.held_not_given}` })] : null,
           r.findings && r.findings.length ? el("details", { class: "lens-not-given" },
             // the values the module did not give - or, under the platform's own reason, those it gave and the
             // platform did not take (Д-173)

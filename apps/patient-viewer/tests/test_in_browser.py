@@ -89,19 +89,29 @@ class Served:
 
 @pytest.fixture(scope="module")
 def demo(tmp_path_factory) -> Path:
+    """The demo case, shared by the tests of this file - they write decisions into it. Beside it, `pristine`: the case
+    as it was made, for a test whose own decisions need a case no other test answered (`_pristine`)."""
     out = tmp_path_factory.mktemp("demo")
     made = os.environ.get("DENTAL_CASE_DEMO_CASE")
     if made:
         # a demo case this tree's own code made beforehand (scripts/breakages_phase5.py makes one per run, for the
         # breakages of the page alone): a copy of it, never the folder itself - the tests write decisions into it
         shutil.copytree(made, out / "case", symlinks=True)
-        return out / "case"
-    cache = os.environ.get("DENTAL_CASE_PHASE2_CACHE")
-    args = [sys.executable, str(REPO / "packages" / "dental-case" / "scripts" / "make_demo_case.py"), str(out)]
-    if cache and (Path(cache) / "scans" / "made.json").is_file():
-        args += ["--scans", str(Path(cache) / "scans")]
-    subprocess.run(args, check=True, capture_output=True, timeout=3000)
+    else:
+        cache = os.environ.get("DENTAL_CASE_PHASE2_CACHE")
+        args = [sys.executable, str(REPO / "packages" / "dental-case" / "scripts" / "make_demo_case.py"), str(out)]
+        if cache and (Path(cache) / "scans" / "made.json").is_file():
+            args += ["--scans", str(Path(cache) / "scans")]
+        subprocess.run(args, check=True, capture_output=True, timeout=3000)
+    shutil.copytree(out / "case", out / "pristine", symlinks=True)
     return out / "case"
+
+
+def _pristine(demo: Path, to: Path) -> Path:
+    """A copy of the demo case as it was made - no decision of another test in it (the first test answers the first
+    pair of the queue, whichever it is)."""
+    shutil.copytree(demo.parent / "pristine", to, symlinks=True)
+    return to
 
 
 def _surfaces_asked(report: dict) -> set:
@@ -644,11 +654,21 @@ NOTE = "перевірити нахил коренів"
 
 def test_a_lens_says_the_findings_of_an_undated_study_with_date_unknown_never_a_day(tmp_path):
     """H04, brief 4.4: a study with no day (none declared) shows its findings under «дата невідома» - no day is
-    written for it, and without the age no tooth is shown by number (П-6, П-11)."""
+    written for it, and without the age no tooth is shown by number (П-6, П-11): its teeth's values held back are
+    counted, and a tooth's value the module did not give held back with them is counted apart (RC5B-01)."""
     from dentalcase import lenses, synthetic
 
+    # the photo module's example with one tooth's value it did not determine, as it writes one of low confidence
+    fixtures = tmp_path / "fixtures"
+    shutil.copytree(synthetic.FIXTURES, fixtures)
+    photo = fixtures / "dental-photo" / "mvp-case-example.json"
+    data = json.loads(photo.read_text(encoding="utf-8"))
+    p = next(x for x in data["parameters"] if x["key"] == "smile.gingival_display" and x["fdi"] == 23)
+    p.update(status="undetermined", value=None, value_px=None, value_ci95=None, confidence=0.3, norm_range=None,
+             flag="not_evaluated", undetermined_reason="LOW_CONFIDENCE", display_text="synthetic: not determined")
+    photo.write_text(json.dumps(data, indent=1), encoding="utf-8")
     case_dir = tmp_path / "case"
-    doc = synthetic.make_case(case_dir, ("ceph", "cbct", "photo"), clinical="stage_only")
+    doc = synthetic.make_case(case_dir, ("ceph", "cbct", "photo"), fixtures=fixtures, clinical="stage_only")
     view = lenses.view(doc, "orthodontics")
     assert {s["date"] for s in view["studies"].values()} == {"undated"}
     served = Served(case_dir, roles.Actor("clinician", "dr-demo"))
@@ -665,6 +685,8 @@ def test_a_lens_says_the_findings_of_an_undated_study_with_date_unknown_never_a_
     assert "fdi=" not in pane and "fdi=" not in _flat(report["lens_pane_en"])
     held = [r["held"] for x in view["questions"] for r in x["not_assessed"] if r.get("held")]
     assert held and sorted(report["lens_held"]) == sorted(f"{_word('lens_values_held')}: {n}" for n in held)
+    nulls = [r["held_not_given"] for x in view["questions"] for r in x["not_assessed"] if r.get("held_not_given")]
+    assert nulls and sorted(report["lens_held_not_given"]) == sorted(f"{_word('lens_not_given_held')}: {n}" for n in nulls)
 
 
 def _js(x) -> str:
@@ -852,6 +874,8 @@ def test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing(demo,
                 assert f"{_word(word)}: {len(r['findings'])}" in pane, q["id"]
             if r.get("held"):                  # each value held back, counted - never shown (RC5-01)
                 assert f"{_word('lens_values_held')}: {r['held']}" in pane, q["id"]
+            if r.get("held_not_given"):        # the findings without a value held back with them, apart (RC5B-01)
+                assert f"{_word('lens_not_given_held')}: {r['held_not_given']}" in pane, q["id"]
     # a tooth dental-ct says is missing (the demo's CBCT says so of four), said as its module says it (O-16)
     assert any(r["state"] == "missing" for r in next(x for x in view["questions"] if x["id"] == "O-16")["inventory"]["teeth"])
     assert _word("lens_inventory_missing") in pane and _word("lens_inventory_missing", "en") in pane_en
@@ -860,8 +884,10 @@ def test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing(demo,
     results = {r["result_id"]: r for r in doc["module_results"]}
     reports = {v["result_id"] for v in doc["views"] if v["role"] == "report" and v["accepted"]}
     assert reports & {i for q in view["questions"] for i in q["results"]}
-    # a lens is computed when it is chosen, once (its evidence then): the page asked for it after the names
-    assert report["lens_requests_after"][-1].endswith("/api/lenses")
+    # a lens is computed when it is chosen, once (its evidence then): the page asked for it - and for it alone, never
+    # every lens (the review of lens 2, R5A-03) - after the names
+    assert report["lens_requests_after"][-1].endswith("/api/lenses?lens=orthodontics")
+    assert not [u for u in report["lens_requests_after"] if u.endswith("/api/lenses")]
     for rid in {i for q in view["questions"] for i in q["results"]}:
         assert f"{rid} · {results[rid]['module']}" in pane, rid
         assert report["lens_result_buttons"][rid] == (1 if rid in reports else 0), rid     # its report, one click
@@ -985,3 +1011,88 @@ def test_a_lens_of_another_version_of_the_case_is_never_drawn_and_one_that_does_
     assert report["case_line_on_fail"].endswith(f" {after['case_version']}")
     assert [d["note"] for d in after["review"]["decisions"] if d["kind"] == "lens_entry"] == [
         "written while the lens does not come"]
+
+
+def test_the_aligner_lens_shows_the_inputs_of_the_planner_in_glossary_words_and_plans_nothing(demo, tmp_path):
+    """Lens 2 (Д-177, Д-178): the aligner lens is offered beside the first, chosen, and shows each of its questions in
+    both languages - a pair of neighbouring teeth by its module's two numbers, a value in a scan's frame held back while
+    its registration waits for the clinician (counted, never shown) and shown once the clinician confirmed that jaw's
+    pair, its group with the scan link it rests on and its level, each tooth with its registration's marks and its move;
+    the types of movement not in this version (no entry offered on them) - and its draft list empty: «немає
+    затверджених правил», no module verdict, no entry."""
+    from dentalcase import lenses, manifest
+
+    case_dir = _pristine(demo, tmp_path / "case")
+    clinician = roles.Actor("clinician", "dr-demo")
+    doc = case.load(case_dir / "case.json")
+    # the clinician confirms one visit's lower jaw (its side agrees, its identity waits for the clinician's word)
+    g = next(g for g in doc["registrations"] if g["jaw"] == "lower" and g["side"] == "agrees"
+             and g["identity"] == "not_assessed" and (g.get("pairing") or {}).get("scan_frame_result"))
+    review.decide(case_dir, doc, clinician, "pair_identity",
+                  {"scan_study": g["scan_study"], "jaw": "lower", "cbct_study": g["cbct_study"]}, "same_patient")
+    manifest.refresh(case_dir)
+    served = Served(case_dir, clinician)
+    try:
+        report = _check(served.url, tmp_path / "shots", "--lens", "aligners", "--lens-switch", "orthodontics")
+        doc = case.load(case_dir / "case.json")
+    finally:
+        served.close()
+    assert report["errors"] == [] and report["lens_options"] == ["", *lenses.LENS_IDS] and "aligners" in lenses.LENS_IDS
+    view = lenses.view(doc, "aligners")
+    pane, pane_en = _flat(report["lens_pane"]), _flat(report["lens_pane_en"])
+    assert pane.startswith(f"{_word('lens_aligners')} {_word('not_validated_notice')}")
+    for q in view["questions"]:
+        assert _word(q["term"]) in pane and _word(q["term"], "en") in pane_en, q["id"]
+        for r in q["not_assessed"]:
+            assert _word("lens_reason_" + r["reason"]) in pane, (q["id"], r["reason"])
+            if r.get("held"):
+                assert f"{_word('lens_values_held')}: {r['held']}" in pane, q["id"]
+            if r.get("held_not_given"):
+                assert f"{_word('lens_not_given_held')}: {r['held_not_given']}" in pane, q["id"]
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    pairs = [by_id[i]["entity"] for q in view["questions"] for i in q["findings"] + q["verdicts"]
+             if by_id[i]["entity"]["kind"] == "tooth_pair"]
+    assert pairs and all(f"fdi={e['fdi']}-{e['fdi2']}" in pane for e in pairs)
+    a3 = next(q for q in view["questions"] if q["id"] == "A-3")
+    link_id = f"scan:{g['scan_study']}:lower"
+    assert a3["findings"] and a3["links"] == [link_id] and [r for r in a3["not_assessed"] if r["reason"] == "link_not_ready"]
+    level = next(x["level"] for x in doc["links"] if x.get("link_id") == link_id)
+    assert f"{_word('lens_links')} jaw=lower {link_id} {_word('link_level')}: {_word('level_' + level)}" in pane
+    # every group of the planner file's values, and the file in the list of results, says the scan links of its jaws,
+    # never its CBCT study's own (R5A-10, RC5A-05)
+    planner = g["pairing"]["scan_frame_result"]
+    heads = [_flat(h) for h in report["lens_group_headers"] if _flat(h).startswith(planner + " ")]
+    heads.append(_flat(report["lens_result_headers"][planner]))
+    assert len(heads) > 1 and all(f"jaw=lower {link_id}" in h and f"study:{g['cbct_study']}" not in h for h in heads)
+    assert [(x["jaw"], x["link_id"]) for x in view["scan_frames"][planner]][0] == ("lower", link_id)
+    # each jaw's link with its level, its reasons and what stops its registration (the visit's upper jaw still waits)
+    for x in view["scan_frames"][planner]:
+        assert f"jaw={x['jaw']}" in heads[0] and _word("level_" + x["level"]) in heads[0], x
+        assert all(_word("link_reason_" + c) in heads[0] for c in x["reasons"]), x
+        assert all(_word("lens_stop_" + c) in heads[0] for c in x["stops"]), x
+    assert any(x["reasons"] for x in view["scan_frames"][planner])
+    assert any(x["stops"] for x in view["scan_frames"][planner])
+    # each tooth so shown that its registration marks: its marks, its move between the studies and its level (4.4)
+    marked = [x for x in a3["placements"] if x["marks"]]
+    assert marked and report["lens_placements"]
+    for x in marked:
+        line = f"{_word('lens_tooth_marks')} fdi={x['fdi']} {x['registration_id']}"
+        assert any(_flat(t).startswith(line) for t in report["lens_placements"]), x
+    moved = next(x for x in marked if "moved" in x["marks"])
+    assert any(f"fdi={moved['fdi']} " in _flat(t) and _word("tooth_mark_moved") in _flat(t)
+               and f"{_word('page_moved_mm')}: {moved['moved_mm']}" in _flat(t) for t in report["lens_placements"])
+    assert _word("lens_reason_link_not_ready") in pane and _word("lens_reason_not_in_v1") in pane
+    assert report["lens_parts"]["lens-no-rules"] == _word("lens_rules_none_approved")
+    assert view["problems"]["items"] == [] and report["lens_parts"]["lens-verdicts"] is None
+    assert report["lens_parts"]["lens-entries"] is None
+    assert report["lens_held"] and "[object" not in pane
+    # a lens chosen, then another before the first came: the first's answer, when it comes, is dropped - the second
+    # stays shown (the page asks for the chosen lens alone: R5A-03)
+    assert report["lens_switch_held"] == 1
+    assert report["lens_switch_before"] == report["lens_switch_title"] == _word("lens_aligners")
+    # and the first lens's late answer a failure: no error drawn in the chosen lens's pane (RC5A-04)
+    assert report["lens_switch_fail_held"] == 1 and report["lens_switch_fail_error"] == 0
+    assert report["lens_switch_fail_title"] == _word("lens_aligners")
+    # an entry is offered only on a question a result answers: never on the types of movement (no result answers them)
+    assert report["entry_questions_offered"] == [x["id"] for x in view["questions"] if x["results"]]
+    assert "A-5" not in report["entry_questions_offered"] and "A-3" in report["entry_questions_offered"]

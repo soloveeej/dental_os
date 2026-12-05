@@ -254,6 +254,8 @@ def main(argv=None) -> int:
     ap.add_argument("--lens-elsewhere", help="with --lens: another clinician's URL - sets the cephalogram analysis "
                     "aside after the page was loaded, before the lens is chosen")
     ap.add_argument("--lens-fail", action="store_true", help="with --lens: the lens fails to come once")
+    ap.add_argument("--lens-switch", help="with --lens: this lens chosen first, its answer held until the lens of "
+                    "--lens is chosen and shown - then let through")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -350,6 +352,9 @@ def main(argv=None) -> int:
             # the header of each group of values under its result (its study, day, links and the not-validated mark)
             report["lens_group_headers"] = page.locator("#pane-lens details[data-question] div.muted:not(.lens-blocks)") \
                 .evaluate_all("(xs) => xs.map((x) => x.innerText)")
+            # each tooth in a scan's frame whose registration marks it, as the page writes it (lens 2)
+            report["lens_placements"] = page.locator("#pane-lens .lens-placements li").evaluate_all(
+                "(xs) => xs.map((x) => x.innerText)")
             # a click on a finding opens its evidence: its result's report, as its module made it (brief 5.7)
             evidence = page.locator("#pane-lens details[data-question] .lens-evidence")
             report["lens_evidence_buttons"] = evidence.count()
@@ -362,6 +367,9 @@ def main(argv=None) -> int:
                 page.click("#report-close")
             # each count of values a reason holds back, as the page writes it
             report["lens_held"] = page.locator("#pane-lens .lens-held").evaluate_all("(xs) => xs.map((x) => x.textContent)")
+            # and the findings without a value held back with them, counted apart (RC5B-01)
+            report["lens_held_not_given"] = page.locator("#pane-lens .lens-held-not-given").evaluate_all(
+                "(xs) => xs.map((x) => x.textContent)")
             page.screenshot(path=str(out / "lens.png"))
             page.click("#lang")
             page.wait_for_function("document.documentElement.lang === 'en'")
@@ -404,8 +412,8 @@ def main(argv=None) -> int:
                 def refuse(route):
                     route.fulfill(status=500, content_type="application/json", body=json.dumps({"error": "server_error"}))
 
-                def whole(u: str) -> bool:
-                    return urlsplit(u).path == "/api/lenses" and not urlsplit(u).query
+                def whole(u: str) -> bool:          # the lens chosen (never the lenses' names)
+                    return urlsplit(u).path == "/api/lenses" and "lens=" in urlsplit(u).query
                 page.route(whole, refuse)
                 page.select_option("#lens", "")
                 page.select_option("#lens", a.lens)
@@ -431,6 +439,47 @@ def main(argv=None) -> int:
                 report["lens_fail_on_reload"] = page.inner_text("#pane-lens")
                 report["case_line_on_fail"] = page.inner_text("#case-line")
                 page.unroute(whole, refuse)
+            if a.lens_switch:                  # one lens chosen, then another before the first came: the second stays
+                held = []
+
+                def hold(route):
+                    held.append(route)
+
+                def first(u: str) -> bool:
+                    return urlsplit(u).path == "/api/lenses" and f"lens={a.lens_switch}" in urlsplit(u).query
+                page.route(first, hold)
+                page.select_option("#lens", "")
+                page.select_option("#lens", a.lens_switch)
+                for _ in range(300):
+                    if held:
+                        break
+                    page.wait_for_timeout(100)
+                page.select_option("#lens", a.lens)
+                page.wait_for_selector("#pane-lens:not([hidden]) h3", timeout=60000)
+                report["lens_switch_before"] = page.locator("#pane-lens h3").first.inner_text()
+                for r in held:
+                    r.continue_()
+                page.wait_for_timeout(2500)
+                report["lens_switch_held"] = len(held)
+                report["lens_switch_title"] = page.locator("#pane-lens h3").first.inner_text() \
+                    if page.locator("#pane-lens h3").count() else None
+                # again, the first lens's answer now a failure: the chosen lens stays, no error in its pane (RC5A-04)
+                held.clear()
+                page.select_option("#lens", a.lens_switch)
+                for _ in range(300):
+                    if held:
+                        break
+                    page.wait_for_timeout(100)
+                page.select_option("#lens", a.lens)
+                page.wait_for_selector("#pane-lens:not([hidden]) h3", timeout=60000)
+                for r in held:
+                    r.fulfill(status=500, content_type="application/json", body=json.dumps({"error": "server_error"}))
+                page.wait_for_timeout(2500)
+                report["lens_switch_fail_held"] = len(held)
+                report["lens_switch_fail_title"] = page.locator("#pane-lens h3").first.inner_text() \
+                    if page.locator("#pane-lens h3").count() else None
+                report["lens_switch_fail_error"] = page.locator("#lens-error").count()
+                page.unroute(first, hold)
             page.select_option("#lens", "")
             report["layers_after"] = page.locator("#layers input[type=checkbox]").evaluate_all(switches)
             report["tab_hidden_after"] = page.evaluate("document.getElementById('tab-lens').hidden")

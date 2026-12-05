@@ -108,7 +108,7 @@ def test_every_word_of_the_page_is_in_the_glossary():
         "link_reason_": vocab.LINK_REASONS, "level_": vocab.LEVELS,
         # phase 5: the lenses - their names, states and reasons, the inventory's rows and parts, the kinds of
         # uncertainty, a study's mandible state, a placement's identity and side
-        "lens_": lenses.LENS_IDS, "lens_reason_": lenses.REASONS,
+        "lens_": lenses.LENS_IDS, "lens_reason_": lenses.REASONS, "lens_stop_": lenses.FRAME_STOPS,
         "lens_state_": ("seen", "partly_seen", "not_assessed"),
         "lens_inventory_": ("present", "missing", "third_molar_absent", "unnumbered", "placed", "missing_not_assessed",
                             "contradictions"),
