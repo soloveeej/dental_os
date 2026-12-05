@@ -12,6 +12,8 @@ fixtures to the modules as they are now:
     take a mode are the ones it adds `--mode research` to, and the scan names it gives dental-seg are scan ids
     dental-seg takes;
   * the axis meanings dental-case gives dental-seg's canonical arch frame agree with dental-seg's verified side table;
+  * the results of dental-ct's verdicts its findings contract names as flagged are those dental-ct's own flags select
+    (Д-199, Д-214);
   * dental-face (phase 4): its two result schemas are copied byte for byte; what its own commands write now - the
     scan results with their surfaces, a registration with the teeth and one between two states - is accepted, each
     surface is one the platform takes, and each number the platform reads of a fit is the one the file holds; the
@@ -23,6 +25,7 @@ module from here (brief, section 0, rule 7).
 from __future__ import annotations
 
 import argparse
+import copy
 import importlib.util
 import json
 import re
@@ -271,3 +274,60 @@ def test_the_platforms_canonical_frame_directions_agree_with_dental_segs_side_ta
         assert side_of_quadrant[table[jaw]["+x"]] == axes[0], jaw
         assert side_of_quadrant[table[jaw]["-x"]] == C.OPPOSITE[axes[0]], jaw
         assert axes[1] == "anterior" and axes[2] == ("superior" if jaw == "lower" else "inferior"), jaw
+
+
+# a verdict's row of the findings contract with `flagged` -> its table in dental-ct's analysis and the result's key
+FLAGGED = {
+    "eruption:verdict:winter": (("structures", "eruption"), "winter"),
+    "eruption:verdict:pell_gregory_depth": (("structures", "eruption"), "pell_gregory_depth"),
+    "interdental:verdict:papilla_risk": (("pairs", "interdental"), "papilla_risk"),
+    "root_proximity:verdict:proximity": (("pairs", "root_proximity"), "proximity"),
+    "tad_sites:verdict:suitability": (("structures", "tad_sites"), "suitability"),
+    "implant_site:verdict:available_length_mm": (("structures", "implant_sites"), "available_length_mm"),
+    "root_to_sinus:verdict:relation": (("structures", "sinus_canal"), "relation"),
+    "root_to_canal:verdict:relation": (("structures", "sinus_canal"), "relation"),
+}
+
+
+def test_the_results_the_platform_takes_as_flagged_are_those_dental_cts_own_flags_select():
+    """Д-199, Д-214: a verdict's row of dental-case's findings contract names the results dental-ct's own
+    `collect_flags` selects with a flag (`flagged`) - those alone enter a lens's draft list. Run on the platform's
+    fixture with each result of the row in turn (a length: a few numbers, none a threshold), its verdict enabled: the
+    results whose record gets a flag naming it that not every result gets are the row's `flagged`; a flag every result
+    gets (dental-ct's note on a site's length) selects none. A possible contact is dental-ct's suspicion - its record
+    when a distance is below the resolution (status.py `distance`) -, any other result's record has none."""
+    from dentalct.analysis.findings import collect_flags
+
+    contract = yaml.safe_load((CASE / "src/dentalcase/findings.yaml").read_text(encoding="utf-8"))
+    rows = {q["pattern"]: q for k in contract["kinds"] if (k["module"], k["kind"]) == ("dental-ct", "cbct_analysis")
+            for q in k["quantities"] if "flagged" in q}
+    assert set(rows) == set(FLAGGED), set(rows) ^ set(FLAGGED)
+    base = json.loads((CASE / "tests/data/modules/dental-ct/clinical/analysis.json").read_text(encoding="utf-8"))
+    for quantity, (path, key) in FLAGGED.items():
+        row = rows[quantity]
+        tried = row.get("values") or [1.0, 9.5, 25.0]
+        raised = {}
+        for v in tried:
+            doc = copy.deepcopy(base)
+            table = doc[path[0]][path[1]]
+            if isinstance(table, list):
+                e = next(x for x in table if x.get("status", "site") == "site" and key in (x.get("verdicts") or {}))
+                pair, fdi = e.get("pair"), e.get("fdi")
+            else:
+                structure = {"root_to_sinus": "sinus", "root_to_canal": "canal"}.get(quantity.split(":")[0])
+                fdi = next(int(k) for k, x in sorted(table.items()) if key in (x.get("verdicts") or {})
+                           and (structure is None or x.get("structure") == structure))
+                e, pair = table[str(fdi)], None
+            e["verdicts"][key] = {"status": "enabled", "params": [], "reasons": []}
+            e[key] = v
+            e.pop("suspicion", None)
+            if v == "possible contact (below the resolution limit)":
+                e["suspicion"] = "possible_contact"
+            raised[v] = {(f["code"], f.get("fdi")) for f in collect_flags(doc)
+                         if (pair is not None and pair in ([(f.get("data") or {}).get("pair")]
+                                                           + list((f.get("data") or {}).get("pairs") or [])))
+                         or (pair is None and f.get("fdi") == fdi)}
+        common = set.intersection(*raised.values())
+        selected = sorted(str(v) for v in tried if raised[v] - common)
+        expected = [] if len(selected) == len(tried) else selected
+        assert sorted(str(v) for v in row["flagged"]) == expected, (quantity, raised)
