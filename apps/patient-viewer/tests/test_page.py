@@ -8,7 +8,7 @@ import json
 import re
 from pathlib import Path
 
-from dentalcase import capabilities, confirmations, review, scene, views, vocab
+from dentalcase import capabilities, confirmations, lenses, review, scene, views, vocab
 
 APP = Path(__file__).resolve().parents[1]
 WEB = APP / "web"
@@ -106,6 +106,14 @@ def test_every_word_of_the_page_is_in_the_glossary():
         "face_state_": vocab.FACE_SCAN_STATES, "face_scale_": vocab.FACE_SCALE_STATES,
         "face_pair_": vocab.FACE_PAIR_KINDS, "check_": vocab.REGISTRATION_CHECKS,
         "link_reason_": vocab.LINK_REASONS, "level_": vocab.LEVELS,
+        # phase 5: the lenses - their names, states and reasons, the inventory's rows and parts, the kinds of
+        # uncertainty, a study's mandible state, a placement's identity and side
+        "lens_": lenses.LENS_IDS, "lens_reason_": lenses.REASONS,
+        "lens_state_": ("seen", "partly_seen", "not_assessed"),
+        "lens_inventory_": ("present", "missing", "third_molar_absent", "unnumbered", "placed", "missing_not_assessed",
+                            "contradictions"),
+        "lens_uncertainty_": vocab.UNCERTAINTY_KINDS, "mandible_": vocab.MANDIBLE_STATES,
+        "identity_": vocab.IDENTITY_STATES, "link_side_": vocab.LINK_SIDES,
     }
     missing = [p + v for p, values in families.items() for v in values if p + v not in terms]
     assert missing == []
@@ -131,9 +139,10 @@ def test_every_refusal_the_page_may_show_has_its_words():
     codes |= set(re.findall(r'return "(note_[a-z_]+)"', review_src))           # a note refused, by its code
     assert {"note_not_text", "journal_not_intact", "request_timeout", "token", "server_error"} <= codes
     assert len(codes) > 20
-    # and the page's own refusals: a surface it could not read
+    # and the page's own refusals: a surface it could not read; a lens computed on another version of the case than the
+    # page shows, said in the server's own word for a changed case (Д-164)
     own = set(re.findall(r'new Error\("([a-z_]+)"\)', JS))
-    assert own == {"surface_not_read"}
+    assert own == {"surface_not_read", "case_changed"} and "case_changed" in codes
     assert sorted(c for c in codes | own if f"error_{c}" not in _terms()) == []
 
 

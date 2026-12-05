@@ -48,7 +48,7 @@ const NOTE_MAX = 200;
 
 const state = {
   token: null, lang: "uk", terms: {}, session: null, doc: null, queue: null, scene: null, day: "", tab: "queue",
-  open: {}, reloading: false, reloads: 0, sceneAsked: 0, alone: "",
+  open: {}, reloading: false, reloads: 0, sceneAsked: 0, alone: "", lenses: null, lens: "", lensError: "",
 };
 const $ = (id) => document.getElementById(id);
 
@@ -116,6 +116,7 @@ async function boot() {
     }
   });
   $("alone").addEventListener("change", () => showAlone($("alone").value));
+  $("lens").addEventListener("change", () => chooseLens($("lens").value));
   $("report-close").addEventListener("click", () => { $("report-frame").src = "about:blank"; $("report-dialog").close(); });
   for (const b of document.querySelectorAll("#tabs button")) {
     b.addEventListener("click", () => { state.tab = b.dataset.tab; renderTabs(); });
@@ -140,10 +141,36 @@ async function boot() {
 
 async function loadAll() {
   setStatus(t("viewer_loading"));
-  [state.session, state.doc, state.queue] = await Promise.all([api("/api/session"), api("/api/case"),
-    api("/api/queue")]);
+  let ids;
+  // the lenses' names only: a lens is computed - and shown to this person, its evidence - when it is chosen (Д-146)
+  [state.session, state.doc, state.queue, ids] = await Promise.all([api("/api/session"), api("/api/case"),
+    api("/api/queue"), api("/api/lenses?ids=1")]);
+  state.lensIds = ids.lenses.map((x) => x.lens);
+  state.lenses = null;
+  state.lensError = "";
+  if (state.lens && state.lensIds.includes(state.lens)) {
+    // a lens that fails to come is said in its pane; the rest of the case is shown (the re-check of phase 5, RC5-16)
+    try {
+      await loadLens();
+    } catch (e) {
+      state.lensError = e.code || "server_error";
+    }
+  }
   renderAll();
   await loadScene();
+}
+
+// The lens on the case the page shows, and on no other: one computed on another version of the case (another person
+// decided between the page's load and the choice of the lens) is never drawn against it - the page shows the case
+// again, and the lens with it (the re-check of phase 5, RC5-02). Until it comes, no lens is held.
+async function loadLens() {
+  state.lenses = null;
+  state.lensError = "";
+  const got = await api("/api/lenses");
+  if (!state.doc || got.case_version !== state.doc.case_version) {
+    throw Object.assign(new Error("case_changed"), { code: "case_changed" });
+  }
+  state.lenses = got;
 }
 
 // The case as the server holds it now (another person's decision made it again): the token stays in memory, so the
@@ -199,8 +226,16 @@ function renderAll() {
   }
   $("tab-queue").textContent = state.queue ? `${t("viewer_queue")} (${state.queue.count})` : t("viewer_queue");
   renderDays();
+  // the lenses (Д-142): a view of the case as stored, computed by the server; none chosen - none shown
   const lens = $("lens");
-  lens.replaceChildren(el("option", { text: t("viewer_lens_none") }));
+  const lensIds = state.lensIds || [];
+  lens.replaceChildren(el("option", { value: "", text: t("viewer_lens_none") }),
+    ...lensIds.map((id) => el("option", { value: id, text: t("lens_" + id) })));
+  lens.disabled = !lensIds.length;
+  if (!lensIds.includes(state.lens)) state.lens = "";
+  lens.value = state.lens;
+  $("tab-lens").hidden = !state.lens;
+  $("tab-lens").textContent = state.lens ? t("lens_" + state.lens) : "";
   const axis = $("section-axis");
   const current = axis.value || "off";
   axis.replaceChildren(...["off", "lr", "ap", "si"].map((a) => el("option", { value: a,
@@ -383,11 +418,228 @@ function renderCaveats() {
 
 function renderTabs() {
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.tab === state.tab);
-  for (const name of ["queue", "results", "decisions"]) $("pane-" + name).hidden = state.tab !== name;
+  for (const name of ["queue", "results", "decisions", "lens"]) $("pane-" + name).hidden = state.tab !== name;
   if (!state.doc) return;
   if (state.tab === "queue") renderQueue();
   if (state.tab === "results") renderResults();
   if (state.tab === "decisions") renderDecisions();
+  if (state.tab === "lens") renderLens();
+}
+
+// ------------------------------------------------------------------------------------------------ the lenses
+// A lens's three parts (brief 6; Д-142, Д-143): what is seen - each question's findings as the modules gave them,
+// with their uncertainty and the modules' own verdicts as they stand; what is not assessed and why; the draft problem
+// list, which holds only what an approved rule or the clinician gives - today «немає затверджених правил».
+// A lens chosen (or none): computed and shown now - its evidence for an entry -, its layers, its tab (Д-146).
+async function chooseLens(id, question) {
+  state.lens = id;
+  state.lensQuestion = question || "";
+  state.tab = id ? "lens" : "queue";
+  state.lensError = "";
+  if (id) {
+    try {
+      await loadLens();
+    } catch (e) {
+      state.lensError = e.code || "server_error";
+      setStatus(errorText(e), true);
+      // a lens of another version of the case: the case shown again, the lens asked for with it (`loadAll`) - and
+      // then its layers chosen, as for any lens chosen
+      if (RELOAD_ON.includes(e.code)) await reload(errorText(e));
+    }
+  }
+  applyLensLayers();
+  renderAll();
+}
+
+// A finding as its module gave it: what it is of, its quantity and value, its uncertainties each with its kind (a 95 %
+// interval or range, a spread of samples - never a probability), the module's own status of it, its verdicts as they
+// stand with their numbers and words, and its own evidence.
+function findingText(f) {
+  const e = f.entity;
+  const who = e.kind === "tooth" ? `fdi=${e.fdi}` : e.kind === "joint" ? `side=${e.side}` :
+    e.jaw ? `jaw=${e.jaw}` : e.name || e.kind;
+  const value = f.value === null ? "—" : typeof f.value === "number" ? `${f.value}${f.unit ? " " + f.unit : ""}` :
+    String(f.value);
+  return el("li", { "data-finding": f.finding_id }, code(who),
+    // a joint whose side its module has not confirmed says so with every value of it (brief 5.4)
+    e.kind === "joint" && !e.side_confirmed ? [" ", tag(t("side_not_confirmed"), "warn")] : null,
+    " ", code(f.quantity), " ", el("strong", { text: value }),
+    f.uncertainty.flatMap((u) => [" ", u.kind === "sample_spread"
+      ? tag(`${t("lens_uncertainty_sample_spread")} ${u.value}`)
+      : tag(`${t("lens_uncertainty_" + u.kind)} [${u.low}; ${u.high}]`)]),
+    f.source_status.flatMap((c) => [" ", code(c)]),
+    f.verdicts.flatMap((v) => [" · ", tag(`${v.name}: ${v.state}`, v.state === "disabled" ? "warn" : ""),
+      // (spread: an array inside the one flatMap returns would be written as text)
+      ...(v.codes.includes("threshold_confirmed=false") ? [" ", tag(t("lens_threshold_not_confirmed"), "warn")] : []),
+      ...v.codes.flatMap((c) => [" ", code(c)]),
+      ...Object.entries(v.values).flatMap(([k, x]) => [" ", code(`${k}=${x}`)]),
+      ...v.text.flatMap((line) => [" ", el("span", { class: "notice-line", text: line })])]),
+    f.evidence.length ? [" · ", t("lens_evidence"), ...f.evidence.flatMap((c) => [" ", code(c)])] : null,
+    // a click opens its evidence: its result's report - the module's images, overlays and slices as it made them
+    // (brief 5.7: «клік по знахідці відкриває її докази»)
+    ...state.doc.views.filter((x) => x.result_id === f.result_id && x.role === "report" && x.accepted)
+      .flatMap((x) => [" ", el("button", { type: "button", class: "lens-evidence", text: t("lens_open_evidence"),
+        onclick: () => openReport(x) })]));
+}
+
+// A study's place in time as the lens gives it (brief 4.4, H04): its day, «дата невідома», or withheld by a contradiction.
+function lensDay(v, studyKey) {
+  const s = v.studies[studyKey];
+  if (s.date === "dated") return tag(`${t("page_layers_day")} ${s.days_from_anchor}`);
+  return tag(t(s.date === "withheld" ? "lens_date_withheld" : "page_undated"), "warn");
+}
+
+// A study's links to the avatar as the lens gives them (brief 5.5: the link level of every finding): each with its level
+// and its reasons, as the scene's own lists word them (a scan's per jaw).
+function lensLinks(v, studyKey) {
+  return (v.studies[studyKey].links || []).flatMap((x) => [" ", code(x.link_id), " ",
+    tag(`${t("link_level")}: ${t("level_" + x.level)}`), ...x.reasons.flatMap((r) => [" ", tag(t("link_reason_" + r), "warn")])]);
+}
+
+function notValidated(r) {
+  const val = (state.doc.validation || []).find((x) => x.module === r.module && x.module_version === (r.module_version || "unknown"));
+  return !val || val.state === "not_validated";
+}
+
+// The findings of a question under their result: which module, which study, which day - each group with the mark
+// «не валідовано — не для клінічних рішень» while its module is not validated (brief 5.5).
+function byResult(v, ids, byId) {
+  const groups = new Map();
+  for (const i of ids) {
+    const f = byId[i];
+    if (!groups.has(f.result_id)) groups.set(f.result_id, []);
+    groups.get(f.result_id).push(f);
+  }
+  const out = [];
+  for (const [rid, fs] of groups) {
+    const r = state.doc.module_results.find((x) => x.result_id === rid);
+    out.push(el("div", { class: "muted" }, code(rid), " ", code(r.study_key), " ", lensDay(v, r.study_key),
+      ...lensLinks(v, r.study_key), notValidated(r) ? [" ", tag(t("not_validated_notice"), "warn")] : null),
+      el("ul", { class: "list" }, fs.map(findingText)));
+  }
+  return out;
+}
+
+// The inventory of teeth (O-16): each result's own teeth in its module's numbering, with what its module says of each
+// and the registrations that placed it with their identity and side - no row joins two modules by a number (5.2).
+function inventoryRows(inv) {
+  const rows = inv.teeth.map((row) => el("li", { "data-tooth": `${row.result_id}:${row.fdi}` }, code(row.result_id), " ",
+    row.fdi === null ? null : [code(`fdi=${row.fdi}`), " "],
+    tag(t("lens_inventory_" + row.state), row.state === "present" ? "" : "warn"),
+    ...row.codes.flatMap((c) => [" ", code(c)]),
+    ...row.placed.flatMap((x) => [" · ", t("lens_inventory_placed"), " ", code(x.registration_id), " ",
+      // its identity and side as they stand, in words, as the pairs' list shows them (no colour of the lens's own)
+      tag(t("identity_" + x.identity)), " ", tag(t("link_side_" + x.side)), " ", tag(`${t("link_level")}: ${t("level_" + x.level)}`)])));
+  const out = [el("ul", { class: "list" }, rows)];
+  for (const n of inv.missing_not_assessed) {
+    out.push(el("div", { class: "notice" }, t("lens_inventory_missing_not_assessed"), " ", code(n.result_id), " ",
+      code(`jaw=${n.jaw}`), ...n.codes.flatMap((c) => [" ", code(c)])));
+  }
+  if (inv.contradictions.length) {
+    out.push(el("div", { class: "notice" }, t("lens_inventory_contradictions"), ...inv.contradictions.flatMap((c) => [" ", code(c)])));
+  }
+  return out;
+}
+
+function renderLens() {
+  const pane = $("pane-lens");
+  // a lens that did not come says why in its own pane - never the lens shown before (RC5-16)
+  if (state.lensError) {
+    pane.replaceChildren(el("div", { id: "lens-error", class: "message stop", text: t("error_" + state.lensError) }));
+    return;
+  }
+  const v = state.lenses && state.lenses.lenses.find((x) => x.lens === state.lens);
+  if (!v) { pane.replaceChildren(); return; }
+  if (v.state !== "shown") {
+    pane.replaceChildren(el("div", { class: "message stop", text: t("lens_failed") }));
+    return;
+  }
+  const byId = Object.fromEntries(state.doc.findings.map((f) => [f.finding_id, f]));
+  // the results the lens takes findings from, each with its study's day and mandible state, its review, validation
+  // and mode, the module's own words and its report - on the screen with its data (brief 5.5, 5.7)
+  const used = [...new Set(v.questions.flatMap((q) => q.results))];
+  const shownNotices = new Set();
+  const results = used.map((rid) => {
+    const r = state.doc.module_results.find((x) => x.result_id === rid);
+    const st = v.studies[r.study_key];
+    return el("div", { class: "item", "data-result": rid }, el("header", {}, el("strong", { text: `${rid} · ${r.module}` }),
+      " ", tag(r.study_key), " ", lensDay(v, r.study_key), " ",
+      tag(`${t("mandible_state")}: ${t("mandible_" + st.mandible_state)}`, st.mandible_state === "habitual_occlusion" ? "" : "warn"),
+      ...lensLinks(v, r.study_key)),
+      el("div", {}, resultTags(r)), notices(r, shownNotices), reportButtons(rid));
+  });
+  const seen = [], missing = [];
+  for (const q of v.questions) {
+    const title = `${q.id} · ${t(q.term)} · ${t("lens_state_" + q.state)}`;
+    if (q.findings.length || q.inventory) {
+      const body = q.inventory ? inventoryRows(q.inventory) : [];
+      body.push(...byResult(v, q.findings, byId));
+      if (q.module_blocks.length) {
+        body.push(el("div", { class: "muted lens-blocks" }, t("lens_reason_module_blocked"), " ", ...q.module_blocks.flatMap((c) => [code(c), " "])));
+      }
+      seen.push(el("details", { "data-question": q.id }, el("summary", { text: title }), ...body));
+    }
+    if (q.not_assessed.length) {
+      // each reason with its codes; the values it concerns, each with its own reasons (H06) - a value it holds back
+      // counted, never shown (no number, no tooth: the re-check of phase 5, RC5-01)
+      missing.push(el("details", { open: true, "data-question": q.id }, el("summary", { text: `${q.id} · ${t(q.term)}` }),
+        el("ul", { class: "list" }, q.not_assessed.map((r) => el("li", {}, t("lens_reason_" + r.reason), " ",
+          ...r.codes.flatMap((c) => [code(c), " "]), r.study_key ? code(r.study_key) : null,
+          r.held ? [" ", el("span", { class: "tag warn lens-held", text: `${t("lens_values_held")}: ${r.held}` })] : null,
+          r.findings && r.findings.length ? el("details", { class: "lens-not-given" },
+            // the values the module did not give - or, under the platform's own reason, those it gave and the
+            // platform did not take (Д-173)
+            el("summary", { text: `${t(r.reason === "value_not_taken" ? "lens_values_not_taken" : "lens_values_not_given")}: ${r.findings.length}` }),
+            ...byResult(v, r.findings, byId)) : null)))));
+    }
+  }
+  // the draft problem list: a module verdict its module enables with approved thresholds; «немає затверджених правил»
+  // where there is none; the clinician's own entries, each with its state and the contradictions that withhold the
+  // results it rests on (Д-143; brief 5.6); the form for an entry on a question that rests on results or holds one
+  const items = v.problems.items;
+  const problems = v.problems.rules === "none_approved"
+    ? [el("div", { id: "lens-no-rules", class: "muted", text: t("lens_rules_none_approved") })] : [];
+  const verdictItems = items.filter((x) => x.source === "module_verdict");
+  if (v.problems.rules === "approved" && !verdictItems.length) {
+    // approved rules, no item: none shown holds - or every one so enabled is held back with its value (RC5-09)
+    problems.push(el("div", { id: "lens-no-verdict", class: "muted",
+      text: t(v.problems.approved_shown ? "lens_rules_no_verdict_holds" : "lens_rules_verdicts_held") }));
+  }
+  if (verdictItems.length) {
+    // each under its result: which module, which study, which day, «не валідовано» (brief 5.5; RC5-12)
+    problems.push(el("ul", { id: "lens-verdicts", class: "list" }, verdictItems.map((x) => el("li", {}, code(x.question), " ",
+      tag(t("lens_problem_module_verdict"), "warn"), ...byResult(v, [x.finding_id], byId)))));
+  }
+  const entries = items.filter((x) => x.source === "clinician");
+  if (entries.length) {
+    problems.push(el("ul", { id: "lens-entries", class: "list" }, entries.map((x) => el("li", {}, code(x.question), " ",
+      x.note, " ", tag(t("decision_state_" + x.state), x.state === "stale" ? "warn" : ""),
+      x.withheld.length ? [" ", tag(t("lens_reason_result_withheld"), "stop"), ...x.withheld.flatMap((c) => [" ", code(c)])] : null,
+      x.blocked.length ? [" ", tag(t("lens_reason_module_blocked"), "stop"), ...x.blocked.flatMap((c) => [" ", code(c)])] : null))));
+  }
+  const open = v.questions.filter((x) => x.results.length || entries.some((e) => e.question === x.id));
+  if (state.session && state.session.may_decide && open.length) {
+    const pick = el("select", { id: "lens-entry-question" },
+      open.map((x) => el("option", { value: x.id, text: `${x.id} · ${t(x.term)}` })));
+    if (state.lensQuestion && open.some((x) => x.id === state.lensQuestion)) pick.value = state.lensQuestion;
+    state.lensQuestion = "";
+    const holder = el("div");
+    const draw = () => {
+      const has = entries.some((x) => x.question === pick.value);
+      holder.replaceChildren(answerForm("lens_entry", { lens: v.lens, question: pick.value }, "lens_entry", [],
+        has ? ["entry", "revoked"] : ["entry"]));
+    };
+    pick.addEventListener("change", draw);
+    draw();
+    problems.push(el("div", { class: "lens-entry" }, pick, holder));
+  }
+  pane.replaceChildren(
+    el("h3", { text: t("lens_" + v.lens) }),
+    el("div", {}, tag(t("not_validated_notice"), "warn")),
+    el("h3", { text: t("lens_results") }), ...results,
+    el("h3", { text: t("lens_seen") }), ...seen,
+    el("h3", { text: t("lens_not_assessed") }), ...missing,
+    el("h3", { text: t("lens_problems") }), ...problems);
 }
 
 // ------------------------------------------------------------------------------------------------ the queue
@@ -599,6 +851,7 @@ function subjectText(d) {
     const r = state.doc.module_results.find((x) => x.sha256 === d.subject.result_sha256);
     return r ? `${r.result_id} · ${r.study_key}` : d.subject.result_sha256.slice(0, 12);
   }
+  if (d.kind === "lens_entry") return `${t("lens_" + d.subject.lens)} · ${d.subject.question}`;
   if ("face_study" in d.subject) return `${d.subject.face_study} · ${d.subject.with_study}`;
   return `${d.subject.scan_study} · ${d.subject.jaw} · ${d.subject.cbct_study}`;
 }
@@ -610,12 +863,19 @@ function renderDecisions() {
   if (!ds.length) pane.append(el("div", { class: "muted", text: t("page_none") }));
   for (const d of ds) {
     const box = el("div", { class: "item" }, el("header", {}, el("strong", { text: `${d.decision_id} · ${t("decision_" + d.kind)}` }),
-      tag(subjectText(d)), tag(t("answer_" + d.answer), CONFIRMING.includes(d.answer) ? "ok" : "stop"),
-      tag(t("decision_state_" + d.state), d.state === "applied" ? "ok" : "warn"),
+      tag(subjectText(d)), tag(t("answer_" + d.answer), CONFIRMING.includes(d.answer) ? "ok"
+        : d.kind === "lens_entry" ? "" : "stop"),
+      // a lens entry is the clinician's note: in force or stale, never a gate passed - its results' contradictions are
+      // said in its lens (the re-check of phase 5, RC5-16)
+      tag(t("decision_state_" + d.state), d.kind === "lens_entry" ? (d.state === "stale" ? "warn" : "")
+        : d.state === "applied" ? "ok" : "warn"),
       d.state === "stale" && STOPS.includes(d.answer) ? tag(t("viewer_stale_still_stops"), "stop") : null),
       d.note ? el("div", { class: "notice", text: d.note }) : null);
     if (state.session.may_decide) {
-      box.append(el("button", { type: "button", text: t("viewer_revoke"), onclick: () => openEvidence(box, d.kind, d.subject, "revoke") }));
+      // a lens entry's evidence is its lens: revoked on the lens's own tab, the lens shown first (the server records
+      // the lens as shown there)
+      box.append(el("button", { type: "button", text: t("viewer_revoke"), onclick: () => d.kind === "lens_entry"
+        ? chooseLens(d.subject.lens, d.subject.question) : openEvidence(box, d.kind, d.subject, "revoke") }));
     }
     pane.append(box);
   }
@@ -962,6 +1222,15 @@ function fitCamera() {
 function layerState(name) {
   if (!view.layers[name]) view.layers[name] = { visible: true, opacity: LAYER_STYLE[name].opacity };
   return view.layers[name];
+}
+
+// A lens chooses the scene's layers its questions look at (brief 6: «добір шарів»); no lens, or one not shown: every
+// layer. The clinician may still switch any layer; a lens changes nothing of the case.
+function applyLensLayers() {
+  const v = state.lens && state.lenses ? state.lenses.lenses.find((x) => x.lens === state.lens) : null;
+  for (const name of Object.keys(LAYER_STYLE)) {
+    setLayer(name, !v || v.state !== "shown" || v.layers.includes(name), layerState(name).opacity);
+  }
 }
 
 function setLayer(name, visible, opacity) {

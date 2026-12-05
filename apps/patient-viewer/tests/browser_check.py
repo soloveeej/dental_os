@@ -1,7 +1,7 @@
 """Drive the viewer in a headless browser and report what it did, as JSON (used by test_in_browser.py).
 
     python3 browser_check.py URL OUT_DIR [--chrome PATH] [--decide [--other URL]] [--schema] [--failed] [--days]
-                             [--stale] [--faces] [--face-refused] [--face-words STUDY]
+                             [--stale] [--faces] [--face-refused] [--face-words STUDY] [--lens ID]
 
 Needs Playwright for Python and a Chrome or Chromium; it imports nothing of dental_os (the server runs in the test's
 own process). It records every request the page makes and every console error; waits for the 3D view; reads the
@@ -20,7 +20,12 @@ no side label, the section) and comes back to the avatar (the approximate layer 
 turns the first approximate layer on where the surface received is not one the page reads, and reports what the page
 says and that the layer stays off; with `--face-words STUDY`, shows that face scan alone and reports its caption in
 both languages, then opens the evidence of its first pair in the queue and reports, as the page words them, the
-module's values and the platform's outcome of each of the pair's registrations.
+module's values and the platform's outcome of each of the pair's registrations; with `--lens ID` (phase 5), chooses
+that lens and reports its pane in both languages, the questions it shows open and the lenses offered - with
+`--lens-elsewhere URL`, another clinician sets the case's cephalogram analysis aside (through the API, as that
+clinician's page would send it) after the page was loaded and before the lens is chosen; with `--lens-fail`, the lens then fails to come
+(the server's answer replaced by a refusal) when it is chosen again, and is chosen once more when it comes; then an
+entry is written while it fails to come again, and the page shows the case anew without it.
 """
 from __future__ import annotations
 
@@ -71,6 +76,26 @@ def _decide_elsewhere(page, url: str, not_item: str) -> dict:
                           data=json.dumps({"kind": "pair_identity", "subject": subject, "answer": "same_patient",
                                            "case_sha256": session["case_sha256"]}))
     return {"item": item["item_id"], "evidence": ev.status, "status": r.status}
+
+
+def _set_aside_elsewhere(page, url: str) -> dict:
+    """Another clinician sets the case's cephalogram analysis aside (the scene stays drawn), as that clinician's page
+    sends it: the session, the case, the evidence of the result, then the answer «not used» with its note."""
+    parts = urlsplit(url)
+    base, token = f"{parts.scheme}://{parts.netloc}", parts.fragment.split("=", 1)[1]
+    head = {"Authorization": f"Bearer {token}"}
+    session = page.request.get(base + "/api/session", headers=head).json()
+    doc = page.request.get(base + "/api/case", headers=head).json()
+    result = next(r for r in doc["module_results"] if r["accepted"] and r["kind"] == "ceph_analysis")
+    subject = {"result_sha256": result["sha256"]}
+    ev = page.request.get(f"{base}/api/evidence?kind=result_use&subject={quote(json.dumps(subject))}", headers=head)
+    r = page.request.post(base + "/api/decisions", headers={**head, "Content-Type": "application/json"},
+                          data=json.dumps({"kind": "result_use", "subject": subject, "answer": "not_used",
+                                           "note": "set aside by another clinician",
+                                           "case_sha256": session["case_sha256"]}))
+    after = page.request.get(base + "/api/case", headers=head).json()
+    return {"result_id": result["result_id"], "evidence": ev.status, "status": r.status,
+            "case_version_before": doc["case_version"], "case_version_after": after["case_version"]}
 
 
 def _attr(page, name: str, want=None, timeout: float = 120.0):
@@ -223,6 +248,12 @@ def main(argv=None) -> int:
     ap.add_argument("--faces", action="store_true")
     ap.add_argument("--face-refused", action="store_true")
     ap.add_argument("--face-words", help="a face study's key: its caption alone and the evidence of its pair")
+    ap.add_argument("--lens", help="a lens's id: its pane, as the page shows it, in both languages")
+    ap.add_argument("--lens-entry", help="with --lens: write this entry on the first question offered, through the form")
+    ap.add_argument("--lens-revoke", help="with --lens-entry: revoke it from the decisions pane, with this note")
+    ap.add_argument("--lens-elsewhere", help="with --lens: another clinician's URL - sets the cephalogram analysis "
+                    "aside after the page was loaded, before the lens is chosen")
+    ap.add_argument("--lens-fail", action="store_true", help="with --lens: the lens fails to come once")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -278,6 +309,132 @@ def main(argv=None) -> int:
             return 0
         if a.face_words:
             _face_words(page, report, out, a.face_words)
+            browser.close()
+            print(json.dumps(report))
+            return 0
+        if a.lens:
+            report["lens_options"] = page.locator("#lens option").evaluate_all("(xs) => xs.map((x) => x.value)")
+            report["tab_hidden_before"] = page.evaluate("document.getElementById('tab-lens').hidden")
+            # the lenses' names only until one is chosen: nothing shown, no evidence recorded (Д-146)
+            report["lens_requests_before"] = [u for u in report["requests"] if "/api/lenses" in u]
+            switches = "(xs) => Object.fromEntries(xs.map((x) => [x.getAttribute('aria-label'), x.checked]))"
+            report["layers_before"] = page.locator("#layers input[type=checkbox]").evaluate_all(switches)
+            reloads = int(page.get_attribute("body", "data-reloads") or 0)
+            if a.lens_elsewhere:               # the case changes between the page's load and the lens's choice
+                report["case_line_before"] = page.inner_text("#case-line")
+                report["elsewhere"] = _set_aside_elsewhere(page, a.lens_elsewhere)
+            page.select_option("#lens", a.lens)
+            if a.lens_elsewhere:
+                report["reloads_after_lens"] = (_reloads(page, reloads + 1) or 0) - reloads
+                report["case_line_after"] = page.inner_text("#case-line")
+                report["notice_after_lens"] = page.inner_text("#notice")
+            page.wait_for_selector("#pane-lens:not([hidden]) h3", timeout=60000)
+            report["layers_with_lens"] = page.locator("#layers input[type=checkbox]").evaluate_all(switches)
+            for d in page.locator("#pane-lens details").all():          # every question open, to read it whole
+                d.evaluate("(x) => { x.open = true; }")
+            report["lens_pane"] = page.inner_text("#pane-lens")
+            report["lens_questions"] = page.locator("#pane-lens details").evaluate_all(
+                "(xs) => xs.map((x) => x.dataset.question)")
+            # each result the lens takes findings from: its report buttons (brief 5.7: a click opens the evidence)
+            report["lens_result_buttons"] = page.locator("#pane-lens [data-result]").evaluate_all(
+                "(xs) => Object.fromEntries(xs.map((x) => [x.dataset.result, x.querySelectorAll('button').length]))")
+            report["lens_requests_after"] = [u for u in report["requests"] if "/api/lenses" in u]
+            report["lens_result_headers"] = page.locator("#pane-lens [data-result]").evaluate_all(
+                "(xs) => Object.fromEntries(xs.map((x) => [x.dataset.result, x.querySelector('header').innerText]))")
+            # the draft list's parts, each as the page shows it (or absent)
+            report["lens_parts"] = {k: page.inner_text("#" + k) if page.locator("#" + k).count() else None
+                                    for k in ("lens-no-rules", "lens-no-verdict", "lens-verdicts", "lens-entries")}
+            report["entry_questions_offered"] = page.locator("#lens-entry-question option").evaluate_all(
+                "(xs) => xs.map((x) => x.value)") if page.locator("#lens-entry-question").count() else None
+            report["lens_tab"] = page.inner_text("#tab-lens")
+            # the header of each group of values under its result (its study, day, links and the not-validated mark)
+            report["lens_group_headers"] = page.locator("#pane-lens details[data-question] div.muted:not(.lens-blocks)") \
+                .evaluate_all("(xs) => xs.map((x) => x.innerText)")
+            # a click on a finding opens its evidence: its result's report, as its module made it (brief 5.7)
+            evidence = page.locator("#pane-lens details[data-question] .lens-evidence")
+            report["lens_evidence_buttons"] = evidence.count()
+            if evidence.count():
+                report["lens_evidence_opened"] = {"finding": evidence.first.locator(
+                    "xpath=ancestor::li[@data-finding][1]").get_attribute("data-finding")}
+                evidence.first.click()
+                page.frame_locator("#report-frame").locator("h1").first.wait_for(timeout=60000)
+                report["lens_evidence_opened"]["title"] = page.inner_text("#report-title")
+                page.click("#report-close")
+            # each count of values a reason holds back, as the page writes it
+            report["lens_held"] = page.locator("#pane-lens .lens-held").evaluate_all("(xs) => xs.map((x) => x.textContent)")
+            page.screenshot(path=str(out / "lens.png"))
+            page.click("#lang")
+            page.wait_for_function("document.documentElement.lang === 'en'")
+            for d in page.locator("#pane-lens details").all():
+                d.evaluate("(x) => { x.open = true; }")
+            report["lens_pane_en"] = page.inner_text("#pane-lens")
+            page.click("#lang")
+            if a.lens_entry:
+                report["entry_questions"] = page.locator("#lens-entry-question option").evaluate_all(
+                    "(xs) => xs.map((x) => x.value)")
+                before = int(page.get_attribute("body", "data-reloads") or 0)
+                page.fill("#pane-lens .lens-entry textarea", a.lens_entry)
+                page.click("#pane-lens .lens-entry button[type=submit]")
+                report["reloads_after_entry"] = _reloads(page, before + 1)
+                page.wait_for_selector("#lens-entries", timeout=60000)
+                report["entries"] = page.inner_text("#lens-entries")
+                report["no_rules_after_entry"] = page.inner_text("#lens-no-rules")
+                if a.lens_revoke:              # the entry in the decisions pane names its lens and question; its
+                    page.click("#tab-decisions")   # revocation opens the lens first (its evidence), on that question
+                    box = page.locator("#pane-decisions .item").filter(has_text=a.lens_entry).first
+                    report["decision_header"] = box.locator("header").inner_text()
+                    # its tags' kinds: a lens entry is a note, no gate passed or stopped (the re-check, RC5-16)
+                    report["decision_tags"] = box.locator("header .tag").evaluate_all(
+                        "(xs) => xs.map((x) => x.className)")
+                    box.locator("button").first.click()
+                    page.wait_for_selector("#pane-lens:not([hidden]) .lens-entry form", timeout=60000)
+                    report["revoke_question"] = page.input_value("#lens-entry-question")
+                    form = page.locator("#pane-lens .lens-entry form")
+                    report["revoke_answers"] = form.locator("input[type=radio]").evaluate_all(
+                        "(xs) => xs.map((x) => x.value)")
+                    form.locator('input[value="revoked"]').check()
+                    form.locator("textarea").fill(a.lens_revoke)
+                    before = int(page.get_attribute("body", "data-reloads") or 0)
+                    form.locator("button[type=submit]").click()
+                    report["reloads_after_revoke"] = _reloads(page, before + 1)
+                    page.click("#tab-decisions")
+                    report["decisions_after_revoke"] = page.inner_text("#pane-decisions")
+                    page.click("#tab-lens")
+            if a.lens_fail:                    # the lens refused once: said in its pane, never the lens shown before
+                def refuse(route):
+                    route.fulfill(status=500, content_type="application/json", body=json.dumps({"error": "server_error"}))
+
+                def whole(u: str) -> bool:
+                    return urlsplit(u).path == "/api/lenses" and not urlsplit(u).query
+                page.route(whole, refuse)
+                page.select_option("#lens", "")
+                page.select_option("#lens", a.lens)
+                page.wait_for_selector("#lens-error", timeout=60000)
+                report["lens_fail_pane"] = page.inner_text("#pane-lens")
+                report["lens_fail_pane_hidden"] = page.evaluate("document.getElementById('pane-lens').hidden")
+                report["lens_fail_headings"] = page.locator("#pane-lens h3").count()
+                # no lens held, none of its layer choice: every layer as without a lens
+                report["layers_on_fail"] = page.locator("#layers input[type=checkbox]").evaluate_all(switches)
+                page.unroute(whole, refuse)
+                page.select_option("#lens", "")
+                page.select_option("#lens", a.lens)
+                page.wait_for_selector("#pane-lens:not([hidden]) h3", timeout=60000)
+                report["lens_error_after"] = page.locator("#lens-error").count()
+                # the case shown again (an entry recorded) while the lens does not come: its pane says so, the rest of
+                # the case is shown anew
+                page.fill("#pane-lens .lens-entry textarea", "written while the lens does not come")
+                page.route(whole, refuse)
+                before = int(page.get_attribute("body", "data-reloads") or 0)
+                page.click("#pane-lens .lens-entry button[type=submit]")
+                report["reloads_on_fail"] = (_reloads(page, before + 1) or 0) - before
+                page.wait_for_selector("#lens-error", timeout=60000)
+                report["lens_fail_on_reload"] = page.inner_text("#pane-lens")
+                report["case_line_on_fail"] = page.inner_text("#case-line")
+                page.unroute(whole, refuse)
+            page.select_option("#lens", "")
+            report["layers_after"] = page.locator("#layers input[type=checkbox]").evaluate_all(switches)
+            report["tab_hidden_after"] = page.evaluate("document.getElementById('tab-lens').hidden")
+            report["pane_hidden_after"] = page.evaluate("document.getElementById('pane-lens').hidden")
             browser.close()
             print(json.dumps(report))
             return 0
