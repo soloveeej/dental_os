@@ -9,9 +9,12 @@ measures nothing and compares nothing with a number of its own (PLT-H17). An err
 as that lens's failure.
 
 What every question keeps, whatever its specification says: a result an unresolved contradiction withholds, or its
-module blocks whole, gives nothing; a tooth is shown by its number only with the declarations of its study (П-6,
-П-11) and never by a number dental-ct withholds (its rule 3.6); an occlusal value only from a study declared in
-habitual occlusion (brief 5.3, H15); a value a module did not give is named with its reasons (H06).
+module blocks whole, gives nothing; a tooth, or a pair of teeth, is shown by its numbers only with the declarations of
+its study (П-6, П-11) and never by a number dental-ct withholds (its rule 3.6) - an analysis's numbers hold for the
+planner files of its study; an occlusal value only from a study declared in habitual occlusion (brief 5.3, H15); a value
+in a scan's frame only where the registration it rests on stands - that registration not stopped, its scan's jaw placed
+on the patient frame through that registration's own CBCT (phase 2), its tooth placed by it (brief 5.3); a value a
+module did not give is named with its reasons (H06).
 """
 from __future__ import annotations
 
@@ -23,13 +26,28 @@ import yaml
 
 from .. import registration
 
-LENS_IDS = ("orthodontics",)
+LENS_IDS = ("orthodontics", "aligners")
 # why a question (or a part of it) has no finding: a closed list (Д-142)
 # (`data_missing`: no study of the modality; `no_result`: a study of it holds no result of the kind - its module has not
 # run on it, waits to run again after a change of what it ran from, or its step stopped: the case document does not
 # say which, the run's own state does)
+# (`link_not_ready`: a value in a scan's frame whose registration does not stand, or whose scan's jaw is not placed on
+# the patient frame through it; `tooth_not_registered`: one whose tooth that registration does not place - lens 2)
+# (`not_requested`: a value the module did not give because the platform did not ask it for it - dental-seg's
+# `not_requested`, the option of its command the platform's step does not take: the platform's own, never said as the
+# module's - RC5B-03)
 REASONS = ("data_missing", "no_result", "module_refused", "module_blocked", "module_cannot", "value_not_taken",
-           "result_withheld", "awaiting_clinician", "mandible_state_not_habitual", "not_in_v1", "norm_not_verified")
+           "not_requested", "result_withheld", "awaiting_clinician", "mandible_state_not_habitual", "link_not_ready",
+           "tooth_not_registered", "not_in_v1", "norm_not_verified")
+# what stops a registration a file in a scan's frame rests on, as the page says it for each jaw of the file (RC5B-02)
+FRAME_STOPS = ("pair_inconsistent", "awaiting_clinician", "laterality_conflict", "contradiction_unresolved",
+               "numbers_withheld", "placed_through_another_cbct", "no_scan_study", "no_link", "no_registration")
+# a registration's own outcomes that stop what rests on it, as phase 2 stops a scan's link (registration.links): its pair
+# the modules contradict, or one that waits for the clinician (a confirmation of the clinician is no stop)
+STOP_IDENTITY = ("pair_inconsistent", "not_assessed")
+STOP_SIDE = ("laterality_conflict", "laterality_not_cross_checked")
+# the entities named by tooth numbers: a tooth, a pair of neighbouring teeth (lens 2)
+TEETH = ("tooth", "tooth_pair")
 HABITUAL = "habitual_occlusion"
 INVENTORY_KINDS = ("scan_segmentation", "cbct_analysis")
 # Д-143, source 1: a module's verdict that its module enables with approved thresholds, as that module's contract says
@@ -65,8 +83,8 @@ def question_results(doc: dict, lens_id: str, qid: str) -> list[str]:
     srcs = _sources(next(x for x in spec(lens_id)["questions"] if x["id"] == qid))
     keys = {s["study_key"]: s["modality"] for s in doc["studies"]}
     return sorted(r["result_id"] for r in doc["module_results"] if r["accepted"] and any(
-        r["module"] == x["module"] and r["kind"] == x["kind"] and keys.get(r["study_key"]) == x["modality"]
-        for x in srcs))
+        "modality" in x and r["module"] == x["module"] and r["kind"] == x["kind"]
+        and keys.get(r["study_key"]) == x["modality"] for x in srcs))
 
 
 def view(doc: dict, lens_id: str) -> dict:
@@ -88,7 +106,35 @@ def _view(doc: dict, s: dict) -> dict:
     used = sorted({i for x in questions for i in x["results"]})
     return {"lens": s["id"], "state": "shown", "spec_version": s["version"], "case_id": doc["case_id"],
             "case_version": doc["case_version"], "layers": list(s["layers"]), "questions": questions,
-            "studies": _studies(ctx, used), "problems": _problems(doc, ctx, s, questions)}
+            "studies": _studies(ctx, used), "scan_frames": _scan_frames(doc, ctx, s, used),
+            "problems": _problems(doc, ctx, s, questions)}
+
+
+def _scan_frames(doc: dict, ctx: dict, s: dict, used: list) -> dict:
+    """{result id: its jaws} of each result the lens takes values in a scan's frame from (`needs_link`): per jaw of its
+    findings, the registrations that hold the file and the scan link each rests on, with its level and reasons - what
+    the page shows such a result's values on, never its CBCT study's own link (RC5A-05) - and what stops that
+    registration (`stops`, FRAME_STOPS), as the gate weighs it (`_standing`): a registration that does not stand gives
+    the link no level of its own (`semantic`), whatever the scan's jaw has through another (RC5B-02). A jaw no
+    registration of the file holds: no link, `no_registration`."""
+    kinds = {(x["module"], x["kind"]) for q in s["questions"] for x in q.get("sources", []) if x.get("needs_link")}
+    out = {}
+    for rid in used:
+        r = ctx["by_id"][rid]
+        if (r["module"], r["kind"]) not in kinds:
+            continue
+        regs = _scan_registrations(doc, rid)
+        jaws = sorted({_jaw(_numbers(f)[0]) for f in _findings_of(doc, ctx, rid) if _numbers(f)} | set(regs))
+        rows = []
+        for jaw in jaws:
+            for g in regs.get(jaw) or [None]:
+                link, _, stops = _standing(doc, ctx, g) if g else (None, [], ["no_registration"])
+                rows.append({"jaw": jaw, "registration_id": g["registration_id"] if g else None,
+                             "link_id": link["link_id"] if link else None,
+                             "level": link["level"] if link and not stops else "semantic",
+                             "reasons": list(link["reasons"]) if link else [], "stops": stops})
+        out[rid] = rows
+    return out
 
 
 def _studies(ctx: dict, used: list[str]) -> dict:
@@ -106,7 +152,7 @@ def _studies(ctx: dict, used: list[str]) -> dict:
         out[key] = {"modality": study["modality"], "date": state, "days_from_anchor": day if state == "dated" else None,
                     "mandible_state": study["mandible_state"],
                     "links": [{"link_id": x["link_id"], "level": x["level"], "reasons": list(x["reasons"])}
-                              for x in ctx["links"] if x.get("study_key") == key]}
+                              for x in ctx["links"].values() if x.get("study_key") == key]}
     return out
 
 
@@ -121,7 +167,78 @@ def _context(doc: dict) -> dict:
             "studies": {s["study_key"]: s for s in doc["studies"]},
             "date_withheld": registration._date_withheld(doc),     # (П-17: the scene's own rule)
             "index": {f["finding_id"]: n for n, f in enumerate(doc["findings"])},
-            "links": doc["links"], "findings": {}, "approved": False}
+            "links": {x["link_id"]: x for x in doc["links"] if "link_id" in x}, "findings": {}, "approved": False}
+
+
+def _withheld_numbers(doc: dict, ctx: dict, r: dict) -> tuple[set, set]:
+    """The tooth numbers and the quadrants dental-ct withholds for a result of it (its rule 3.6): its own numbers,
+    those of every analysis of its study (a fusion's or a planner file's numbering is its study's analysis's), and the
+    quadrants the fusion a planner file in a scan's frame was made with does not number (`numbering_not_assessed`,
+    its registrations' `withheld_segments`: phase 2)."""
+    if r["module"] != "dental-ct":
+        return set(), set()
+    out = set((r["observations"] or {}).get("numbering_withheld") or [])
+    for i in ctx["studies"][r["study_key"]]["result_ids"]:
+        a = ctx["by_id"][i]
+        if a["accepted"] and a["kind"] == "cbct_analysis":
+            out |= set((a["observations"] or {}).get("numbering_withheld") or [])
+    segments = {x for g in doc["registrations"] if (g.get("pairing") or {}).get("scan_frame_result") == r["result_id"]
+                for x in g["module_values"]["withheld_segments"]}
+    return out, segments
+
+
+def _numbers(f: dict) -> tuple:
+    """The tooth numbers a finding is shown by (none, one for a tooth, two for a pair of teeth)."""
+    e = f["entity"]
+    return (e["fdi"],) if e["kind"] == "tooth" else (e["fdi"], e["fdi2"]) if e["kind"] == "tooth_pair" else ()
+
+
+def _jaw(fdi: int) -> str:
+    """The jaw of an FDI number (quadrants 1, 2, 5, 6 the upper; 3, 4, 7, 8 the lower)."""
+    return "upper" if fdi // 10 in (1, 2, 5, 6) else "lower"
+
+
+def _scan_registrations(doc: dict, rid: str) -> dict:
+    """{jaw: [registration]} of a dental-ct file in a scan's frame (`needs_link`): the registrations whose pairing holds
+    the file (phase 2: the fusion it was exported with, per jaw of its scan visit)."""
+    out: dict = {}
+    for g in doc["registrations"]:
+        if (g.get("pairing") or {}).get("scan_frame_result") == rid:
+            out.setdefault(g["jaw"], []).append(g)
+    return out
+
+
+def _standing(doc: dict, ctx: dict, g: dict) -> tuple[dict | None, list[str], list[str]]:
+    """The scan jaw's link a value of a registration's file in a scan's frame rests on, and what stops it (codes): the
+    registration itself stopped - its pair the modules contradict, its side in conflict or not cross-checked, its
+    identity not assessed (a confirmation of the clinician is no stop), an unresolved contradiction withholding it -,
+    its scan's jaw not placed on the patient frame (its link semantic, with the link's own reasons), or placed through
+    another CBCT than the registration's (a second CBCT's file never rests on a scan the patient frame's CBCT places:
+    R5A-01), or its numbers withheld (phase 2's `numbers_withheld`)."""
+    rid = g["registration_id"]
+    keys = [x for x in (g["identity"] if g["identity"] in STOP_IDENTITY else None,
+                        g["side"] if g["side"] in STOP_SIDE else None,
+                        "contradiction_unresolved" if registration._stopped_by_contradiction(doc, g) else None) if x]
+    why = [f"registration={rid}:{x}" for x in keys]
+    keys = [{"not_assessed": "awaiting_clinician", "laterality_not_cross_checked": "awaiting_clinician"}.get(x, x)
+            for x in keys]
+    # a registration whose numbers phase 2 lets nobody use (its analysis not paired, a declaration missing, a result
+    # it rests on withheld: Д-32) places no tooth by number (RC5A-07)
+    withheld = registration.numbers_withheld(doc, g)
+    why += [f"registration={rid}:numbers_withheld:{c}" for c in withheld]
+    keys += ["numbers_withheld"] if withheld else []
+    if g["scan_study"] is None:
+        return None, why + [f"registration={rid}:no_scan_study"], list(dict.fromkeys(keys + ["no_scan_study"]))
+    link = ctx["links"].get(f"scan:{g['scan_study']}:{g['jaw']}")
+    if link is None:
+        why.append(f"registration={rid}:no_link")
+        keys.append("no_link")
+    elif link["level"] == "semantic":
+        why += [f"{link['link_id']}={x}" for x in link["reasons"] or ["semantic"]]
+    elif (link.get("placed_as_in") or {}).get("study_key") != g["cbct_study"]:
+        why.append(f"{link['link_id']}:placed_through_another_cbct")
+        keys.append("placed_through_another_cbct")
+    return link, why, list(dict.fromkeys(keys))
 
 
 def _findings_of(doc: dict, ctx: dict, rid: str) -> list[dict]:
@@ -138,19 +255,27 @@ def _matches(f: dict, src: dict) -> bool:
 
 
 def _reason(reason: str, *codes: str, study: str | None = None, findings: list[str] | None = None,
-            held: int | None = None) -> dict:
+            held: list[dict] | int | None = None) -> dict:
     """A reason with its codes, its study; the findings it concerns where the page may show them (values a module did
-    not give or the platform did not take: no value, the module's reasons), or `held`, the count of the values it holds
-    back - never their ids: a value held back is shown nowhere, not even as «not given» (the re-check of phase 5,
-    RC5-01)."""
+    not give or the platform did not take: no value, the module's reasons), or what it holds back, counted - never
+    their ids: a value held back is shown nowhere, not even as «not given» (the re-check of phase 5, RC5-01). `held`
+    counts the values alone; `held_not_given`, the findings without a value it holds back with them (their number or
+    their study may not be shown either) - never counted as values (RC5B-01). The inventory gives its count of teeth
+    held back (a number)."""
     assert reason in REASONS, reason
     out = {"reason": reason, "codes": list(codes)}
     if study is not None:
         out["study_key"] = study
     if findings is not None:
         out["findings"] = findings
-    if held is not None:
+    if isinstance(held, int):
         out["held"] = held
+    elif held is not None:
+        values = sum(f["value"] is not None for f in held)
+        if values:
+            out["held"] = values
+        if len(held) - values:
+            out["held_not_given"] = len(held) - values
     return out
 
 
@@ -164,8 +289,12 @@ def _null_codes(doc: dict, ctx: dict, fs: list[dict]) -> list[str]:
 
 
 def _answer(doc: dict, ctx: dict, q: dict) -> dict:
-    seen, reasons, blocks, used, verdicts = [], [], [], [], []
+    seen, reasons, blocks, used, verdicts, links, placements = [], [], [], [], [], [], set()
     for src in q["sources"]:
+        if "modality" not in src:
+            # what no study of the case answers (the types of movement need the target state: lens 2, A-5)
+            reasons.append(_reason("not_in_v1", src["not_in_v1"]))
+            continue
         keys = [k for k, s in ctx["studies"].items() if s["modality"] == src["modality"]]
         if not keys:
             reasons.append(_reason("data_missing", f"modality={src['modality']}"))
@@ -207,25 +336,75 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
                 used.append(rid)
                 blocks += [f"{rid}:{b}" for b in r["module_blocks"] or []]
                 fs = matched = [f for f in _findings_of(doc, ctx, rid) if _matches(f, src)]
-                # a tooth by its number only with the declarations of its study (П-6, П-11; brief 4.6), whatever
-                # module numbered it
-                teeth = [f for f in fs if f["entity"]["kind"] == "tooth"]
+                # a tooth, or a pair of teeth, by its numbers only with the declarations of its study (П-6, П-11;
+                # brief 4.6), whatever module numbered it
+                teeth = [f for f in fs if f["entity"]["kind"] in TEETH]
                 if teeth and undeclared:
-                    reasons.append(_reason("awaiting_clinician", *undeclared, study=k, held=len(teeth)))
-                    fs = [f for f in fs if f["entity"]["kind"] != "tooth"]
-                # never by a number dental-ct withholds or limits (its rule 3.6)
-                held = set((r["observations"] or {}).get("numbering_withheld") or []) \
-                    if r["module"] == "dental-ct" else set()
-                gone = [f for f in fs if f["entity"]["kind"] == "tooth" and f["entity"]["fdi"] in held]
+                    reasons.append(_reason("awaiting_clinician", *undeclared, study=k, held=teeth))
+                    fs = [f for f in fs if f["entity"]["kind"] not in TEETH]
+                # never by a number dental-ct withholds or limits (its rule 3.6) - a planner file's by its analysis's
+                # and in a quadrant its fusion does not number
+                held, segments = _withheld_numbers(doc, ctx, r)
+                # and a number the file itself marks as contradicting its place (`limited.numbering`, P1-12) or as
+                # one its analysis withholds (a tooth it names only as not assessed: `not_assessed.numbering`), even
+                # where its study's analysis is not in the case (RC5A-01)
+                held |= {n for f in fs if r["module"] == "dental-ct" and
+                         any(c.startswith(("limited.numbering=", "not_assessed.numbering=")) for c in f["source_status"])
+                         for n in _numbers(f)}
+                gone = [f for f in fs if set(_numbers(f)) & held
+                        or {registration.segment_of(n) for n in _numbers(f)} & segments]
                 if gone:
                     reasons.append(_reason("module_blocked", *(f"numbering_withheld={t}" for t in sorted(held)),
-                                           study=k, held=len(gone)))
+                                           *(f"numbering_not_assessed={x}" for x in sorted(segments)),
+                                           study=k, held=gone))
                     fs = [f for f in fs if f not in gone]
+                # a value in a scan's frame only where the registration it rests on stands and places its tooth
+                # (phase 2; brief 5.3: a tooth that failed the registration's control is never drawn in place):
+                # otherwise it may be another jaw's, a mirror's, another patient's (lens 2, A-3, A-4). A finding without
+                # a value places nothing: said with its own reasons - its number passed the gates above - and never
+                # counted as a value held back (R5A-09, RC5A-02)
+                if src.get("needs_link"):
+                    regs = _scan_registrations(doc, rid)
+                    waiting, why, loose, loose_why = [], set(), [], set()
+                    for f in fs:
+                        if f["value"] is None:
+                            continue
+                        jaw = _jaw(_numbers(f)[0]) if _numbers(f) else None
+                        on = regs.get(jaw, []) if jaw else []
+                        stops = [] if on else [f"jaw={jaw}:no_registration"]
+                        standing = []
+                        for g in on:
+                            link, w, _ = _standing(doc, ctx, g)
+                            stops += w
+                            standing.append((g, link))
+                        if stops:
+                            waiting.append(f)
+                            why |= set(stops)
+                            continue
+                        # its tooth placed by every registration it rests on (two fusions of one pair are one pair)
+                        teeth = [(g, link, next((t for t in g["teeth"] if t["fdi"] == _numbers(f)[0]), None))
+                                 for g, link in standing]
+                        lost = [f"registration={g['registration_id']}:" + (",".join(t["reasons"]) if t else
+                                                                             "tooth_not_in_registration")
+                                for g, _, t in teeth if t is None or t["state"] != "placed"]
+                        if lost:
+                            loose.append(f)
+                            loose_why |= set(lost)
+                            continue
+                        for g, link, t in teeth:
+                            links.append(link["link_id"])
+                            placements.add((rid, g["registration_id"], link["link_id"], t["fdi"], t["level"],
+                                            tuple(t["marks"]), t["moved_mm"]))
+                    if waiting:
+                        reasons.append(_reason("link_not_ready", *sorted(why), study=k, held=waiting))
+                    if loose:
+                        reasons.append(_reason("tooth_not_registered", *sorted(loose_why), study=k, held=loose))
+                    fs = [f for f in fs if f not in waiting and f not in loose]
                 # an occlusal value only from a study declared in habitual occlusion (brief 5.3, H15)
                 occlusal = [f for f in fs if any(fnmatch.fnmatchcase(f["quantity"], p) for p in src.get("occlusal", ()))]
                 if occlusal and study["mandible_state"] != HABITUAL:
                     reasons.append(_reason("mandible_state_not_habitual", f"mandible_state={study['mandible_state']}",
-                                           study=k, held=len(occlusal)))
+                                           study=k, held=occlusal))
                     fs = [f for f in fs if f not in occlusal]
                 given = [f for f in fs if f["value"] is not None]
                 seen += [f["finding_id"] for f in given]
@@ -240,14 +419,28 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
                 if refused:
                     reasons.append(_reason("value_not_taken", *_null_codes(doc, ctx, refused), study=k,
                                            findings=[f["finding_id"] for f in refused]))
+                # a value its module was not asked for (dental-seg's `not_requested`: an option of its command the
+                # platform's step does not take - its crown meshes) is the platform's, never the module's (RC5B-03)
+                unasked = [f for f in none if r["module"] == "dental-seg" and any(
+                    c.endswith("=not_requested") for c in _null_codes(doc, ctx, [f]))]
+                none = [f for f in none if f not in unasked]
+                if unasked:
+                    reasons.append(_reason("not_requested", *_null_codes(doc, ctx, unasked), study=k,
+                                           findings=[f["finding_id"] for f in unasked]))
                 if none or not matched:
                     codes = _null_codes(doc, ctx, none)
                     reasons.append(_reason("module_cannot", *(codes or (["not_provided_by_module"] if none else
                                                                        ["no_finding"])), study=k,
                                            findings=[f["finding_id"] for f in none]))
     state = "seen" if seen and not reasons else "partly_seen" if seen else "not_assessed"
+    # `links`: the scan links its values in a scan's frame rest on (lens 2), each shown with its level on the page;
+    # `placements`: each tooth so shown, with the registration that places it, its level, its marks and its move between
+    # the studies (brief 4.4: a moved tooth is shown with its mark and the size of its move)
     return {"id": q["id"], "term": q["term"], "state": state, "findings": seen, "verdicts": verdicts,
-            "not_assessed": reasons, "results": used, "module_blocks": sorted(set(blocks))}
+            "not_assessed": reasons, "results": used, "module_blocks": sorted(set(blocks)), "links": sorted(set(links)),
+            "placements": [{"result_id": r, "registration_id": g, "link_id": li, "fdi": n, "level": lv,
+                            "marks": list(mk), "moved_mm": mm} for r, g, li, n, lv, mk, mm in sorted(
+                                placements, key=lambda x: (x[0], x[1], x[3]))]}
 
 
 def _inventory(doc: dict, ctx: dict, q: dict) -> dict:
@@ -338,7 +531,7 @@ def _inventory(doc: dict, ctx: dict, q: dict) -> dict:
     if not rows and not reasons:
         reasons.append(_reason("module_cannot", "no_finding"))
     return {"id": q["id"], "term": q["term"], "state": state, "findings": [], "verdicts": [], "not_assessed": reasons,
-            "results": sorted(used), "module_blocks": sorted(set(blocks)),
+            "results": sorted(used), "module_blocks": sorted(set(blocks)), "links": [], "placements": [],
             "inventory": {"teeth": rows, "missing_not_assessed": not_assessed, "contradictions": contradictions}}
 
 

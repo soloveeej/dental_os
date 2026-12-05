@@ -21,12 +21,16 @@ from __future__ import annotations
 # 0.8.0 (phase 5): the findings (brief 5.5; findings.py, `findings.yaml`; decision Д-141) - each value a lens asks
 # for, from each accepted result as its module gave it: entity, quantity, value, unit, frame, uncertainty, the
 # module's status and own verdicts as codes; a value it did not give is null with its reason.
-SCHEMA = "dental-case/0.8"
-SCHEMA_VERSION = "0.8.0"
+# 0.9.0 (phase 5, lens 2: aligners; decision Д-178): a finding of a pair of neighbouring teeth (`tooth_pair`: `fdi`
+# and `fdi2`, in its module's namespace), the part `interdental` of dental-ct's analysis, the findings of dental-ct's
+# planner file in the frame of a scan (`cbct_planner_scan_frame`).
+SCHEMA = "dental-case/0.9"
+SCHEMA_VERSION = "0.9.0"
 
 # The finding (Д-141): what it is of, in which frame, with which kind of uncertainty (brief 5.5: «95 %
 # інтервал, розкид вибірок, немає»; a spread of samples is never renamed into a probability).
-FINDING_ENTITIES = ("tooth", "jaw", "arch", "joint", "structure", "profile", "face", "smile", "rest", "occlusion")
+FINDING_ENTITIES = ("tooth", "tooth_pair", "jaw", "arch", "joint", "structure", "profile", "face", "smile", "rest",
+                    "occlusion")
 FINDING_FRAMES = ("cephalogram", "cbct", "scan", "photo", "mri")
 UNCERTAINTY_KINDS = ("ci95", "range95", "sample_spread")   # brief 5.5; a value without any: an empty list
 

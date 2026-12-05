@@ -436,14 +436,21 @@ def _handler(server: CaseServer):
                                         faces=roles.may(actor, "view_face")), "scene"
             if method == "GET" and path == "/api/lenses":
                 # the lenses on the case as stored (Д-142): computed here, never stored; one that fails says so.
-                # Shown to this person for this case version, each question may take their own entry (Д-143, Д-146).
-                # `?ids=1`: their names alone, for the page's choice of a lens - nothing shown, no evidence recorded
+                # `?lens=<id>`: the lens the page shows - shown to this person for this case version, each of its
+                # questions may take their own entry (Д-143, Д-146), and no other lens's (the review of lens 2,
+                # R5A-03). `?ids=1`: their names alone, for the page's choice of a lens. Neither: every lens, shown
+                # to nobody - no evidence recorded
                 roles.require(actor, "view_case")
                 doc = server.doc()
                 if q.get("ids") == ["1"]:
                     return 200, {"case_version": doc["case_version"],
                                  "lenses": [{"lens": i} for i in lenses.LENS_IDS]}, "lenses"
-                shown = lenses.views(doc)
+                if "lens" not in q:
+                    return 200, {"case_version": doc["case_version"], "lenses": lenses.views(doc)}, "lenses"
+                chosen = q["lens"]
+                if len(chosen) != 1 or chosen[0] not in lenses.LENS_IDS:
+                    raise Refusal(400, "lens")
+                shown = [lenses.view(doc, chosen[0])]
                 sha = case.case_sha256(doc)
                 with server._lock:
                     for v in shown:

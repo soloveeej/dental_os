@@ -444,21 +444,45 @@ def test_a_lens_entry_needs_the_lens_shown_first_and_its_evidence_is_the_lens(ru
     assert _evidence(server, CLIN, "lens_entry", subject)[0] == 404
     # the lenses' names, for the page's choice of a lens: nothing shown, so no evidence recorded (the review of phase 5)
     names = js(call(server, "GET", "/api/lenses?ids=1", CLIN))
-    assert names["lenses"] == [{"lens": "orthodontics"}] and set(names) == {"case_version", "lenses"}
+    assert names["lenses"] == [{"lens": i} for i in lenses.LENS_IDS] and set(names) == {"case_version", "lenses"}
     assert js(call(server, "POST", "/api/decisions", CLIN, body=body)) == {"error": "evidence_not_shown"}
-    js(call(server, "GET", "/api/lenses", ASST))                      # shown to another person: not to this one
+    js(call(server, "GET", "/api/lenses?lens=orthodontics", ASST))   # shown to another person: not to this one
     assert js(call(server, "POST", "/api/decisions", CLIN, body=body)) == {"error": "evidence_not_shown"}
-    js(call(server, "GET", "/api/lenses", CLIN))
+    # every lens computed, none chosen: shown to nobody (the review of lens 2, R5A-03)
+    assert len(js(call(server, "GET", "/api/lenses", CLIN))["lenses"]) == len(lenses.LENS_IDS)
+    assert js(call(server, "POST", "/api/decisions", CLIN, body=body)) == {"error": "evidence_not_shown"}
+    # another lens shown: not this one - the aligner lens chosen takes no entry on the orthodontic lens, and its own
+    # questions take one only once it is shown
+    aligner = {**body, "subject": {"lens": "aligners", "question": "A-2"}}
+    shown = js(call(server, "GET", "/api/lenses?lens=aligners", CLIN))
+    assert [v["lens"] for v in shown["lenses"]] == ["aligners"] and shown["case_version"] == names["case_version"]
+    assert js(call(server, "POST", "/api/decisions", CLIN, body=body)) == {"error": "evidence_not_shown"}
+    for bad in ("/api/lenses?lens=brackets", "/api/lenses?lens=aligners&lens=orthodontics"):
+        assert call(server, "GET", bad, CLIN)[0] == 400, bad
+    # an empty choice is no choice: every lens, shown to nobody
+    assert len(js(call(server, "GET", "/api/lenses?lens=", CLIN))["lenses"]) == len(lenses.LENS_IDS)
+    assert js(call(server, "POST", "/api/decisions", CLIN, body=body)) == {"error": "evidence_not_shown"}
+    js(call(server, "GET", "/api/lenses?lens=orthodontics", CLIN))
     assert call(server, "POST", "/api/decisions", ASST, body=body)[0] == 403
     out = js(call(server, "POST", "/api/decisions", CLIN, body=body))
     after = case.load(case_dir / "case.json")
     assert out["case_sha256"] == case.case_sha256(after)
     items = lenses.view(after, "orthodontics")["problems"]["items"]
     assert [(x["question"], x["note"], x["state"]) for x in items] == [("O-8", "the roots of 13 and 23", "applied")]
+    # the aligner lens shown before this version of the case: its entry is asked for again on this version
+    aligner["case_sha256"] = out["case_sha256"]
+    assert js(call(server, "POST", "/api/decisions", CLIN, body=aligner)) == {"error": "evidence_not_shown"}
     # a question no result rests on is offered no entry and takes none
-    js(call(server, "GET", "/api/lenses", CLIN))
+    js(call(server, "GET", "/api/lenses?lens=orthodontics", CLIN))
     o1 = {**body, "subject": {"lens": "orthodontics", "question": "O-1"}, "case_sha256": out["case_sha256"]}
     assert js(call(server, "POST", "/api/decisions", CLIN, body=o1)) == {"error": "evidence_not_shown"}
+    # the aligner lens shown on this version: its entry is taken, the orthodontic one stays
+    js(call(server, "GET", "/api/lenses?lens=aligners", CLIN))
+    out = js(call(server, "POST", "/api/decisions", CLIN, body=aligner))
+    after = case.load(case_dir / "case.json")
+    assert out.get("case_sha256") == case.case_sha256(after), out
+    assert [(x["question"], x["state"]) for x in lenses.view(after, "aligners")["problems"]["items"]] == [("A-2", "applied")]
+    assert [x["question"] for x in lenses.view(after, "orthodontics")["problems"]["items"]] == ["O-8"]
 
 
 def test_a_lens_entry_whose_results_left_stays_revocable_and_takes_no_new_entry(running):
@@ -468,7 +492,7 @@ def test_a_lens_entry_whose_results_left_stays_revocable_and_takes_no_new_entry(
     server, case_dir = running
     sha = js(call(server, "GET", "/api/session", CLIN))["case_sha256"]
     subject = {"lens": "orthodontics", "question": "O-8"}
-    js(call(server, "GET", "/api/lenses", CLIN))
+    js(call(server, "GET", "/api/lenses?lens=orthodontics", CLIN))
     out = js(call(server, "POST", "/api/decisions", CLIN, body={"kind": "lens_entry", "subject": subject,
                                                                   "answer": "entry", "note": "x", "case_sha256": sha}))
     ct = next(r for r in case.load(case_dir / "case.json")["module_results"]
@@ -478,7 +502,7 @@ def test_a_lens_entry_whose_results_left_stays_revocable_and_takes_no_new_entry(
     out = js(call(server, "POST", "/api/decisions", CLIN, body={"kind": "result_use", "subject": use,
                                                                   "answer": "not_used", "note": "set aside",
                                                                   "case_sha256": out["case_sha256"]}))
-    shown = js(call(server, "GET", "/api/lenses", CLIN))["lenses"][0]
+    shown = js(call(server, "GET", "/api/lenses?lens=orthodontics", CLIN))["lenses"][0]
     o8 = next(x for x in shown["questions"] if x["id"] == "O-8")
     assert not o8["results"] and [(x["question"], x["state"]) for x in shown["problems"]["items"]] == [("O-8", "stale")]
     new = {"kind": "lens_entry", "subject": subject, "answer": "entry", "note": "y", "case_sha256": out["case_sha256"]}

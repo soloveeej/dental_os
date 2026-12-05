@@ -1,9 +1,10 @@
 # Phase 5 — the lenses
 
 Design and order of work, written on 2026-12-05 before any code of the phase, while the last breakage runs of phase 4
-ran (its gate: `docs/gates/phase-4.md`); what was built, and where it differs from the design, is section 8. The
-choices are decisions Д-140…Д-147, those of the review of what was built Д-148…Д-162 and of its re-check Д-163…Д-176
-(`decisions.md`), taken under the user's standing
+ran (its gate: `docs/gates/phase-4.md`); what was built, and where it differs from the design, is section 8, and
+lens 2 (aligners) section 9. The choices are decisions Д-140…Д-147, those of the review of what was built Д-148…Д-162
+and of its re-check Д-163…Д-176, lens 2's Д-177…Д-179 and those of its review and two re-checks Д-180…Д-195 (`decisions.md`),
+taken under the user's standing
 instruction of 2026-11-30 (repeated on 2026-12-01 and 2026-12-04): the brief has the user approve each lens's
 specification (section 6, «Затверджую я»); the instruction says to answer the user's questions as is best and record
 the answer - so each specification is recorded as a decision, which the user may change at any time. A check that
@@ -13,7 +14,8 @@ Requirements: PLT-LENS-01 (a lens only reads the case; its one-page specificatio
 thresholds of its own) and, new with this phase, PLT-FIND-01 (the finding record of brief 5.5 in the case document),
 PLT-LENS-02 (a lens's three parts; an error in one lens changes neither the model nor the other lenses), PLT-LENS-03
 (the general orthodontic lens: every question a finding or «не оцінено» with its reason), PLT-INV-01 (the inventory
-of teeth across modalities, the clinician's object of brief 5.2). Hazards: PLT-H17 (a lens introduces its own
+of teeth across modalities, the clinician's object of brief 5.2), PLT-LENS-04 (the aligner lens: the diagnostic inputs
+of `dental-plan` as the modules give them, a value in a scan's frame only where that scan's jaw is placed). Hazards: PLT-H17 (a lens introduces its own
 problem / no-problem rule), H06 (a missing finding read as normal), H13 (an illusion of completeness), H05 (an
 unreviewed, unvalidated or research finding shown as a fact), H14 (automation bias), H15 (one study's mandible
 position shown as the patient's bite), H02 (a side swapped), H04 (old data shown as current).
@@ -195,8 +197,8 @@ Where it differs from sections 1-5:
   hash, a literature year or a measurement in its words passes; no list of names is held. The findings of a result an
   unresolved contradiction withholds stay in the document - they are the module's - and no lens shows them.
 - **The lenses** (`lenses/__init__.py`, `lenses/orthodontics.yaml`): the CLI is `dentalcase lens <case> [--lens <id>]`
-  and the server's route `GET /api/lenses` gives every lens of the case at once (`?ids=1`: their names alone, nothing
-  computed and no evidence recorded). Each question: its state (`seen`, `partly_seen`, `not_assessed`), the findings
+  and the server's route `GET /api/lenses?lens=<id>` gives the lens chosen, recorded as shown to that person for that
+  case version (`?ids=1`: their names alone, nothing computed; no choice: every lens, shown to nobody - Д-181). Each question: its state (`seen`, `partly_seen`, `not_assessed`), the findings
   with values, those carrying the module's verdicts, the results it rests on, the module's partial blocks, and its
   reasons from the closed list as built: `data_missing` (no study of the modality), `no_result` (a study of it holds no
   result of the kind: its module has not run, waits to run again after a change of what it ran from, or its step
@@ -270,3 +272,77 @@ Where it differs from sections 1-5:
   decisions tab names a lens entry by its lens and question, styled as an entry (no stop, its state neutral), and
   revokes it on the lens's tab, the lens shown first. The MRI's key slices are named by their codes; the page has no
   route for MRI images yet.
+
+## 9. Lens 2 — aligners: the diagnostic inputs of `dental-plan` (as built, 2026-12-05; Д-177…Д-179)
+
+Its one-page specification is `docs/lenses/aligners.md` (recorded before code, Д-177). What it took to build:
+
+- **The facts** (the modules' fixtures and code, and the real dental-ct's files on the phantoms): dental-seg gives per
+  tooth its crown mesh (a file reference with its sha256), null closed crown and surfaces
+  (`not_implemented_in_this_version`), null frame, crown axis and zenith (`requires_landmarks`); its gingival margin,
+  restoration and eruption are given in its schema's example and null in its code of this version
+  (`not_implemented_in_this_version`); an object is related to a tooth both ways - the object's `attached_to_teeth`
+  (instance ids) and the tooth's `covered_by_objects` (object ids), its code filling neither yet; its contacts (each
+  the neighbour's instance id, points and a gap measured as a metric) are an empty list with no reason in its code and
+  its example (ЗК-24).
+  dental-ct's analysis gives per pair of neighbouring teeth (`pairs.interdental`) the gap between the crowns where it
+  sees one (`contact_gap_mm`, else not assessed `below_resolution` with its pending resolution limit), its rounded
+  twin `space_mm`, the contact's height above the crest (`contact_to_crest_mm`, not assessed `no_contact` where there
+  is a gap) and its verdict `papilla_risk` (disabled, pending). Its planner file in a scan's frame
+  (`cbct_planner_scan_frame`, one per fused scan visit) gives per tooth its root, crown and tooth meshes, apex and
+  apices, axis, CEJ, crown tip, root length, number of roots, centre of resistance (limited until its root fraction is
+  approved - and absent, with no reason, where the crest was not found: ЗК-25), its envelope (null until its margin is
+  approved and the tooth reviewed - `awaiting_review`: this version passes no review to it -, or `dependency:crest`)
+  and its registration's limit (`handedness_undetermined` where the handedness of the scan is not determined); a tooth it carries into the scan's frame for no reason of its own (a jaw with no scan, or
+  one it could not register, a tooth with no crown paired, a crown on another CBCT tooth: `no_scan`,
+  `dependency:scan_registration`, `dependency:scan_crown`, `dependency:scan_numbering`), or whose number the analysis
+  withholds (its numbering reasons), only in its table of what it did not assess. Its planner file in the CBCT's frame (`cbct_planner_lps`, LPS) holds the same points with
+  angulation, inclination and crest, and no meshes: not read by this lens (A-3 asks for the scan's frame).
+- **The finding record** (case document 0.9.0, Д-178): a pair of teeth (`tooth_pair`, `fdi` and `fdi2`, two different
+  numbers, its module's namespace); the rows of `findings.yaml` for the three sources above (dental-seg's listed values
+  from its own schema); an object on a tooth by its type and how (`relation=attached`, `relation=covered`), one the
+  tooth names that the file does not hold said as absent; a contact's gap a finding of the pair of the tooth and its
+  neighbour (`contact:gap_mm`), one whose neighbour the file does not number said so; an interdental entry that names
+  no two teeth said, never left out; a point said as given or not, its coordinates never a value; the registration's
+  limit with every value of its tooth.
+- **The lens** (`lenses/aligners.yaml`): A-1 dental-seg's crown per tooth; A-2 dental-ct's interdental table and
+  dental-seg's contacts; A-3 and A-4 the planner file, each value only where the scan's jaw it rests on is placed on
+  the patient frame through the very registration the file rests on (`needs_link`, Д-180: that registration not
+  stopped, its scan's jaw placed through its own CBCT, its tooth placed by it; `link_not_ready` or
+  `tooth_not_registered` otherwise, counted, with their codes) - with the shipped parameters every pair waits for the
+  clinician or is stopped, so A-3 and A-4 wait until the clinician confirms a pair -, each tooth shown with its
+  registration's marks and its move; A-5 never (`not_in_v1`: the target state is not in the case). The framework's gates hold a pair of teeth as a tooth (the
+  declarations, the numbers dental-ct withholds - a planner file's by its study's analysis's, and in a quadrant its
+  fusion does not number: `numbering_not_assessed`, the registrations' `withheld_segments`). One lens's failure leaves
+  the other shown. End to end on the fused phantom: the clinician's confirmation of a visit's lower pair places that
+  jaw (its link approximate - no bound is set) and the lens shows the planner's values of its teeth, naming the link.
+- **The page**: the lens is offered beside the first; a pair of teeth is written `fdi=17-16`; a group of values in a
+  scan's frame names the scan links it rests on, each with its level, never its CBCT study's own, and each tooth its
+  registration marks, with its marks, its move and its level. The page asks the server for the chosen lens alone,
+  which records it alone as shown (Д-181).
+- **The independent review** (a separate agent, read-only): fifteen findings (R5A-01…R5A-15) - one critical: a second
+  CBCT's planner file was shown under a scan another CBCT's pair placed, the file's own pair inconsistent -, six major
+  (a tooth not placed shown; every lens recorded as shown when one is chosen - and, found by its test, the case
+  schema that named the first lens alone, so an entry on the aligner lens broke the case; objects related to no
+  numbered tooth silent; a breakage no test could catch; dental-ct's marks on a planner tooth and on a verdict dropped)
+  and eight minor (an envelope level a number would be given for, named-only teeth counted as values held, the
+  group's link on the page, a jaw with no interdental entry, a pair of one tooth twice, the tooth's flags, tests that
+  held less than they said, stale words). Each fixed and held by a test and a deliberate breakage: Д-180…Д-185,
+  requests ЗК-26 (dental-seg's relations of objects) and ЗК-27 (dental-ct's pairs left out).
+- **The independent re-check** (another separate agent): of the fifteen findings eleven fixed, four partly; eight new
+  (RC5A-01…RC5A-08) - two major: the fix of R5A-09 let a tooth the planner file names by a number its analysis withholds
+  be listed once the clinician set aside the analysis and the fusion, and values the module never gave were counted as
+  waiting for the clinician (A-4: 636 on the fused phantom) -, six minor (a registration whose numbers phase 2 withholds,
+  the page's links of a file in a scan's frame and a late failure of a lens no longer chosen, a tooth without a number's
+  crown and an object's flags, a breakage claimed and missing, stale words). Each fixed and held by a test and a
+  deliberate breakage: Д-186…Д-190. As built now: every finding without a value is said with its reasons and never
+  counted; a planner tooth's withheld number holds it in every lens; the page shows each file in a scan's frame on the
+  scan links of its jaws (`scan_frames`), with their levels and reasons.
+- **A third check** (a third separate agent): of the twelve findings re-checked eight fixed, four partly; five new
+  (RC5B-01…RC5B-05) - one major: the numbering gate still counted findings without a value as values held back -,
+  four minor (a jaw's row of a file whose registration does not stand headed with the link's level, the platform's own
+  choice not to ask dental-seg for its crowns said as the module's, relations of objects left unsaid, stale words).
+  Each fixed and held by a test and a deliberate breakage: Д-191…Д-195. As built now: every reason counts the values
+  it holds back (`held`) apart from the findings without a value it holds with them (`held_not_given`); each jaw's row
+  says what stops its registration (`stops`); dental-seg's `not_requested` is the platform's reason (`not_requested`);
+  whether the platform's step should ask dental-seg for its crowns is the user's decision (Д-194).

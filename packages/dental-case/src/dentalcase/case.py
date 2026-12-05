@@ -322,8 +322,14 @@ def _finding_problems(doc: dict) -> list[str]:
             continue
         if f["frame"] != spec["frame"]:
             out.append(f"{where}: not in its module's frame")
-        if f["entity"]["kind"] == "tooth" and f["entity"].get("namespace") != r["module"]:
+        if f["entity"]["kind"] in ("tooth", "tooth_pair") and f["entity"].get("namespace") != r["module"]:
             out.append(f"{where}: a tooth outside its module's namespace")
+        if f["entity"]["kind"] == "tooth_pair" and not ("fdi" in f["entity"] and "fdi2" in f["entity"]):
+            out.append(f"{where}: a pair of teeth without both its numbers")
+        if f["entity"]["kind"] == "tooth_pair" and f["entity"].get("fdi") == f["entity"].get("fdi2"):
+            out.append(f"{where}: a pair of one tooth twice")
+        if f["entity"]["kind"] != "tooth_pair" and "fdi2" in f["entity"]:
+            out.append(f"{where}: a second tooth number on what is no pair of teeth")
         if not FD.named(r["module"], r["kind"], f["quantity"]):
             out.append(f"{where}: a quantity its module's contract does not name")
         elif not FD.value_ok(r["module"], r["kind"], f["quantity"], f["value"]):

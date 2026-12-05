@@ -54,20 +54,49 @@ kinds:
       - {pattern: "inventory:missing", source: "inventory.missing[] (a tooth it says is missing)", lens: [O-16]}
       - {pattern: "inventory:third_molar_absent", source: "inventory.third_molars_absent[]", lens: [O-16]}
       - {pattern: "inventory:unnumbered_teeth_left", source: "inventory.unnumbered_teeth_left[] (a jaw's teeth left as one label: upper_teeth, lower_teeth)", lens: [O-16]}
+      - {pattern: "interdental", source: "pairs.interdental when the module gives none (its reasons), an entry of it that names no two teeth, or a jaw of the analysis's teeth (two or more) with no entry in it (no_entry: ЗК-27)", lens: [A-2]}
+      - {pattern: "interdental:contact_gap_mm", source: "pairs.interdental[] (a pair of neighbours, `pair`): the gap between the crowns where it sees one; not_assessed (below_resolution …) and limited, per entry", lens: [A-2]}
+      - {pattern: "interdental:contact_to_crest_mm", source: "pairs.interdental[]: the contact's height above the crest; its not_assessed (no_contact, walk_in_root …) and limited (cej_not_found)", lens: [A-2]}
+      - {pattern: "interdental:verdict:*", source: "pairs.interdental[].verdicts.<name> and its result <name> (papilla_risk)", lens: [A-2]}
+  - module: dental-ct
+    kind: cbct_planner_scan_frame
+    frame: scan
+    quantities:
+      - {pattern: "tooth:root", source: "teeth.<fdi>.files.sha256.root: given or not (as evidence); files.root_boundary (cej_enamel or estimated); with every value of a tooth, dental-ct's marks on the tooth as a whole (limited.registration, limited.root_boundary, limited.numbering …)", lens: [A-3]}
+      - {pattern: "tooth:apex", source: "teeth.<fdi>.apex (and apices[]): given or not, their count", lens: [A-3]}
+      - {pattern: "tooth:axis", source: "teeth.<fdi>.axis: given or not", lens: [A-3]}
+      - {pattern: "tooth:center_of_resistance", source: "teeth.<fdi>.center_of_resistance: given or not; limited (param_pending:cres_root_fraction_*)", lens: [A-3]}
+      - {pattern: "tooth:cej", source: "teeth.<fdi>.cej: given or not; cej_status, cej_method, boundary_estimated", lens: [A-3]}
+      - {pattern: "tooth:root_length_mm", source: "teeth.<fdi>.root_length_mm; not_assessed (cej_not_found …)", lens: [A-3]}
+      - {pattern: "tooth:n_roots", source: "teeth.<fdi>.n_roots", lens: [A-3]}
+      - {pattern: "envelope:*:*", source: "teeth.<fdi>.envelope_mm.<side>.<level> (buccal, lingual; cervical, middle, apical): a level that holds a number is given; a null one says not_assessed.envelope_mm (param_pending:envelope_margin_mm, awaiting_review, dependency:bone_thickness …)", lens: [A-4]}
+      - {pattern: "tooth", source: "teeth.<fdi> when the file says the tooth is not assessed whole (not_assessed teeth.<fdi>)", lens: [A-3, A-4]}
   - module: dental-seg
     kind: scan_segmentation
     frame: scan
     quantities:
-      - {pattern: "tooth:mesiodistal_width_mm", source: "teeth[].mesiodistal_width_mm (a value where status is measured or estimated)", lens: [O-5]}
+      - {pattern: "tooth:mesiodistal_width_mm", source: "teeth[].mesiodistal_width_mm (a value where status is measured or estimated); with every finding of a tooth, the flags on it (quality.flags[] whose target is the tooth: flag.<severity>; teeth[].flags: flag)", lens: [O-5]}
       - {pattern: "tooth:crown_height_mm", source: "teeth[].crown_height_mm", lens: [O-5]}
-      - {pattern: "tooth:unnumbered", source: "teeth[] without fdi (a supernumerary tooth): nearest_fdi, supernumerary, code", lens: [O-16]}
+      - {pattern: "tooth:unnumbered", source: "teeth[] without fdi (a supernumerary tooth): nearest_fdi, supernumerary, code; the flags its quality table puts on it", lens: [O-16, A-1]}
       - {pattern: "arch_width:*", source: "arch.widths.<name>", lens: [O-4]}
       - {pattern: "arch:arch_curve", source: "arch.arch_curve (given or not)", lens: [O-4]}
       - {pattern: "arch:dental_midline", source: "arch.dental_midline (given or not)", lens: [O-7]}
       - {pattern: "arch:occlusal_plane_functional", source: "arch.occlusal_plane_functional (given or not)", lens: [O-4]}
       - {pattern: "arch:occlusal_plane_anatomical", source: "arch.occlusal_plane_anatomical (given or not)", lens: [O-4]}
       - {pattern: "occlusion", source: "occlusion (given or not); null_reasons.occlusion", lens: [O-6]}
-      - {pattern: "edentulous:state", source: "edentulous.state (none, partial, complete)", lens: [O-4, O-5, O-16]}
+      - {pattern: "edentulous:state", source: "edentulous.state (none, partial, complete)", lens: [O-4, O-5, O-16, A-1, A-2]}
+      - {pattern: "tooth:crown_mesh", source: "teeth[].crown_mesh: given or not (a file reference: its sha256 as evidence); null_reasons.crown_mesh", lens: [A-1]}
+      - {pattern: "tooth:closed_crown", source: "teeth[].closed_crown: given or not; null_reasons.closed_crown", lens: [A-1]}
+      - {pattern: "tooth:surfaces", source: "teeth[].surfaces: given or not; null_reasons.surfaces", lens: [A-1]}
+      - {pattern: "tooth:frame", source: "teeth[].frame: given or not; null_reasons.frame", lens: [A-1]}
+      - {pattern: "tooth:long_axis_crown", source: "teeth[].long_axis_crown: given or not; null_reasons.long_axis_crown", lens: [A-1]}
+      - {pattern: "tooth:gingival_margin", source: "teeth[].gingival_margin: given or not, closed", lens: [A-1]}
+      - {pattern: "tooth:restoration", source: "teeth[].restoration", values: [none, filling_estimated, inlay_onlay, veneer, full_crown, implant_crown, pontic, temporary_crown, prepared, endocrown, access_cavity, root_remnant, fragment], values_source: "dental-seg 2.0 schema, $defs.tooth.restoration", lens: [A-1]}
+      - {pattern: "tooth:eruption", source: "teeth[].eruption", values: [erupted, partially_erupted, unerupted_visible], values_source: "dental-seg 2.0 schema, $defs.tooth.eruption", lens: [A-1]}
+      - {pattern: "tooth:object", source: "objects[] whose attached_to_teeth holds the tooth's instance_id (relation attached) or that its covered_by_objects names (relation covered): type, subtype, object_id, its relations to other teeth (attached_to=<fdi>, nearest:<n> for a tooth without a number, absent:<id> for an instance the file does not hold; covers=...) and its flags; an object it names that the file does not hold (absent)", values: [scan_body, healing_abutment, implant_abutment, bracket, wire, band, button, attachment, bonded_retainer, tad, fixed_appliance, removable_prosthesis, removable_appliance, retraction_cord, bite_material, other], values_source: "dental-seg 2.0 schema, $defs.object.type", lens: [A-1]}
+      - {pattern: "object", source: "objects[] related to no numbered tooth: type, subtype, object_id and its flags; its relations empty (relation empty_list: dental-seg's code fills neither list yet - ЗК-26), or only to teeth without a number (attached_to=nearest:<n>, covers=nearest:<n>) or instances the file does not hold (attached_to=absent:<id>)", values: [scan_body, healing_abutment, implant_abutment, bracket, wire, band, button, attachment, bonded_retainer, tad, fixed_appliance, removable_prosthesis, removable_appliance, retraction_cord, bite_material, other], values_source: "dental-seg 2.0 schema, $defs.object.type", lens: [A-1]}
+      - {pattern: "tooth:contacts", source: "teeth[].contacts: given (their count) or not - an empty list with no null reason says no absence (request ЗК-24)", lens: [A-2]}
+      - {pattern: "contact:gap_mm", source: "teeth[].contacts[].gap_mm (a value where status is measured or estimated), of the pair of the tooth and its neighbour_instance_id's tooth; a neighbour the file does not number (neighbour=not_numbered) or does not hold (neighbour=absent), or a tooth without a number (tooth=not_numbered): no value", lens: [A-2]}
   - module: dental-photo
     kind: photo_analysis
     frame: photo
