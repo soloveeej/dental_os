@@ -44,7 +44,10 @@ for name, f, old, new in M:
     p.write_text(orig.replace(old, new), encoding="utf-8")
     try:
         r = subprocess.run(["uv", "run", "pytest", "packages/dental-case/tests", "-q", "-x", "-p", "no:cacheprovider",
-                            "-k", "not every_combination"], cwd=ROOT, capture_output=True, text=True, timeout=900)
+                            "-k", "not every_combination"], cwd=ROOT, capture_output=True, text=True,
+                           # the whole suite per entry: from 251 tests at phase 1b's gate to 806 at phase 4's, one
+                           # entry of 1b runs some 28 minutes on two cores (docs/gates/phase-4.md)
+                           timeout=3600)
         last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l or " error" in l][-1]
     finally:
         p.write_text(orig, encoding="utf-8")

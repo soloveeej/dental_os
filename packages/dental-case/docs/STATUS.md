@@ -88,8 +88,11 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   archives and a face surface touched by hand (Д-136); the source of the region checked against PubMed (Д-130).
   The runs on the working tree before the commits of these fixes: the package suite 801 passed without the slowest test, then the face and adapter tests 264 and that test (every combination) 1 after the last fix, dental-face 253
   with the anchor contract (numeric warnings as errors), the viewer's tests 27 (16 in headless Chrome), the repository tests
-  124; `breakages_phase4.py` holds 286 (texts found; phase 3's moved with the code). **Not yet done at these
-  commits: the final runs in fresh copies with every breakage script, the gate record.**
+  124; `breakages_phase4.py` holds 286 (texts found; phase 3's moved with the code). **05.12: the final runs** in
+  fresh copies of `0b34a71`: the package suite 806 passed (a fresh cache, every combination with it), dental-face
+  253 with the anchor contract, the viewer's tests 27, the repository tests 122 and 2 skipped in the copy and 124 in the working tree at `5fbd444`; the breakages of phase 4 286 of 286 (282 on `0b34a71`, the four others on `5fbd444`), of phase 3 206 of 206 and of phase 2 190 of 190 (on `7035873`), of 1b 51 of 51 and of 1a 12 of 12 (on `5fbd444`). Gate record `docs/gates/phase-4.md`: **closed on the synthetic head**
+  (Д-138: the gate's number is the tests' bounds at the head's known transform, measured; Д-139: the user's own
+  test scans wait for the user's decision, not run).
 
 ## What exists
 
@@ -119,7 +122,7 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   of another visit that fits within every bound); `scripts/breakages_phase4.py`; glossary 0.6.0 draft (its terms
   of phase 4 `proposed`, among them the reworded identity check of a face pair and «масштаб заявлено — зубами не
   підтверджено»); the demo case with three face scans; the viewer's face layers.
-- Tests: see the latest gate record (`docs/gates/phase-3.md`, "Commands and results"; phase 4's follows its review).
+- Tests: see the latest gate record (`docs/gates/phase-4.md`, "Commands and results").
 
 ## Open questions (all for the user)
 
@@ -136,17 +139,19 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 4, the end of step 5 of `docs/phase4.md` ("Order of work"): the final runs in fresh copies of the last
-commit (the package suites, the viewer, the repository tests, every breakage script - each N of N), the gate record
-`docs/gates/phase-4.md`, the Project notes. Then phase 5 (the lenses: a specification before code for each; no
-thresholds of their own).
+Phase 5, the lenses, in the order of decision Р-5: general orthodontics (with the inventory of teeth across
+modalities) → aligners → brackets → implantology and augmentation → prosthodontics → endodontics and restorative →
+the rest. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,
+the source of each norm) recorded as a decision under the standing instruction → code → tests; a lens reads the case
+document only and has no thresholds of its own (brief, section 6).
 For the user to decide, none of it blocking (`docs/decisions.md`, Д-112…Д-117, Д-133, Д-135): whether a face link
 may ever be geometric (it needs a tooth-by-tooth comparison no module gives today); who may declare a scanner's
 calibration (now the clinician alone) and in which units (now millimetres alone); the largest share of a face that
 is still «лоб і глабела», the floor of a fit's stability (a forehead's is 0.037 on the synthetic head), the bound on
 the mirror's cost ratio and the other eight face parameters, each with its source; the comparison of every module's
 pseudonym with the case's (phase 7).
-Open beside it: the formative check of phase 3 with the user at the workstation (`docs/gates/phase-3.md`, "The
+Open beside it: the user's own test scans of a face (phase 4, Д-139: on the user's decision, on the clinic computer
+alone); the formative check of phase 3 with the user at the workstation (`docs/gates/phase-3.md`, "The
 formative check"; deferred by the user's instruction of 01.12, Д-87) - each of its findings becomes a decision and a
 fix, and glossary 0.5.0 is approved after it. Still open with the module chats: ЗК-01…ЗК-23, none sent (ЗК-22: refuse an ID table whose first line is not its header; ЗК-23: append a row on a line of its own; ЗК-18: a
 dental-ct command that checks a phantom record without analysing the volume; ЗК-19: an STL scan's document as dental-ct
@@ -257,3 +262,7 @@ runs the copy's code - check `dentalface.__file__` in the copy before a run).
   pair's identity, scale, region, cycles, contradictions and attempts that did not hold, the adapter's consistency
   rules, the docs (commit `case:`), the viewer's words (commit `viewer:`), the ID contract and the guard's pins
   (commit `root:`); 78 new breakages (199). The re-check, the final runs and the gate record follow.
+- 2026-12-02…05: phase 4, the re-check of the fixes by another separate agent (RC4-01…RC4-11) and their fixes,
+  Д-126…Д-137 (commits `case:` 3a5b85b, `face:` 5eccc41, `viewer:` b0abf52, `root:` 0b34a71); 05.12: the final
+  runs in fresh copies - two tests and two breakage entries rewritten on the way (`case:` 7035873, 5fbd444) - and
+  the gate record, closed on the synthetic head (Д-138, Д-139; commit `case:`).
