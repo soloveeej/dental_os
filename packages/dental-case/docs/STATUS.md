@@ -300,7 +300,9 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   entries (103 of 830 since 172c1db: 93 of the code, 4 of the page, 6 held by the repository's tests), each tried one
   by one in a copy of the working tree: 103 caught, each by its own test (one - a root's closest point read - stopped
   first at another test of its file and was tried again against its own: caught); the 6 of the repository in a copy
-  of it, its two tests seen there to pass unbroken.
+  of it, its two tests seen there to pass unbroken. Commits `case:` 8898ec9, `viewer:` ab93fe9, `root:` fe7ebd3.
+  **07.12: its breakage run** (the 103 entries new or changed since lens 6, in two fresh copies of fe7ebd3, each with a
+  cache of its own): 103 of 103 caught.
 
 ## What exists
 
@@ -408,9 +410,8 @@ brackets (built, reviewed and checked twice again, in main; its 113 breakages ca
 augmentation (built, reviewed - R5E -, re-checked - RC5E -, in main; its 90 breakages caught) → prosthodontics
 (built, reviewed - R5F -, re-checked - RC5F -, checked a third time - RC5G -, in main; its 170 breakages caught) →
 endodontics and restorative (built, reviewed - R6 -, re-checked - RC6 -, checked a third time - RC6C -, in main; its
-114 breakages caught) → the rest (Д-256): oral surgery (built in the working tree, reviewed - R7 -, re-checked - RC7 -, checked a third time - RC7C -; its
-runs and commits next) → preparation for
-orthognathic surgery → periodontology → gnathology and the TMJ → paediatric dentistry; aesthetics in phase 6. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,
+114 breakages caught) → the rest (Д-256): oral surgery (built, reviewed - R7 -, re-checked - RC7 -, checked a third
+time - RC7C -, in main; its 103 breakages caught) → preparation for orthognathic surgery (next) → periodontology → gnathology and the TMJ → paediatric dentistry; aesthetics in phase 6. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,
 the source of each norm) recorded as a decision under the standing instruction → code → tests; a lens reads the case
 document only and has no thresholds of its own (brief, section 6).
 For the user to decide, none of it blocking (`docs/decisions.md`, Д-112…Д-117, Д-133, Д-135): whether a face link
@@ -429,7 +430,10 @@ from `analyze`, or a slice export, for the CBCT's 2D view). dental-seg needs mod
 in git): its step is `blocked: no_registered_model` until the user's registered weights are there. The tests run the
 real dental-ct: `DENTAL_CASE_PHASE2_CACHE=<folder>` keeps the made scans and cases between runs (the deliberate
 breakages need it; a folder made by another `make_phantom_scans.py` is refused); the viewer's browser tests need
-Playwright and Chrome (system `python3`). A whole run keeps every test's folder until it ends: give it
+Playwright and Chrome (system `python3`): run them with the workspace's interpreter (`.venv/bin/python -m pytest
+apps/patient-viewer/tests`) - their browser checks start the system `python3` found on the path, and the face tests
+start `dentalface` from beside the interpreter (under the system `python3` they error: 07.12). A whole run keeps every
+test's folder until it ends: give it
 `-o tmp_path_retention_policy=failed` (a passed test's folder removed) - without it the package's run beside a
 breakage trial filled the disk (29 GB, 06.12). Run the breakages in a copy of the tree, never in the working tree, and stop
 them only with Ctrl-C (SIGINT); to see whether a script's texts still apply, give it `--check` (it changes and runs
@@ -569,3 +573,6 @@ runs the copy's code - check `dentalface.__file__` in the copy before a run).
 - 2026-12-06: phase 5 - lens 7's third check (RC7C-01…RC7C-06) and its fixes (Д-268…Д-271): lenses 5's and 6's
   borrowed-plane and no-plane tests on dental-ct's own analyses, the airway's level and its plane (O-13), in the working
   tree.
+- 2026-12-07: phase 5 - lens 7's full runs (the package 1030 passed and its slowest test, the viewer's 38, the
+  repository 127); commits `case:` 8898ec9, `viewer:` ab93fe9, `root:` fe7ebd3; its breakage run in fresh copies (103 of
+  103; commit `case:`).
