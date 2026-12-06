@@ -1197,3 +1197,60 @@ def test_the_implant_lens_shows_the_inputs_of_an_implant_site_in_glossary_words_
     assert view["problems"]["items"] == [] and report["lens_parts"]["lens-entries"] is None
     assert "[object" not in pane and not re.search(r"\[-?\d+\.\d+, ?-?\d+\.\d+", pane)
     assert not re.search(r"-?\d+\.\d+_+-?\d+\.\d+", pane)
+
+
+def test_the_prosthodontic_lens_shows_the_inputs_of_a_prosthesis_in_glossary_words_and_designs_nothing(demo, tmp_path):
+    """Lens 5 (Д-222, Д-223): the prosthodontic lens is offered and chosen, and shows each of its six questions in both
+    languages, each reason with its codes and what it holds back - what the lens cannot assess said as not in this
+    version in the glossary's words beside its code (which teeth could bear a prosthesis, the interalveolar distance,
+    the target state) -, a crown by the tooth it sits on with the teeth it touches, an implant by its place in
+    dental-ct's table with its length and diameter, their units and what they are, a crown tip's distance to its jaw's
+    occlusal plane with its sign's meaning, and its draft list empty: «немає затверджених правил», no entry; no point
+    by its coordinates."""
+    from dentalcase import lenses
+
+    case_dir = _pristine(demo, tmp_path / "case")
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))
+    try:
+        report = _check(served.url, tmp_path / "shots", "--lens", "prosthodontics")
+        doc = case.load(case_dir / "case.json")
+    finally:
+        served.close()
+    assert report["errors"] == [] and report["lens_options"] == ["", *lenses.LENS_IDS]
+    assert "prosthodontics" in lenses.LENS_IDS
+    view = lenses.view(doc, "prosthodontics")
+    pane, pane_en = _flat(report["lens_pane"]), _flat(report["lens_pane_en"])
+    assert pane.startswith(f"{_word('lens_prosthodontics')} {_word('not_validated_notice')}")
+    for q in view["questions"]:
+        assert _word(q["term"]) in pane and _word(q["term"], "en") in pane_en, q["id"]
+        for r in q["not_assessed"]:
+            assert _word("lens_reason_" + r["reason"]) in pane, (q["id"], r["reason"])
+            assert all(c in pane for c in r["codes"]), (q["id"], r["codes"])
+            if r.get("held"):
+                assert f"{_word('lens_values_held')}: {r['held']}" in pane, q["id"]
+            if r.get("held_not_given"):
+                assert f"{_word('lens_not_given_held')}: {r['held_not_given']}" in pane, q["id"]
+    nv = [c for x in view["questions"] for r in x["not_assessed"] if r["reason"] == "not_in_v1" for c in r["codes"]]
+    assert set(nv) == {"abutments_not_named", "interalveolar_distance", "prosthesis_target_state"}
+    for c in nv:
+        assert f"{_word('lens_reason_not_in_v1')} {_word('lens_nv_' + c)} {c}" in pane, c
+        assert f"{_word('lens_reason_not_in_v1', 'en')} {_word('lens_nv_' + c, 'en')} {c}" in pane_en, c
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    p1 = next(x for x in view["questions"] if x["id"] == "P-1")
+    shown = [by_id[i] for i in p1["findings"]]
+    crowns = [f for f in shown if f["quantity"] == "restoration:crown" and f["entity"]["kind"] == "tooth"]
+    assert crowns and all(" ".join([f"fdi={f['entity']['fdi']} restoration:crown true", *f["source_status"]]) in pane
+                          for f in crowns)
+    for q, basis in (("length_mm", "extent_along_its_principal_axis"), ("diameter_mm", "cylinder_of_its_volume_and_length")):
+        values = [f for f in shown if f["quantity"] == f"restoration:implant:{q}"]
+        assert values and all(f"restorations restoration:implant:{q} {_js(f['value'])} mm implant=" in pane
+                              and f"basis={basis}" in pane for f in values), q
+    p2 = next(x for x in view["questions"] if x["id"] == "P-2")
+    tips = [by_id[i] for i in p2["findings"] if by_id[i]["quantity"] == "tooth:tip_to_occlusal_plane_mm"]
+    assert tips and all(f"fdi={f['entity']['fdi']} tooth:tip_to_occlusal_plane_mm {_js(f['value'])} mm" in pane
+                        for f in tips)
+    assert "sign=positive_beyond_the_plane_towards_the_opposing_jaw" in pane
+    assert report["lens_parts"]["lens-no-rules"] == _word("lens_rules_none_approved")
+    assert view["problems"]["items"] == [] and report["lens_parts"]["lens-entries"] is None
+    assert "[object" not in pane and not re.search(r"\[-?\d+\.\d+, ?-?\d+\.\d+", pane)
+    assert not re.search(r"-?\d+\.\d+_+-?\d+\.\d+", pane)
