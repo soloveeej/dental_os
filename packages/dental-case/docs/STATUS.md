@@ -229,7 +229,9 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   fresh demo case); the repository 125 passed. The new or changed breakage entries (170 of 665 since 71d2c72: 169 of
   the code, 1 of the page) each tried one by one in a copy of the working tree: 169 caught at once, each by its own
   test; one (a crowned tooth's values held without the label that holds its crown) not caught - caught after the
-  planner file's test held its crown by a label too. The run in fresh copies of the commit next.
+  planner file's test held its crown by a label too. Commits `case:` 7d523e1, `viewer:` 4f2e602. **06.12: its breakage
+  run** (the 170 entries new or changed since lens 4, in two fresh copies of 4f2e602, each with a cache of its own):
+  170 of 170 caught.
 
 ## What exists
 
@@ -324,8 +326,7 @@ Phase 5, the lenses, in the order of decision Р-5: general orthodontics (with t
 modalities; built, reviewed and re-checked) → aligners (built, reviewed and checked twice again - section "Phase") →
 brackets (built, reviewed and checked twice again, in main; its 113 breakages caught) → implantology and
 augmentation (built, reviewed - R5E -, re-checked - RC5E -, in main; its 90 breakages caught) → prosthodontics
-(built, reviewed - R5F -, re-checked - RC5F -, checked a third time - RC5G -, in main; its breakage run in fresh copies
-next) →
+(built, reviewed - R5F -, re-checked - RC5F -, checked a third time - RC5G -, in main; its 170 breakages caught) →
 endodontics and restorative → the rest. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,
 the source of each norm) recorded as a decision under the standing instruction → code → tests; a lens reads the case
 document only and has no thresholds of its own (brief, section 6).
@@ -465,4 +466,5 @@ runs the copy's code - check `dentalface.__file__` in the copy before a run).
   specification, case document 0.12.0, dental-ct's restorations and per-tooth crown, root and bone values, dental-seg's
   prosthetic blocks and preparations, the contract's lens column held by a test; its review (R5F-01…R5F-16) fixed
   (Д-226…Д-230), its re-check (RC5F-01…RC5F-07) fixed (Д-231…Д-233), its third check (RC5G-01…RC5G-08) fixed
-  (Д-234); its new and changed breakage entries tried one by one; commits `case:` and `viewer:`.
+  (Д-234); its new and changed breakage entries tried one by one; commits `case:` 7d523e1, `viewer:` 4f2e602; its
+  breakage run in fresh copies (170 of 170; commit `case:`).
