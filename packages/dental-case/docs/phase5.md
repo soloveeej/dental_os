@@ -369,7 +369,8 @@ Its one-page specification is `docs/lenses/brackets.md` (recorded before code, �
   analysis passes no review to it, so this version never gives a level); per pair of
   neighbouring teeth its parallelism (`pairs.parallelism`, `md_angle_difference_deg`, + = the roots diverge apically,
   limited where the plane was borrowed) and root proximity (`pairs.root_proximity`: `min_root_distance_mm` between the
-  roots below their crests - not determined below its resolution, the pair then `suspicion: possible_contact` -, where
+  roots below their crests (from the whole of a tooth it has no crest for, said per such tooth since lens 7: Д-265) -
+  not determined below its resolution, the pair then `suspicion: possible_contact` -, where
   it is (`at_height_above_apex_mm` above the mean of the two apices along the pair's axis, `point`), its verdict
   `proximity`: critical, attention or none, disabled until its two thresholds are approved; its own flags raise
   attention and critical alone); its mini-screw sites from a position of the arch on (`structures.tad_sites`: the
@@ -703,3 +704,90 @@ E-1…E-7) for both, as Р-5 makes them one step. What it took to build:
   the mandible's position, H15). Lens 6's breakage entries against 35bc1ca: 99 with new names (lens 6's, its review's,
   its re-check's and its third check's - 97 of the code and the fixtures, 1 of the page - and one earlier entry
   renamed) and 15 earlier ones brought to new texts: 114 to run.
+
+## 14. Lens 7 — oral surgery: the inputs of impacted teeth, third molars and extractions (as built, 2026-12-06; Д-256…Д-267)
+
+«The rest» of Р-5, in its order (Д-256, answered under the standing instruction): oral surgery, preparation for
+orthognathic surgery, periodontology, gnathology and the TMJ, paediatric dentistry; aesthetics with the target state in
+phase 6. Lens 7's one-page specification is `docs/lenses/surgery.md` (recorded before code, Д-257): one lens
+(`surgery`, S-1…S-6). What it took to build:
+
+- **The facts** (the modules' code and their own outputs): dental-ct's analysis (`analysis/structures.py`
+  `eruption_status`) lists in `structures.eruption` a tooth whose crown tip lies deeper under its jaw's occlusal plane
+  than the smaller of `below_plane_skip_mm` and `impacted_depth_mm` - its depth (`tip_below_plane_mm`) and its verdict
+  `status` («below the occlusal plane (unerupted, impacted or infra-occluded)», disabled until `impacted_depth_mm` is
+  approved) -, and a third molar with a distance to its plane - every lower one, an upper one where it lies deep or has
+  its second molar and its jaw's own plane (its pipeline gives eruption_status the jaws' own planes, never a borrowed
+  one: with a borrowed plane it writes no angle, class or depth): with its second molar and its jaw's own plane, the
+  angle of its axis against the second molar's (`winter_angle_deg`: each axis's angle from the jaw's occlusal direction
+  towards mesial - from the third molar's crown centre to its second molar's, in the plane -, the third molar's less the
+  second's; its `winter_class` reads a positive angle above `vertical_max` as mesioangular), its Winter class and its
+  Pell and Gregory depth (A, B, C: its crown tip against the second molar's crown tip and CEJ); a lower one its relation
+  to the canal - the same function's record as `sinus_canal`'s (`relation_or_not_assessed`). An upper third molar
+  neither deep nor with its second molar and its jaw's own plane gets no entry, nor does a tooth with no distance to its
+  plane; it writes no reason for either (ЗК-31). Every tooth's crown tip against its plane is in its teeth table
+  (`tip_to_occlusal_plane_mm`, P-2's), with its reasons where it has no plane. A root's distance to the canal or the
+  sinus and the roots' proximity of a pair it measures from the root below the crest - from the whole tooth, crown
+  included, where it has no crest for it (none found, or no plane to find one from), and nothing in its output says
+  so (Д-265). A jaw's transverse table, like a third molar's angle, class and depth, it measures in the jaw's own plane
+  alone (Д-266). Its analysis writes no uncertainty band of the canal. It gives no class against the ramus, no root's
+  shape, no pathology around a tooth, no difficulty. Its own analyses of its phantom (the fixtures) list 38 with its
+  angle (42 degrees); three more, of variants of its phantom made by its own commands, hold a third molar without its
+  second molar, a lower jaw that borrows the upper's plane and no plane at all (Д-264). dental-seg's tooth gives an
+  eruption (its code: null, not implemented in this version).
+- **The finding record** (case document 0.14.0, Д-258): an entry on the oral surgery lens; dental-ct's eruption table
+  read by one function for O-11, S-2 and S-3: `eruption:winter_angle_deg` (deg, its definition as codes, named with
+  its second molar - held to dental-ct's numbers on its fixtures and its sign to its own classes by a repository
+  test); a third molar listed without a depth said with what that means, one listed without its angle said
+  (`no_entry`), one not listed said - angle, class and depth - with the tooth's own reasons for a missing distance to
+  its plane, an entry that is no entry refused. The contract's `lens` column names S-1…S-5 on the rows they read.
+- **The lens** (`lenses/surgery.yaml`): S-1 the inventory of teeth as O-16; S-2 dental-ct's crown tip of every tooth
+  against its plane (Д-260), its depth below the plane and status, dental-seg's eruption; S-3 the third molar's angle, Winter class and Pell and Gregory depth against its
+  second molar, the third molars dental-ct says absent (and `not_in_v1` the class against the ramus); S-4 each root's
+  distance to the canal or the sinus of its side with its relation, as lens 4 reads them (and `not_in_v1` the canal's
+  uncertainty band, in I-1 and I-2 too: Д-262); S-5 the roots counted, each
+  tooth's root length and the roots' proximity per pair of neighbours (and `not_in_v1` a root's shape); S-6
+  `not_in_v1` (pathology around a tooth, an extraction's difficulty). S-2…S-5 say the teeth of a jaw dental-ct left
+  without numbers. Every CBCT and scan source waits for its study's declarations and says the jaws it does not cover;
+  every value holds as in every lens - by a number dental-ct withholds or marks (a third molar's values by its second
+  molar's), with a restoration held by number or label, with a borrowed plane but what dental-ct takes from its
+  segmentation alone or measures in a jaw's own plane alone (a third molar's angle, class and depth: their absence
+  with a borrowed plane stands, said so - Д-261). The brief's words beside the canal (brief 5.7) are in S-4's own
+  words - and in lens 4's I-1 and I-2, which show distances to it too: a test holds them on every question that reads
+  one or what rests on one -, and each draft list item shows its question's words beside its code (Д-262). Its draft list: an enabled
+  verdict as section 3 lets it (a tooth's status while it holds, a relation or a proximity as dental-ct flags it, a
+  class and a depth never by themselves) - today «немає затверджених правил». Its layers: the teeth, the bone and the
+  sinuses.
+- **The self-check** (Д-259): the canal's words missing on lens 4's I-1 and I-2; dental-ct's third molar angle unread;
+  O-11's third molar listed without a depth said with no code, one not listed and an entry that was no entry not said;
+  S-6's words naming a lesion (held to be the only place one is named); 18 breakage entries of lenses 1-6 whose text
+  moved, brought to the code.
+- **The independent review** (R7-01…R7-09: 0 critical, 1 major, 4 minor, 4 nits; Д-260…Д-263): S-2 silent on every
+  tooth the eruption table does not list - no deeper than two pending parameters, or no plane (every tooth's crown tip
+  against its plane read now); a borrowed plane planted beside an angle dental-ct never writes with one, and its absence
+  counted as waiting (said and standing now: dental-ct measures the three in a jaw's own plane alone), other states
+  planted as its code cannot write them (planted again, in states it cannot write either: read on its own analyses
+  since the re-check, Д-264); the canal's uncertainty band not said and a
+  draft item without its question's words (said; shown); the listing rule misstated, the depth's code on any tooth, the
+  angle's projection unsaid, two entries misnamed, records and words. Each fix of the code held by a test and a breakage
+  entry.
+- **The re-check** (RC7: R7's fixes but R7-03's, partly; RC7-01…RC7-05; Д-264…Д-267): the review's tests planted states
+  no run of dental-ct writes (each now read on an analysis dental-ct makes itself of a variant of its phantom, made
+  anew and held to its state by the repository's test); a root's distance it measures from the whole tooth, where it
+  has no crest, unsaid (said beside it; request ЗК-41); a jaw whose plane it borrows - no transverse table - said
+  without why and held as waiting (said, standing); the records, an entry's name and the repository's test of the
+  angle's sign (now from dental-ct's own classes). Each fix of the code held by a test and a breakage entry. Lens 7's
+  breakage entries against 172c1db: those of the lens, of its self-check, of its review and of its re-check - and the
+  earlier entries brought to new texts.
+- **The third check** (RC7C: the re-check's five fixed, R7-03's residue among them; RC7C-01…RC7C-06: 0 critical, 2
+  major, 4 minor; Д-268…Д-271): Д-264's facts reached the earlier lenses' tests - lens 5's and lens 6's borrowed-plane
+  and no-plane tests still planted states no run of dental-ct writes, one asserting a borrowing jaw's absences (each now
+  on dental-ct's own analyses - `dental-ct/borrowed` made anew with the pulp labelled and 26 missing -, two keeping a
+  planted flag, said so: a crown in a borrowing jaw, which its dentition check blocks as a germ, and a planner file of
+  one); the airway's level measured against the lower jaw's plane where the upper jaw has none, shown from any mandible
+  state with its plane unsaid (lens 1's O-13: the plane named, the level against the lower jaw's held outside habitual
+  occlusion; request ЗК-41 (c)); tests that did not tell one tooth or one jaw from another (per tooth and per jaw now);
+  a jaw with no plane at all said without why (the reasons its teeth carry); the other lenses' specifications and the
+  records. Each fix of the code held by a test and a breakage entry. Lens 7's breakage entries against 172c1db - those
+  of the lens, its self-check, its review, its re-check and its third check, and the earlier entries brought to new
+  texts - each tried one by one before the commits; their counts and results in the state file.

@@ -27,7 +27,7 @@ import yaml
 
 from .. import findings, registration
 
-LENS_IDS = ("orthodontics", "aligners", "brackets", "implants", "prosthodontics", "endodontics")
+LENS_IDS = ("orthodontics", "aligners", "brackets", "implants", "prosthodontics", "endodontics", "surgery")
 # why a question (or a part of it) has no finding: a closed list (Д-142)
 # (`data_missing`: no study of the modality; `no_result`: a study of it holds no result of the kind - its module has not
 # run on it, waits to run again after a change of what it ran from, or its step stopped: the case document does not
@@ -225,9 +225,20 @@ BORROWED_FRAME = re.compile(r"limited\.[^=]+=dependency:frame_(upper|lower)")
 # borrowed plane - set by where the mandible was - a darker zone may be given at a tooth a plane at the jaw's own level
 # would keep out, and the platform cannot tell which (lens 6, Д-236, Д-242). With no plane at all the filter is not
 # applied - every tooth looked at -, which the finding says (`below_plane_skip_mm=not_applied`): nothing of it rests
-# on the mandible, so it stands (Д-249)
+# on the mandible, so it stands (Д-249). A third molar's angle, Winter class and Pell and Gregory depth rest on its
+# jaw's plane, but on its own alone: its eruption_status takes the jaws' own planes (`build_frames`), never frame_for's
+# borrowed one - with a borrowed plane it writes none of them, and their absence, said so (`measured_in=its_jaws_own_
+# plane_alone`), rests on no mandible: it stands (lens 7, R7-02). So does the transverse table, measured in each jaw's
+# own plane alone (its structures.py transverse: `frames`, never a borrowed one): a jaw that borrows its plane gets
+# none, said so (RC7-03)
 FRAME_FREE = ("inventory:*", "restoration", "restoration:*", "tooth:n_roots", "tooth:axis", "tooth:crown_tip",
-              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*")
+              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*",
+              "eruption:winter_angle_deg", "eruption:verdict:winter", "eruption:verdict:pell_gregory_depth",
+              "transverse", "transverse:*")
+# a value of dental-ct's that is no part of the mandible measured against the lower jaw's own plane - its airway's
+# narrowest level where the upper jaw has no plane of its own -, or against a plane its file does not name, rests on
+# where the mandible was in that CBCT (H15): held outside habitual occlusion as any occlusal value (RC7C-02)
+ON_THE_MANDIBLE = {findings.CT_AIRWAY_PLANE["lower"], findings.CT_AIRWAY_PLANE_UNNAMED}
 # dental-ct's segments (its qa.dentition.segment_of; registration.segment_of) and their quadrants; a jaw's quadrants
 SEGMENT_QUADRANT = {"upper_right": 1, "upper_left": 2, "lower_left": 3, "lower_right": 4}
 JAW_QUADRANTS = {"upper": {1, 2}, "lower": {3, 4}}
@@ -236,7 +247,7 @@ JAW_QUADRANTS = {"upper": {1, 2}, "lower": {3, 4}}
 def _named_teeth(f: dict) -> tuple:
     """The tooth numbers a finding is shown by or rests on: its own (a tooth, a pair of teeth), the teeth a jaw's or
     the jaws' value of dental-ct is measured between (`molar=<n>`: its transverse table's first molars) and the tooth a
-    third molar's class and depth are measured against (`measured_against=<n>`, its second molar), and the teeth a
+    third molar's class, depth and angle are measured against (`measured_against=<n>`, its second molar), and the teeth a
     restoration sits on, names its abutments or touches (`on_tooth=`, `abutment=`, `touches_tooth=`: lens 5, Д-223) - a
     value resting on a tooth whose number dental-ct withholds or limits is held back with it (R5C-14, RC5C-07; Д-201)."""
     rests = tuple(int(c.split("=", 1)[1]) for c in f["source_status"]
@@ -663,11 +674,12 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
                                                                   for p in FRAME_FREE) else set()))
                             for f in fs if r["module"] == "dental-ct"}
                 occlusal = [f for f in fs if any(fnmatch.fnmatchcase(f["quantity"], p) for p in src.get("occlusal", ()))
-                            or borrowed.get(f["finding_id"])]
+                            or borrowed.get(f["finding_id"]) or set(f["source_status"]) & ON_THE_MANDIBLE]
                 if occlusal and study["mandible_state"] != HABITUAL:
                     jaws = sorted({j for f in occlusal for j in borrowed.get(f["finding_id"], [])})
+                    planes = sorted({c for f in occlusal for c in f["source_status"] if c in ON_THE_MANDIBLE})
                     reasons.append(_reason("mandible_state_not_habitual", f"mandible_state={study['mandible_state']}",
-                                           *(f"frame_borrowed={j}" for j in jaws), study=k, held=occlusal))
+                                           *(f"frame_borrowed={j}" for j in jaws), *planes, study=k, held=occlusal))
                     fs = [f for f in fs if f not in occlusal]
                 given = [f for f in fs if f["value"] is not None]
                 seen += [f["finding_id"] for f in given]

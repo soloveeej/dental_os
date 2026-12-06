@@ -19,12 +19,16 @@ questions:
       - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["implant_site:state", "implant_site:mesiodistal_space_mm", "implant_site:bone_height_mm", "implant_site:crest_to_canal_mm", "implant_site:crest_to_sinus_floor_mm", "implant_site:ridge_width_mm", "implant_site:ridge_width_mm:*", "implant_site:verdict:*", "implant_site", "inventory:unnumbered_teeth_left"], needs_declarations: true}
       # bone density: a CBCT gives no Hounsfield units (brief 6: «Чого лінза не оцінює, вона називає прямо»)
       - {not_in_v1: bone_density_hounsfield_units}
+      # the canal's uncertainty band (brief 5.7): dental-ct gives none (lens 7, R7-04)
+      - {not_in_v1: canal_uncertainty_band_not_given}
   - id: I-2
     term: lens_q_neighbouring_roots
     sources:
       - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["tooth:angulation_deg", "tooth:inclination_deg", "tooth:tilt_from_plane_normal_deg", "root_to_sinus:*", "root_to_sinus:verdict:*", "root_to_canal:*", "root_to_canal:verdict:*", "root_to_sinus", "root_to_canal", "sinus_canal", "inventory:unnumbered_teeth_left"], needs_declarations: true}
       # which teeth a site lies between: dental-ct does not name them (request ЗК-32) - the clinician reads them by number
       - {not_in_v1: implant_site_neighbours_not_named}
+      # the canal's uncertainty band (brief 5.7): dental-ct gives none (lens 7, R7-04)
+      - {not_in_v1: canal_uncertainty_band_not_given}
   - id: I-3
     term: lens_q_space_antagonists_mucosa
     sources:

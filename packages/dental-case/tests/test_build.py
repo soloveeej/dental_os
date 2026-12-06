@@ -56,10 +56,11 @@ def _earlier(doc: dict, schema: str, version: str) -> dict:
     """A stored version as an earlier schema wrote it: without the fields that came after it."""
     old = json.loads(json.dumps(doc))
     old.update(schema=schema, schema_version=version)
-    if schema not in ("dental-case/0.8", "dental-case/0.9", "dental-case/0.10", "dental-case/0.11", "dental-case/0.12"):
+    if schema not in ("dental-case/0.8", "dental-case/0.9", "dental-case/0.10", "dental-case/0.11", "dental-case/0.12",
+                      "dental-case/0.13"):
         old.pop("findings", None)                       # 0.8.0 (Д-141)
     if schema not in ("dental-case/0.7", "dental-case/0.8", "dental-case/0.9", "dental-case/0.10", "dental-case/0.11",
-                      "dental-case/0.12"):
+                      "dental-case/0.12", "dental-case/0.13"):
         old.pop("face_registrations", None)             # 0.7.0 (Д-95)
     for r in old["module_results"]:
         if schema in ("dental-case/0.4", "dental-case/0.5"):
@@ -76,7 +77,7 @@ def _earlier(doc: dict, schema: str, version: str) -> dict:
                                              ("dental-case/0.6", "0.6.0"), ("dental-case/0.7", "0.7.0"),
                                              ("dental-case/0.8", "0.8.0"), ("dental-case/0.9", "0.9.0"),
                                              ("dental-case/0.10", "0.10.0"), ("dental-case/0.11", "0.11.0"),
-                                             ("dental-case/0.12", "0.12.0")])
+                                             ("dental-case/0.12", "0.12.0"), ("dental-case/0.13", "0.13.0")])
 def test_a_stored_version_of_an_earlier_schema_is_kept_as_it_is_and_named(tmp_path, schema, version):
     """Д-59, Д-64: a case made with an earlier code is made again with this one; its last version stays, unread but
     for its case and version number, under versions/, and the new version names it."""
@@ -87,7 +88,7 @@ def test_a_stored_version_of_an_earlier_schema_is_kept_as_it_is_and_named(tmp_pa
     second = build.write(tmp_path, build.build(m, tmp_path))
     digest = case.case_sha256(old)
     assert second["case_version"] == old["case_version"] + 1 and second["previous_version_sha256"] == digest
-    assert second["schema"] == "dental-case/0.13" and second["schema_version"] == "0.13.0"
+    assert second["schema"] == "dental-case/0.14" and second["schema_version"] == "0.14.0"
     kept = tmp_path / "versions" / f"{digest}.json"
     assert hashlib.sha256(kept.read_bytes()).hexdigest() == digest and json.loads(kept.read_text()) == old
     assert case.load(tmp_path / "case.json")["case_version"] == second["case_version"]
@@ -97,7 +98,7 @@ def test_a_stored_version_this_code_cannot_read_is_refused_never_overwritten(tmp
     first = _make(tmp_path)
     m = json.loads((tmp_path / "manifest.json").read_text())
     unknown = dict(first, schema="dental-case/0.3")                        # an older schema than the kept ones
-    broken = _earlier(first, "dental-case/0.13", "0.13.0")                 # this schema, a field missing
+    broken = _earlier(first, "dental-case/0.14", "0.14.0")                 # this schema, a field missing
     nameless = dict(_earlier(first, "dental-case/0.5", "0.5.0"), case_version=None)
     for bad in (unknown, broken, nameless):
         (tmp_path / "case.json").write_bytes(case.canonical_bytes(bad))

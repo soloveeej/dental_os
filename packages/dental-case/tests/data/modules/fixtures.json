@@ -114,6 +114,27 @@
    "variant": "pulp labelled (label schema v2), mode clinical"
   },
   {
+   "module": "dental-ct",
+   "file": "dental-ct/third_molars/analysis.json",
+   "sha256": "fb0678ee9467fb70ab966a796ee7ba20213dd6af29b8f0b7178fd49708330426",
+   "how": "dentalct analyze --mode research on the phantom with third molars apart from their second molars, with its record",
+   "variant": "third molars apart from their second molars: 38 erupted without 37, 28 without 27"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/borrowed/analysis.json",
+   "sha256": "654311e79f0cc07d8089b50d52c5d1bfe5e9da284dfb11036e6b2f830ee12e41",
+   "how": "dentalct analyze --mode research on the phantom with the lower jaw with 37 and 38 alone, 26 missing, the pulp labelled, with its record",
+   "variant": "the lower jaw with 37 and 38 alone, 26 missing, the pulp labelled: the lower jaw's plane borrowed from the upper jaw's"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/no_plane/analysis.json",
+   "sha256": "b73c97eea94fcd3fae8e1108af4cc2925b1068616c970e649d9ff68d86d8da6d",
+   "how": "dentalct confirm-orientation --age 29Y (a synthetic doctor); dentalct analyze --mode research on the phantom with 17, 27, 37, 38 alone, with its record",
+   "variant": "17, 27, 37, 38 alone: no plane at all; the orientation confirmed and the age given by a doctor"
+  },
+  {
    "module": "dental-photo",
    "file": "dental-photo/intraoral_only.json",
    "sha256": "901366db945d02cc333ee8f1bede0eb8d326bf6ed180c02b4752b4cf16a176e1",

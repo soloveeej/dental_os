@@ -1,0 +1,2459 @@
+{
+  "schema_version": "ct_analysis.v0.2",
+  "study_id": "phantom:noplane_cbct",
+  "patient_pseudo_id": null,
+  "case_id": "phantom-noplane_cbct",
+  "study_kind": "phantom",
+  "validation": {
+    "state": "not_validated",
+    "for_clinical_decisions": false,
+    "validated_on_sirona": false,
+    "uncertainty_intervals": false,
+    "volume_review_recorded": false
+  },
+  "research_use_only": "Research use only",
+  "mode": "research",
+  "grid": {
+    "size_xyz": [
+      240,
+      220,
+      192
+    ],
+    "spacing_mm": [
+      0.5,
+      0.5,
+      0.5
+    ]
+  },
+  "resolution": {
+    "limit_mm": 1.0,
+    "basis": "voxels",
+    "voxel_mm": 0.5,
+    "native_voxel_mm": 0.5,
+    "native_voxel_known": true,
+    "reasons": [
+      "below_resolution",
+      "param_pending:resolution_limit_mm"
+    ]
+  },
+  "frames": {
+    "upper": null,
+    "lower": null,
+    "inter_plane_angle_deg": null
+  },
+  "teeth": {
+    "17": {
+      "fdi": 17,
+      "name": "17 — другий моляр, верхній правий",
+      "volume_mm3": 634.4,
+      "n_roots": 3,
+      "length_mm": 18.14,
+      "axis": [
+        0.1307,
+        0.0465,
+        -0.9903
+      ],
+      "apex": [
+        -30.83,
+        12.83,
+        17.92
+      ],
+      "apices": [
+        [
+          -31.5,
+          10.5,
+          17.75
+        ],
+        [
+          -33.0,
+          14.0,
+          17.75
+        ],
+        [
+          -28.0,
+          14.0,
+          18.25
+        ]
+      ],
+      "crown_tip": [
+        -27.85,
+        13.87,
+        0.67
+      ],
+      "crown_center": [
+        -28.88,
+        13.53,
+        3.11
+      ],
+      "flags": [
+        "no reference plane for this jaw"
+      ],
+      "angulation_deg": null,
+      "not_assessed": {
+        "angulation_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "inclination_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "tilt_from_plane_normal_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "arc_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "tip_to_occlusal_plane_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone_margin_height_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "cej": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crest": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "center_of_resistance": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "root_length_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crown_length_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crown_root_ratio": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "cej_to_crest_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone_support_pct": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone": [
+          "dependency:occlusal_plane"
+        ]
+      },
+      "inclination_deg": null,
+      "tilt_from_plane_normal_deg": null,
+      "arc_mm": null,
+      "tip_to_occlusal_plane_mm": null,
+      "bone_margin_height_mm": null,
+      "cej": null,
+      "crest": null,
+      "center_of_resistance": null,
+      "root_length_mm": null,
+      "crown_length_mm": null,
+      "crown_root_ratio": null,
+      "cej_to_crest_mm": null,
+      "bone_support_pct": null,
+      "bone": null
+    },
+    "27": {
+      "fdi": 27,
+      "name": "27 — другий моляр, верхній лівий",
+      "volume_mm3": 634.4,
+      "n_roots": 3,
+      "length_mm": 18.14,
+      "axis": [
+        -0.1307,
+        0.0465,
+        -0.9903
+      ],
+      "apex": [
+        30.83,
+        12.83,
+        17.92
+      ],
+      "apices": [
+        [
+          31.5,
+          10.5,
+          17.75
+        ],
+        [
+          33.0,
+          14.0,
+          17.75
+        ],
+        [
+          28.0,
+          14.0,
+          18.25
+        ]
+      ],
+      "crown_tip": [
+        27.85,
+        13.87,
+        0.67
+      ],
+      "crown_center": [
+        28.88,
+        13.53,
+        3.11
+      ],
+      "flags": [
+        "no reference plane for this jaw"
+      ],
+      "angulation_deg": null,
+      "not_assessed": {
+        "angulation_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "inclination_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "tilt_from_plane_normal_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "arc_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "tip_to_occlusal_plane_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone_margin_height_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "cej": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crest": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "center_of_resistance": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "root_length_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crown_length_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crown_root_ratio": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "cej_to_crest_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone_support_pct": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone": [
+          "dependency:occlusal_plane"
+        ]
+      },
+      "inclination_deg": null,
+      "tilt_from_plane_normal_deg": null,
+      "arc_mm": null,
+      "tip_to_occlusal_plane_mm": null,
+      "bone_margin_height_mm": null,
+      "cej": null,
+      "crest": null,
+      "center_of_resistance": null,
+      "root_length_mm": null,
+      "crown_length_mm": null,
+      "crown_root_ratio": null,
+      "cej_to_crest_mm": null,
+      "bone_support_pct": null,
+      "bone": null
+    },
+    "37": {
+      "fdi": 37,
+      "name": "37 — другий моляр, нижній лівий",
+      "volume_mm3": 820.8,
+      "n_roots": 2,
+      "length_mm": 19.59,
+      "axis": [
+        -0.1851,
+        0.0312,
+        0.9822
+      ],
+      "apex": [
+        29.75,
+        15.25,
+        -19.25
+      ],
+      "apices": [
+        [
+          28.83,
+          13.0,
+          -19.33
+        ],
+        [
+          30.67,
+          17.5,
+          -19.17
+        ]
+      ],
+      "crown_tip": [
+        26.23,
+        15.9,
+        -0.6
+      ],
+      "crown_center": [
+        26.75,
+        15.76,
+        -3.33
+      ],
+      "flags": [
+        "no reference plane for this jaw"
+      ],
+      "angulation_deg": null,
+      "not_assessed": {
+        "angulation_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "inclination_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "tilt_from_plane_normal_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "arc_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "tip_to_occlusal_plane_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone_margin_height_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "cej": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crest": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "center_of_resistance": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "root_length_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crown_length_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crown_root_ratio": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "cej_to_crest_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone_support_pct": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone": [
+          "dependency:occlusal_plane"
+        ]
+      },
+      "inclination_deg": null,
+      "tilt_from_plane_normal_deg": null,
+      "arc_mm": null,
+      "tip_to_occlusal_plane_mm": null,
+      "bone_margin_height_mm": null,
+      "cej": null,
+      "crest": null,
+      "center_of_resistance": null,
+      "root_length_mm": null,
+      "crown_length_mm": null,
+      "crown_root_ratio": null,
+      "cej_to_crest_mm": null,
+      "bone_support_pct": null,
+      "bone": null
+    },
+    "38": {
+      "fdi": 38,
+      "name": "38 — третій моляр, нижній лівий",
+      "volume_mm3": 673.2,
+      "n_roots": 2,
+      "length_mm": 17.2,
+      "axis": [
+        -0.2112,
+        -0.6763,
+        0.7057
+      ],
+      "apex": [
+        33.25,
+        33.33,
+        -21.33
+      ],
+      "apices": [
+        [
+          32.67,
+          31.67,
+          -23.0
+        ],
+        [
+          33.83,
+          35.0,
+          -19.67
+        ]
+      ],
+      "crown_tip": [
+        29.8,
+        22.06,
+        -9.7
+      ],
+      "crown_center": [
+        30.26,
+        23.76,
+        -11.35
+      ],
+      "flags": [
+        "no reference plane for this jaw"
+      ],
+      "angulation_deg": null,
+      "not_assessed": {
+        "angulation_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "inclination_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "tilt_from_plane_normal_deg": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "arc_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "tip_to_occlusal_plane_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone_margin_height_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "cej": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crest": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "center_of_resistance": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "root_length_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crown_length_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "crown_root_ratio": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "cej_to_crest_mm": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone_support_pct": [
+          "dependency:occlusal_plane",
+          "param_pending:min_teeth_plane"
+        ],
+        "bone": [
+          "dependency:occlusal_plane"
+        ]
+      },
+      "inclination_deg": null,
+      "tilt_from_plane_normal_deg": null,
+      "arc_mm": null,
+      "tip_to_occlusal_plane_mm": null,
+      "bone_margin_height_mm": null,
+      "cej": null,
+      "crest": null,
+      "center_of_resistance": null,
+      "root_length_mm": null,
+      "crown_length_mm": null,
+      "crown_root_ratio": null,
+      "cej_to_crest_mm": null,
+      "bone_support_pct": null,
+      "bone": null
+    }
+  },
+  "pairs": {
+    "root_proximity": [
+      {
+        "pair": [
+          37,
+          38
+        ],
+        "at_height_above_apex_mm": 8.4,
+        "point": [
+          29.25,
+          19.25,
+          -13.5
+        ],
+        "min_root_distance_mm": null,
+        "not_assessed": {
+          "min_root_distance_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "suspicion": "possible_contact",
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      }
+    ],
+    "parallelism": [],
+    "interdental": []
+  },
+  "structures": {
+    "sinus_canal": {
+      "17": {
+        "structure": "sinus",
+        "closest_point": [
+          -28.0,
+          14.0,
+          18.5
+        ],
+        "min_root_distance_mm": 5.89,
+        "apex_distance_mm": 7.07,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "sinus_contact_mm",
+              "sinus_close_mm"
+            ],
+            "reasons": [
+              "param_pending:sinus_contact_mm",
+              "param_pending:sinus_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      },
+      "27": {
+        "structure": "sinus",
+        "closest_point": [
+          28.0,
+          14.0,
+          18.5
+        ],
+        "min_root_distance_mm": 5.89,
+        "apex_distance_mm": 7.07,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "sinus_contact_mm",
+              "sinus_close_mm"
+            ],
+            "reasons": [
+              "param_pending:sinus_contact_mm",
+              "param_pending:sinus_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      },
+      "37": {
+        "structure": "canal",
+        "closest_point": [
+          28.5,
+          13.0,
+          -19.5
+        ],
+        "min_root_distance_mm": 5.79,
+        "apex_distance_mm": 6.14,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "canal_contact_mm",
+              "canal_close_mm"
+            ],
+            "reasons": [
+              "param_pending:canal_contact_mm",
+              "param_pending:canal_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      },
+      "38": {
+        "structure": "canal",
+        "closest_point": [
+          32.75,
+          31.75,
+          -23.0
+        ],
+        "min_root_distance_mm": 2.0,
+        "apex_distance_mm": 3.79,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "canal_contact_mm",
+              "canal_close_mm"
+            ],
+            "reasons": [
+              "param_pending:canal_contact_mm",
+              "param_pending:canal_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      }
+    },
+    "eruption": {},
+    "implant_sites": [],
+    "tad_sites": [
+      {
+        "pair": [
+          37,
+          38
+        ],
+        "inter_radicular_mm": {
+          "2": null,
+          "4": null,
+          "6": null,
+          "8": null
+        },
+        "not_assessed": {
+          "inter_radicular_mm.2": [
+            "dependency:contact_to_crest_mm"
+          ],
+          "inter_radicular_mm.4": [
+            "dependency:contact_to_crest_mm"
+          ],
+          "inter_radicular_mm.6": [
+            "dependency:contact_to_crest_mm"
+          ],
+          "inter_radicular_mm.8": [
+            "dependency:contact_to_crest_mm"
+          ],
+          "suitability": [
+            "dependency:contact_to_crest_mm"
+          ]
+        },
+        "verdicts": {
+          "suitability": {
+            "status": "disabled",
+            "params": [
+              "tad_min_space_mm",
+              "tad_borderline_mm",
+              "tad_suitability_levels_mm"
+            ],
+            "reasons": [
+              "param_pending:tad_min_space_mm",
+              "param_pending:tad_borderline_mm",
+              "param_pending:tad_suitability_levels_mm"
+            ]
+          }
+        },
+        "suitability": null
+      }
+    ],
+    "transverse": {},
+    "airway": {
+      "method": {
+        "kind": "segmentation_class",
+        "grey_threshold": null
+      },
+      "volume_cm3": 23.2,
+      "min_area_mm2": 86.0,
+      "min_area_point": [
+        0.0,
+        50.0,
+        -15.0
+      ],
+      "length_mm": 88.0,
+      "trim_fraction": 0.05,
+      "complete_in_fov": true,
+      "verdicts": {
+        "small_mcsa": {
+          "status": "disabled",
+          "params": [
+            "airway_mcsa_flag_mm2"
+          ],
+          "reasons": [
+            "param_pending:airway_mcsa_flag_mm2"
+          ]
+        }
+      },
+      "small_mcsa": null
+    }
+  },
+  "restorations": {
+    "crowns": [],
+    "bridges": [],
+    "implants": []
+  },
+  "inventory": {
+    "present": [
+      17,
+      27,
+      37,
+      38
+    ],
+    "n_present": 4,
+    "missing": [],
+    "third_molars_absent": [],
+    "jaws_in_view": {
+      "upper": true,
+      "lower": true
+    },
+    "unnumbered_teeth_left": [],
+    "not_assessed": {
+      "missing_upper": [
+        "dependency:teeth_upper"
+      ],
+      "missing_lower": [
+        "dependency:teeth_lower"
+      ]
+    }
+  },
+  "label_schema": "v1",
+  "options": {
+    "bone_profile": true
+  },
+  "review": {
+    "status": "auto_unreviewed"
+  },
+  "qa": {
+    "status": "not_run",
+    "dentition": {
+      "type": "permanent",
+      "blocked": false,
+      "basis": [
+        "adult",
+        "no_plane"
+      ],
+      "age": {
+        "value": "029Y",
+        "source": "doctor",
+        "status": "known"
+      },
+      "signs": {
+        "objects": 4,
+        "all_primary_classes": false,
+        "primary_classes": [],
+        "germs": [],
+        "germ_objects": 0,
+        "extra_objects": [],
+        "objects_per_segment": {
+          "lower_left": 2,
+          "upper_left": 1,
+          "upper_right": 1
+        },
+        "jaws_without_plane": [
+          "lower",
+          "upper"
+        ],
+        "borrowed_plane": [
+          "lower",
+          "upper"
+        ],
+        "unnumbered_teeth": false,
+        "unnumbered_objects": {}
+      },
+      "signs_not_checked": [
+        "germs"
+      ],
+      "method": "age at the study and signs in the label map (start values; validation V-03 not done)"
+    },
+    "orientation": {
+      "anatomy": {
+        "lr": true,
+        "si": true,
+        "ap": null
+      },
+      "lr": {
+        "source": "header",
+        "trusted_because": "synthetic phantom, laid out by construction (its record)"
+      },
+      "problems": [
+        "anatomy_not_enough:ap"
+      ],
+      "status": "confirmed",
+      "confirmed_by": {
+        "role": "doctor",
+        "event": "a45d00b8eceb4d849068e72f3cf1d310"
+      },
+      "overrides": [
+        "anatomy_not_enough:ap"
+      ]
+    },
+    "checks_not_run": [
+      "integrity",
+      "modality",
+      "device",
+      "voxel",
+      "coverage",
+      "metal",
+      "image_quality",
+      "out_of_distribution"
+    ]
+  },
+  "flags": [
+    {
+      "code": "root_possible_contact",
+      "severity": "attention",
+      "text": "37/38: відстань між коренями не визначено (нижче межі роздільності) — можливий контакт; перевірити на зрізах",
+      "fdi": 37,
+      "data": {
+        "pair": [
+          37,
+          38
+        ]
+      }
+    }
+  ],
+  "provenance": {
+    "software": {
+      "name": "dental-ct",
+      "version": "0.2.0.dev11"
+    },
+    "mode": "research",
+    "research_use_only": true,
+    "labels_source": "file",
+    "inputs": {
+      "image_sha256": "86ae657d840ad539cc9ce7c300c872b00129be6ed63ac6f2995ed427de915155",
+      "labels_sha256": "430e5ee6df496b0bf11f6cf1fd41b625739b97d46ca8de47058a28be92dcb9d6",
+      "image_file_sha256": "6d7746688030aabb409ad242151882322fe2ca8e95e1f6fffb4d437bf2a74c6a",
+      "labels_file_sha256": "b7d4b3083de3bc5b0a4fbbba4ff42c0e8a4fcd8396f7ed70b99538ae92a6b7a7",
+      "labels_renumbered_from_scan": false
+    },
+    "model": null,
+    "configs": {
+      "thresholds.yaml": "770812425761b27b42d45ebf5e34cb371ec2e755f451194bc74f6a274be81d2d",
+      "reasons.yaml": "f4793c67bd5a3ebcfbc4c0ef95bbf59abc517c71fa8eb74e9751a5a0787c4f27",
+      "devices": "00db9bd93690e5ded88a146682d8a58f9642de065035b207b38d51b4ab516c93"
+    },
+    "parameters": {
+      "age_device_rule_min_birthday_studies": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 10,
+        "start_value": 10,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "age_device_rule_min_children": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 36,
+        "start_value": 36,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "age_plausible_max_years": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 100,
+        "start_value": 100,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "airway_mcsa_flag_mm2": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 80.0,
+        "start_value": 80.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "airway_trim_fraction": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.05,
+        "start_value": 0.05,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "apical_bone_level_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "above_apex_mm": 1.5,
+          "min_crest_height_mm": 2.0
+        },
+        "start_value": {
+          "above_apex_mm": 1.5,
+          "min_crest_height_mm": 2.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "arch_curve_sampling": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "min_half_span_mm": 60.0,
+          "span_factor": 1.5,
+          "samples": 6001
+        },
+        "start_value": {
+          "min_half_span_mm": 60.0,
+          "span_factor": 1.5,
+          "samples": 6001
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "axis_definition": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "coronal_fraction": 0.3,
+          "apical_root_fraction": 0.4,
+          "root_piece_min_mm3": 2.0,
+          "root_piece_min_voxels": 3,
+          "apex_cap_mm": 0.5,
+          "tip_cap_mm": 0.5,
+          "upright_cos": 0.5,
+          "bulk_percentiles": [
+            15,
+            85
+          ]
+        },
+        "start_value": {
+          "coronal_fraction": 0.3,
+          "apical_root_fraction": 0.4,
+          "root_piece_min_mm3": 2.0,
+          "root_piece_min_voxels": 3,
+          "apex_cap_mm": 0.5,
+          "tip_cap_mm": 0.5,
+          "upright_cos": 0.5,
+          "bulk_percentiles": [
+            15,
+            85
+          ]
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "below_plane_skip_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "black_triangle_high_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 7.0,
+        "start_value": 7.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "black_triangle_risk_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 5.0,
+        "start_value": 5.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_cross_section": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "slab_half_mm": 0.3,
+          "grid_mm": 0.3,
+          "min_points": 3
+        },
+        "start_value": {
+          "slab_half_mm": 0.3,
+          "grid_mm": 0.3,
+          "min_points": 3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          3.0,
+          6.0,
+          9.0
+        ],
+        "start_value": [
+          3.0,
+          6.0,
+          9.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_loss_flag_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_margin_min_run_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_profile": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "min_level_above_apex_mm": 0.5,
+          "step_mm": 0.5,
+          "start_below_cej_mm": 0.5,
+          "end_above_apex_mm": 1.0,
+          "min_known_samples": 3
+        },
+        "start_value": {
+          "min_level_above_apex_mm": 0.5,
+          "step_mm": 0.5,
+          "start_below_cej_mm": 0.5,
+          "end_above_apex_mm": 1.0,
+          "min_known_samples": 3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_rays": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "step_mm": 0.05,
+          "length_mm": 15.0
+        },
+        "start_value": {
+          "step_mm": 0.05,
+          "length_mm": 15.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "canal_close_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "canal_contact_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cej_enamel_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "high_grey": 250.0,
+          "high_noise_k": 6.0,
+          "medium_grey": 120.0,
+          "medium_noise_k": 3.0,
+          "edge_fraction": 0.5,
+          "crown_start_below_tip_mm": 1.0,
+          "crown_span_fraction": 0.6,
+          "root_window_fraction": [
+            0.3,
+            0.55
+          ],
+          "min_bins": 8,
+          "run_bins": 3,
+          "min_window_bins": 2
+        },
+        "start_value": {
+          "high_grey": 250.0,
+          "high_noise_k": 6.0,
+          "medium_grey": 120.0,
+          "medium_noise_k": 3.0,
+          "edge_fraction": 0.5,
+          "crown_start_below_tip_mm": 1.0,
+          "crown_span_fraction": 0.6,
+          "root_window_fraction": [
+            0.3,
+            0.55
+          ],
+          "min_bins": 8,
+          "run_bins": 3,
+          "min_window_bins": 2
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "column_reach_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cres_root_fraction_multi_root": {
+        "kind": "model",
+        "status": "pending",
+        "value": 0.25,
+        "start_value": 0.25,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cres_root_fraction_single_root": {
+        "kind": "model",
+        "status": "pending",
+        "value": 0.35,
+        "start_value": 0.35,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crest_contact_tolerance_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.65,
+        "start_value": 0.65,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crest_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "contact_fraction": 0.5,
+          "min_run_mm": 1.0,
+          "run_agreement": 0.75,
+          "run_known_share": 0.5
+        },
+        "start_value": {
+          "contact_fraction": 0.5,
+          "min_run_mm": 1.0,
+          "run_agreement": 0.75,
+          "run_known_share": 0.5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crown_root_split_fraction": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.6,
+        "start_value": 0.6,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dehiscence_below_crest_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.5,
+        "start_value": 1.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dehiscence_cej_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_adult_age_years": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 18,
+        "start_value": 18,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_germ_depth_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_object_min_mm3": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 20.0,
+        "start_value": 20.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dicom_volume_series": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "min_slices_or_frames": 20
+        },
+        "start_value": {
+          "min_slices_or_frames": 20
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "envelope_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "evaluation_metrics": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "nsd_tolerance_mm": 0.5,
+          "tooth_min_mm3": 30.0,
+          "detection_overlap_min": 0.5,
+          "identification_dice_min": 0.5,
+          "false_positive_overlap_max": 0.1
+        },
+        "start_value": {
+          "nsd_tolerance_mm": 0.5,
+          "tooth_min_mm3": 30.0,
+          "detection_overlap_min": 0.5,
+          "identification_dice_min": 0.5,
+          "false_positive_overlap_max": 0.1
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fallback_cej": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "above_crest_mm": 1.5,
+          "below_tip_min_mm": 1.0,
+          "cap_below_tip_mm": 0.5
+        },
+        "start_value": {
+          "above_crest_mm": 1.5,
+          "below_tip_min_mm": 1.0,
+          "cap_below_tip_mm": 0.5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fenestration_min_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.2,
+        "start_value": 2.2,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fenestration_suspect_min_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fov_padding": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "min_fraction": 0.02,
+          "corner_share": 0.9,
+          "slices_sampled": 16,
+          "corner_voxels": 3
+        },
+        "start_value": {
+          "min_fraction": 0.02,
+          "corner_share": 0.9,
+          "slices_sampled": 16,
+          "corner_voxels": 3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_crown_fit_flag_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_crown_margin_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_initial_inlier_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_meshes": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "smooth_sigma_vox": 0.6,
+          "taubin_iterations": 10,
+          "faces": 12000,
+          "crown_ring_voxels": 2
+        },
+        "start_value": {
+          "smooth_sigma_vox": 0.6,
+          "taubin_iterations": 10,
+          "faces": 12000,
+          "crown_ring_voxels": 2
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_moved_flag": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "moved_mm": 0.5,
+          "rotated_deg": 2.0
+        },
+        "start_value": {
+          "moved_mm": 0.5,
+          "rotated_deg": 2.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_numbering_vote": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "distance_mm": 0.6,
+          "min_fraction": 0.3
+        },
+        "start_value": {
+          "distance_mm": 0.6,
+          "min_fraction": 0.3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_registration": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "icp_coarse_mm": 3.0,
+          "icp_fine_mm": 1.0,
+          "keep_coarse": 0.85,
+          "keep_fine": 0.9,
+          "scan_points_jaw": 2500,
+          "scan_points_tooth": 3000,
+          "vote_points": 400,
+          "rank_tol_mm": 1.0,
+          "normal_cos_min": 0.3,
+          "min_dist_mm": 0.5,
+          "dist_pad_mm": 0.3,
+          "inlier_mm": 0.5,
+          "icp_iterations": 40,
+          "icp_min_pairs": 20,
+          "gate_median_factor": 4.0,
+          "crown_target_vertices_min": 50
+        },
+        "start_value": {
+          "icp_coarse_mm": 3.0,
+          "icp_fine_mm": 1.0,
+          "keep_coarse": 0.85,
+          "keep_fine": 0.9,
+          "scan_points_jaw": 2500,
+          "scan_points_tooth": 3000,
+          "vote_points": 400,
+          "rank_tol_mm": 1.0,
+          "normal_cos_min": 0.3,
+          "min_dist_mm": 0.5,
+          "dist_pad_mm": 0.3,
+          "inlier_mm": 0.5,
+          "icp_iterations": 40,
+          "icp_min_pairs": 20,
+          "gate_median_factor": 4.0,
+          "crown_target_vertices_min": 50
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_root_above_cej_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "grey_reference": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "soft_window": [
+            -500.0,
+            300.0
+          ],
+          "bone_percentile": 90,
+          "tooth_percentile": 95,
+          "core_erosion_voxels": 2
+        },
+        "start_value": {
+          "soft_window": [
+            -500.0,
+            300.0
+          ],
+          "bone_percentile": 90,
+          "tooth_percentile": 95,
+          "core_erosion_voxels": 2
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "impacted_depth_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_canal_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_min_space_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 4.5,
+        "start_value": 4.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_presence_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_sinus_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "intensity_landmarks": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "hist_bins": 256,
+          "hist_low_percentile": 0.1,
+          "hist_high_percentile": 99.9,
+          "hist_smooth_bins": 2.0,
+          "sample_max": 4000000,
+          "peak_prominence": 0.3,
+          "air_max_range_fraction": 0.4,
+          "air_min_share": 0.0005,
+          "soft_min_above_air_range_fraction": 0.15,
+          "soft_max_range_fraction": 0.75
+        },
+        "start_value": {
+          "hist_bins": 256,
+          "hist_low_percentile": 0.1,
+          "hist_high_percentile": 99.9,
+          "hist_smooth_bins": 2.0,
+          "sample_max": 4000000,
+          "peak_prominence": 0.3,
+          "air_max_range_fraction": 0.4,
+          "air_min_share": 0.0005,
+          "soft_min_above_air_range_fraction": 0.15,
+          "soft_max_range_fraction": 0.75
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "intensity_standardisation": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "reference_air_hu": -1000.0,
+          "reference_soft_hu": 0.0,
+          "already_hu_tolerance_hu": 150.0,
+          "min_air_soft_gap_hu": 50.0,
+          "fov_erosion_voxels": 2,
+          "unusual_scale_min": 0.2,
+          "unusual_scale_max": 5.0
+        },
+        "start_value": {
+          "reference_air_hu": -1000.0,
+          "reference_soft_hu": 0.0,
+          "already_hu_tolerance_hu": 150.0,
+          "min_air_soft_gap_hu": 50.0,
+          "fov_erosion_voxels": 2,
+          "unusual_scale_min": 0.2,
+          "unusual_scale_max": 5.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "interdental_crest_search": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "walk_mm": 15.0,
+          "walk_step_mm": 0.1,
+          "pair_pad_mm": 1.0
+        },
+        "start_value": {
+          "walk_mm": 15.0,
+          "walk_step_mm": 0.1,
+          "pair_pad_mm": 1.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "inventory_min_teeth_jaw": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 4,
+        "start_value": 4,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "mask_inside_fraction": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "min_teeth_plane": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 3,
+        "start_value": 3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "min_tooth_voxels": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 30,
+        "start_value": 30,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "numbering_checks": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "side_tol_mm": 2.5,
+          "order_tol_mm": 2.0,
+          "min_teeth": 3,
+          "min_teeth_side": 3
+        },
+        "start_value": {
+          "side_tol_mm": 2.5,
+          "order_tol_mm": 2.0,
+          "min_teeth": 3,
+          "min_teeth_side": 3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "numbering_order_scope": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "from_position": 4,
+          "to_position": 7
+        },
+        "start_value": {
+          "from_position": 4,
+          "to_position": 7
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "orientation_ap_teeth": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "front_positions": [
+            1,
+            2
+          ],
+          "back_positions": [
+            6,
+            7
+          ]
+        },
+        "start_value": {
+          "front_positions": [
+            1,
+            2
+          ],
+          "back_positions": [
+            6,
+            7
+          ]
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "orientation_centroid_points": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 20000,
+        "start_value": 20000,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "orientation_enamel_sampling": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "teeth_max": 10,
+          "tooth_min_voxels": 50,
+          "dense_percentile": 90
+        },
+        "start_value": {
+          "teeth_max": 10,
+          "tooth_min_voxels": 50,
+          "dense_percentile": 90
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "orientation_enamel_vote": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "share": 0.75,
+          "min_votes": 2
+        },
+        "start_value": {
+          "share": 0.75,
+          "min_votes": 2
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pdl_gap_max_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.8,
+        "start_value": 0.8,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pell_gregory_depth_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "periapical_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "inner_radius_mm": 2.0,
+          "shell_mm": [
+            3.5,
+            5.5
+          ],
+          "exclude_structures_within_mm": 1.0,
+          "min_bone_soft_grey": 150.0,
+          "min_relative_drop": 0.5,
+          "min_inner_voxels": 10,
+          "min_shell_voxels": 30
+        },
+        "start_value": {
+          "inner_radius_mm": 2.0,
+          "shell_mm": [
+            3.5,
+            5.5
+          ],
+          "exclude_structures_within_mm": 1.0,
+          "min_bone_soft_grey": 150.0,
+          "min_relative_drop": 0.5,
+          "min_inner_voxels": 10,
+          "min_shell_voxels": 30
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "plane_fit": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "trim_mm": 2.5,
+          "outlier_mm": 3.0,
+          "outlier_percentile": 75,
+          "min_teeth_arch": 4
+        },
+        "start_value": {
+          "trim_mm": 2.5,
+          "outlier_mm": 3.0,
+          "outlier_percentile": 75,
+          "min_teeth_arch": 4
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "plane_fit_refit": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "iterations": 5,
+          "keep_percentile": 60
+        },
+        "start_value": {
+          "iterations": 5,
+          "keep_percentile": 60
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "postprocess_arch_numbering": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "plane_trim_mm": 2.0,
+          "scale_min": 0.85,
+          "scale_max": 1.2,
+          "scale_steps": 15,
+          "position_sd_mm": 2.5,
+          "large_volume_ratio": 1.45,
+          "small_volume_ratio": 0.6,
+          "volume_cost": 2.0
+        },
+        "start_value": {
+          "plane_trim_mm": 2.0,
+          "scale_min": 0.85,
+          "scale_max": 1.2,
+          "scale_steps": 15,
+          "position_sd_mm": 2.5,
+          "large_volume_ratio": 1.45,
+          "small_volume_ratio": 0.6,
+          "volume_cost": 2.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "postprocess_canal_island_min_mm3": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "mandibular_canal": 4.0,
+          "incisive_canal": 2.0,
+          "nasopalatine_canal": 2.0,
+          "mental_foramen": 2.0,
+          "lingual_canal": 1.0
+        },
+        "start_value": {
+          "mandibular_canal": 4.0,
+          "incisive_canal": 2.0,
+          "nasopalatine_canal": 2.0,
+          "mental_foramen": 2.0,
+          "lingual_canal": 1.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "postprocess_island_min_mm3": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "jaw_bone": 300.0,
+          "sinus": 300.0,
+          "pharynx": 300.0,
+          "restoration": 8.0,
+          "other": 10.0
+        },
+        "start_value": {
+          "jaw_bone": 300.0,
+          "sinus": 300.0,
+          "pharynx": 300.0,
+          "restoration": 8.0,
+          "other": 10.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "postprocess_loose_pulp_max_mm3": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 3.0,
+        "start_value": 3.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "postprocess_sampling": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "midline_points": 20000,
+          "canal_side_points": 5000,
+          "arch_points": 4000,
+          "check_points": 3000
+        },
+        "start_value": {
+          "midline_points": 20000,
+          "canal_side_points": 5000,
+          "arch_points": 4000,
+          "check_points": 3000
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "postprocess_tooth_pieces_examined_max": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 60,
+        "start_value": 60,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "postprocess_tooth_split": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "core_mm": 1.4,
+          "min_core_mm3": 12.0,
+          "min_tooth_mm3": 60.0,
+          "merge_rounds_max": 200
+        },
+        "start_value": {
+          "core_mm": 1.4,
+          "min_core_mm3": 12.0,
+          "min_tooth_mm3": 60.0,
+          "merge_rounds_max": 200
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "prediction_crop": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "threshold_hu": -400.0,
+          "margin_mm": 4.0
+        },
+        "start_value": {
+          "threshold_hu": -400.0,
+          "margin_mm": 4.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "prediction_memory": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "free_memory_fraction": 0.4,
+          "unknown_memory_gb": 2.0
+        },
+        "start_value": {
+          "free_memory_fraction": 0.4,
+          "unknown_memory_gb": 2.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "prediction_slabs": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "context_patch_divisor": 4,
+          "min_core_patch_divisor": 2,
+          "patch_fallback_voxels": 128
+        },
+        "start_value": {
+          "context_patch_divisor": 4,
+          "min_core_patch_divisor": 2,
+          "patch_fallback_voxels": 128
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "prediction_tiles": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "step_fraction": 0.5
+        },
+        "start_value": {
+          "step_fraction": 0.5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pulp_min_mm3": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "resolution_limit_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "voxels": 2,
+          "device_phantom_mm": null,
+          "floor_mm": 0.6
+        },
+        "start_value": {
+          "voxels": 2,
+          "device_phantom_mm": null,
+          "floor_mm": 0.6
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "restoration_detection": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "ring_iterations": 2,
+          "core_erosion_voxels": 2,
+          "box_pad_mm": 1.0
+        },
+        "start_value": {
+          "ring_iterations": 2,
+          "core_erosion_voxels": 2,
+          "box_pad_mm": 1.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "restoration_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "min_mm3": 5.0,
+          "bridge_abutment_fraction": 0.25
+        },
+        "start_value": {
+          "min_mm3": 5.0,
+          "bridge_abutment_fraction": 0.25
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "ridge_width_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "start_value": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_filling_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "grey_above_tooth_p95": 400.0,
+          "grey_min": 2500.0,
+          "min_mm3": 1.5,
+          "root_min_mm3": 1.0,
+          "min_extent_mm": 3.0
+        },
+        "start_value": {
+          "grey_above_tooth_p95": 400.0,
+          "grey_min": 2500.0,
+          "min_mm3": 1.5,
+          "root_min_mm3": 1.0,
+          "min_extent_mm": 3.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_proximity_attention_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.8,
+        "start_value": 0.8,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_proximity_critical_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "short_root_ratio": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "sinus_close_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "sinus_contact_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "structure_sampling": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "segment_half_mm": 12.0,
+          "segment_step_mm": 0.05,
+          "site_search_mm": [
+            -6.0,
+            45.0
+          ],
+          "site_step_mm": 0.1,
+          "depth_max_mm": 40.0,
+          "implant_probe_mm": 30.0,
+          "implant_probe_step_mm": 0.5,
+          "tad_slab_half_mm": 0.3,
+          "transverse_ray_mm": 25.0,
+          "transverse_step_mm": 0.05,
+          "tad_min_root_points": 3,
+          "airway_min_slices": 5
+        },
+        "start_value": {
+          "segment_half_mm": 12.0,
+          "segment_step_mm": 0.05,
+          "site_search_mm": [
+            -6.0,
+            45.0
+          ],
+          "site_step_mm": 0.1,
+          "depth_max_mm": 40.0,
+          "implant_probe_mm": 30.0,
+          "implant_probe_step_mm": 0.5,
+          "tad_slab_half_mm": 0.3,
+          "transverse_ray_mm": 25.0,
+          "transverse_step_mm": 0.05,
+          "tad_min_root_points": 3,
+          "airway_min_slices": 5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "surface_meshes": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "smooth_sigma_vox": 0.6,
+          "pulp_smooth_sigma_vox": 0.5,
+          "taubin_iterations": 10,
+          "taubin_lambda": 0.5,
+          "taubin_mu": -0.53,
+          "faces_tooth": 20000,
+          "faces_other": 60000,
+          "faces_default": 30000
+        },
+        "start_value": {
+          "smooth_sigma_vox": 0.6,
+          "pulp_smooth_sigma_vox": 0.5,
+          "taubin_iterations": 10,
+          "taubin_lambda": 0.5,
+          "taubin_mu": -0.53,
+          "faces_tooth": 20000,
+          "faces_other": 60000,
+          "faces_default": 30000
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_borderline_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          2.0,
+          4.0,
+          6.0,
+          8.0
+        ],
+        "start_value": [
+          2.0,
+          4.0,
+          6.0,
+          8.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_min_space_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 3.0,
+        "start_value": 3.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_suitability_levels_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": [
+          4.0,
+          6.0
+        ],
+        "start_value": [
+          4.0,
+          6.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "thin_bone_flag_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tooth_sampling": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "profile_step_mm": 0.3,
+          "crown_pad_mm": 0.6,
+          "surface_pad_mm": 3.0,
+          "pair_pad_mm": 1.0,
+          "ratio_min_root_mm": 1.0,
+          "min_bin_samples": 2,
+          "min_grey_points": 3
+        },
+        "start_value": {
+          "profile_step_mm": 0.3,
+          "crown_pad_mm": 0.6,
+          "surface_pad_mm": 3.0,
+          "pair_pad_mm": 1.0,
+          "ratio_min_root_mm": 1.0,
+          "min_bin_samples": 2,
+          "min_grey_points": 3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tooth_scope": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "sinus_from_position": 3,
+          "canal_from_position": 4,
+          "tad_pair_from_position": 2,
+          "occlusal_plane_to_position": 7,
+          "implant_site_to_position": 7,
+          "germ_to_position": 7
+        },
+        "start_value": {
+          "sinus_from_position": 3,
+          "canal_from_position": 4,
+          "tad_pair_from_position": 2,
+          "occlusal_plane_to_position": 7,
+          "implant_site_to_position": 7,
+          "germ_to_position": 7
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "training_grid": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "spacing_mm": 0.3,
+          "resample_below_factor": 0.95,
+          "inference_rtol": 0.01
+        },
+        "start_value": {
+          "spacing_mm": 0.3,
+          "resample_below_factor": 0.95,
+          "inference_rtol": 0.01
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "training_import": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "min_foreground_voxels": 1000
+        },
+        "start_value": {
+          "min_foreground_voxels": 1000
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "training_set_vote": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "min_judged": 10,
+          "min_share": 0.9
+        },
+        "start_value": {
+          "min_judged": 10,
+          "min_share": 0.9
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "training_split": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "n_val": 20,
+          "n_val_full_fov": 6,
+          "seed": 12345,
+          "full_fov_val_one_in": 5
+        },
+        "start_value": {
+          "n_val": 20,
+          "n_val_full_fov": 6,
+          "seed": 12345,
+          "full_fov_val_one_in": 5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "transverse_levels": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "furcation": 0.75,
+          "apical": 0.15
+        },
+        "start_value": {
+          "furcation": 0.75,
+          "apical": 0.15
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "typical_crown_height_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "1": 10.5,
+          "2": 9.0,
+          "3": 10.0,
+          "4": 8.5,
+          "5": 7.5,
+          "6": 7.0,
+          "7": 6.5,
+          "8": 6.0
+        },
+        "start_value": {
+          "1": 10.5,
+          "2": 9.0,
+          "3": 10.0,
+          "4": 8.5,
+          "5": 7.5,
+          "6": 7.0,
+          "7": 6.5,
+          "8": 6.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "typical_md_width_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "upper": {
+            "1": 8.6,
+            "2": 6.6,
+            "3": 7.6,
+            "4": 7.0,
+            "5": 6.6,
+            "6": 10.2,
+            "7": 9.2,
+            "8": 8.6
+          },
+          "lower": {
+            "1": 5.4,
+            "2": 5.9,
+            "3": 6.9,
+            "4": 7.0,
+            "5": 7.1,
+            "6": 11.0,
+            "7": 10.4,
+            "8": 10.0
+          }
+        },
+        "start_value": {
+          "upper": {
+            "1": 8.6,
+            "2": 6.6,
+            "3": 7.6,
+            "4": 7.0,
+            "5": 6.6,
+            "6": 10.2,
+            "7": 9.2,
+            "8": 8.6
+          },
+          "lower": {
+            "1": 5.4,
+            "2": 5.9,
+            "3": 6.9,
+            "4": 7.0,
+            "5": 7.1,
+            "6": 11.0,
+            "7": 10.4,
+            "8": 10.0
+          }
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "volume_sanity_warnings": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "voxel_min_mm": 0.05,
+          "voxel_max_mm": 2.0,
+          "face_in_fov_mm": 200.0
+        },
+        "start_value": {
+          "voxel_min_mm": 0.05,
+          "voxel_max_mm": 2.0,
+          "face_in_fov_mm": 200.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "winter_class_deg": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": {
+          "vertical_max": 10.0,
+          "mesioangular_max": 80.0,
+          "horizontal_max": 100.0
+        },
+        "start_value": {
+          "vertical_max": 10.0,
+          "mesioangular_max": 80.0,
+          "horizontal_max": 100.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      }
+    }
+  }
+}

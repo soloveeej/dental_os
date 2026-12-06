@@ -1,0 +1,62 @@
+# The oral surgery lens: the diagnostic inputs of impacted teeth, third molars and extractions (brief 6: «Інші
+# планування… хірургія (ретеновані зуби, треті моляри, підготовка до видалень)»; its one-page specification
+# docs/lenses/surgery.md, decision Д-257; the first lens of «the rest» of Р-5, Д-256). As lenses 1-6: each question
+# names the findings that answer it (module, result kind, quantity patterns of findings.yaml) and the modality they
+# come from; `needs_declarations` (no value without the study's dentition stage and age; a tooth by number never
+# without them), `jaws` (each jaw the source does not cover said: Д-200), `inventory` (the inventory of teeth across
+# modalities, as lens 1's O-16), `not_in_v1` (a part the case cannot answer yet: the reason alone). The lens diagnoses
+# nothing - no impaction, no cyst, no lesion -, proposes no extraction, approach or difficulty, measures nothing and has
+# no threshold of its own: a point is never a value. A distance to the mandibular canal is shown with the brief's words
+# beside it, not for planning surgical guides (brief 5.7, R-SEG-13): in S-4's own words.
+id: surgery
+version: 0.1.0
+# the scene's layers its questions look at: the teeth with their roots (S-1, S-2, S-3, S-5), the bone (S-4, S-5: the
+# canal is on slices only - its mark), the sinuses (S-4)
+layers: [teeth, bone, sinuses]
+questions:
+  - id: S-1
+    term: lens_q_inventory
+    inventory: true
+  - id: S-2
+    term: lens_q_teeth_below_plane
+    sources:
+      # dental-ct: each tooth's crown tip against its jaw's plane (its teeth table: every tooth, as P-2 reads it - a
+      # tooth with no plane said with its reasons: R7-01), and its eruption table - a tooth deeper under the plane than
+      # the smaller of below_plane_skip_mm and impacted_depth_mm, with its status verdict, and the third molars it lists;
+      # the teeth it left without numbers (its tables name a tooth by number)
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["tooth:tip_to_occlusal_plane_mm", "eruption:tip_below_plane_mm", "eruption:verdict:status", "eruption", "inventory:unnumbered_teeth_left"], needs_declarations: true}
+      # dental-seg: per tooth its eruption (its code writes it null - not implemented in this version)
+      - {modality: intraoral_scan, module: dental-seg, kind: scan_segmentation, jaws: true, patterns: ["tooth:eruption"], needs_declarations: true}
+  - id: S-3
+    term: lens_q_third_molars
+    sources:
+      # a third molar's angle against its second molar, its Winter class and its Pell and Gregory depth - each measured
+      # against that second molar (measured_against) -, and a third molar dental-ct says absent
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["eruption:winter_angle_deg", "eruption:verdict:winter", "eruption:verdict:pell_gregory_depth", "eruption", "inventory:third_molar_absent", "inventory:unnumbered_teeth_left"], needs_declarations: true}
+      # Pell and Gregory's class against the ramus (I-III): dental-ct gives the depth alone
+      - {not_in_v1: pell_gregory_ramus_class}
+  - id: S-4
+    term: lens_q_roots_canal_sinus
+    sources:
+      # each root's distance to the canal or the sinus of its side and its relation, as lens 4 reads them (I-2, I-6)
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["root_to_sinus:*", "root_to_sinus:verdict:*", "root_to_canal:*", "root_to_canal:verdict:*", "root_to_sinus", "root_to_canal", "sinus_canal", "inventory:unnumbered_teeth_left"], needs_declarations: true}
+      # the canal's uncertainty band (brief 5.7): dental-ct gives none - a distance to it is a number, or not determined
+      # below its resolution limit (R7-04)
+      - {not_in_v1: canal_uncertainty_band_not_given}
+  - id: S-5
+    term: lens_q_roots_before_extraction
+    sources:
+      # the roots counted, the tooth's root length to the CEJ, and the roots' proximity per pair of neighbours (B-2)
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["tooth:n_roots", "tooth:root_length_mm", "root_proximity:min_root_distance_mm", "root_proximity:at_height_above_apex_mm", "root_proximity:verdict:proximity", "root_proximity", "inventory:unnumbered_teeth_left"], needs_declarations: true}
+      # a root's shape (curvature, fused or dilacerated roots, hypercementosis, ankylosis, a neighbour's root resorbed):
+      # no module gives it
+      - {not_in_v1: root_shape_not_given}
+  - id: S-6
+    term: lens_q_pathology_difficulty
+    sources:
+      # a cyst, a widened follicle or a lesion around a tooth: no module gives one (dental-ct's darker zone near an apex
+      # is lens 6's experimental sign, E-7)
+      - {not_in_v1: pathology_around_teeth_not_given}
+      # an extraction's difficulty: no module gives a scale; one computed from dental-ct's classes would be a derived
+      # value with a rule of its own (brief 6)
+      - {not_in_v1: extraction_difficulty_not_given}

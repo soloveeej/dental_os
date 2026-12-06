@@ -702,32 +702,7 @@ def _ct(doc: dict) -> list[dict]:
         out.append(_f({"kind": "jaw", "jaw": jaw} if jaw else {"kind": "structure", "name": "inventory"},
                       "inventory:unnumbered_teeth_left", True, None, "cbct", status=[code("label", name)]))
     st = doc.get("structures") or {}
-    if isinstance(st.get("eruption"), dict):
-        for key in _fdi_keys(st["eruption"]):
-            if isinstance(st["eruption"][key], dict):
-                path = ("structures", "eruption", key)
-                out.append(_ct_f(doc, path + ("tip_below_plane_mm",), _tooth(key, "dental-ct"),
-                                 "eruption:tip_below_plane_mm", "mm"))
-                # its verdicts (unerupted, Winter's class, Pell and Gregory's depth), each a finding of its own: a
-                # result only while enabled, a state the platform does not know refusing the file
-                found = _ct_verdicts(doc, path, _tooth(key, "dental-ct"), "eruption")
-                # a third molar's class and depth are measured against its second molar (its axis, its crown tip and
-                # CEJ: dental-ct's eruption_status) - named with them, so that no lens shows them where dental-ct
-                # withholds or limits that tooth's number (RC5C-07)
-                if int(key) % 10 == 8:
-                    for f in found:
-                        if f["quantity"] in ("eruption:verdict:winter", "eruption:verdict:pell_gregory_depth"):
-                            f["source_status"].append(code("measured_against", int(key) - 1))
-                    # one dental-ct writes neither without its second molar or its jaw's frame - and no reason (request
-                    # ЗК-31): said, never a silence (RC5D-08)
-                    made = {f["quantity"] for f in found}
-                    for q in ("winter", "pell_gregory_depth"):
-                        if f"eruption:verdict:{q}" not in made:
-                            found.append(_f(_tooth(key, "dental-ct"), f"eruption:verdict:{q}", None, None, "cbct",
-                                            why=[code(f"eruption.{q}", "no_entry")]))
-                out += found
-    else:
-        out.append(_ct_absent(doc, ("structures", "eruption"), {"kind": "structure", "name": "eruption"}, "eruption"))
+    out += _ct_eruption(doc, st)
     out += _ct_transverse(doc, st)
     out += _ct_interdental(doc)
     # lens 3 (B-2, B-3): the roots' parallelism and proximity per pair of neighbours, and the mini-screw sites
@@ -735,6 +710,7 @@ def _ct(doc: dict) -> list[dict]:
                      meaning={"md_angle_difference_deg": [code("sign", "positive_when_the_roots_diverge_apically")]})
     out += _ct_pairs(doc, CT_PAIR_TABLES["root_proximity"], "root_proximity",
                      (("min_root_distance_mm", "mm"), ("at_height_above_apex_mm", "mm")),
+                     below_crest=("min_root_distance_mm", "at_height_above_apex_mm"),
                      meaning={"at_height_above_apex_mm": [code("height_from", "the_apices_mean_along_the_pairs_axis")]})
     out += _ct_pairs(doc, CT_PAIR_TABLES["tad_sites"], "tad_sites", (("inter_radicular_mm", "mm"),),
                      levels=("inter_radicular_mm",))
@@ -748,8 +724,14 @@ def _ct(doc: dict) -> list[dict]:
     if isinstance(air, dict):
         for q, unit in (("volume_cm3", "cm3"), ("min_area_mm2", "mm2"), ("length_mm", "mm"),
                         ("min_area_level_vs_occlusal_plane_mm", "mm")):
-            out.append(_ct_f(doc, ("structures", "airway", q), airway, f"airway:{q}", unit,
-                             status=[code("complete_in_fov", air.get("complete_in_fov"))]))
+            fov = [code("complete_in_fov", air.get("complete_in_fov"))]
+            if q == "min_area_level_vs_occlusal_plane_mm" and q not in air and _ct_no_plane_at_all(doc):
+                # no plane in either jaw: dental-ct measures no level - said why (RC7C-02)
+                out.append(_f(airway, f"airway:{q}", None, unit, "cbct", status=fov, why=[CT_AIRWAY_NO_PLANE],
+                              numeric=True))
+                continue
+            plane = [_ct_airway_plane(doc)] if q == "min_area_level_vs_occlusal_plane_mm" and q in air else []
+            out.append(_ct_f(doc, ("structures", "airway", q), airway, f"airway:{q}", unit, status=fov + plane))
         out += _ct_verdicts(doc, ("structures", "airway"), airway, "airway")
     else:
         out.append(_ct_absent(doc, ("structures", "airway"), airway, "airway"))
@@ -869,7 +851,8 @@ def _ct_sinus_canal(doc: dict) -> list[dict]:
     and from its apex to the structure, each with its own marks (not found in the segmentation, no crest, a numbering
     check, the canal without its side…) and the tooth's `suspicion` with a distance below the resolution, and its
     verdict `relation` as it stands - a root it relates to nothing (its record of every value not assessed, the
-    relation too, and no verdict) read with that reason. A root's closest point is never read. A table not given, an
+    relation too, and no verdict) read with that reason. A root's distance and its relation from the whole tooth, where
+    dental-ct has no crest for it, are said so (RC7-02). A root's closest point is never read. A table not given, an
     entry of no structure it names and a tooth of the analysis outside its scope (no entry, no reason: R5E-03) are
     said."""
     path = ("structures", "sinus_canal")
@@ -888,15 +871,21 @@ def _ct_sinus_canal(doc: dict) -> list[dict]:
             out.append(_refused(f) if not above_na else f)
             continue
         suspicion = [code("suspicion", e["suspicion"])] if e.get("suspicion") is not None else []
+        # the root's part below the crest, or the whole tooth where dental-ct has no crest for it (RC7-02)
+        whole = [CT_WHOLE_TOOTH] if _ct_no_crest(doc, key) else []
         for q in ("min_root_distance_mm", "apex_distance_mm"):
             lim, na = _ct_marks(e, (q,))
             lim, na = above_lim + lim, above_na + na
             v = e.get(q)
+            said = whole if q == "min_root_distance_mm" else []
             out.append(_f(tooth, f"{prefix}:{q}", None if na else v, "mm", "cbct",
                           status=(suspicion if _below_resolution(na) else []) + lim + [code("side", e.get("side"))
-                                                                                       ] * ("side" in e),
-                          why=na or ([] if v is not None else [code(q, None)]), numeric=True))
+                                                                                       ] * ("side" in e) + said,
+                          why=(na or ([] if v is not None else [code(q, None)])) + (said if na or v is None else []),
+                          numeric=True))
         found = _ct_verdicts(e, (), tooth, prefix, suspicion, above=(above_lim, above_na))
+        for f in found:
+            f["source_status"] += whole
         # a root dental-ct relates to nothing (the structure not in the segmentation, the tooth no root points): its
         # record has every value not assessed with the reason - the relation too - and no verdict; said with that
         # reason, never a silence
@@ -915,6 +904,162 @@ def _ct_sinus_canal(doc: dict) -> list[dict]:
                           None, None, "cbct", status=list(above_lim), why=above_na + [code(f"sinus_canal.{key}", "no_entry")]))
     return out
 
+
+# lens 7 (S-2, S-3; lens 1's O-11): dental-ct's eruption table (its structures.py eruption_status) lists a tooth whose
+# crown tip lies deeper under its jaw's occlusal plane than the smaller of `below_plane_skip_mm` and `impacted_depth_mm`
+# - its depth, `tip_below_plane_mm`, and its status -, and a third molar with a distance to its plane: a lower one always
+# (its relation to the canal, the same function's as `sinus_canal`'s - read there), an upper one where it lies that deep
+# or has its second molar and its jaw's own plane. A third molar it lists without a depth lies no deeper (Д-258, R7-05,
+# R7-06: said of a third molar alone - another tooth it lists only that deep)
+CT_TIP_NOT_DEEP = code("tip_below_plane_mm", "given_only_deeper_than_below_plane_skip_mm_or_impacted_depth_mm")
+# a third molar's angle against its second molar as dental-ct measures it (its eruption_status: each axis projected on
+# the plane of the jaw's occlusal direction - root to crown - and the mesial direction - from the third molar's crown
+# centre to its second molar's, in the occlusal plane -, its angle from the occlusal direction towards mesial; the
+# third molar's less the second's): a buccolingual tilt does not enter it (R7-09); positive mesially, as its own Winter
+# classes read it - mesioangular above `vertical_max`, distoangular below its negative (Д-258)
+CT_WINTER_MEANING = [
+    code("basis", "its_axis_projected_on_the_occlusal_mesial_plane_from_occlusal_towards_mesial_less_its_second_molars"),
+    code("sign", "positive_mesially_as_its_winter_classes_read_it")]
+# what dental-ct gives of a third molar against its second molar (its eruption_status, with the second molar and the
+# jaw's own plane - `frames`, never frame_for's borrowed one): the angle, the Winter class, the Pell and Gregory depth
+CT_THIRD_MOLAR = (("winter_angle_deg", "eruption:winter_angle_deg", "deg"), ("winter", "eruption:verdict:winter", None),
+                  ("pell_gregory_depth", "eruption:verdict:pell_gregory_depth", None))
+# why a third molar of a jaw whose plane dental-ct borrows from the opposing jaw has none of them: it measures them in
+# its jaw's own plane alone (its pipeline passes eruption_status the jaws' own planes, `build_frames`; the tooth's
+# `frame_borrowed`) - they never come with a borrowed plane, whatever the mandible's position (R7-02)
+CT_OWN_PLANE_ALONE = code("measured_in", "its_jaws_own_plane_alone")
+
+
+# a root's distance dental-ct measures «below the crest» (its structures.py _root_points: a root to the sinus or the
+# canal; teeth.py root_mask: the roots of a pair) is from the whole tooth - crown included - where it has no crest for
+# it (`_crest_t` none: no crest found, or no plane to find one from - its teeth table's `crest` null), and no mark of
+# its own says so (request ЗК-41): the platform says it beside the value (RC7-02)
+CT_WHOLE_TOOTH = code("measured_from", "the_whole_tooth_no_crest")
+
+
+# the plane dental-ct measures the airway's narrowest level against (its structures.py airway: the upper jaw's own
+# plane, else the lower jaw's own - `frames`, never a borrowed one), named from its file's frames: against the lower
+# jaw's, a level of the airway - no part of the mandible - rests on where the mandible was in that CBCT (H15), so a lens
+# holds it outside habitual occlusion; one whose plane the file does not name too. Its output names no plane (request
+# ЗК-41 (c); RC7C-02)
+CT_AIRWAY_PLANE = {"upper": code("plane", "the_upper_jaws_own"), "lower": code("plane", "the_lower_jaws_own")}
+CT_AIRWAY_PLANE_UNNAMED = code("plane", "not_named")
+# no plane in either jaw (its file's `frames.upper` and `frames.lower` null): it measures no level
+CT_AIRWAY_NO_PLANE = code("plane", "none_in_either_jaw")
+
+
+def _ct_no_plane_at_all(doc: dict) -> bool:
+    """Whether dental-ct's file says neither jaw has a plane of its own (both `frames.<jaw>` written null)."""
+    frames = doc.get("frames")
+    return isinstance(frames, dict) and all(j in frames and frames[j] is None for j in ("upper", "lower"))
+
+
+def _ct_airway_plane(doc: dict) -> str:
+    """The plane dental-ct measured its airway's level against, from its file's frames (RC7C-02)."""
+    frames = doc.get("frames") if isinstance(doc.get("frames"), dict) else {}
+    for jaw in ("upper", "lower"):
+        if isinstance(frames.get(jaw), dict):
+            return CT_AIRWAY_PLANE[jaw]
+    return CT_AIRWAY_PLANE_UNNAMED
+
+
+def _ct_no_crest(doc: dict, fdi: Any) -> bool:
+    """Whether dental-ct gives a tooth no crest (its teeth table's `crest` written null): its distances from the root
+    below the crest are then from the whole tooth (RC7-02)."""
+    t = (doc.get("teeth") or {}).get(str(fdi))
+    return isinstance(t, dict) and "crest" in t and t["crest"] is None
+
+
+def _ct_jaw_borrows(doc: dict, jaw: str) -> bool:
+    """Whether dental-ct borrows a jaw's plane from the opposing jaw: its flag on a tooth of it (`frame_borrowed`,
+    teeth.py: written where the jaw has too few teeth for a plane of its own)."""
+    return any(isinstance(t, dict) and t.get("frame_borrowed") is True and _jaw_of(int(k)) == jaw
+               for k, t in (doc.get("teeth") or {}).items() if isinstance(k, str) and k.isdigit())
+
+
+def _ct_third_molar_why(doc: dict, key: str) -> list[str]:
+    """Why dental-ct gives a third molar no angle, class or depth, where its file says it: its jaw borrows its plane (the
+    tooth's `frame_borrowed`, its own flag) - measured in its jaw's own plane alone (R7-02); else nothing it says."""
+    t = (doc.get("teeth") or {}).get(key)
+    if isinstance(t, dict) and t.get("frame_borrowed") is True:
+        return [code("frame_borrowed", _jaw_of(int(key))), CT_OWN_PLANE_ALONE]
+    return []
+
+
+def _ct_jaw_own_plane_why(doc: dict, jaw: str) -> list[str]:
+    """Why dental-ct gives a jaw's table it measures in the jaw's own plane alone none (its transverse table: `frames`,
+    never frame_for's borrowed one): the jaw borrows its plane (RC7-03, as R7-02) - or has none at all, neither its own
+    nor one to borrow (its `frames.<jaw>` null and no tooth of it borrowing): then the reasons its teeth carry for a
+    missing distance to a plane (RC7C-04). Said, and it stands; nothing where the jaw has its own plane."""
+    if _ct_jaw_borrows(doc, jaw):
+        return [code("frame_borrowed", jaw), CT_OWN_PLANE_ALONE]
+    frames = doc.get("frames")
+    if not isinstance(frames, dict) or jaw not in frames or frames[jaw] is not None:
+        return []
+    why = []
+    for k in _fdi_keys(doc.get("teeth")):
+        if _jaw_of(int(k)) == jaw:
+            why += [c for c in _ct_marks(doc, ("teeth", k, "tip_to_occlusal_plane_mm"))[1] if c not in why]
+    return why + [CT_OWN_PLANE_ALONE] if why else []
+
+
+def _ct_eruption(doc: dict, st: dict) -> list[dict]:
+    """Lens 1's O-11, lens 7's S-2 and S-3: dental-ct's eruption table - per tooth it lists, the depth of its crown tip
+    below its jaw's plane and its verdicts (unerupted, Winter's class, Pell and Gregory's depth), each a finding of its
+    own: a result only while enabled, a state the platform does not know refusing the file; for a third molar its
+    angle against its second molar with its definition (Д-258). A third molar's values are measured against its second
+    molar (its axis, its crown tip and CEJ) - named with it, so that no lens shows them where dental-ct withholds or
+    limits that tooth's number (RC5C-07); one it lists without them, or does not list at all, said - never a silence
+    (RC5D-08, Д-258), with why where its file says it (a borrowed plane: R7-02) -, and a third molar it lists without a
+    depth said as lying no deeper than its listing depth. A table not given is said with the file's own reasons; an
+    entry that is no entry is the platform's refusal."""
+    path0 = ("structures", "eruption")
+    table = st.get("eruption")
+    if not isinstance(table, dict):
+        return [_ct_absent(doc, path0, {"kind": "structure", "name": "eruption"}, "eruption")]
+    out = []
+    for key in _fdi_keys(table):
+        tooth, e, path = _tooth(key, "dental-ct"), table[key], path0 + (key,)
+        if not isinstance(e, dict):
+            out.append(_refused(_f(tooth, "eruption", None, None, "cbct", why=[code(f"eruption.{key}", "not_an_entry")])))
+            continue
+        third = int(key) % 10 == 8
+        lim, na = _ct_marks(doc, path + ("tip_below_plane_mm",))
+        if third and "tip_below_plane_mm" not in e and not lim and not na:
+            out.append(_f(tooth, "eruption:tip_below_plane_mm", None, "mm", "cbct", why=[CT_TIP_NOT_DEEP], numeric=True))
+        else:
+            out.append(_ct_f(doc, path + ("tip_below_plane_mm",), tooth, "eruption:tip_below_plane_mm", "mm"))
+        found = _ct_verdicts(doc, path, tooth, "eruption")
+        if third:
+            against = code("measured_against", int(key) - 1)
+            for f in found:
+                if f["quantity"] in ("eruption:verdict:winter", "eruption:verdict:pell_gregory_depth"):
+                    f["source_status"].append(against)
+            lim, na = _ct_marks(doc, path + ("winter_angle_deg",))
+            if "winter_angle_deg" in e or lim or na:
+                angle = _ct_f(doc, path + ("winter_angle_deg",), tooth, "eruption:winter_angle_deg", "deg")
+                if angle["value"] is not None:
+                    angle["source_status"] = CT_WINTER_MEANING + angle["source_status"]
+                angle["source_status"].append(against)
+                found.insert(0, angle)
+            # one dental-ct writes none of them for - without its second molar or its jaw's own plane, and no reason
+            # in its code (request ЗК-31) but its flag of a borrowed plane: said, never a silence (RC5D-08, R7-02)
+            made = {f["quantity"] for f in found}
+            for name, quantity, unit in CT_THIRD_MOLAR:
+                if quantity not in made:
+                    found.append(_f(tooth, quantity, None, unit, "cbct", numeric=unit is not None,
+                                    why=[code(f"eruption.{name}", "no_entry")] + _ct_third_molar_why(doc, key)))
+        out += found
+    # a third molar of the analysis's teeth the table does not list - no distance to its plane, or an upper one neither
+    # deep nor with its second molar and its jaw's own plane: no entry and no reason in its code but the tooth's own for
+    # a missing distance to its plane and its flag of a borrowed plane, said with them - never a silence (Д-258, R7-02)
+    for key in _fdi_keys(doc.get("teeth")):
+        if int(key) % 10 == 8 and key not in table:
+            _, na = _ct_marks(doc, ("teeth", key, "tip_to_occlusal_plane_mm"))
+            for name, quantity, unit in CT_THIRD_MOLAR:
+                out.append(_f(_tooth(key, "dental-ct"), quantity, None, unit, "cbct", numeric=unit is not None,
+                              why=[code(f"eruption.{key}", "no_entry")] + na + _ct_third_molar_why(doc, key)))
+    return out
 
 # what dental-ct's restorations table holds (its findings.py restorations) and the name of one restoration of each
 CT_RESTORATIONS = (("crowns", "crown"), ("bridges", "bridge"), ("implants", "implant"))
@@ -1013,8 +1158,8 @@ def _ct_listed_pairs(doc: dict, path: tuple) -> set:
         if isinstance(table, list) else set()
 
 
-def _ct_pairs(doc: dict, path: tuple, name: str, values: tuple, levels: tuple = (), meaning: dict | None = None) \
-        -> list[dict]:
+def _ct_pairs(doc: dict, path: tuple, name: str, values: tuple, levels: tuple = (), meaning: dict | None = None,
+              below_crest: tuple = ()) -> list[dict]:
     """A dental-ct table per pair of neighbouring teeth (lens 2, A-2: `pairs.interdental`; lens 3, B-2 and B-3:
     `pairs.parallelism`, `pairs.root_proximity`, `structures.tad_sites`): per entry, a finding of the pair in its
     numbering for each of its values (`values`: (key, unit); a key in `levels` - the sites' `inter_radicular_mm` - is a
@@ -1026,7 +1171,9 @@ def _ct_pairs(doc: dict, path: tuple, name: str, values: tuple, levels: tuple = 
     RC5C-05) -, and the module's own sense of a signed or relative value (`meaning`, R5C-13). A point it gives (`point`,
     `contact_point`) is never read. A value that is no finite number where one belongs (a table, a list, a category, a
     truth value), or a table of levels that is none, is one finding the platform did not take (or the module's null) -
-    never the whole file refused (R5C-05, RC5C-04). A table it does not give is one finding without a value, and so is an entry of it that names
+    never the whole file refused (R5C-05, RC5C-04). The values of `below_crest` (the roots' proximity, measured on
+    the roots below their crests) and the entry's verdicts are said from the whole tooth for each tooth of the pair
+    dental-ct has no crest for (RC7-02). A table it does not give is one finding without a value, and so is an entry of it that names
     no two teeth, a jaw of the analysis's teeth with no entry in it, and a pair another of the file's tables lists and
     this one does not (`<table>.<a>-<b>=no_entry`: its own tables compared, nothing computed - R5C-07): never left out
     (H06, H13)."""
@@ -1060,6 +1207,7 @@ def _ct_pairs(doc: dict, path: tuple, name: str, values: tuple, levels: tuple = 
             continue
         entity = {"kind": "tooth_pair", "fdi": pair[0], "fdi2": pair[1], "namespace": "dental-ct"}
         suspicion = [code("suspicion", e["suspicion"])] if e.get("suspicion") is not None else []
+        whole = [code("measured_from_the_whole_tooth", n) for n in pair if below_crest and _ct_no_crest(doc, n)]
         for q, unit in values:
             v = e.get(q)
             sense = list((meaning or {}).get(q, ()))
@@ -1089,9 +1237,14 @@ def _ct_pairs(doc: dict, path: tuple, name: str, values: tuple, levels: tuple = 
             lim, na = _ct_marks(e, (q,))
             lim, na = above_lim + lim, above_na + na
             given = None if na else v
+            said = whole if q in below_crest else []
             out.append(_f(entity, f"{name}:{q}", given, unit, "cbct",
-                          status=(suspicion if _below_resolution(na) else []) + lim + sense, why=na, numeric=True))
-        out += _ct_verdicts(e, (), entity, name, suspicion, above=(above_lim, above_na))
+                          status=(suspicion if _below_resolution(na) else []) + lim + sense + said,
+                          why=na + (said if given is None else []), numeric=True))
+        found = _ct_verdicts(e, (), entity, name, suspicion, above=(above_lim, above_na))
+        for f in found:
+            f["source_status"] += whole
+        out += found
     return out
 
 
@@ -1123,7 +1276,8 @@ def _ct_interdental(doc: dict) -> list[dict]:
 def _ct_transverse(doc: dict, st: dict) -> list[dict]:
     """dental-ct's transverse table: per jaw the intermolar crown width, the alveolar widths at its levels and the
     molars' inclination; the difference of the jaws at each level where it gives both. A jaw it leaves out (it measures
-    between the first molars) is said for each of its values, with no reason of the platform's own (`not_given`). Each
+    between the first molars) is said for each of its values, with no reason of the platform's own (`not_given`) - but
+    its own flag and why where the jaw borrows its plane: it measures the table in a jaw's own plane alone (RC7-03). Each
     width names the first molars it is measured between (`molar=<n>`, the table's own `molars`), so that no lens shows
     it where dental-ct withholds such a number (R5C-14)."""
     tr_all = st.get("transverse")
@@ -1140,8 +1294,10 @@ def _ct_transverse(doc: dict, st: dict) -> list[dict]:
         entity = {"kind": "jaw", "jaw": jaw}
         tr = tr_all.get(jaw)
         if not isinstance(tr, dict):
+            # (measured in the jaw's own plane alone: a jaw that borrows its plane gets none - said why: RC7-03)
             out += [_ct_absent(doc, ("structures", "transverse", jaw), entity, f"transverse:{q}", unit="mm",
-                               why=[code(f"transverse.{jaw}", "not_given")]) for q in CT_TRANSVERSE]
+                               why=[code(f"transverse.{jaw}", "not_given")] + _ct_jaw_own_plane_why(doc, jaw))
+                    for q in CT_TRANSVERSE]
             continue
         for q in sorted(k for k in tr if isinstance(k, str) and CT_TRANSVERSE_KEY.fullmatch(k)):
             out.append(_ct_f(doc, ("structures", "transverse", jaw, q), entity, f"transverse:{q}", "mm",

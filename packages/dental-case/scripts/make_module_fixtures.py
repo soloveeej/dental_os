@@ -204,6 +204,66 @@ def ct_pulp(made: list, work: Path) -> None:
                "with its record", f"pulp labelled (label schema v2), mode {mode}")
 
 
+# lens 7 (R7-02, R7-03, RC7-01): states of dental-ct's planes and eruption table as its own code writes them - its
+# phantom with teeth left out (PhantomConfig.missing), its record written exactly as `dentalct phantom` writes it,
+# analysed by `dentalct analyze --mode research`. {variant: (PhantomConfig's changes, a doctor's age and orientation
+# confirmed, what it is)}
+LOWER = tuple(q * 10 + p for q in (3, 4) for p in range(1, 9))
+ALL_TEETH = tuple(q * 10 + p for q in (1, 2, 3, 4) for p in range(1, 9))
+CT_VARIANTS = {
+    # 38 erupted (not impacted) without its 37, 28 without its 27: a lower third molar listed with its canal alone (no
+    # depth, no angle, class or depth against a second molar), an upper one not listed
+    "third_molars": ({"missing": (18, 27, 36, 37, 46, 48), "impacted": None}, False,
+                     "third molars apart from their second molars: 38 erupted without 37, 28 without 27"),
+    # the lower jaw with 37 and 38 alone: too few teeth for a plane of its own - the upper's borrowed; beside them the
+    # implant at 36 (a restoration of the borrowing jaw); the pulp labelled (lens 6's values in it); 26 missing (the
+    # upper jaw, with its own plane, left out of the transverse table for another reason) - RC7C-01, RC7C-03. (A crown
+    # on 37 instead: its tooth object, its crown apart, lies deep under the borrowed plane - dental-ct's dentition check
+    # counts it a germ, and the result is blocked without an age.)
+    "borrowed": ({"missing": (18, 26, 28) + tuple(t for t in LOWER if t not in (37, 38)), "dehiscence": None,
+                  "pulp_labels": True}, False,
+                 "the lower jaw with 37 and 38 alone, 26 missing, the pulp labelled: the lower jaw's plane borrowed from "
+                 "the upper jaw's"),
+    # 17, 27, 37 and 38 alone: no plane in either jaw. Too few teeth to check the orientation front to back and no age:
+    # dental-ct blocks such a result (its orientation rule; rule 3.6 without an age) - so a doctor confirms the
+    # orientation and gives an adult's age (29 years: the synthetic adult's of the other modules' fixtures)
+    "no_plane": ({"missing": tuple(t for t in ALL_TEETH if t not in (17, 27, 37, 38)), "dehiscence": None,
+                  "restored_crown": None, "implant_site": None, "edentulous_site": None}, True,
+                 "17, 27, 37, 38 alone: no plane at all; the orientation confirmed and the age given by a doctor"),
+}
+DOCTOR = "dr-synth"       # the synthetic doctor's ID of a confirmation (dental-ct writes the role and an event alone)
+
+
+def ct_variants(made: list, work: Path) -> None:
+    """The phantom variants of CT_VARIANTS, each analysed by dental-ct's own commands (lens 7)."""
+    import SimpleITK as sitk
+    from dentalct import provenance as PV
+    from dentalct.ids import study_id_from_path
+    from dentalct.io import read_image, write_image, write_json
+    from dentalct.qa import orientation as OQ
+    from dentalct.synthetic import PhantomConfig, make_phantom
+
+    for variant, (changes, doctor, what) in CT_VARIANTS.items():
+        stem = variant.replace("_", "")
+        d = work / f"ct_{stem}"
+        d.mkdir()
+        ph = make_phantom(PhantomConfig(**changes))
+        vol, lab = d / f"phantom-{stem}_cbct.nii.gz", d / f"phantom-{stem}_cbct_labels.nii.gz"
+        write_image(ph.raw(), vol)
+        write_image(ph.labels, lab)
+        write_json(OQ.phantom_record_path(vol), OQ.phantom_record(study_id_from_path(vol).study_id,
+                                                                  PV.image_digest(read_image(vol)),
+                                                                  PV.image_digest(sitk.ReadImage(str(lab)))))
+        how = f"dentalct analyze --mode research on the phantom with {what.split(':')[0]}, with its record"
+        if doctor:
+            run("dentalct", "confirm-orientation", str(vol), "--by", DOCTOR, "--age", "29Y")
+            how = ("dentalct confirm-orientation --age 29Y (a synthetic doctor); " + how)
+        run("dentalct", "analyze", "--image", str(vol), "--labels", str(lab), "--out", str(d / "out"), "--no-figures",
+            "--mode", "research")
+        record(made, "dental-ct", d / "out" / f"phantom-{stem}_cbct_analysis.json", f"{variant}/analysis.json", how,
+               what)
+
+
 def photo_variants(made: list, work: Path) -> None:
     """The photo module's own pipeline on its own synthetic case with only some of its photos (as the module's
     compact example drops one: packages/dental-photo/scripts/make_examples.py)."""
@@ -273,6 +333,7 @@ def generate(out: Path, everything: bool = False, photo: bool = True) -> list[di
                    "without its record", "orientation unconfirmed: no numbers, no sides, no fusion")
         ct_small_field(made, work)
         ct_pulp(made, work)
+        ct_variants(made, work)
         if photo:
             photo_variants(made, work)
         seg_from_phantom(made, ct, work)

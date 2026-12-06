@@ -59,7 +59,7 @@ questions:
   - id: O-11
     term: lens_q_impacted
     sources:
-      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["eruption:tip_below_plane_mm", "eruption:verdict:*", "eruption"], needs_declarations: true}
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["eruption:tip_below_plane_mm", "eruption:winter_angle_deg", "eruption:verdict:*", "eruption"], needs_declarations: true}
   - id: O-12
     term: lens_q_transverse
     sources:
