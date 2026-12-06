@@ -16,6 +16,8 @@ fixtures to the modules as they are now:
     (Д-199, Д-214);
   * what dental-case says dental-ct's pulp values are (lens 6: its volume, the end of the visible canal) is what its
     phantom with the pulp labelled holds, computed from the label map alone (R6-10, Д-247);
+  * what dental-case says dental-ct's angle of a third molar against its second molar is (lens 7: its sign positive
+    mesially) is what dental-ct's own Winter classes read (Д-258);
   * dental-face (phase 4): its two result schemas are copied byte for byte; what its own commands write now - the
     scan results with their surfaces, a registration with the teeth and one between two states - is accepted, each
     surface is one the platform takes, and each number the platform reads of a fit is the one the file holds; the
@@ -121,6 +123,10 @@ def regenerated(tmp_path_factory):
     return out, made, mod.PHOTO_PY.exists()
 
 
+# lens 7's variants of dental-ct's phantom (scripts/make_module_fixtures.py, CT_VARIANTS)
+CT_STATES = ("third_molars", "borrowed", "no_plane")
+
+
 def test_what_the_modules_write_now_is_accepted_as_before(regenerated):
     out, made, photo = regenerated
     committed = {e["file"]: e for e in json.loads((CASE / "tests/data/modules/fixtures.json").read_text())["files"]}
@@ -140,6 +146,21 @@ def test_what_the_modules_write_now_is_accepted_as_before(regenerated):
                 assert r.fields[k] == old.fields[k], (m["file"], k)
             a = json.loads((out / m["file"]).read_text())
             b = json.loads((CASE / "tests/data/modules" / m["file"]).read_text())
+            if m["file"].split("/")[0] == "dental-ct" and m["file"].split("/")[1] in CT_STATES:
+                # lens 7's variants of the phantom (RC7-01, RC7C-01): made anew, each the state it was committed as -
+                # its teeth, each with its plane borrowed or not and its crest found or not, its jaws' planes, its
+                # eruption table (each entry's keys: a depth, an angle, a class, a canal), its inventory, its label
+                # schema (the pulp labelled or not), its dentition check, its block
+                def state(x):
+                    inv = x.get("inventory") or {}
+                    return ({k: (t.get("frame_borrowed") is True, t.get("crest") is None)
+                             for k, t in (x.get("teeth") or {}).items()},
+                            {k: sorted(e) for k, e in ((x.get("structures") or {}).get("eruption") or {}).items()},
+                            {j: (x.get("frames") or {}).get(j) is None for j in ("upper", "lower")},
+                            sorted(inv.get("missing") or []), sorted(inv.get("third_molars_absent") or []),
+                            sorted(inv.get("not_assessed") or {}), x.get("label_schema"),
+                            ((x.get("qa") or {}).get("dentition") or {}).get("basis"), x.get("blocked"))
+                assert state(a) == state(b), m["file"]
             assert sorted(a) == sorted(b), m["file"]
 
 
@@ -376,3 +397,23 @@ def test_what_dental_case_says_the_pulps_values_are_is_what_dental_cts_phantom_h
             assert end >= limit and abs(end - h) <= 0.1, (k, end, h)
             given += 1
     assert given and below
+
+
+def test_what_dental_case_says_a_third_molars_angle_is_reads_as_dental_cts_own_winter_classes():
+    """Д-258, RC7-05 (lens 7): the sign dental-case attaches to dental-ct's angle of a third molar against its second
+    molar (findings.CT_WINTER_MEANING) is read from dental-ct's own `winter_class` with its own parameter file's limits:
+    the class it gives a positive angle above `vertical_max` names the way a positive angle leans - mesioangular,
+    mesially -, and the negative one the other way. (That the angle is the one the definition computes from the file's
+    axes, crown centres and plane is held by dental-case's own test on dental-ct's analyses of its phantom.)"""
+    from dentalct.analysis.structures import winter_class
+    from dentalcase import findings as FD
+
+    params = yaml.safe_load((ROOT / "packages/dental-ct/configs/thresholds.yaml").read_text(encoding="utf-8"))
+    w = params["parameters"]["winter_class_deg"]["value"]
+    above = w["vertical_max"] + 1.0
+    assert above < w["mesioangular_max"] and winter_class(0.0, w) == "vertical"
+    lean = {"mesioangular": "mesially", "distoangular": "distally"}[winter_class(above, w)]
+    other = {"mesially": "distoangular", "distally": "mesioangular"}[lean]
+    assert winter_class(-above, w) == other
+    basis, sign = FD.CT_WINTER_MEANING
+    assert basis.startswith("basis=") and sign == f"sign=positive_{lean}_as_its_winter_classes_read_it"
