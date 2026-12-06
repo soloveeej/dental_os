@@ -788,6 +788,9 @@ def test_a_lens_shows_a_verdict_its_module_enables_a_withheld_date_an_unassessed
     assert parts["lens-no-rules"] is None and parts["lens-no-verdict"] is None
     assert _word("lens_problem_module_verdict") in _flat(parts["lens-verdicts"])
     assert f["quantity"] in parts["lens-verdicts"] and "small_mcsa: enabled" in parts["lens-verdicts"]
+    # with its question's own words beside its code (R7-04: the canal's words would stand there too)
+    terms = {x["id"]: x["term"] for x in lenses.spec("orthodontics")["questions"]}
+    assert f"{verdicts[0]['question']} {_word(terms[verdicts[0]['question']])}" in _flat(parts["lens-verdicts"])
     # under its result: which module, which study and day, «не валідовано» (brief 5.5; the re-check, RC5-12)
     item = _flat(parts["lens-verdicts"])
     ct = next(r for r in doc["module_results"] if r["result_id"] == f["result_id"])
@@ -799,6 +802,7 @@ def test_a_lens_shows_a_verdict_its_module_enables_a_withheld_date_an_unassessed
     # the entry whose result a contradiction withholds: the stop, with the contradiction; still offered, to revoke
     entries = _flat(parts["lens-entries"])
     assert NOTE in entries and _word("lens_reason_result_withheld") in entries
+    assert f"{entry['question']} {_word(terms[entry['question']])} {NOTE}" in entries
     assert all(c in entries for c in entry["withheld"])
     assert "O-1" in report["entry_questions_offered"]
     # each uncertainty with its kind and numbers - the photographs' spread of samples among them
@@ -958,7 +962,9 @@ def test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing(demo,
     assert report["entry_questions"] == [x["id"] for x in view["questions"] if x["results"]]
     assert report["reloads_after_entry"] is not None
     first = report["entry_questions"][0]
-    assert _flat(report["entries"]) == f"{first} {NOTE} {_word('decision_state_applied')}"
+    # with its question's words beside its code (lens 7, R7-04)
+    term = next(x["term"] for x in lenses.spec("orthodontics")["questions"] if x["id"] == first)
+    assert _flat(report["entries"]) == f"{first} {_word(term)} {NOTE} {_word('decision_state_applied')}"
     assert report["no_rules_after_entry"] == _word("lens_rules_none_approved")
     # in the decisions pane it names its lens and question; its revocation opens the lens on that question, where it is
     # revoked: the journal holds both, the case none
@@ -1177,7 +1183,7 @@ def test_the_implant_lens_shows_the_inputs_of_an_implant_site_in_glossary_words_
     nv = [c for x in view["questions"] for r in x["not_assessed"] if r["reason"] == "not_in_v1" for c in r["codes"]]
     assert set(nv) == {"bone_density_hounsfield_units", "implant_site_neighbours_not_named", "soft_tissue_thickness",
                        "target_crown_position", "ridge_defect_relative_to_target_crown", "defect_volume",
-                       "sinus_septa_membrane_volume"}
+                       "sinus_septa_membrane_volume", "canal_uncertainty_band_not_given"}
     for c in nv:
         assert f"{_word('lens_reason_not_in_v1')} {_word('lens_nv_' + c)} {c}" in pane, c
         assert f"{_word('lens_reason_not_in_v1', 'en')} {_word('lens_nv_' + c, 'en')} {c}" in pane_en, c
@@ -1389,3 +1395,70 @@ def test_the_endodontic_lens_shows_dental_cts_experimental_signs_only_as_such_an
     assert "canal_end=below_resolution_includes_at_or_past_the_mean_apex" in pane          # RC6-04
     assert "lesion" not in pane.lower() and "уражен" not in pane
     assert "[object" not in pane and not re.search(r"\[-?\d+\.\d+, ?-?\d+\.\d+", pane)
+
+
+def test_the_surgery_lens_shows_the_inputs_of_impacted_teeth_and_third_molars_and_the_canals_words(demo, tmp_path):
+    """Lens 7 (Д-257, Д-258): the oral surgery lens is offered and chosen, and shows each of its six questions in both
+    languages - the question of the roots and the canal with the brief's words beside it, not for planning surgical
+    guides (brief 5.7) -, each reason with its codes and what it holds back, what the lens cannot assess said as not in
+    this version in the glossary's words beside its code (the class against the ramus, a root's shape, pathology around
+    a tooth, an extraction's difficulty), the inventory of teeth as lens 1 gives it, a third molar's angle against its
+    second molar with what it is and the tooth it is measured against, the third molars dental-ct says absent, each
+    root's distance to the canal or the sinus with its unit, a tooth outside dental-ct's scope said with its code, and
+    its draft list empty: «немає затверджених правил», no entry. No impaction, no lesion, no coordinate."""
+    from dentalcase import lenses
+
+    case_dir = _pristine(demo, tmp_path / "case")
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))
+    try:
+        report = _check(served.url, tmp_path / "shots", "--lens", "surgery")
+        doc = case.load(case_dir / "case.json")
+    finally:
+        served.close()
+    assert report["errors"] == [] and report["lens_options"] == ["", *lenses.LENS_IDS]
+    assert "surgery" in lenses.LENS_IDS
+    view = lenses.view(doc, "surgery")
+    pane, pane_en = _flat(report["lens_pane"]), _flat(report["lens_pane_en"])
+    assert pane.startswith(f"{_word('lens_surgery')} {_word('not_validated_notice')}")
+    for q in view["questions"]:
+        assert _word(q["term"]) in pane and _word(q["term"], "en") in pane_en, q["id"]
+        for r in q["not_assessed"]:
+            assert _word("lens_reason_" + r["reason"]) in pane, (q["id"], r["reason"])
+            assert all(c in pane for c in r["codes"]), (q["id"], r["codes"])
+            if r.get("held"):
+                assert f"{_word('lens_values_held')}: {r['held']}" in pane, q["id"]
+            if r.get("held_not_given"):
+                assert f"{_word('lens_not_given_held')}: {r['held_not_given']}" in pane, q["id"]
+    # the canal's words beside the question that shows a distance to it, in both languages
+    assert "не для проєктування хірургічних шаблонів" in _word("lens_q_roots_canal_sinus")
+    assert "not for planning surgical guides" in _word("lens_q_roots_canal_sinus", "en")
+    nv = [c for x in view["questions"] for r in x["not_assessed"] if r["reason"] == "not_in_v1" for c in r["codes"]]
+    assert set(nv) == {"pell_gregory_ramus_class", "root_shape_not_given", "pathology_around_teeth_not_given",
+                       "extraction_difficulty_not_given", "canal_uncertainty_band_not_given"}
+    for c in nv:
+        assert f"{_word('lens_reason_not_in_v1')} {_word('lens_nv_' + c)} {c}" in pane, c
+        assert f"{_word('lens_reason_not_in_v1', 'en')} {_word('lens_nv_' + c, 'en')} {c}" in pane_en, c
+    inv = next(x for x in view["questions"] if x["id"] == "S-1")["inventory"]
+    assert inv == next(x for x in lenses.view(doc, "orthodontics")["questions"] if x["id"] == "O-16")["inventory"]
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    qs = {x["id"]: x for x in view["questions"]}
+    angles = [by_id[i] for i in qs["S-3"]["findings"] if by_id[i]["quantity"] == "eruption:winter_angle_deg"]
+    assert angles and all(" ".join([f"fdi={f['entity']['fdi']} eruption:winter_angle_deg {_js(f['value'])} deg",
+                                    *f["source_status"]]) in pane for f in angles)
+    assert all(f"measured_against={f['entity']['fdi'] - 1}" in f["source_status"] for f in angles)
+    absent = [by_id[i] for i in qs["S-3"]["findings"] if by_id[i]["quantity"] == "inventory:third_molar_absent"]
+    assert absent and all(f"fdi={f['entity']['fdi']} inventory:third_molar_absent true" in pane for f in absent)
+    canal = [by_id[i] for i in qs["S-4"]["findings"] if by_id[i]["quantity"].startswith(("root_to_canal:", "root_to_sinus:"))]
+    assert canal and all(f"fdi={f['entity']['fdi']} {f['quantity']} {_js(f['value'])} mm" in pane for f in canal)
+    assert any(c.startswith("sinus_canal.") and c.endswith("=no_entry")
+               for r in qs["S-4"]["not_assessed"] for c in r["codes"])
+    assert report["lens_parts"]["lens-no-rules"] == _word("lens_rules_none_approved")
+    assert view["problems"]["items"] == [] and report["lens_parts"]["lens-entries"] is None
+    # a lesion is named only where the lens says it cannot assess one (S-6's words), never as a finding - in both
+    # languages (R7-08)
+    rest, rest_en = pane, pane_en
+    for c in nv:
+        rest, rest_en = rest.replace(_word("lens_nv_" + c), ""), rest_en.replace(_word("lens_nv_" + c, "en"), "")
+    assert "уражен" in pane and "уражен" not in rest and "lesion" in pane_en and "lesion" not in rest_en.lower()
+    assert "[object" not in pane and not re.search(r"\[-?\d+\.\d+, ?-?\d+\.\d+", pane)
+    assert not re.search(r"-?\d+\.\d+_+-?\d+\.\d+", pane)

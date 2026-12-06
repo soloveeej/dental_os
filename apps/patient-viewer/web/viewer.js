@@ -642,6 +642,9 @@ function renderLens() {
   // where there is none; the clinician's own entries, each with its state and the contradictions that withhold the
   // results it rests on (Д-143; brief 5.6); the form for an entry on a question that rests on results or holds one
   const items = v.problems.items;
+  // each item with its question's own words beside its code - the brief's words beside the canal among them (lens 7,
+  // R7-04)
+  const termOf = Object.fromEntries(v.questions.map((x) => [x.id, x.term]));
   const problems = v.problems.rules === "none_approved"
     ? [el("div", { id: "lens-no-rules", class: "muted", text: t("lens_rules_none_approved") })] : [];
   const verdictItems = items.filter((x) => x.source === "module_verdict");
@@ -653,12 +656,12 @@ function renderLens() {
   if (verdictItems.length) {
     // each under its result: which module, which study, which day, «не валідовано» (brief 5.5; RC5-12)
     problems.push(el("ul", { id: "lens-verdicts", class: "list" }, verdictItems.map((x) => el("li", {}, code(x.question), " ",
-      tag(t("lens_problem_module_verdict"), "warn"), ...byResult(v, [x.finding_id], byId)))));
+      t(termOf[x.question]), " ", tag(t("lens_problem_module_verdict"), "warn"), ...byResult(v, [x.finding_id], byId)))));
   }
   const entries = items.filter((x) => x.source === "clinician");
   if (entries.length) {
     problems.push(el("ul", { id: "lens-entries", class: "list" }, entries.map((x) => el("li", {}, code(x.question), " ",
-      x.note, " ", tag(t("decision_state_" + x.state), x.state === "stale" ? "warn" : ""),
+      t(termOf[x.question]), " ", x.note, " ", tag(t("decision_state_" + x.state), x.state === "stale" ? "warn" : ""),
       x.withheld.length ? [" ", tag(t("lens_reason_result_withheld"), "stop"), ...x.withheld.flatMap((c) => [" ", code(c)])] : null,
       x.blocked.length ? [" ", tag(t("lens_reason_module_blocked"), "stop"), ...x.blocked.flatMap((c) => [" ", code(c)])] : null))));
   }
