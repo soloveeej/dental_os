@@ -68,8 +68,8 @@ M = [
  ("build: a result the clinician does not use still taken", "build.py",
   '            if read.accepted and not refusal and read.sha256 in not_used:', '            if False:', REV),
  ("build: a stored 0.5 version refused instead of kept", "build.py",
-  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6")',
-  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.6")', (T + "test_build.py",)),
+  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6",',
+  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.6",', (T + "test_build.py",)),
  # adapters.py: the modules' own words about their results (Д-48, Д-63) and their quality checks (Д-64)
  ("words: dental-ceph's disclaimer left out", "adapters.py",
   '_notice("disclaimer_uk", uk=[doc["disclaimer_uk"]])', '_notice("disclaimer_uk", uk=[])', ADP),

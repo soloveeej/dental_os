@@ -30,8 +30,11 @@ from __future__ import annotations
 # 0.11.0 (phase 5, lens 4: implantology and augmentation; decision Д-212): an entry on the implant lens; the findings of
 # dental-ct's sites of missing teeth (`implant_sites`) and its roots' relation to the sinus and the canal
 # (`sinus_canal`), dental-seg's saddles and ridge; a value the contract lists of up to 61 characters with parentheses.
-SCHEMA = "dental-case/0.11"
-SCHEMA_VERSION = "0.11.0"
+# 0.12.0 (phase 5, lens 5: prosthodontics; decision Д-223): an entry on the prosthodontic lens; the findings of
+# dental-ct's restorations (`restorations`) and of its teeth's crown, root and bone values and crown tip against the
+# occlusal plane, dental-seg's Kennedy class, surveying, denture landmarks, vibrating line and preparations.
+SCHEMA = "dental-case/0.12"
+SCHEMA_VERSION = "0.12.0"
 
 # The finding (Д-141): what it is of, in which frame, with which kind of uncertainty (brief 5.5: «95 %
 # інтервал, розкид вибірок, немає»; a spread of samples is never renamed into a probability).

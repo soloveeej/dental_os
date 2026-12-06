@@ -192,7 +192,44 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   browser's in headless Chrome, on a demo case made anew), the repository's 125; `breakages_phase5.py` holds 524 (texts
   found, syntax holds). Commits `case:` 1a6a719, `viewer:` 45f0c51, `root:` 52f8445 (the repository test that holds
   each `flagged` list to dental-ct's `collect_flags`). **06.12: its breakage run** (the 90 entries new or changed since
-  lens 3, in two fresh copies of 52f8445): 90 of 90 caught, each by its own test.
+  lens 3, in two fresh copies of 52f8445): 90 of 90 caught, each by its own test. **06.12: lens 5, prosthodontics**
+  (`docs/lenses/prosthodontics.md`, P-1…P-6; Д-222…Д-225; `docs/phase5.md`, section 12), in the working tree: case
+  document 0.12.0 (an entry on the prosthodontic lens; the structure `restorations`); dental-ct's crowns, bridges and
+  implants, its crown, root and bone values per tooth with their definitions as codes and its crown tip's distance to
+  its jaw's plane, dental-seg's Kennedy class, surveying, denture landmarks (an empty list no value: ЗК-37), vibrating
+  line and preparations; which teeth could bear a prosthesis, the interalveolar distance and the target state not in
+  v1; requests ЗК-37, ЗК-38. The self-check: the contract's `lens` column held to the lenses by a test (it was short of
+  lens 1's O-14 and lens 3's B-1). Its breakage entries tried one by one in a copy: 68 of 69 caught at once - the one not
+  caught (a value under a not-assessed mark) caught after its test planted one, and one caught only by the lens
+  failing (P-3 left without a source) rewritten to break what it names. **The independent review**
+  (R5F-01…R5F-16: two critical - an absence shown in a segment whose numbering dental-ct withholds; the interalveolar
+  distance defined in the page's words without a source -, five major, seven minor, two nits) - fixed (Д-226…Д-230):
+  an absence rests on its segment's numbering; a value dental-ct measured against the opposing jaw's plane waits for
+  habitual occlusion in every lens; the interalveolar distance defined nowhere (its definition asked of the user); a
+  module's `not_requested` is its own word unless it names an option the platform's step does not pass; a tooth's bone
+  reason, the Kennedy class's assumptions in dental-seg's words; a restoration whose teeth cannot be read refused, an
+  implant's measurements held with it; the definitions held to dental-ct's own numbers; breakage entries for every
+  control. **The re-check** by another agent (R5F 13 fixed, 3 partly; RC5F-01…RC5F-07: three major, three minor, a
+  nit; lenses 1-4 unchanged on the synthetic case and the phantoms) - fixed (Д-231…Д-233): a number dental-ct marks on
+  any of a tooth's values held in every question whichever table names it, read a second time from the findings (the
+  adapter already lists such a tooth in `numbering_withheld`, which every question reads: the third check showed the
+  defect the re-check saw only on a document the adapter never writes); the inventory of teeth holds as every
+  question does; every value of a jaw whose plane dental-ct borrows waits for habitual occlusion but what it takes from
+  its segmentation alone (request ЗК-39); a restoration of a partly unnumbered jaw held with the label; the
+  definitions test holds each definition's presence and the tip's sign to dental-ct's frames; words. **The third
+  check** by another agent (RC5F 5 fixed, 1 partly, RC5F-02's premise unreachable; RC5G-01…RC5G-08: seven minor, a
+  nit; lenses 1-4 unchanged as built, O-16 holding more where a numbering check or a label holds an absence) - fixed
+  (Д-234): RC5F-02's record corrected and tested as the adapter writes the mark; a tooth in a scan's frame placed only
+  beside a value every gate lets through; the apex and a structure's distance at it shown from a borrowed jaw (the
+  segmentation's own); a crowned tooth's values held with its held crown; the stored document's parser screens codes
+  and a module's words, and repeats nothing in its problems; tests and entries for three untested controls; words.
+  Two entries of phases 3 and 4 that no longer found their text (the builder's list of earlier schemas, two lines
+  since lens 1) brought to it and tried: caught. **Before the commits**: the package 996 passed without its slowest
+  test and the slowest (every combination) passed (1 h 46 min); the viewer 35 passed (its browser tests in headless Chrome on a
+  fresh demo case); the repository 125 passed. The new or changed breakage entries (170 of 665 since 71d2c72: 169 of
+  the code, 1 of the page) each tried one by one in a copy of the working tree: 169 caught at once, each by its own
+  test; one (a crowned tooth's values held without the label that holds its crown) not caught - caught after the
+  planner file's test held its crown by a label too. The run in fresh copies of the commit next.
 
 ## What exists
 
@@ -240,15 +277,17 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   its store's key): where the clinic keeps keys. Until then the chains show an edit or a cut, not a whole rewrite.
 - The numbers [PARAM] of phase 2 (`src/dentalcase/params.yaml`): none is set (no source, brief rule 4); until the
   clinician's confirmations of phase 3 or a set bound, nothing is merged.
-- Contract change requests to the modules: ЗК-01…ЗК-36 (`docs/phase0/step0a-report.md`, section 3;
-  `docs/decisions.md` for ЗК-17…ЗК-36: ЗК-24 dental-seg's empty contacts, ЗК-25 dental-ct's centre of resistance left
+- Contract change requests to the modules: ЗК-01…ЗК-39 (`docs/phase0/step0a-report.md`, section 3;
+  `docs/decisions.md` for ЗК-17…ЗК-39: ЗК-24 dental-seg's empty contacts, ЗК-25 dental-ct's centre of resistance left
   out without a reason, ЗК-26 dental-seg's relations of objects to teeth, ЗК-27 dental-ct's neighbouring pairs left out
   of its tables - its mini-screw sites' scope and the pairs its root proximity drops included -, ЗК-28 dental-seg's
   empty landmarks, ЗК-29 dental-ct's bone level left out near the apex, ЗК-30 its transverse width left out, ЗК-31 its
   third molar's class and depth left out, ЗК-32 the teeth an implant site lies between, ЗК-33 a missing tooth it gives
   no site and a sinus floor not reached, ЗК-34 dental-seg's empty saddles and what their two numbers are, ЗК-35
   dental-ct's distance to the canal beyond the end of a site's bone, ЗК-36 its teeth outside the scope of its roots'
-  relation). None is sent yet: they go to the modules' own chats (Р-8).
+  relation, ЗК-37 dental-seg's empty denture landmarks, ЗК-38 dental-ct's implant site, a crown-root ratio without a
+  reason and a root count that is its default, ЗК-39 its values from a borrowed plane left unmarked and a restoration's
+  ring's unnumbered labels). None is sent yet: they go to the modules' own chats (Р-8).
 - Phase 5, recorded under the standing instruction, each for the user to change: the specification of the general
   orthodontic lens (`docs/lenses/orthodontics.md`, Д-144); which of a cephalogram's measurements do not depend on the
   mandible's position (until named, every value of a cephalogram waits for its study's habitual occlusion, Д-174);
@@ -270,15 +309,24 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   problem (now none: dental-ct's note on every site with a length selects none - Д-214); whether a site is held back
   with its quadrant's numbering, with a jaw dental-ct's numbering checks name and with a jaw it left partly unnumbered
   (now it is - Д-215, Д-220); the words of what
-  each lens does not assess in this version (`lens_nv_*`, proposed - Д-217).
+  each lens does not assess in this version (`lens_nv_*`, proposed - Д-217); the specification of the prosthodontic
+  lens (`docs/lenses/prosthodontics.md`, Д-222): its inputs as the modules give them, which teeth could bear a
+  prosthesis, the interalveolar distance and the target state not in v1; whether the platform should give the
+  interalveolar distance at all, and if so its definition, its source and the jaw relation it is measured in (now it is
+  defined nowhere - Д-227); whether a value dental-ct measured against the opposing jaw's plane waits for habitual
+  occlusion in every lens (now it does, every value of such a jaw but its segmentation's own - Д-226, Д-232); whether
+  an absence waits for a numbering check of its jaw and for its jaw's teeth being numbered (now it does, in every
+  question and the inventory - Д-231).
 
 ## Next step
 
 Phase 5, the lenses, in the order of decision Р-5: general orthodontics (with the inventory of teeth across
 modalities; built, reviewed and re-checked) → aligners (built, reviewed and checked twice again - section "Phase") →
 brackets (built, reviewed and checked twice again, in main; its 113 breakages caught) → implantology and
-augmentation (built, reviewed - R5E -, re-checked - RC5E -, fixed in the working tree; its runs and commits next) →
-prosthodontics → endodontics and restorative → the rest. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,
+augmentation (built, reviewed - R5E -, re-checked - RC5E -, in main; its 90 breakages caught) → prosthodontics
+(built, reviewed - R5F -, re-checked - RC5F -, checked a third time - RC5G -, in main; its breakage run in fresh copies
+next) →
+endodontics and restorative → the rest. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,
 the source of each norm) recorded as a decision under the standing instruction → code → tests; a lens reads the case
 document only and has no thresholds of its own (brief, section 6).
 For the user to decide, none of it blocking (`docs/decisions.md`, Д-112…Д-117, Д-133, Д-135): whether a face link
@@ -290,14 +338,16 @@ pseudonym with the case's (phase 7).
 Open beside it: the user's own test scans of a face (phase 4, Д-139: on the user's decision, on the clinic computer
 alone); the formative check of phase 3 with the user at the workstation (`docs/gates/phase-3.md`, "The
 formative check"; deferred by the user's instruction of 01.12, Д-87) - each of its findings becomes a decision and a
-fix, and glossary 0.5.0 is approved after it. Still open with the module chats: ЗК-01…ЗК-36, none sent (ЗК-22: refuse an ID table whose first line is not its header; ЗК-23: append a row on a line of its own; ЗК-18: a
+fix, and glossary 0.5.0 is approved after it. Still open with the module chats: ЗК-01…ЗК-39, none sent (ЗК-22: refuse an ID table whose first line is not its header; ЗК-23: append a row on a line of its own; ЗК-18: a
 dental-ct command that checks a phantom record without analysing the volume; ЗК-19: an STL scan's document as dental-ct
 can read it; ЗК-20: tell a tooth missing from one out of a partial field of view; ЗК-21: dental-ct's section images
 from `analyze`, or a slice export, for the CBCT's 2D view). dental-seg needs model weights to run `predict` (none are
 in git): its step is `blocked: no_registered_model` until the user's registered weights are there. The tests run the
 real dental-ct: `DENTAL_CASE_PHASE2_CACHE=<folder>` keeps the made scans and cases between runs (the deliberate
 breakages need it; a folder made by another `make_phantom_scans.py` is refused); the viewer's browser tests need
-Playwright and Chrome (system `python3`). Run the breakages in a copy of the tree, never in the working tree, and stop
+Playwright and Chrome (system `python3`). A whole run keeps every test's folder until it ends: give it
+`-o tmp_path_retention_policy=failed` (a passed test's folder removed) - without it the package's run beside a
+breakage trial filled the disk (29 GB, 06.12). Run the breakages in a copy of the tree, never in the working tree, and stop
 them only with Ctrl-C (SIGINT); to see whether a script's texts still apply, give it `--check` (it changes and runs
 nothing) - a script started without it in the working tree edits the source while it runs. The copy needs its own environment (`uv sync --all-packages` in it) or
 `PYTHONPATH=<copy>/packages/dental-case/src:<copy>/packages/dental-face/src`: the working tree's environment
@@ -411,3 +461,8 @@ runs the copy's code - check `dentalface.__file__` in the copy before a run).
   and objects, dental-ct's interdental table and planner file in a scan's frame, the gate on the registration a value
   rests on, one lens asked for at a time; its review (R5A-01…R5A-15), re-check (RC5A-01…RC5A-08) and third check
   (RC5B-01…RC5B-05), each fixed (Д-180…Д-195). Commits `case:` and `viewer:`.
+- 2026-12-06: phase 5 - lens 4's breakage run (90 of 90; `case:` 71d2c72); lens 5, prosthodontics (Д-222…Д-225): its
+  specification, case document 0.12.0, dental-ct's restorations and per-tooth crown, root and bone values, dental-seg's
+  prosthetic blocks and preparations, the contract's lens column held by a test; its review (R5F-01…R5F-16) fixed
+  (Д-226…Д-230), its re-check (RC5F-01…RC5F-07) fixed (Д-231…Д-233), its third check (RC5G-01…RC5G-08) fixed
+  (Д-234); its new and changed breakage entries tried one by one; commits `case:` and `viewer:`.

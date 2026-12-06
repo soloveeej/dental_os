@@ -73,10 +73,25 @@ def iter_nulls(node: Any, pointer: str = "") -> Iterator[str]:
             yield from iter_nulls(v, f"{pointer}/{i}")
 
 
+def _schema_problem(e) -> str:
+    """A rule of the schema a stored document breaks, where and which - never what it holds there: the problems of a
+    case go into its errors and its page's refusal, and an edited document may hold a date or a name anywhere (found
+    while fixing RC5G-07). A key on the way the screen of notes refuses is `redacted`, as the adapter does a module
+    file's; a property it lacks is named (the schema's own name)."""
+    from .findings import _screen               # (findings reads this module: imported when first used)
+
+    where = "/".join(str(k) if isinstance(k, int) or not _screen(str(k)) else "redacted"
+                     for k in e.absolute_path) or "(root)"
+    if e.validator == "required" and isinstance(e.instance, dict):
+        missing = [k for k in e.validator_value if k not in e.instance]
+        return f"schema: {where}: lacks {', '.join(missing)}"
+    return f"schema: {where}: breaks its rule {e.validator}"
+
+
 def problems(doc: Any, derived: bool = True, params=None) -> list[str]:
     """Every rule the document breaks (empty: valid). `params`: the parameters its derived parts are checked with
     (the shipped file unless given)."""
-    out = [f"schema: {'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:200]}"
+    out = [_schema_problem(e)
            for e in sorted(_VALIDATOR.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))]
     if out:
         return out                      # the rules below assume the schema's shape
@@ -302,7 +317,8 @@ def _review_problems(doc: dict) -> list[str]:
 
 def _finding_problems(doc: dict) -> list[str]:
     """The findings (Д-141): numbered in order; each of an accepted result whose kind has findings, in that module's
-    frame and namespace, of a quantity its contract names (`findings.yaml`), with a value the platform takes."""
+    frame and namespace, of a quantity its contract names (`findings.yaml`), with a value the platform takes, and no
+    code or line of a module's words that could carry a date or a card (the intake's screen: RC5G-07)."""
     from . import findings as FD
 
     out = []
@@ -330,6 +346,10 @@ def _finding_problems(doc: dict) -> list[str]:
             out.append(f"{where}: a pair of one tooth twice")
         if f["entity"]["kind"] != "tooth_pair" and "fdi2" in f["entity"]:
             out.append(f"{where}: a second tooth number on what is no pair of teeth")
+        # a code or a line of a module's words that could carry a date or a card: the intake's screen, again
+        # (RC5G-07) - said, never repeated: the problems of a case go into its errors and its page's refusal
+        if FD.screened(f):
+            out.append(f"{where}: a code or a line of a module's words that could carry a date or a card")
         if not FD.named(r["module"], r["kind"], f["quantity"]):
             out.append(f"{where}: a quantity its module's contract does not name")
         elif not FD.value_ok(r["module"], r["kind"], f["quantity"], f["value"], f["unit"]):

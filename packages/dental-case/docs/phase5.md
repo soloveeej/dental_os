@@ -194,7 +194,8 @@ Where it differs from sections 1-5:
   when a finding is one the case could not hold - the case's own schema for a finding, the contract's quantities and
   frame, the module's tooth namespace, a value its contract does not take, a code or a line of words that could
   carry a date or a card, a number that is not finite - so one odd file never stops the building of a case; the
-  parser refuses the same in a stored document. Every code and every line of a module's words is screened first
+  parser refuses the same in a stored document (its screen of codes and lines since the third check of lens 5, Д-234),
+  saying where and which rule, never what it found there. Every code and every line of a module's words is screened first
   (Д-169): a date in digits, in words, in Roman numerals, spaced, or a day and month without a year, a run of five
   digits, digits grouped like a card's or a phone's - such a code's value is `redacted`, such a line `redacted`; a
   hash, a literature year or a measurement in its words passes; no list of names is held. The findings of a result an
@@ -482,3 +483,125 @@ minor; R5E 13 fixed, 1 partly) and fixed (Д-220, Д-221). What it took to build
   in I-1, I-2 and I-6 (Д-220). A verdict two questions show is one item of the draft list (Д-215). Its layers: the bone, the teeth, the sinuses and the restorations.
 - **The page** (Д-217): what any lens does not assess in this version is said in the glossary's words beside its code
   (`lens_nv_<code>`, uk and en, for the ten codes of lenses 1-4).
+
+## 12. Lens 5 — prosthodontics: the inputs of a prosthesis (as built, 2026-12-06; Д-222…Д-234)
+
+Its one-page specification is `docs/lenses/prosthodontics.md` (recorded before code, Д-222): one lens
+(`prosthodontics`, P-1…P-6). Reviewed by a separate agent (R5F-01…R5F-16: two critical, five major, seven minor, two
+nits) and fixed (Д-226…Д-230); the fixes re-checked by another (RC5F-01…RC5F-07: three major, three minor, a nit; R5F 13
+fixed, 3 partly) and fixed (Д-231…Д-233); those fixes checked a third time by another (RC5G-01…RC5G-08: seven minor, a
+nit; RC5F 5 fixed, 1 partly, RC5F-02's premise unreachable) and fixed (Д-234). What it took to build:
+
+- **The facts** (the modules' code, schemas and fixtures): dental-ct's analysis gives its restorations
+  (`restorations`, its `findings.py` `restorations`): the crowns, bridges and implants its segmentation labels, each a
+  connected piece above its `restoration_rule.min_mm3`, with its volume and centroid, every numbered tooth in a ring
+  around it (`touches_teeth`), the one with the most voxels in that ring (`on_tooth`: the tooth it sits on - for an
+  implant the tooth it touches most, no site), a bridge's abutments (the teeth with at least its
+  `bridge_abutment_fraction` of that tooth's voxels), an implant's length (its extent along its principal axis) and
+  diameter (a cylinder's of its volume and length); a crown with no numbered tooth in its ring sits on none; it names
+  an implant's site nowhere; a blocked result gives the table empty and not assessed. Per tooth (`teeth.py`
+  `measure_tooth`), along the axis from the apex (the mean of its apices): the root's length to the CEJ, the crown's
+  (the tooth's `length_mm` - to its most coronal point, from the apex or from its most apical point where that lies
+  beyond the apex - less the root's), their ratio (none, no reason, for a root not longer than its
+  `ratio_min_root_mm`), the root in bone (to the bone crest, at most the tooth's length), the CEJ's height less the
+  crest's, the bone support (the apex to the crest, at most to the CEJ, over the apex to the CEJ, in percent), the roots
+  it counts (1 where it finds no root piece of its size, its default), and the crown tip's signed distance to its jaw's
+  occlusal plane (`frame.py` `JawFrame.height`: positive beyond the plane towards the opposing jaw). A CEJ it only
+  estimates - not found on the enamel, or under a crown - leaves every value from the CEJ not assessed
+  (`cej_not_found`, `restoration_covers_cej`); where it finds no crest it writes none of the bone's values and says why
+  on the tooth's bone (`not_assessed.bone`: `dependency:crest`; no plane: `dependency:occlusal_plane`); where a jaw has
+  too few teeth for a plane of its own it measures them against the opposing jaw's, flags each of its teeth
+  (`frame_borrowed`) and marks some of what it computes from that plane (`dependency:frame_<jaw>`: the teeth's values
+  from it, their bone, the pairs, the third molars) - not the root in bone, the verdicts on its values, root proximity,
+  a root's relation below the crest or a planner file's envelope, which rest on it too; its own list of the values from
+  the plane (`teeth.py` `FROM_FRAME`) holds the CEJ, found on a profile laid out in the plane's directions. For such a
+  jaw it gives no implant site, no transverse width and no third molar's Winter angle and class or Pell and Gregory
+  depth (they use the jaw's own plane alone): what the platform reads of them is not given. Its flags raise a short
+  root and bone loss while they hold. dental-seg's schema 2.0 gives an arch's Kennedy class (I-IV, its modifications, `status: estimated`, its
+  assumptions in words - its control of its hazard H18, a class shown as definitive -, an override, its null reasons),
+  its surveying (a path of insertion, a survey line, an undercut map at each of three depths, guide plane candidates),
+  its denture landmarks (sixteen names, each a point or a line with its confidence and provenance) and its vibrating
+  line (always null), and per tooth a preparation (its margin's segments with their visibility, an insertion axis, an
+  undercut and a reduction map); its code writes the state, the ridge and the Kennedy class null
+  (`not_implemented_in_this_version`), the surveying null (`not_requested` - no option of its command asks for it), no
+  denture landmark and no reason (an empty list), the vibrating line null (`not_derivable_from_scan`) and every
+  preparation null (`not_implemented_in_this_version`); its examples: a landmark on the edentulous arch, a preparation
+  on tooth 16 of the mixed arch, a Kennedy block with its Applegate assumption. dental-photo's occlusal cant is the line
+  through the upper canine tips (`ie_13`, `ie_23`) against the interpupillary line. No module measures the
+  interalveolar distance, and none names the teeth that could bear a prosthesis.
+- **The finding record** (case document 0.12.0, Д-223): an entry on the prosthodontic lens; the structure
+  `restorations`. dental-ct's per tooth `tooth:root_length_mm`, `:crown_length_mm`, `:crown_root_ratio`,
+  `:root_in_bone_mm`, `:cej_to_crest_mm`, `:bone_support_pct`, `:n_roots`, `:tip_to_occlusal_plane_mm`, each a number
+  or the platform's refusal (a count of roots too), with what it is as codes (`basis=…`, `sign=…`: its definition, held
+  to its own numbers by a test) and its own marks, a value it does not write said (`<value>=no_entry`, a bone value with
+  its reason for the tooth's bone); its restorations - a crown a finding of the tooth it sits on with `touches_tooth=<n>`,
+  one on no tooth, a bridge and an implant by their place (`crown=<k>`, `bridge=<k>`, `implant=<k>`) with `on_tooth=`,
+  `abutment=` and `touches_tooth=`, an implant's `restoration:implant:length_mm` and `:diameter_mm` with their basis and
+  the implant's teeth -, the table not given or not assessed one finding with its reasons, a part that is no list, an
+  entry that is no restoration and one whose teeth are no tooth numbers refused; never a volume or a centroid.
+  dental-seg's `edentulous:kennedy` (its classes listed by the contract; its status and assumptions in its own words
+  as a verdict `kennedy` with screened lines, never a code; a class whose assumptions cannot be read refused),
+  `:surveying` (each part given, not taken or not given with its own reason, never a direction, a line or a file),
+  `:denture_landmark:<name>` (given or not, its provenance and confidence; an empty list no value, ЗК-37; an entry that
+  is no landmark or names none refused), `:vibrating_line` (a line, or not given; anything else refused); per tooth
+  `tooth:preparation`, `:preparation_margin` (its segments counted by visibility; a segment that is none of dental-seg's
+  refuses the margin), `:insertion_axis`, `:undercut_map`, `:reduction_map`.
+- **The lens** (`lenses/prosthodontics.yaml`): P-1 the defects - dental-ct's inventory, a site's state, its
+  restorations; dental-seg's edentulous block, restorations and objects (and `not_in_v1` which teeth could bear a
+  prosthesis); P-2 the occlusal plane - dental-seg's planes, each crown tip's distance to its jaw's plane, the
+  cephalogram's functional occlusal plane angles only from a study declared in habitual occlusion (H15), the photo's
+  cant; P-3 `not_in_v1` (the interalveolar distance, defined nowhere); P-4 dental-ct's crown, root and bone values per
+  tooth with their verdicts as they stand, its crowns and bridges, dental-seg's restorations; P-5 dental-seg's
+  restorations and preparations; P-6 the TMJ as O-15 shows it (and `not_in_v1` the target state). Every CBCT and scan
+  source waits for its study's declarations and says the jaws it does not cover; a restoration rests on every tooth
+  number it names - the tooth it sits on, its abutments, the teeth in its ring (`RESTS_ON`), an implant's measurements
+  with it - and an absence on the numbering of its segment (`ABSENCES`, as a site on its quadrant's: Д-168, Д-215,
+  Д-220): each held back, counted, where dental-ct withholds or marks a number they rest on, in a jaw a numbering check
+  limits, and in a jaw it left partly unnumbered (a restoration there too: Д-231). A verdict enters the draft
+  list as section 3 allows, once. Its layers: the teeth, the bone and the restorations.
+- **Every lens** (Д-226, Д-228, Д-231, Д-232, Д-234): a value dental-ct measured against a plane borrowed from the
+  opposing jaw - marked so, or of a jaw it flags (`_borrowed_jaws`, from the result and its study's analyses: a planner
+  file's jaw by its analysis's flag), but what it takes from its segmentation alone (`FRAME_FREE`: its inventory, its
+  restorations, the roots counted, the axis, the crown tip, the apex and a structure's distance at the apex - not the
+  CEJ, which it lists among the values from the plane, nor a root mesh cut at it) - is an occlusal value: held back,
+  counted, from a CBCT not declared in habitual occlusion (`frame_borrowed=<jaw>`), shown, marked, from one that is; a
+  number dental-ct marks on a tooth's values - which its adapter lists in the result's `numbering_withheld`, read by
+  every question - is held in every question, whichever table names it, and read a second time from the findings for
+  a document whose findings and observations disagree (`_marked_numbers`); a tooth's values dental-ct leaves out or
+  limits because a crown or a bridge covers its CEJ (`restoration_covers_cej`, a planner file's copy too) are held with
+  that restoration wherever a number or a label holds it, whether or not the question reads it; a tooth
+  in a scan's frame is placed - its registration, level, marks and move named - and its link named only beside a value of
+  it that every gate lets through; the inventory of teeth (O-16) holds as every question does; the platform's own
+  `not_requested` is only the codes of an option its step does not pass (`PLATFORM_UNASKED`: dental-seg's crown meshes)
+  - any other module `not_requested` is the module's word.
+- **The page**: the three not-in-v1 codes in the glossary's words beside them (`lens_nv_*`); the page test of the lens.
+- **The self-check** (before the review): the contract's `lens` of each row held to the questions that read it by a
+  test - the column was short of lens 1's O-14 (the soft tissue measurements) and of lens 3's B-1 (a tooth without a
+  number, an arch without teeth) as well as of lens 5's; dental-ct's definitions read from its code; a count of roots a
+  number; a landmark that is no entry or names none and a margin segment that is none of dental-seg's refused, never
+  dropped (Д-224).
+- **The review** (R5F-01…R5F-16; Д-226…Д-230): an absence in a segment whose numbering dental-ct withholds was shown
+  in P-1 (critical: now held as O-16 holds it); the interalveolar distance was defined in the page's words without a
+  source (critical: now defined nowhere, the definition asked of the user); dental-seg's surveying `not_requested` was
+  said as the platform's omission; a tooth's bone reason was not read; the Kennedy class reached the page without its
+  assumptions; a value against a borrowed plane was shown from any CBCT; a breakage was not caught; the crown's basis
+  was not dental-ct's; the definitions were held by a copy of themselves; a restoration's unreadable teeth were dropped
+  in silence and an implant's measurements stayed shown when it was held; words, breakage entries for the controls no
+  entry broke, nits.
+- **The re-check** (RC5F-01…RC5F-07; Д-231…Д-233): P-1 held absences that O-16 showed, untested (now one rule, and
+  tests); on a document whose findings carry dental-ct's numbering mark and whose observations do not list the tooth,
+  a crown on it was shown in P-1 while P-4 held it, as were O-11's and O-12's values - the shared gate learnt a mark
+  only from the question's own findings (now read from all of a result's findings too; the third check showed such a
+  document is none the adapter writes: RC5G-01); the borrowed-plane gate held only what dental-ct marks (now every
+  value of a flagged jaw but its segmentation's own; request ЗК-39); the definitions test let a definition go;
+  controls without a breakage entry; a crown in a partly unnumbered jaw shown by a neighbour's number (now held with
+  the label); words.
+- **The third check** (RC5G-01…RC5G-08; Д-234): the re-check's record of RC5F-02 described a defect no document the
+  platform builds has (the adapter lists a marked tooth in `numbering_withheld`) - corrected, a test of the mark as the
+  adapter writes it; three controls held by no test (O-16's count of the absences held with a jaw's label, the axis,
+  crown tip and restorations of a borrowed jaw, a planner file's jaw flagged by its analysis); the absence tests chose
+  their expectations through the lens's own list; a held value's tooth still placed and its link named (now recorded
+  after every gate); the apex and a structure's distance at it held though they are the segmentation's own; a crown P-4
+  held still named by its tooth's `restoration_covers_cej` (now held with it); the stored document's parser screened no
+  code and no line of a module's words (now it does, and says a schema problem by its place and rule, never what it
+  holds there); words.

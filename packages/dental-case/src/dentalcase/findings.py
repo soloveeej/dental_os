@@ -272,6 +272,28 @@ def _ceph(doc: dict) -> list[dict]:
 # --------------------------------------------------------------------------------------------------- dental-ct
 CT_TOOTH_ANGLES = ("angulation_deg", "inclination_deg", "tilt_from_plane_normal_deg")
 CT_CBCT_POINTS = ("axis", "crown_tip")           # lens 3, B-1: given or not, in the CBCT's frame
+# lens 5 (P-2, P-4): a tooth's crown, root and bone along its axis, and its crown tip against its jaw's occlusal plane, as
+# dental-ct's teeth.py measure_tooth writes them - each a number (a count of roots too) with what it is (dental-ct's
+# definition, as a code)
+CT_TOOTH_PROSTHETIC = (("root_length_mm", "mm"), ("crown_length_mm", "mm"), ("crown_root_ratio", "ratio"),
+                       ("root_in_bone_mm", "mm"), ("cej_to_crest_mm", "mm"), ("bone_support_pct", "%"),
+                       ("n_roots", None), ("tip_to_occlusal_plane_mm", "mm"))
+# those it writes only with a bone crest found (its teeth.py measure_tooth)
+CT_TOOTH_BONE = ("root_in_bone_mm", "cej_to_crest_mm", "bone_support_pct")
+CT_TOOTH_MEANING = {
+    # along the axis from the apex (the mean of its apices): the CEJ's height is the root's length; the crown's is the
+    # tooth's length (its `length_mm`: to its most coronal point, from the apex or from its most apical point where that
+    # lies beyond the apex) less the root's; the crest's height (at most the tooth's length) the root in bone (R5F-08)
+    "root_length_mm": [code("basis", "apex_to_cej_along_the_axis")],
+    "crown_length_mm": [code("basis", "tooth_length_less_root_length")],
+    "crown_root_ratio": [code("basis", "crown_length_over_root_length")],
+    "root_in_bone_mm": [code("basis", "apex_to_bone_crest_along_the_axis")],
+    "cej_to_crest_mm": [code("basis", "cej_to_bone_crest_along_the_axis"),
+                        code("sign", "positive_with_the_crest_towards_the_apex")],
+    "bone_support_pct": [code("basis", "apex_to_crest_at_most_the_cej_over_apex_to_cej")],
+    # its frame.py JawFrame.height: positive beyond the plane towards the opposing jaw
+    "tip_to_occlusal_plane_mm": [code("sign", "positive_beyond_the_plane_towards_the_opposing_jaw")],
+}
 CT_SIDES = ("buccal", "lingual")
 CT_JAWS = ("upper", "lower")
 CT_VERDICT_STATES = ("enabled", "disabled")      # its analysis/status.py: enabled only when every parameter is approved
@@ -404,9 +426,12 @@ def _ct(doc: dict) -> list[dict]:
             continue
         tooth = _tooth(key, "dental-ct")
         base = ("teeth", key)
-        # the tooth's number as the module holds it: limited or not assessed (its rule 3.6) - said with every value
+        # the tooth's number as the module holds it: limited or not assessed (its rule 3.6) - said with every value;
+        # and its flag of a plane borrowed from the opposing jaw (`frame_borrowed`): a lens holds what rests on it
+        # where the CBCT is not declared in habitual occlusion (RC5F-03)
         number = [code("limited.numbering", r) for r in (t.get("limited") or {}).get("numbering") or []] + \
-            [code("not_assessed.numbering", r) for r in (t.get("not_assessed") or {}).get("numbering") or []]
+            [code("not_assessed.numbering", r) for r in (t.get("not_assessed") or {}).get("numbering") or []] + \
+            ([code("frame_borrowed", _jaw_of(int(key)))] if t.get("frame_borrowed") is True else [])
         for q in CT_TOOTH_ANGLES:
             out.append(_ct_f(doc, base + (q,), tooth, f"tooth:{q}", "deg", status=number))
         # its axis and its crown tip in the CBCT's frame (lens 3, B-1): given or not - a point or a direction is a
@@ -419,6 +444,19 @@ def _ct(doc: dict) -> list[dict]:
                    why=[] if given else (na or [code(name, None if raw is None else "not_a_point")]))
             # a value that is no point (three numbers): the platform's refusal, never the module's null (RC5D-01)
             out.append(_refused(f) if not given and not na and raw is not None else f)
+        # its crown, root and bone along its axis and its crown tip against its jaw's occlusal plane (lens 5, P-2 and
+        # P-4): each as dental-ct writes it with its own marks (no CEJ found, a crown covering it, a plane borrowed
+        # from the opposing jaw) - a value it leaves out (no bone crest found) said so, never a silence
+        bone_na = _ct_marks(doc, base + ("bone",))[1]
+        for q, unit in CT_TOOTH_PROSTHETIC:
+            lim, na = _ct_marks(doc, base + (q,))
+            v = t.get(q)
+            # a bone value it does not write (no crest found, or no plane) says its reason for the tooth's bone
+            # (`not_assessed.bone`: `dependency:crest`, `dependency:occlusal_plane`) beside its absence (R5F-04)
+            absent = [code(q, "no_entry")] + (bone_na if q in CT_TOOTH_BONE else []) if q not in t else [code(q, None)]
+            out.append(_f(tooth, f"tooth:{q}", None if na else v, unit, "cbct",
+                          status=number + lim + CT_TOOTH_MEANING.get(q, []),
+                          why=na or ([] if v is not None else absent), numeric=True))
         # the module's own verdicts on the tooth (short root, bone loss) and on its bone (thin bone), as they stand
         out += _ct_verdicts(doc, base, tooth, "tooth", number)
         bone = t.get("bone")
@@ -517,6 +555,8 @@ def _ct(doc: dict) -> list[dict]:
     # lens 4 (I-1, I-2, I-6): the sites of missing teeth, and each root's relation to the sinus or the canal
     out += _ct_implant_sites(doc)
     out += _ct_sinus_canal(doc)
+    # lens 5 (P-1, P-4): its restorations
+    out += _ct_restorations(doc)
     air = st.get("airway")
     airway = {"kind": "structure", "name": "airway"}
     if isinstance(air, dict):
@@ -687,6 +727,84 @@ def _ct_sinus_canal(doc: dict) -> list[dict]:
         if key not in table:
             out.append(_f(_tooth(key, "dental-ct"), "root_to_sinus" if _jaw_of(int(key)) == "upper" else "root_to_canal",
                           None, None, "cbct", status=list(above_lim), why=above_na + [code(f"sinus_canal.{key}", "no_entry")]))
+    return out
+
+
+# what dental-ct's restorations table holds (its findings.py restorations) and the name of one restoration of each
+CT_RESTORATIONS = (("crowns", "crown"), ("bridges", "bridge"), ("implants", "implant"))
+# an implant's measurements as dental-ct makes them from its segmentation (its findings.py restorations)
+CT_IMPLANT_VALUES = (("length_mm", [code("basis", "extent_along_its_principal_axis")]),
+                     ("diameter_mm", [code("basis", "cylinder_of_its_volume_and_length")]))
+
+
+def _teeth_of(item: dict) -> list[str] | None:
+    """The teeth a restoration of dental-ct's names, as codes in its order: the tooth with the most voxels in the ring
+    around it (`on_tooth=<n>`), the abutments it names a bridge's (`abutment=<n>`) and every numbered tooth in that ring
+    (`touches_tooth=<n>`) - a lens holds the restoration back with any of them withheld or limited. None where any is no
+    tooth number, a list of them no list (or the ring's not given): what the platform cannot read of the numbers a
+    finding rests on fails closed - the restoration is refused, never shown with fewer numbers (R5F-10)."""
+    lists = {}
+    for key in ("abutments", "touches_teeth"):
+        x = item.get(key, [] if key == "abutments" else None)
+        if not isinstance(x, list) or any(_fdi(v) is None for v in x):
+            return None
+        lists[key] = x
+    on = item.get("on_tooth")
+    if "on_tooth" in item and _fdi(on) is None:
+        return None
+    return ([code("on_tooth", on)] if "on_tooth" in item else []) + \
+        [code("abutment", x) for x in lists["abutments"]] + [code("touches_tooth", x) for x in lists["touches_teeth"]]
+
+
+def _ct_restorations(doc: dict) -> list[dict]:
+    """Lens 5, P-1 and P-4: dental-ct's restorations (`restorations`), each found in its segmentation - a crown a
+    finding of the tooth it sits on (`on_tooth`: the tooth with the most voxels in the ring around it), one with no
+    numbered tooth in that ring by its place in the table (`crown=<k>`); a bridge and an implant by their place
+    (`bridge=<k>`, `implant=<k>`), each with the tooth it touches most (`on_tooth=<n>`: for an implant no site - dental-ct
+    names an implant's site nowhere, request ЗК-38), a bridge with the teeth it names its abutments, an implant with its
+    length and diameter as it measures them (with what they are) - each with every numbered tooth in its ring
+    (`touches_tooth=<n>`), an implant's measurements too: a lens holds a restoration back, its measurements with it,
+    with any number dental-ct withholds or limits (R5F-13). Its volume and centroid are never read. A table not given
+    or not assessed (one finding with its reasons), a part of it that is no list, an entry that is no restoration and
+    one whose teeth are no tooth numbers (`_teeth_of`) are said - the last two refused."""
+    path = ("restorations",)
+    table = doc.get("restorations")
+    structure = {"kind": "structure", "name": "restorations"}
+    lim, na = _ct_marks(doc, path)
+    # a table it does not give, or gives empty and not assessed (a blocked result): one finding with its reasons
+    if not isinstance(table, dict) or na:
+        return [_ct_absent(doc, path, structure, "restoration")]
+    out = []
+    for key, name in CT_RESTORATIONS:
+        items = table.get(key)
+        if not isinstance(items, list):
+            f = _f(structure, f"restoration:{name}", None, None, "cbct", status=list(lim),
+                   why=na + [code(f"restorations.{key}", None if items is None else "not_a_list")])
+            out.append(_refused(f) if items is not None and not na else f)
+            continue
+        for k, item in enumerate(items, 1):
+            index = [code(name, k)]
+            teeth = _teeth_of(item) if isinstance(item, dict) else None
+            if teeth is None:
+                why = "not_an_entry" if not isinstance(item, dict) else "teeth_not_tooth_numbers"
+                out.append(_refused(_f(structure, f"restoration:{name}", None, None, "cbct", status=lim + index,
+                                       why=na + [code(f"restorations.{key}", why)])))
+                continue
+            on = _fdi(item.get("on_tooth"))
+            if name == "crown" and on is not None:
+                # a crown is a finding of the tooth it sits on, with the teeth in its ring
+                entity, codes = _tooth(on, "dental-ct"), [c for c in teeth if not c.startswith("on_tooth=")]
+            else:
+                entity, codes = structure, index + teeth
+            out.append(_f(entity, f"restoration:{name}", None if na else True, None, "cbct", status=lim + codes,
+                          why=na))
+            if name == "implant":
+                for q, meaning in CT_IMPLANT_VALUES:
+                    v = item.get(q)
+                    out.append(_f(structure, f"restoration:implant:{q}", None if na else v, "mm", "cbct",
+                                  status=lim + index + teeth + meaning,
+                                  why=na or ([] if v is not None else [code(q, "no_entry" if q not in item else None)]),
+                                  numeric=True))
     return out
 
 
@@ -968,10 +1086,147 @@ def _seg(doc: dict) -> list[dict]:
                why=[code("saddles", ed_why.get("saddles") or ("empty_list" if saddles == [] else
                                                               None if saddles is None else "not_a_list"))])
         out.append(_refused(f) if saddles is not None and not isinstance(saddles, list) else f)
+    out += _seg_prosthetic(ed, ed_why, {"kind": "arch", "jaw": jaw})
     reason = reasons.get("occlusion")
     given = doc.get("occlusion") is not None
     out.append(_f({"kind": "arch", "jaw": jaw}, "occlusion", True if given else None, None, "scan",
                   why=[] if given else [code("occlusion", reason)]))
+    return out
+
+
+# the Kennedy classes dental-seg writes (its schema's `$defs.edentulous.kennedy.class`)
+SEG_KENNEDY = ("I", "II", "III", "IV")
+# the depths of dental-seg's undercut maps (its schema's `$defs.edentulous.surveying.undercut_maps`)
+SEG_UNDERCUT_DEPTHS = ("0.25", "0.5", "0.75")
+# the visibilities of a preparation margin's segments (its schema's `$defs.margin_segment.visibility`)
+SEG_MARGIN_VISIBILITY = ("visible", "obscured", "interpolated")
+# a name of dental-seg's own (a denture landmark's): lower-case letters, digits and `_`, one part of a quantity
+SEG_NAME = re.compile(r"[a-z0-9_]+")
+
+
+def _count(x: Any) -> bool:
+    """A count as a module writes one: a non-negative integer, never a truth value."""
+    return isinstance(x, int) and not isinstance(x, bool) and x >= 0
+
+
+def _given(raw: Any, ok: bool, own: dict, key: str) -> str:
+    """A part of a block dental-seg gives, as a code: `given`, its own reason where it gives none (`null` without one),
+    or `not_taken` where it gives something the platform does not take - a point that is no three numbers, a file
+    that is no file reference. Never the point, nor the file."""
+    return code(key, "given" if ok else own.get(key) if raw is None else "not_taken")
+
+
+def _seg_prosthetic(ed: dict, ed_why: dict, arch: dict) -> list[dict]:
+    """Lens 5, P-1: what dental-seg's edentulous block gives for a prosthesis - its Kennedy class as it estimates it
+    (the class, its modifications and the clinician's override as codes, its status and its assumptions in its own words
+    beside it: stating them is dental-seg's own control of its hazard H18, a class shown as definitive - R5F-05), its
+    surveying (given or not; each of its parts - the path of insertion, the survey line, the undercut map at each
+    depth - given or not with its own reason, the guide plane candidates counted: never a direction, a line or a file),
+    its denture landmarks each by its name (given or not, with its provenance and confidence; its geometry never; an
+    empty list with no reason says no absence: no value) and its vibrating line (given or not) - each with its own
+    reason where it gives none. A part that is no block, no list, no line or no entry is the platform's refusal: a class
+    whose assumptions it cannot read is not shown without them."""
+    out = []
+    ken = ed.get("kennedy")
+    if isinstance(ken, dict):
+        own = ken.get("null_reasons") if isinstance(ken.get("null_reasons"), dict) else {}
+        assumptions = ken.get("assumptions")
+        words = isinstance(assumptions, list) and all(isinstance(a, str) for a in assumptions)
+        mods = ken.get("modifications")
+        f = _f(arch, "edentulous:kennedy", ken.get("class") if words else None, None, "scan",
+               status=[code("modifications", mods if mods is None or _count(mods) else "not_taken"),
+                       code("status", ken.get("status")),
+                       code("override", ken.get("override") if ken.get("override") is not None else own.get("override"))],
+               verdicts=[_verdict("kennedy", code("s", ken.get("status"))[2:], [code("assumptions", len(assumptions))],
+                                  text=_lines(assumptions))] if words else [],
+               why=[code("kennedy.class", own.get("class"))] if words else [code("kennedy.assumptions", "not_taken")],
+               listed_values=listed("dental-seg", "scan_segmentation", "edentulous:kennedy"))
+        if f["value"] is None:              # its words go with a class shown, never with none
+            f["verdicts"] = []
+        out.append(_refused(f) if not words and ken.get("class") is not None else f)
+    else:
+        f = _f(arch, "edentulous:kennedy", None, None, "scan", why=[code("edentulous.kennedy", ed_why.get("kennedy"))])
+        out.append(_refused(f) if ken is not None else f)
+    sv = ed.get("surveying")
+    if isinstance(sv, dict):
+        own = sv.get("null_reasons") if isinstance(sv.get("null_reasons"), dict) else {}
+        maps = sv.get("undercut_maps")
+        planes = sv.get("guide_plane_candidates")
+        out.append(_f(arch, "edentulous:surveying", True, None, "scan",
+                      status=[_given(sv.get("path_of_insertion"), _point(sv.get("path_of_insertion")), own,
+                                     "path_of_insertion"),
+                              _given(sv.get("survey_line"), _file_ref(sv.get("survey_line")), own, "survey_line")]
+                      # each depth's map; a table of maps that is none is no map at any depth (R5F-15)
+                      + [_given(maps.get(d) if isinstance(maps, dict) else maps,
+                                isinstance(maps, dict) and _file_ref(maps.get(d)), own, f"undercut_maps.{d}")
+                         for d in SEG_UNDERCUT_DEPTHS]
+                      + [code("guide_plane_candidates", len(planes) if isinstance(planes, list) else
+                              own.get("guide_plane_candidates") if planes is None else "not_taken")]))
+    else:
+        f = _f(arch, "edentulous:surveying", None, None, "scan",
+               why=[code("edentulous.surveying", ed_why.get("surveying"))])
+        out.append(_refused(f) if sv is not None else f)
+    marks = ed.get("denture_landmarks")
+    if isinstance(marks, list) and marks:
+        for m in marks:
+            name = m.get("name") if isinstance(m, dict) else None
+            if not isinstance(name, str) or not SEG_NAME.fullmatch(name):
+                # an entry that is no landmark, or one whose name is no name of dental-seg's: said, never left out
+                out.append(_refused(_f(arch, "edentulous:denture_landmarks", None, None, "scan",
+                                       why=[code("denture_landmark", "not_an_entry" if not isinstance(m, dict)
+                                                 else "not_named")])))
+                continue
+            g = m.get("geometry")
+            given = _point(g) or _polyline(g)
+            f = _f(arch, f"edentulous:denture_landmark:{name}", True if given else None, None, "scan",
+                   status=[code("provenance", m.get("provenance")), code("confidence", m.get("confidence"))],
+                   why=[] if given else [code("geometry", None if g is None else "not_a_point_or_line")])
+            out.append(_refused(f) if g is not None and not given else f)
+    else:
+        f = _f(arch, "edentulous:denture_landmarks", None, None, "scan",
+               why=[code("denture_landmarks", ed_why.get("denture_landmarks") or
+                         ("empty_list" if marks == [] else None if marks is None else "not_a_list"))])
+        out.append(_refused(f) if marks is not None and not isinstance(marks, list) else f)
+    # its vibrating line: a line (its schema: always null - not derivable from a scan); anything else refused
+    line = ed.get("vibrating_line")
+    f = _f(arch, "edentulous:vibrating_line", True if _polyline(line) else None, None, "scan",
+           why=[] if _polyline(line) else [code("edentulous.vibrating_line", ed_why.get("vibrating_line"))])
+    out.append(_refused(f) if line is not None and not _polyline(line) else f)
+    return out
+
+
+def _margin_segment(m: Any) -> bool:
+    """A segment of a preparation's margin as dental-seg writes one (its `$defs.margin_segment`): two points or more,
+    each three finite numbers, and a visibility of its own."""
+    return isinstance(m, dict) and m.get("visibility") in SEG_MARGIN_VISIBILITY and isinstance(m.get("points"), list) \
+        and len(m["points"]) >= 2 and all(_point(x) for x in m["points"])
+
+
+def _seg_preparation(t: dict, why: dict, tooth: dict) -> list[dict]:
+    """Lens 5, P-5: a tooth's preparation as dental-seg gives it - given or not with its own reason; given, its margin by
+    its segments' visibility (visible, obscured, interpolated: counted, never their points), its insertion axis and its
+    undercut and reduction maps, each given or not with its own reason (never the axis nor a map's file). A part that
+    is no block, a margin with a segment that is none of dental-seg's, an axis that is no direction and a map that is
+    no file reference are the platform's refusal."""
+    prep = t.get("preparation")
+    if not isinstance(prep, dict):
+        f = _f(tooth, "tooth:preparation", None, None, "scan", why=[code("preparation", why.get("preparation"))])
+        return [_refused(f) if prep is not None else f]
+    own = prep.get("null_reasons") if isinstance(prep.get("null_reasons"), dict) else {}
+    raw = prep.get("margin")
+    margin = raw if isinstance(raw, list) and raw and all(_margin_segment(m) for m in raw) else []
+    seen = [m["visibility"] for m in margin]
+    out = [_f(tooth, "tooth:preparation", True, None, "scan")]
+    f = _f(tooth, "tooth:preparation_margin", True if margin else None, None, "scan",
+           status=[code(v, seen.count(v)) for v in SEG_MARGIN_VISIBILITY if v in seen],
+           why=[] if margin else [code("margin", own.get("margin") or ("empty_list" if raw == [] else None))])
+    out.append(_refused(f) if raw is not None and raw != [] and not margin else f)
+    for name, given in (("insertion_axis", _point(prep.get("insertion_axis"))),
+                        ("undercut_map", _file_ref(prep.get("undercut_map"))),
+                        ("reduction_map", _file_ref(prep.get("reduction_map")))):
+        f = _f(tooth, f"tooth:{name}", True if given else None, None, "scan",
+               why=[] if given else [code(name, own.get(name))])
+        out.append(_refused(f) if prep.get(name) is not None and not given else f)
     return out
 
 
@@ -1090,6 +1345,8 @@ def _seg_crown(doc: dict, t: dict, tooth: dict, numbered: bool = True) -> list[d
         quantity = f"tooth:{name}"
         out.append(_f(tooth, quantity, t.get(name), None, "scan", why=[code(name, why.get(name))],
                       listed_values=listed("dental-seg", "scan_segmentation", quantity)))
+    # its preparation (lens 5, P-5)
+    out += _seg_preparation(t, why, tooth)
     # the objects the module relates to the tooth: those whose `attached_to_teeth` holds its instance id, and those
     # its `covered_by_objects` names - each by its type, by how, with its relations to other teeth and its own flags,
     # in the file's order (a tooth without a number: its objects are said at its arch, `_seg_objects`)
@@ -1337,6 +1594,18 @@ def _finding_validator():
     return Draft202012Validator({"$defs": s["$defs"], "$ref": "#/$defs/finding"})
 
 
+def screened(f: dict) -> list[str]:
+    """What of a finding could carry a date or a card: a code that is no `name=value`, or whose value the screen of
+    notes refuses, and a line of a module's words it refuses (`redacted` stands in for one already screened) - the
+    intake's screen (`problems`, whose answer refuses the file and is shown nowhere) and the stored document's
+    parser's (case.py, which says so without repeating it) alike (RC5G-07)."""
+    bad = [repr(s) for s in f["source_status"] + f["evidence"] + [c for v in f["verdicts"] for c in v["codes"]]
+           if not isinstance(s, str) or "=" not in s or _screen(s.split("=", 1)[1])]
+    if any(_screen(line) for v in f["verdicts"] for line in v["text"] if line != "redacted"):
+        bad.append("words")
+    return bad
+
+
 def problems(module: str, kind: str, findings: list[dict]) -> list[str]:
     """What keeps a result's findings out of the case document - as the case's own parser would refuse them, here,
     before the case is built: a finding its schema refuses (a name, a state, a tooth number, a value), a quantity the
@@ -1360,11 +1629,7 @@ def problems(module: str, kind: str, findings: list[dict]) -> list[str]:
             bad.append(f"{i}: a pair of one tooth twice")
         if f["entity"].get("kind") != "tooth_pair" and "fdi2" in f["entity"]:
             bad.append(f"{i}: a second tooth number on what is no pair of teeth")
-        for s in f["source_status"] + f["evidence"] + [c for v in f["verdicts"] for c in v["codes"]]:
-            if not isinstance(s, str) or "=" not in s or _screen(s.split("=", 1)[1]):
-                bad.append(f"{i}: {s!r}")
-        if any(_screen(line) for v in f["verdicts"] for line in v["text"] if line != "redacted"):
-            bad.append(f"{i}: words")
+        bad += [f"{i}: {x}" for x in screened(f)]
         if not value_ok(module, kind, f["quantity"], f["value"], f["unit"]):
             # a number that is not finite, or a text the platform does not take: a category the screen of notes
             # refuses, a value its contract does not list (the breakage run of phase 5: one check, not two)

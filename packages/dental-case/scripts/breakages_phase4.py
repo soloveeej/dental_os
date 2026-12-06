@@ -409,8 +409,8 @@ M = [
   '            limits, levels, unscaled, why_not = _face_limits(doc, links_read=bool(row.get("reads_face_links")))\n'
   '            if False:', FACES),
  ("build: a stored 0.6 version refused instead of kept", "build.py",
-  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6")',
-  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5")', (T + "test_build.py",)),
+  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6",',
+  'EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5",', (T + "test_build.py",)),
  ("outputs: the face with the teeth available under an unresolved contradiction", "capabilities.py",
   '    if "contradiction_unresolved" in stopped:\n'
   '        return codes, levels, unscaled, "contradiction_unresolved"',

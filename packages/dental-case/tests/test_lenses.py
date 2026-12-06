@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import builtins
 import fnmatch
+import inspect
 import copy
 import json
 import re
@@ -1254,7 +1255,8 @@ def test_a_jaw_a_per_jaw_source_does_not_cover_is_said_never_a_silence(fov):
     assert ana["observations"]["missing_not_assessed"] == {"upper": ["missing_upper=out_of_fov"]}
     want = {"reason": "module_cannot", "codes": ["jaw=upper", "missing_upper=out_of_fov"], "study_key": ana["study_key"]}
     asked = {"orthodontics": ("O-8", "O-9", "O-10", "O-11", "O-12"), "aligners": ("A-2", "A-3", "A-4"),
-             "brackets": ("B-1", "B-2", "B-3", "B-4"), "implants": ("I-1", "I-2", "I-6")}
+             "brackets": ("B-1", "B-2", "B-3", "B-4"), "implants": ("I-1", "I-2", "I-6"),
+             "prosthodontics": ("P-1", "P-2", "P-4")}
     for lens_id, qids in asked.items():
         v = lenses.view(doc, lens_id)
         for x in v["questions"]:
@@ -1284,7 +1286,7 @@ def test_a_jaw_a_per_jaw_source_does_not_cover_is_said_never_a_silence(fov):
                  and r["observations"]["jaw"] == "upper")
     upper["accepted"], upper["rejection"] = False, {"code": "schema_invalid", "codes": []}
     seg = {"orthodontics": ("O-4", "O-5", "O-6", "O-7"), "aligners": ("A-1", "A-2"), "brackets": ("B-1",),
-           "implants": ("I-3", "I-5")}
+           "implants": ("I-3", "I-5"), "prosthodontics": ("P-1", "P-2", "P-4", "P-5")}
     for lens_id, qids in seg.items():
         v = lenses.view(doc, lens_id)
         for qid in qids:
@@ -1306,7 +1308,8 @@ def test_a_jaw_no_scan_covers_is_said_by_every_question_that_reads_the_scans_per
     o16 = q(lens(doc), "O-16")
     assert o16["state"] == "partly_seen" and o16["inventory"]["teeth"]
     for lens_id, qids in (("orthodontics", ("O-4", "O-5", "O-6", "O-7", "O-16")), ("aligners", ("A-1", "A-2")),
-                          ("brackets", ("B-1",)), ("implants", ("I-3", "I-5"))):
+                          ("brackets", ("B-1",)), ("implants", ("I-3", "I-5")),
+                          ("prosthodontics", ("P-1", "P-2", "P-4", "P-5"))):
         for x in lenses.view(doc, lens_id)["questions"]:
             said = [r for r in x["not_assessed"] if r["reason"] == "no_result" and "jaw=lower" in r["codes"]]
             assert said == ([{"reason": "no_result", "codes": ["result=scan_segmentation", "jaw=lower"]}]
@@ -1855,3 +1858,627 @@ def test_the_bracket_lens_waits_for_the_declarations_before_any_value_of_its_sou
                    and any(c.startswith("clinical_input.age_at_study.") for c in r["codes"])}
         assert waiting and waiting == {s["study_key"] for s in doc["studies"] if s["modality"] in modalities}, x["id"]
     assert len({s["modality"] for s in doc["studies"]} & {"cbct", "intraoral_scan"}) == 2
+
+
+# ------------------------------------------------------------------------------ lens 5: prosthodontics (Д-222, Д-223)
+def prosth(doc: dict) -> dict:
+    v = lenses.view(doc, "prosthodontics")
+    assert v["state"] == "shown", v
+    return v
+
+
+def test_the_prosthodontic_lens_gives_the_inputs_of_a_prosthesis_as_the_modules_give_them_or_says_why_not(full_case):
+    """Д-222 (docs/lenses/prosthodontics.md): P-1 the defects - dental-ct's missing and absent teeth, its restorations
+    (a crown by its tooth, an implant by its place, with its length and diameter), a site's state; dental-seg's
+    edentulous state, Kennedy class, saddles, ridge, surveying, denture landmarks, vibrating line, restorations and
+    objects -, which teeth could bear a prosthesis not in v1; P-2 the occlusal plane (dental-seg's planes, each crown
+    tip's distance to its jaw's plane, the cephalogram's functional occlusal plane angles, the photo's cant); P-3 not in
+    v1; P-4 the abutment teeth and roots (dental-ct's crown, root and bone values per tooth with their verdicts as they
+    stand, its crowns, dental-seg's restorations); P-5 the preparations; P-6 the TMJ as lens 1 shows it and the target
+    state not in v1. No prosthesis designed; no point a value; no draft problem."""
+    v = prosth(full_case)
+    assert [x["id"] for x in v["questions"]] == ["P-1", "P-2", "P-3", "P-4", "P-5", "P-6"]
+    assert v["layers"] == ["teeth", "bone", "restorations"]
+    by_id = {f["finding_id"]: f for f in full_case["findings"]}
+
+    def quantities(x):
+        return {by_id[i]["quantity"] for i in x["findings"] + x["verdicts"]}
+
+    def codes(x):
+        return {c for r in x["not_assessed"] for c in r["codes"]}
+
+    p1, p2, p4, p5, p6 = (q(v, i) for i in ("P-1", "P-2", "P-4", "P-5", "P-6"))
+    assert {"restoration:crown", "restoration:implant", "restoration:implant:length_mm", "restoration:implant:diameter_mm",
+            "inventory:missing", "implant_site:state", "edentulous:state", "tooth:restoration"} <= quantities(p1)
+    crown = next(by_id[i] for i in p1["findings"] if by_id[i]["quantity"] == "restoration:crown")
+    assert crown["entity"]["kind"] == "tooth" and all(c.startswith("touches_tooth=") for c in crown["source_status"])
+    assert {"edentulous.kennedy=not_applicable", "edentulous.vibrating_line=not_derivable_from_scan",
+            "denture_landmarks=empty_list", "edentulous.surveying=not_requested"} <= codes(p1)
+    # dental-seg's surveying `not_requested` is its own word - no option of its command asks for it -, said as the
+    # module's, never as the platform's own omission (R5F-03)
+    assert "edentulous.surveying=not_requested" in {c for r in p1["not_assessed"] if r["reason"] == "module_cannot"
+                                                    for c in r["codes"]}
+    assert not [r for x in v["questions"] for r in x["not_assessed"] if r["reason"] == "not_requested"]
+    assert {"reason": "not_in_v1", "codes": ["abutments_not_named"]} in p1["not_assessed"]
+    assert {"tooth:tip_to_occlusal_plane_mm", "measurement:SN_FOP", "measurement:FH_FOP", "measurement:PP_FOP",
+            "measurement:MP_FOP", "parameter:smile.occlusal_cant.interpupillary"} <= quantities(p2)
+    assert {"occlusal_plane_functional=null", "occlusal_plane_anatomical=null"} <= codes(p2)      # dental-seg's planes
+    p3 = q(v, "P-3")
+    assert p3["state"] == "not_assessed" and p3["findings"] == [] and [
+        (r["reason"], r["codes"]) for r in p3["not_assessed"]] == [("not_in_v1", ["interalveolar_distance"])]
+    assert {"tooth:root_in_bone_mm", "tooth:root_length_mm", "tooth:crown_root_ratio", "tooth:bone_support_pct",
+            "tooth:n_roots", "tooth:verdict:short_root", "tooth:verdict:bone_loss", "restoration:crown",
+            "tooth:restoration"} <= quantities(p4)
+    assert "root_length_mm=restoration_covers_cej" in codes(p4)           # a crowned tooth's CEJ: dental-ct's reason
+    assert quantities(p5) <= {"tooth:restoration", "tooth:preparation", "tooth:preparation_margin",
+                              "tooth:insertion_axis", "tooth:undercut_map", "tooth:reduction_map"}
+    assert any(c.startswith("preparation=") for c in codes(p5))
+    assert {"disc_closed:category", "effusion:binary", "osseous:djd_category"} <= quantities(p6)
+    assert {"reason": "not_in_v1", "codes": ["prosthesis_target_state"]} in p6["not_assessed"]
+    assert v["problems"] == {"rules": "none_approved", "approved_shown": 0, "items": []}
+    # no point, axis, margin or file a value (R5C-12): given or not, no coordinate, no volume, no centroid and no file in
+    # any code of what the lens shows, nor anywhere in what it gives the page (a cephalogram's point=… codes name the
+    # landmarks a measurement rests on)
+    shown = [by_id[i] for x in v["questions"] for i in x["findings"] + x["verdicts"]]
+    assert not [c for f in shown for c in f["source_status"] + f["evidence"]
+                if re.search(r"\d\.\d+_", c) or "centroid" in c or c.startswith("volume") or ".ply" in c]
+    assert not re.search(r"\[\s*-?\d+(\.\d+)?\s*,\s*-?\d|-?\d+\.\d+_+-?\d+\.\d+", json.dumps(v))
+
+
+def test_the_prosthodontic_lens_holds_back_a_restoration_by_any_number_it_rests_on(full_case):
+    """A crown by the tooth it sits on and the teeth it touches, a bridge by its abutments: a lens holds it back,
+    counted, where dental-ct withholds or limits any of those numbers - never shown by them (RESTS_ON)."""
+    ct = next(r for r in full_case["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis")
+    crown = next(f for f in full_case["findings"] if f["result_id"] == ct["result_id"]
+                  and f["quantity"] == "restoration:crown" and f["entity"]["kind"] == "tooth")
+    touched = sorted(int(c.split("=")[1]) for c in crown["source_status"] if c.startswith("touches_tooth="))
+    other = next(t for t in touched if t != crown["entity"]["fdi"])          # a neighbour it touches, not its tooth
+    doc = copy.deepcopy(full_case)
+    next(r for r in doc["module_results"] if r["result_id"] == ct["result_id"])["observations"][
+        "numbering_withheld"] = [other]
+    for qid in ("P-1", "P-4"):
+        x = q(prosth(doc), qid)
+        by_id = {f["finding_id"]: f for f in doc["findings"]}
+        seen = [by_id[i] for i in x["findings"] + x["verdicts"]] + [
+            by_id[i] for r in x["not_assessed"] for i in r.get("findings") or []]
+        assert crown["finding_id"] not in {f["finding_id"] for f in seen}, qid
+        held = next(r for r in x["not_assessed"] if r["reason"] == "module_blocked")
+        assert held["codes"][0] == f"numbering_withheld={other}", qid
+    # an implant touching a tooth whose number dental-ct withholds is held back with its length and diameter: no
+    # measurement points at what is held (R5F-13)
+    doc = copy.deepcopy(full_case)
+    teeth_codes = ["implant=1", "on_tooth=37", "touches_tooth=37"]
+    for f in doc["findings"]:
+        if f["result_id"] == ct["result_id"] and f["quantity"].startswith("restoration:implant"):
+            f["source_status"] = teeth_codes + [c for c in f["source_status"] if c.startswith("basis=")]
+    next(r for r in doc["module_results"] if r["result_id"] == ct["result_id"])["observations"]["numbering_withheld"] = [37]
+    p1 = q(prosth(doc), "P-1")
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    assert not [i for i in p1["findings"] if by_id[i]["quantity"].startswith("restoration:implant")]
+    held = next(r for r in p1["not_assessed"] if r["reason"] == "module_blocked")
+    assert held["codes"][0] == "numbering_withheld=37" and held["held"] >= 3
+    # a bridge rests on the tooth it sits on and on its abutments, whichever teeth its ring touches: one whose abutment
+    # dental-ct withholds is held back, though it names that number nowhere else
+    doc = copy.deepcopy(full_case)
+    bridge = dict(next(f for f in doc["findings"] if f["finding_id"] == crown["finding_id"]))
+    for codes, gone in ((["bridge=1", "on_tooth=24", "abutment=24", "abutment=26"], 26),
+                        (["bridge=1", "on_tooth=24", "abutment=26"], 24)):
+        d = copy.deepcopy(doc)
+        f = dict(bridge, finding_id="f-bridge-test", quantity="restoration:bridge", source_status=codes,
+                 entity={"kind": "structure", "name": "restorations"})
+        d["findings"].append(f)
+        next(r for r in d["module_results"] if r["result_id"] == ct["result_id"])["observations"][
+            "numbering_withheld"] = [gone]
+        x = q(prosth(d), "P-1")
+        assert "f-bridge-test" not in x["findings"] and any(
+            r["reason"] == "module_blocked" and f"numbering_withheld={gone}" in r["codes"] for r in x["not_assessed"])
+        d["module_results"][[r["result_id"] for r in d["module_results"]].index(ct["result_id"])]["observations"][
+            "numbering_withheld"] = []
+        assert "f-bridge-test" in q(prosth(d), "P-1")["findings"]
+
+
+def test_the_prosthodontic_lens_reads_a_cephalograms_occlusal_plane_only_from_habitual_occlusion(full_case):
+    """H15, Д-174: the functional occlusal plane's angles of a cephalogram whose study is not declared in habitual
+    occlusion are held back and counted in P-2 - its other sources shown."""
+    doc = copy.deepcopy(full_case)
+    for st in doc["studies"]:
+        if st["modality"] == "ceph":
+            st["mandible_state"] = "unknown"
+    x = q(prosth(doc), "P-2")
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    assert not [i for i in x["findings"] + x["verdicts"] if by_id[i]["quantity"].startswith("measurement:")]
+    gated = [r for r in x["not_assessed"] if r["reason"] == "mandible_state_not_habitual"]
+    assert len(gated) == 1 and gated[0]["held"] == 4 and "findings" not in gated[0]
+    assert [i for i in x["findings"] if by_id[i]["quantity"] == "tooth:tip_to_occlusal_plane_mm"]
+
+
+def test_the_prosthodontic_lens_waits_for_the_declarations_before_any_value_of_its_sources(tmp_path):
+    """П-6, П-11: without the age of its studies no value of the CBCT or the scans is shown in any question - each such
+    source said `awaiting_clinician` as a whole (no tooth held and counted: the gate of a number alone)."""
+    doc = synthetic.make_case(tmp_path / "case", ("cbct", "intraoral_scan"), clinical="stage_only")
+    v = prosth(doc)
+    spec = {x["id"]: x for x in lenses.spec("prosthodontics")["questions"]}
+    for x in v["questions"]:
+        assert x["findings"] == [] and x["verdicts"] == [], x["id"]
+        modalities = {src["modality"] for src in spec[x["id"]]["sources"] if "modality" in src} & {"cbct", "intraoral_scan"}
+        awaiting = [r for r in x["not_assessed"] if r["reason"] == "awaiting_clinician"]
+        assert {r["study_key"] for r in awaiting} == {s["study_key"] for s in doc["studies"]
+                                                      if s["modality"] in modalities}, x["id"]
+        assert not [r for r in awaiting if "held" in r or "held_not_given" in r], x["id"]
+
+
+def test_a_module_verdict_on_an_abutment_tooth_enters_the_prosthodontic_draft_list_once_as_its_module_gives_it(full_case):
+    """Д-143, Д-166: enabled with approved thresholds, dental-ct's short root on a tooth is the module's condition - an
+    item of P-4 while it holds (true), none when false; one verdict, one item."""
+    doc, fid = _with_verdict(full_case, "tooth:verdict:short_root", state="enabled", codes=[])
+    f = next(x for x in doc["findings"] if x["finding_id"] == fid)
+    for value, enters in ((True, True), (False, False)):
+        f["value"] = value
+        p = prosth(doc)["problems"]
+        assert (p["rules"], p["approved_shown"]) == ("approved", 1), value
+        assert [(x["question"], x["finding_id"]) for x in p["items"]] == ([("P-4", fid)] if enters else []), value
+
+
+def test_a_clinicians_entry_on_a_prosthodontic_question_enters_its_draft_list_end_to_end(ct_case):
+    """An entry on a question of the prosthodontic lens - taken by the review layer on the results the question rests
+    on, held by the case document, shown in this lens's draft list with its question and in no other lens's; a question
+    the lens does not have refused."""
+    from phantom_cases import CLINICIAN
+    from dentalcase import manifest, review
+
+    case_dir, doc = ct_case
+    p4 = {"lens": "prosthodontics", "question": "P-4"}
+    assert review.basis(doc, "lens_entry", p4) == sorted(
+        r["sha256"] for r in doc["module_results"] if r["accepted"] and r["kind"] in ("cbct_analysis",
+                                                                                   "scan_segmentation"))
+    for bad in ({"lens": "prosthodontics", "question": "P-9"}, {"lens": "prosthodontics", "question": "I-1"}):
+        with pytest.raises(review.DecisionRefused, match="unknown_subject"):
+            review.decide(case_dir, doc, CLINICIAN, "lens_entry", bad, "entry", "a note")
+    review.decide(case_dir, doc, CLINICIAN, "lens_entry", p4, "entry", "опори 14 і 16 - перевірити кістку")
+    doc = manifest.refresh(case_dir)
+    assert case.problems(doc) == []
+    assert prosth(doc)["problems"] == {"rules": "none_approved", "approved_shown": 0, "items": [
+        {"source": "clinician", "decision_id": "d1", "question": "P-4", "note": "опори 14 і 16 - перевірити кістку",
+         "by": "clinician", "state": "applied", "withheld": [], "blocked": []}]}
+    assert implants(doc)["problems"]["items"] == [] and lens(doc)["problems"]["items"] == []
+
+
+# the quantities the inventory question (O-16) reads by its code, not by a source's patterns (lenses._inventory)
+INVENTORY_READS = {("dental-ct", "cbct_analysis"): {"inventory:missing", "inventory:third_molar_absent",
+                                                    "inventory:unnumbered_teeth_left"},
+                   ("dental-seg", "scan_segmentation"): {"tooth:unnumbered", "edentulous:state"}}
+
+
+def test_each_row_of_the_findings_contract_names_every_question_that_reads_it_and_no_other():
+    """The contract's `lens` of each row (findings.yaml: «the lens questions it answers») is the questions whose sources
+    read it - by the lenses' own matching of a pattern - and no other: lens 5's self-check found the column short of
+    lens 1's soft tissue measurements (O-14) and of lens 3's B-1 (a tooth without a number, an arch without teeth)."""
+    rows = [(k["module"], k["kind"], r) for k in FD.contract()["kinds"] for r in k["quantities"]]
+    want: dict = {}
+    for lens_id in lenses.LENS_IDS:
+        for x in lenses.spec(lens_id)["questions"]:
+            for src in x.get("sources", []):
+                for m, kind, r in rows:
+                    if (m, kind) == (src.get("module"), src.get("kind")) and any(
+                            fnmatch.fnmatchcase(r["pattern"], p) or fnmatch.fnmatchcase(p, r["pattern"])
+                            for p in src["patterns"]):
+                        want.setdefault((m, kind, r["pattern"]), set()).add(x["id"])
+            if x.get("inventory"):
+                for (m, kind), quantities in INVENTORY_READS.items():
+                    for quantity in quantities:
+                        want.setdefault((m, kind, quantity), set()).add(x["id"])
+    # the inventory's reads as its code names them (each quantity, quoted, in lenses._inventory - dental-ct's absences
+    # through the lenses' own list of them)
+    code = inspect.getsource(lenses._inventory)
+    assert "ABSENCES" in code and set(lenses.ABSENCES) <= INVENTORY_READS[("dental-ct", "cbct_analysis")]
+    assert all(f'"{quantity}"' in code for qs in INVENTORY_READS.values() for quantity in qs
+               if quantity not in lenses.ABSENCES)
+    wrong = [(m, r["pattern"], sorted(r["lens"]), sorted(want.get((m, kind, r["pattern"]), set())))
+             for m, kind, r in rows if set(r["lens"]) != want.get((m, kind, r["pattern"]), set())]
+    assert wrong == []
+
+
+def test_the_prosthodontic_lens_holds_an_absence_with_the_numbering_of_its_segment(germ):
+    """R5F-01 (Д-168): the germ phantom - dental-ct withholds the numbers of the lower right segment and says 46
+    missing and 48 absent there, 34, 35 and 36 missing in the lower left, 18 and 28 absent: P-1 shows those of the
+    segments it numbers and holds back, counted, those of the segment whose numbering it withholds - as O-16 does -,
+    beside the site of the same 46 it holds back (Д-215)."""
+    _, doc = germ
+    p1 = q(prosth(doc), "P-1")
+    ct = next(r for r in doc["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis")
+    withheld = set(ct["observations"]["numbering_withheld"])
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    absent = ("inventory:missing", "inventory:third_molar_absent")      # named here, never through the lens's list
+    absences = [f for f in doc["findings"] if f["result_id"] == ct["result_id"] and f["quantity"] in absent
+                and f["value"] is True]
+    shown = {by_id[i]["entity"]["fdi"] for i in p1["findings"] if by_id[i]["quantity"] in absent}
+    assert {t // 10 for t in withheld} == {4} and {46, 48} <= {f["entity"]["fdi"] for f in absences}
+    assert shown == {f["entity"]["fdi"] for f in absences if f["entity"]["fdi"] // 10 != 4} >= {18, 28, 34, 35, 36}
+    held = next(r for r in p1["not_assessed"] if r["reason"] == "module_blocked")
+    assert held["codes"][:len(withheld)] == [f"numbering_withheld={t}" for t in sorted(withheld)]
+    # the absences of the segment are counted with the site of 46 and every other value of a withheld number
+    gone = [f for f in doc["findings"] if f["result_id"] == ct["result_id"] and _in_p1(f) and (
+        f["entity"].get("fdi") in withheld or f["entity"].get("fdi", 0) // 10 == 4 and (
+            f["quantity"] in absent or f["quantity"].startswith("implant_site")))]
+    assert counted(held, gone)
+
+
+def _in_p1(f: dict) -> bool:
+    src = lenses.spec("prosthodontics")["questions"][0]["sources"][0]
+    return f["entity"]["kind"] == "tooth" and any(fnmatch.fnmatchcase(f["quantity"], p) for p in src["patterns"])
+
+
+def test_a_value_dental_ct_measured_against_the_opposing_jaws_plane_waits_for_habitual_occlusion(full_case):
+    """R5F-06 (H15): where a jaw has too few teeth for a plane of its own, dental-ct measures its teeth against the
+    opposing jaw's plane and marks the values `dependency:frame_<jaw>` - they rest on where the mandible was in that
+    CBCT: every lens holds them back, counted, from a study not declared in habitual occlusion (the angles of O-8,
+    B-1 and I-2, the crown tip's distance and the root and bone values of P-2 and P-4), and shows them, marked, from one
+    that is."""
+    ct = next(r for r in full_case["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis")
+    asked = {("orthodontics", "O-8"): "tooth:angulation_deg", ("brackets", "B-1"): "tooth:angulation_deg",
+             ("implants", "I-2"): "tooth:angulation_deg", ("prosthodontics", "P-2"): "tooth:tip_to_occlusal_plane_mm",
+             ("prosthodontics", "P-4"): "tooth:root_length_mm"}
+    doc = copy.deepcopy(full_case)
+    marked = set()
+    for f in doc["findings"]:
+        if f["result_id"] == ct["result_id"] and f["entity"]["kind"] == "tooth" and f["entity"]["fdi"] == 33 \
+                and f["quantity"] in asked.values() and f["value"] is not None:
+            q_ = f["quantity"].split(":")[1]
+            f["source_status"] = f["source_status"] + [f"limited.{q_}=dependency:frame_lower",
+                                                       f"limited.{q_}=param_pending:min_teeth_plane"]
+            marked.add(f["finding_id"])
+    assert len(marked) == 3
+    study = next(s for s in doc["studies"] if s["study_key"] == ct["study_key"])
+    for state in ("unknown", "habitual_occlusion"):
+        study["mandible_state"] = state
+        for (lens_id, qid), quantity in asked.items():
+            x = q(lenses.view(doc, lens_id), qid)
+            ids = {i for i in x["findings"] + x["verdicts"]} & marked
+            gated = [r for r in x["not_assessed"] if r["reason"] == "mandible_state_not_habitual"
+                     and r["study_key"] == ct["study_key"]]
+            if state == "unknown":
+                assert not ids and len(gated) == 1 and gated[0]["codes"] == [
+                    "mandible_state=unknown", "frame_borrowed=lower"], (lens_id, qid)
+                assert gated[0]["held"] >= 1 and "findings" not in gated[0], (lens_id, qid)
+            else:
+                assert ids and not gated, (lens_id, qid)
+
+
+def test_every_pattern_of_a_lens_reads_some_row_of_the_findings_contract():
+    """R5F-16: the converse of the contract's `lens` column - a lens's pattern that names no row of its module's kind
+    (a typo) would read nothing and say nothing of it."""
+    rows = {(k["module"], k["kind"]): [r["pattern"] for r in k["quantities"]] for k in FD.contract()["kinds"]}
+    dangling = [(lens_id, x["id"], p) for lens_id in lenses.LENS_IDS for x in lenses.spec(lens_id)["questions"]
+                for src in x.get("sources", []) if "module" in src for p in src["patterns"]
+                if not any(fnmatch.fnmatchcase(r, p) or fnmatch.fnmatchcase(p, r)
+                           for r in rows.get((src["module"], src["kind"]), []))]
+    assert dangling == []
+
+
+def _ct_result(doc: dict) -> dict:
+    return next(r for r in doc["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis")
+
+
+def _mark_tooth(doc: dict, rid: str, fdi: int, mark: str) -> None:
+    """dental-ct's mark on a tooth's record as the extractor carries it: on each of the tooth's own values (`tooth:*`,
+    the per-tooth table) - never on another table's findings that name the tooth."""
+    for f in doc["findings"]:
+        if f["result_id"] == rid and f["entity"]["kind"] == "tooth" and f["entity"]["fdi"] == fdi \
+                and f["quantity"].startswith("tooth:"):
+            f["source_status"] = f["source_status"] + [mark]
+
+
+def _anywhere(x: dict) -> set:
+    """Every finding a question points at: shown, with a verdict, or said as not given."""
+    return set(x["findings"] + x["verdicts"] + [i for r in x["not_assessed"] for i in r.get("findings") or []])
+
+
+def test_a_number_dental_ct_marks_holds_what_rests_on_it_in_every_question(full_case):
+    """RC5F-02, RC5G-01: a tooth dental-ct's numbering check marks holds back, counted, whatever names it in any
+    question, whichever table it is of - P-1's crown on 16 and the crown touching 17, O-12's widths between 16 and 26
+    and 16's own molar inclination, O-11's class and depth of 38 measured against 37 (Д-205) -, as P-4 and O-8 hold
+    the tooth's own values: as the adapter writes it (the mark on the tooth's values and the tooth in the result's
+    `numbering_withheld`), by the list alone, and by the marks alone - a stored document whose findings and
+    observations disagree, read a second time (`_marked_numbers`)."""
+    rid = _ct_result(full_case)["result_id"]
+    by_id = {f["finding_id"]: f for f in full_case["findings"]}
+    crown = next(f for f in full_case["findings"] if f["result_id"] == rid and f["quantity"] == "restoration:crown"
+                 and f["entity"]["kind"] == "tooth")
+    widths = [f["finding_id"] for f in full_case["findings"] if f["result_id"] == rid
+              and f["quantity"].startswith("transverse:") and ("molar=16" in f["source_status"]
+                                                               or f["entity"].get("fdi") == 16)]
+    eruption = [f["finding_id"] for f in full_case["findings"] if f["result_id"] == rid
+                and "measured_against=37" in f["source_status"]]
+    assert crown["entity"]["fdi"] == 16 and len(widths) == 4 and len(eruption) == 2
+    for fdi, asked in ((16, (("prosthodontics", "P-1", [crown["finding_id"]]), ("orthodontics", "O-12", widths))),
+                       (17, (("prosthodontics", "P-1", [crown["finding_id"]]),)),
+                       (37, (("orthodontics", "O-11", eruption),))):
+        for marks, listed in ((True, True), (False, True), (True, False)):
+            doc = copy.deepcopy(full_case)
+            if marks:
+                _mark_tooth(doc, rid, fdi, "limited.numbering=qa_limited:numbering_check")
+            if listed:
+                next(r for r in doc["module_results"] if r["result_id"] == rid)["observations"][
+                    "numbering_withheld"] = [fdi]
+            for lens_id, qid, ids in asked:
+                x = q(lenses.view(doc, lens_id), qid)
+                assert not set(ids) & _anywhere(x), (fdi, marks, listed, qid)
+                held = [r for r in x["not_assessed"] if r["reason"] == "module_blocked"]
+                assert held and f"numbering_withheld={fdi}" in held[0]["codes"], (fdi, marks, listed, qid)
+        # unmarked, every one of them stands
+        for lens_id, qid, ids in asked:
+            assert set(ids) <= _anywhere(q(lenses.view(full_case, lens_id), qid)), (fdi, qid)
+
+
+def test_an_absence_waits_in_every_question_for_a_jaw_a_numbering_check_marks_or_left_partly_unnumbered(full_case):
+    """RC5F-01 (Д-168, Д-215, Д-220): dental-ct says 36 and 46 missing and 48 absent in the lower jaw, 18 and 28 absent
+    in the upper. Where a numbering check marks a lower tooth (31: it may stand in the other quadrant), or dental-ct
+    left lower teeth without numbers, the lower absences rest on that numbering: P-1 and O-16 alike hold them back,
+    counted, with the jaw or the label said - the upper ones stand; and a restoration of a jaw left partly unnumbered
+    with them (RC5F-06: its ring counts numbered teeth alone)."""
+    ct = _ct_result(full_case)
+    rid = ct["result_id"]
+    lower = {36, 46, 48}
+
+    def absences(x, inventory=False):
+        if inventory:
+            return {r["fdi"] for r in x["inventory"]["teeth"] if r["result_id"] == rid and r["state"] != "present"
+                    and r["fdi"] is not None}
+        by_id = {f["finding_id"]: f for f in doc["findings"]}
+        return {by_id[i]["entity"]["fdi"] for i in x["findings"]
+                if by_id[i]["quantity"] in ("inventory:missing", "inventory:third_molar_absent")}
+
+    doc = full_case
+    assert absences(q(prosth(doc), "P-1")) == absences(q(lens(doc), "O-16"), True) == lower | {18, 28}
+    # (a) a numbering check marks 31
+    doc = copy.deepcopy(full_case)
+    _mark_tooth(doc, rid, 31, "limited.numbering=qa_limited:numbering_check")
+    p1, o16 = q(prosth(doc), "P-1"), q(lens(doc), "O-16")
+    assert absences(p1) == absences(o16, True) == {18, 28}
+    for x in (p1, o16):
+        held = next(r for r in x["not_assessed"] if r["reason"] == "module_blocked")
+        assert "numbering_checked_jaw=lower" in held["codes"] and "numbering_withheld=31" in held["codes"], x["id"]
+    assert next(r for r in o16["not_assessed"] if r["reason"] == "module_blocked")["held"] == len(lower) + 1   # 31 too
+    # (b) the lower teeth left partly unnumbered; the upper teeth: the crown on 16 is held with the label
+    for jaw, held_absences, crown_held in (("lower", lower, False), ("upper", {18, 28}, True)):
+        doc = copy.deepcopy(full_case)
+        label = dict(next(f for f in doc["findings"] if f["result_id"] == rid and f["quantity"] == "inventory:missing"),
+                     finding_id=f"f-unnumbered-{jaw}", quantity="inventory:unnumbered_teeth_left",
+                     entity={"kind": "jaw", "jaw": jaw}, value=True, source_status=[f"label={jaw}_teeth"])
+        doc["findings"].append(label)
+        p1, o16 = q(prosth(doc), "P-1"), q(lens(doc), "O-16")
+        assert absences(p1) == absences(o16, True) == (lower | {18, 28}) - held_absences, jaw
+        for x in (p1, o16):
+            held = next(r for r in x["not_assessed"] if r["reason"] == "module_blocked")
+            assert f"unnumbered_teeth_left={jaw}_teeth" in held["codes"], (jaw, x["id"])
+        assert next(r for r in o16["not_assessed"] if r["reason"] == "module_blocked")["held"] == len(held_absences)
+        assert label["finding_id"] in p1["findings"]                       # the label itself is said
+        by_id = {f["finding_id"]: f for f in doc["findings"]}
+        crowns = [i for i in p1["findings"] if by_id[i]["quantity"] == "restoration:crown"
+                  and by_id[i]["entity"]["kind"] == "tooth"]
+        assert (crowns == []) == crown_held, jaw
+
+
+def test_a_jaw_whose_plane_dental_ct_borrows_waits_for_habitual_occlusion_whatever_it_marks(full_case):
+    """RC5F-03 (Д-226): dental-ct flags each tooth of a jaw with too few teeth for a plane of its own
+    (`frame_borrowed`, carried on the tooth's values) and marks only some of what it computes from that plane: the root
+    in bone, the verdicts on its values, root proximity and a root's relation below the crest go unmarked. From a CBCT
+    not declared in habitual occlusion every value of that jaw is held back, counted - but what dental-ct takes from its
+    segmentation alone (its inventory, restorations, roots counted, axis, crown tip: `FRAME_FREE`) -, an enabled verdict
+    on it never in the draft list; from one that is, all stand."""
+    ct = _ct_result(full_case)
+    rid = ct["result_id"]
+    doc = copy.deepcopy(full_case)
+    for f in doc["findings"]:
+        if f["result_id"] == rid and f["entity"]["kind"] == "tooth" and f["entity"]["fdi"] // 10 in (3, 4) \
+                and f["quantity"].startswith("tooth:"):
+            f["source_status"] = f["source_status"] + ["frame_borrowed=lower"]
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+
+    def of(quantity, fdi=None, kind="tooth"):
+        return [f["finding_id"] for f in doc["findings"] if f["result_id"] == rid and f["quantity"] == quantity
+                and (fdi is None or f["entity"].get("fdi") == fdi) and f["entity"]["kind"] == kind]
+
+    waits = {("prosthodontics", "P-4"): of("tooth:root_in_bone_mm", 33) + of("tooth:verdict:short_root", 33),
+             ("orthodontics", "O-8"): of("tooth:verdict:short_root", 33),
+             ("brackets", "B-2"): [i for i in of("root_proximity:min_root_distance_mm", kind="tooth_pair")
+                                   if by_id[i]["entity"]["fdi"] // 10 in (3, 4)],
+             ("implants", "I-2"): [i for i in of("root_to_canal:min_root_distance_mm") if by_id[i]["value"] is not None]}
+    stands = {("prosthodontics", "P-4"): of("tooth:n_roots", 33),
+              ("prosthodontics", "P-1"): [f["finding_id"] for f in doc["findings"] if f["result_id"] == rid
+                                          and f["quantity"] == "inventory:missing" and f["entity"]["fdi"] in (36, 46)],
+              # the axis and the crown tip (its raw geometry) and a root apex's distance to the canal (its structure's
+              # distance at the apex) are its segmentation's own (RC5G-05)
+              ("brackets", "B-1"): of("tooth:axis", 33) + of("tooth:crown_tip", 33),
+              ("implants", "I-2"): [i for i in of("root_to_canal:apex_distance_mm") if by_id[i]["value"] is not None],
+              # the other jaw is no borrowed jaw
+              ("orthodontics", "O-8"): of("tooth:angulation_deg", 13)}
+    assert all(waits.values()) and all(stands.values())
+    study = next(s for s in doc["studies"] if s["study_key"] == ct["study_key"])
+    for state in ("unknown", "habitual_occlusion"):
+        study["mandible_state"] = state
+        for (lens_id, qid), ids in waits.items():
+            x = q(lenses.view(doc, lens_id), qid)
+            gated = [r for r in x["not_assessed"] if r["reason"] == "mandible_state_not_habitual"
+                     and r["study_key"] == ct["study_key"]]
+            if state == "unknown":
+                assert not set(ids) & _anywhere(x) and gated and "frame_borrowed=lower" in gated[0]["codes"], qid
+            else:
+                assert set(ids) <= _anywhere(x) and not gated, qid
+        for (lens_id, qid), ids in stands.items():
+            assert set(ids) <= _anywhere(q(lenses.view(doc, lens_id), qid)), (state, qid)
+    # an enabled verdict on a held value is no item of the draft list
+    study["mandible_state"] = "unknown"
+    verdict = by_id[of("tooth:verdict:short_root", 33)[0]]
+    verdict["value"], verdict["verdicts"] = True, [{"name": "short_root", "state": "enabled", "codes": [], "values": {},
+                                                     "text": []}]
+    for lens_id in ("orthodontics", "prosthodontics"):
+        items = lenses.view(doc, lens_id)["problems"]["items"]
+        assert verdict["finding_id"] not in {x.get("finding_id") for x in items}, lens_id
+
+
+def test_a_restoration_of_a_jaw_whose_plane_dental_ct_borrows_stands_as_its_segmentation_gives_it(full_case):
+    """RC5G-02 (b), RC5G-05: the upper jaw flagged as dental-ct flags a borrowed plane, from a CBCT not declared in
+    habitual occlusion: 16's angulation, root in bone and root's distance to the sinus wait for the mandible state; the
+    crown on 16 - a restoration its segmentation gives - stands in P-1 and P-4, its axis and crown tip in B-1, its apex's
+    distance to the sinus (the structure's distance sampled at the apex) in I-2."""
+    rid = _ct_result(full_case)["result_id"]
+    doc = copy.deepcopy(full_case)
+    for f in doc["findings"]:
+        if f["result_id"] == rid and f["entity"]["kind"] == "tooth" and f["entity"]["fdi"] // 10 in (1, 2) \
+                and f["quantity"].startswith("tooth:"):
+            f["source_status"] = f["source_status"] + ["frame_borrowed=upper"]
+    of = {(f["quantity"], f["entity"].get("fdi")): f["finding_id"] for f in doc["findings"] if f["result_id"] == rid
+          and f["entity"]["kind"] == "tooth"}
+    crown = of[("restoration:crown", 16)]
+    assert next(s for s in doc["studies"] if s["study_key"] == _ct_result(doc)["study_key"])["mandible_state"] == \
+        "unknown"
+    p4 = q(prosth(doc), "P-4")
+    assert crown in q(prosth(doc), "P-1")["findings"] and crown in p4["findings"]
+    assert {of[("tooth:axis", 16)], of[("tooth:crown_tip", 16)]} <= set(
+        q(lenses.view(doc, "brackets"), "B-1")["findings"])
+    gated = [r for r in p4["not_assessed"] if r["reason"] == "mandible_state_not_habitual"]
+    assert of[("tooth:root_in_bone_mm", 16)] not in _anywhere(p4) and gated and "frame_borrowed=upper" in gated[0][
+        "codes"]
+    assert of[("tooth:angulation_deg", 16)] not in _anywhere(q(lens(doc), "O-8"))
+    i2 = q(lenses.view(doc, "implants"), "I-2")
+    assert of[("root_to_sinus:apex_distance_mm", 16)] in i2["findings"]
+    assert of[("root_to_sinus:min_root_distance_mm", 16)] not in _anywhere(i2)
+
+
+def test_a_planner_file_waits_for_habitual_occlusion_with_its_analysis_jaw_and_places_no_tooth_it_holds(fused_case):
+    """RC5G-02 (c), RC5G-04, RC5G-05: a planner file in a scan's frame says no plane of its own - its study's analysis
+    flags the lower jaw's plane as borrowed (the planner's own values unmarked): from a CBCT not declared in habitual
+    occlusion A-3 holds its lower teeth's values but the segmentation's own (the axis, the roots counted, the apex),
+    and A-4 an envelope level of 31 - and no tooth whose every value it holds is placed or linked (its registration,
+    marks and move never named); from one that is, they stand, placed."""
+    doc = fused_case
+    planners = [r for r in doc["module_results"] if r["accepted"] and r["kind"] == "cbct_planner_scan_frame"]
+    g = next(g for g in doc["registrations"] if g["jaw"] == "lower"
+             and g["pairing"]["scan_frame_result"] in {r["result_id"] for r in planners})
+    confirm(doc, g)
+    planner = g["pairing"]["scan_frame_result"]
+    study_key = next(r for r in planners if r["result_id"] == planner)["study_key"]
+    analysis = next(r for r in doc["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis"
+                    and r["study_key"] == study_key)
+    for f in doc["findings"]:
+        if f["result_id"] == analysis["result_id"] and f["entity"]["kind"] == "tooth" \
+                and f["entity"]["fdi"] // 10 in (3, 4) and f["quantity"].startswith("tooth:"):
+            f["source_status"] = f["source_status"] + ["frame_borrowed=lower"]
+    assert not [f for f in doc["findings"] if f["result_id"] == planner and any(
+        c.startswith("frame_borrowed=") or "dependency:frame_" in c for c in f["source_status"])]
+    # one envelope level of 31 given, as a planner file holding one would give it
+    level = next(f for f in doc["findings"] if f["result_id"] == planner and f["quantity"].startswith("envelope:")
+                 and f["entity"].get("fdi") == 31)
+    level["value"] = 1.2
+    study = next(s for s in doc["studies"] if s["study_key"] == study_key)
+    for state in ("unknown", "habitual_occlusion"):
+        study["mandible_state"] = state
+        v = aligners(doc)
+        by_id = {f["finding_id"]: f for f in doc["findings"]}
+        a3, a4 = q(v, "A-3"), q(v, "A-4")
+        shown = {by_id[i]["quantity"] for i in a3["findings"] if by_id[i]["result_id"] == planner}
+        if state == "unknown":
+            assert shown == {"tooth:axis", "tooth:n_roots", "tooth:apex"}, shown
+            assert level["finding_id"] not in a4["findings"] and a4["placements"] == [] and a4["links"] == []
+            gated = [r for r in a4["not_assessed"] if r["reason"] == "mandible_state_not_habitual"]
+            assert gated and "frame_borrowed=lower" in gated[0]["codes"] and gated[0]["held"] >= 1
+        else:
+            assert {"tooth:root_length_mm", "tooth:root", "tooth:cej"} <= shown
+            assert level["finding_id"] in a4["findings"] and {x["fdi"] for x in a4["placements"]} == {31}
+        # every tooth placed in A-3 has a value of it shown there
+        assert {x["fdi"] for x in a3["placements"]} == {by_id[i]["entity"]["fdi"] for i in a3["findings"]
+                                                         if by_id[i]["result_id"] == planner}, state
+
+
+def test_a_crowned_teeths_values_wait_with_the_crown_dental_ct_gives_them(full_case):
+    """RC5G-06: dental-ct leaves 16's values from the CEJ out because its crown covers it (`restoration_covers_cej`).
+    Where P-4 holds that crown - a tooth its ring touches marked (17), or the upper teeth left partly unnumbered - it
+    holds those values with it, counted: never «a crown covers 16's CEJ» beside a crown held back. A bridge on 16 as
+    its abutment (dental-ct's pipeline measures a bridge's abutments as crowned) alike."""
+    rid = _ct_result(full_case)["result_id"]
+    covered = [f["finding_id"] for f in full_case["findings"] if f["result_id"] == rid
+               and f["entity"].get("fdi") == 16 and f["quantity"].startswith("tooth:")
+               and any(c.endswith("=restoration_covers_cej") for c in full_case["null_reasons"].get(
+                   f"/findings/{full_case['findings'].index(f)}/value", {}).get("codes", []))]
+    assert covered
+    assert set(covered) <= _anywhere(q(prosth(full_case), "P-4"))
+    root_in_bone = next(f["finding_id"] for f in full_case["findings"] if f["result_id"] == rid
+                        and f["entity"].get("fdi") == 16 and f["quantity"] == "tooth:root_in_bone_mm")
+    for change in ("marked", "unnumbered", "bridge"):
+        doc = copy.deepcopy(full_case)
+        if change == "bridge":
+            # the crown read as a bridge whose abutment is 16, touching 17 - and 17 marked
+            crown = next(f for f in doc["findings"] if f["result_id"] == rid and f["quantity"] == "restoration:crown")
+            crown.update(quantity="restoration:bridge", entity={"kind": "structure", "name": "restorations"},
+                         source_status=["bridge=1", "on_tooth=16", "abutment=16", "touches_tooth=15",
+                                        "touches_tooth=17"])
+            _mark_tooth(doc, rid, 17, "limited.numbering=qa_limited:numbering_check")
+            next(r for r in doc["module_results"] if r["result_id"] == rid)["observations"]["numbering_withheld"] = [17]
+            assert crown["finding_id"] not in _anywhere(q(prosth(doc), "P-4"))
+        elif change == "marked":
+            _mark_tooth(doc, rid, 17, "limited.numbering=qa_limited:numbering_check")
+            next(r for r in doc["module_results"] if r["result_id"] == rid)["observations"]["numbering_withheld"] = [17]
+        else:
+            doc["findings"].append(dict(next(f for f in doc["findings"] if f["result_id"] == rid
+                                             and f["quantity"] == "inventory:missing"),
+                                        finding_id="f-unnumbered-upper", quantity="inventory:unnumbered_teeth_left",
+                                        entity={"kind": "jaw", "jaw": "upper"}, value=True,
+                                        source_status=["label=upper_teeth"]))
+        p4 = q(prosth(doc), "P-4")
+        assert not set(covered) & _anywhere(p4), change
+        assert not [c for r in p4["not_assessed"] if r["reason"] != "module_blocked" for c in r["codes"]
+                    if c.endswith("=restoration_covers_cej")], change
+        # counted with the restoration: the values given and those not given apart (RC5B-01)
+        held = next(r for r in p4["not_assessed"] if r["reason"] == "module_blocked")
+        assert held.get("held_not_given", 0) >= len(covered), (change, held)
+        # the tooth's other values stand: only what says the restoration goes with it
+        assert root_in_bone in p4["findings"], change
+
+
+def test_a_planner_files_crowned_tooth_waits_with_the_crown_in_a_question_that_reads_no_restoration(fused_case):
+    """RC5G-06 in every question: a planner file copies dental-ct's marks on a crowned tooth (`limited.cej=
+    restoration_covers_cej`). A-3 reads no restoration, yet where a number holds the crown on 31 - a tooth its ring
+    touches marked (32) - or a label does (the lower teeth left partly unnumbered), it holds 31's CEJ with it, counted,
+    said with what holds it; the tooth's other values stand, and it stays placed. With nothing held the CEJ stands, its
+    mark said."""
+    planners = [r for r in fused_case["module_results"] if r["accepted"] and r["kind"] == "cbct_planner_scan_frame"]
+    g = next(g for g in fused_case["registrations"] if g["jaw"] == "lower"
+             and g["pairing"]["scan_frame_result"] in {r["result_id"] for r in planners})
+    planner = g["pairing"]["scan_frame_result"]
+    for hold in (None, "marked", "label"):
+        doc = copy.deepcopy(fused_case)
+        confirm(doc, next(x for x in doc["registrations"] if x["registration_id"] == g["registration_id"]))
+        analysis = next(r for r in doc["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis")
+        seed = next(f for f in doc["findings"] if f["result_id"] == analysis["result_id"]
+                    and f["entity"]["kind"] == "tooth")
+        doc["findings"].append(dict(copy.deepcopy(seed), finding_id="f-crown-31", quantity="restoration:crown",
+                                    entity={"kind": "tooth", "fdi": 31, "namespace": "dental-ct"}, value=True,
+                                    unit=None, uncertainty=[], verdicts=[], evidence=[],
+                                    source_status=["touches_tooth=31", "touches_tooth=32", "touches_tooth=41"]))
+        of = {f["quantity"]: f for f in doc["findings"] if f["result_id"] == planner and f["entity"].get("fdi") == 31}
+        of["tooth:cej"]["source_status"] = of["tooth:cej"]["source_status"] + ["limited.cej=restoration_covers_cej"]
+        if hold == "marked":
+            _mark_tooth(doc, analysis["result_id"], 32, "limited.numbering=qa_limited:numbering_check")
+            analysis["observations"]["numbering_withheld"] = [32]
+        elif hold == "label":
+            label = next(f for f in doc["findings"] if f["result_id"] == analysis["result_id"]
+                         and f["quantity"] == "inventory:missing")
+            doc["findings"].append(dict(copy.deepcopy(label), finding_id="f-unnumbered-lower",
+                                        quantity="inventory:unnumbered_teeth_left",
+                                        entity={"kind": "jaw", "jaw": "lower"}, value=True,
+                                        source_status=["label=lower_teeth"]))
+        a3 = q(aligners(doc), "A-3")
+        assert of["tooth:axis"]["finding_id"] in a3["findings"], hold
+        assert 31 in {x["fdi"] for x in a3["placements"]}, hold
+        if hold is None:
+            assert of["tooth:cej"]["finding_id"] in a3["findings"]
+            continue
+        assert of["tooth:cej"]["finding_id"] not in _anywhere(a3), hold
+        held = next(r for r in a3["not_assessed"] if r["reason"] == "module_blocked"
+                    and r.get("study_key") == analysis["study_key"])
+        assert held["held"] >= 1, (hold, held)
+        assert ("numbering_withheld=32" if hold == "marked" else "unnumbered_teeth_left=lower_teeth") in held["codes"], \
+            (hold, held)
+        if hold == "marked":
+            assert 32 not in {x["fdi"] for x in a3["placements"]}

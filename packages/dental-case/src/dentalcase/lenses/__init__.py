@@ -19,6 +19,7 @@ module did not give is named with its reasons (H06).
 from __future__ import annotations
 
 import fnmatch
+import re
 from functools import lru_cache
 from importlib import resources
 
@@ -26,16 +27,21 @@ import yaml
 
 from .. import findings, registration
 
-LENS_IDS = ("orthodontics", "aligners", "brackets", "implants")
+LENS_IDS = ("orthodontics", "aligners", "brackets", "implants", "prosthodontics")
 # why a question (or a part of it) has no finding: a closed list (Д-142)
 # (`data_missing`: no study of the modality; `no_result`: a study of it holds no result of the kind - its module has not
 # run on it, waits to run again after a change of what it ran from, or its step stopped: the case document does not
 # say which, the run's own state does)
 # (`link_not_ready`: a value in a scan's frame whose registration does not stand, or whose scan's jaw is not placed on
 # the patient frame through it; `tooth_not_registered`: one whose tooth that registration does not place - lens 2)
-# (`not_requested`: a value the module did not give because the platform did not ask it for it - dental-seg's
-# `not_requested`, the option of its command the platform's step does not take: the platform's own, never said as the
-# module's - RC5B-03)
+# (`not_requested`: a value the module did not give because the platform did not ask it for it - an option of its
+# command the platform's step does not take, `PLATFORM_UNASKED`: the platform's own, never said as the module's -
+# RC5B-03)
+# the codes of a value a module did not give because the platform's step does not pass the option that asks for it:
+# dental-seg's crown meshes (its `--crowns`; the platform's guard passes `--out`, `--dentition`, `--checkpoint`: Д-194).
+# Any other `not_requested` of a module - dental-seg's surveying, which no option of its command asks for - is the
+# module's own word, said as it is (R5F-03)
+PLATFORM_UNASKED = {"dental-seg": ("crown_mesh=not_requested",)}
 REASONS = ("data_missing", "no_result", "module_refused", "module_blocked", "module_cannot", "value_not_taken",
            "not_requested", "result_withheld", "awaiting_clinician", "mandible_state_not_habitual", "link_not_ready",
            "tooth_not_registered", "not_in_v1", "norm_not_verified")
@@ -193,11 +199,28 @@ def _numbers(f: dict) -> tuple:
     return (e["fdi"],) if e["kind"] == "tooth" else (e["fdi"], e["fdi2"]) if e["kind"] == "tooth_pair" else ()
 
 
-# the codes of a finding that name a tooth its value is measured against or between (findings.py)
-RESTS_ON = ("molar=", "measured_against=")
+# the codes of a finding that name a tooth its value is measured against or between (findings.py), or that a
+# restoration sits on, names its abutment or touches (lens 5, Д-223)
+RESTS_ON = ("molar=", "measured_against=", "touches_tooth=", "abutment=", "on_tooth=")
 # the code of a finding that rests on the numbering of a whole quadrant (an implant site: its neighbours, its place
 # along the arch and its jaw are that quadrant's teeth's - findings.py, R5E-01)
 RESTS_ON_QUADRANT = "rests_on_quadrant="
+# dental-ct's absences: a tooth it says is missing or absent rests on the numbering of its segment - it assesses the
+# numbering per segment, and an absence is a number no tooth of the segment took (Д-168; R5F-01) - and with it on a
+# numbering check of its jaw and on its jaw's teeth being numbered (Д-220, Д-215): O-16 holds them alike (RC5F-01)
+ABSENCES = ("inventory:missing", "inventory:third_molar_absent")
+# dental-ct's mark of a value measured against a plane borrowed from the opposing jaw (its teeth.py and pipeline.py:
+# `dependency:frame_<jaw>` where a jaw has too few teeth for a plane of its own): such a value rests on where the
+# mandible was in that CBCT - an occlusal value, shown only from a study declared in habitual occlusion (H15; R5F-06)
+BORROWED_FRAME = re.compile(r"limited\.[^=]+=dependency:frame_(upper|lower)")
+# what dental-ct takes from its segmentation alone, never from a jaw's plane (its findings.py inventory and
+# restorations; teeth.py raw_geometry: the roots counted, the axis, the crown tip, the apex - a planner file's too -;
+# structures.py: a structure's distance at the apex): the rest of what it gives of a jaw whose plane it borrows - its
+# marked values (its CEJ among them, so a root mesh cut at it), and those it computes from them unmarked (the root in
+# bone from the crest, the verdicts on its values, root proximity and a root's distance below the crest) - rests on
+# that plane (RC5F-03, RC5G-05)
+FRAME_FREE = ("inventory:*", "restoration", "restoration:*", "tooth:n_roots", "tooth:axis", "tooth:crown_tip",
+              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm")
 # dental-ct's segments (its qa.dentition.segment_of; registration.segment_of) and their quadrants; a jaw's quadrants
 SEGMENT_QUADRANT = {"upper_right": 1, "upper_left": 2, "lower_left": 3, "lower_right": 4}
 JAW_QUADRANTS = {"upper": {1, 2}, "lower": {3, 4}}
@@ -206,22 +229,81 @@ JAW_QUADRANTS = {"upper": {1, 2}, "lower": {3, 4}}
 def _named_teeth(f: dict) -> tuple:
     """The tooth numbers a finding is shown by or rests on: its own (a tooth, a pair of teeth), the teeth a jaw's or
     the jaws' value of dental-ct is measured between (`molar=<n>`: its transverse table's first molars) and the tooth a
-    third molar's class and depth are measured against (`measured_against=<n>`, its second molar) - a value resting on
-    a tooth whose number dental-ct withholds or limits is held back with it (R5C-14, RC5C-07; Д-201)."""
+    third molar's class and depth are measured against (`measured_against=<n>`, its second molar), and the teeth a
+    restoration sits on, names its abutments or touches (`on_tooth=`, `abutment=`, `touches_tooth=`: lens 5, Д-223) - a
+    value resting on a tooth whose number dental-ct withholds or limits is held back with it (R5C-14, RC5C-07; Д-201)."""
     rests = tuple(int(c.split("=", 1)[1]) for c in f["source_status"]
                   if c.startswith(RESTS_ON) and c.split("=", 1)[1].isdigit())
     return _numbers(f) + rests
 
 
 def _rests_on_quadrants(f: dict) -> set[int]:
-    """The quadrants whose numbering a finding rests on as a whole: those its codes name (`rests_on_quadrant=<q>`), and
-    a site of a missing tooth's own - whatever its codes say, a case document without the code being one the parser
-    takes (RC5E-04)."""
+    """The quadrants whose numbering a finding rests on as a whole: those its codes name (`rests_on_quadrant=<q>`), a
+    site of a missing tooth's own - whatever its codes say, a case document without the code being one the parser
+    takes (RC5E-04) -, and an absence's own (`ABSENCES`: R5F-01)."""
     out = {int(c.split("=", 1)[1]) for c in f["source_status"]
            if c.startswith(RESTS_ON_QUADRANT) and c.split("=", 1)[1].isdigit()}
-    if f["quantity"].split(":")[0] == "implant_site" and f["entity"]["kind"] == "tooth":
+    if f["entity"]["kind"] == "tooth" and (f["quantity"].split(":")[0] == "implant_site" or f["quantity"] in ABSENCES):
         out.add(_quadrant(f["entity"]["fdi"]))
     return out
+
+
+def _ct_ids(ctx: dict, r: dict) -> list[str]:
+    """A dental-ct result and its study's accepted analyses: a fusion's or a planner file's numbering, jaws and planes
+    are its study's analysis's."""
+    return sorted({r["result_id"]} | {i for i in ctx["studies"][r["study_key"]]["result_ids"]
+                                      if ctx["by_id"][i]["accepted"] and ctx["by_id"][i]["kind"] == "cbct_analysis"})
+
+
+def _marked_numbers(doc: dict, ctx: dict, r: dict) -> set[int]:
+    """The tooth numbers dental-ct marks on a tooth's own findings - of the result or of its study's analyses - as
+    contradicting their place (`limited.numbering`: its numbering checks, P1-12) or as not assessed (rule 3.6,
+    `not_assessed.numbering`): any finding that names such a number - a crown on it, a width between it and its pair,
+    a class measured against it - is held back with it in every question, whichever table it is of (RC5A-01). The
+    adapter lists such a tooth in the result's `numbering_withheld`, which every question reads (`_withheld_numbers`);
+    this reads the mark a second time from the findings, for a stored document whose findings and observations
+    disagree (RC5F-02, RC5G-01)."""
+    if r["module"] != "dental-ct":
+        return set()
+    return {n for i in _ct_ids(ctx, r) for f in _findings_of(doc, ctx, i)
+            if any(c.startswith(("limited.numbering=", "not_assessed.numbering=")) for c in f["source_status"])
+            for n in _numbers(f)}
+
+
+def _borrowed_jaws(doc: dict, ctx: dict, r: dict) -> set[str]:
+    """The jaws whose occlusal plane dental-ct borrows from the opposing jaw (too few teeth for a plane of their own):
+    its flag on the tooth (`frame_borrowed`, carried as `frame_borrowed=<jaw>`) or its mark on a value
+    (`dependency:frame_<jaw>`), on any finding of the result or of its study's analyses (RC5F-03)."""
+    if r["module"] != "dental-ct":
+        return set()
+    out = set()
+    for i in _ct_ids(ctx, r):
+        for f in _findings_of(doc, ctx, i):
+            for c in f["source_status"]:
+                m = BORROWED_FRAME.fullmatch(c)
+                if m:
+                    out.add(m.group(1))
+                elif c in ("frame_borrowed=upper", "frame_borrowed=lower"):
+                    out.add(c.split("=", 1)[1])
+    return out
+
+
+def _restored_teeth(f: dict) -> set[int]:
+    """The teeth dental-ct measures as crowned because of a restoration finding (its pipeline: a crown's `on_tooth`, a
+    bridge's abutments): their values from the CEJ say it (`restoration_covers_cej`)."""
+    if f["quantity"] == "restoration:crown" and f["entity"]["kind"] == "tooth":
+        return {f["entity"]["fdi"]}
+    if f["quantity"] == "restoration:bridge":
+        return {int(c.split("=", 1)[1]) for c in f["source_status"]
+                if c.startswith("abutment=") and c.split("=", 1)[1].isdigit()}
+    return set()
+
+
+def _jaws_of(f: dict) -> set[str]:
+    """The jaws a finding rests on: those of the teeth it is shown by or rests on, of the quadrants whose numbering it
+    rests on, and its own (a jaw's value)."""
+    return ({_jaw(n) for n in _named_teeth(f)} | {"upper" if q in (1, 2) else "lower" for q in _rests_on_quadrants(f)}
+            | ({f["entity"]["jaw"]} if f["entity"].get("jaw") in ("upper", "lower") else set()))
 
 
 def _numbering_checked_jaws(doc: dict, ctx: dict, r: dict) -> set[str]:
@@ -232,9 +314,7 @@ def _numbering_checked_jaws(doc: dict, ctx: dict, r: dict) -> set[str]:
     segments (`not_assessed.numbering`) stay per quadrant."""
     if r["module"] != "dental-ct":
         return set()
-    ids = {r["result_id"]} | {i for i in ctx["studies"][r["study_key"]]["result_ids"]
-                              if ctx["by_id"][i]["accepted"] and ctx["by_id"][i]["kind"] == "cbct_analysis"}
-    return {_jaw(n) for i in sorted(ids) for f in _findings_of(doc, ctx, i)
+    return {_jaw(n) for i in _ct_ids(ctx, r) for f in _findings_of(doc, ctx, i)
             if any(c.startswith("limited.numbering=") for c in f["source_status"]) for n in _numbers(f)}
 
 
@@ -472,9 +552,7 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
                 # and a number the file itself marks as contradicting its place (`limited.numbering`, P1-12) or as
                 # one its analysis withholds (a tooth it names only as not assessed: `not_assessed.numbering`), even
                 # where its study's analysis is not in the case (RC5A-01)
-                held |= {n for f in fs if r["module"] == "dental-ct" and
-                         any(c.startswith(("limited.numbering=", "not_assessed.numbering=")) for c in f["source_status"])
-                         for n in _numbers(f)}
+                held |= _marked_numbers(doc, ctx, r)
                 # (a width measured between such a tooth too: R5C-14) - and a site of a missing tooth by any number of
                 # its quadrant, whose numbering it rests on, or in a jaw whose teeth dental-ct left partly unnumbered
                 # (Д-168's rule for an absence; R5E-01, R5E-08)
@@ -485,22 +563,52 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
                 quadrants = ({_quadrant(t) for t in held} | {SEGMENT_QUADRANT[x] for x in segments
                                                              if x in SEGMENT_QUADRANT}
                              | {q for j in checked for q in JAW_QUADRANTS[j]})
-                gone = [f for f in fs if set(_named_teeth(f)) & held
-                        or {registration.segment_of(n) for n in _named_teeth(f)} & segments
-                        or _rests_on_quadrants(f) & quadrants]
-                by_label = [f for f in fs if f not in gone and _rests_on_quadrants(f) & unnumbered]
-                if gone or by_label:
+                def by_number(f: dict) -> bool:
+                    return bool(set(_named_teeth(f)) & held
+                                or {registration.segment_of(n) for n in _named_teeth(f)} & segments
+                                or _rests_on_quadrants(f) & quadrants)
+
+                # (a restoration there too: the tooth it is given to may be a numbered neighbour of a tooth dental-ct
+                # did not number - its ring counts numbered teeth alone, RC5F-06)
+                def labelled(f: dict) -> bool:
+                    return bool((_rests_on_quadrants(f) | ({_quadrant(n) for n in _named_teeth(f)}
+                                                           if f["quantity"].startswith("restoration") else set()))
+                                & unnumbered)
+
+                gone = [f for f in fs if by_number(f)]
+                by_label = [f for f in fs if f not in gone and labelled(f)]
+                # a tooth's values dental-ct leaves out or limits because a crown or a bridge covers its CEJ
+                # (`restoration_covers_cej`: its pipeline's crowned teeth, copied into a planner file) say that
+                # restoration: held with it wherever a number or a label holds it - in every question, whether or not
+                # it reads the restorations (RC5G-06)
+                restored = [f for i in (_ct_ids(ctx, r) if r["module"] == "dental-ct" else []) for f in
+                            _findings_of(doc, ctx, i) if _restored_teeth(f)]
+                covered: dict[int, bool] = {}       # each such tooth: True where a number holds its restoration
+                for f in restored:
+                    if by_number(f) or labelled(f):
+                        for n in _restored_teeth(f):
+                            covered[n] = covered.get(n, False) or by_number(f)
+                with_it = [f for f in fs if f not in gone and f not in by_label and f["entity"]["kind"] == "tooth"
+                           and f["entity"]["fdi"] in covered
+                           and any(c.endswith("=restoration_covers_cej")
+                                   for c in f["source_status"] + _null_codes(doc, ctx, [f]))]
+                if gone or by_label or with_it:
                     reasons.append(_reason("module_blocked", *(f"numbering_withheld={t}" for t in sorted(held)),
                                            *(f"numbering_not_assessed={x}" for x in sorted(segments)),
                                            *(f"numbering_checked_jaw={j}" for j in sorted(checked)
                                              if any(_rests_on_quadrants(f) & JAW_QUADRANTS[j] for f in gone)),
-                                           *(unnumbered_codes if by_label else []), study=k, held=gone + by_label))
-                    fs = [f for f in fs if f not in gone and f not in by_label]
+                                           *(unnumbered_codes if by_label or any(
+                                               not covered[f["entity"]["fdi"]] for f in with_it) else []),
+                                           study=k, held=gone + by_label + with_it))
+                    fs = [f for f in fs if f not in gone and f not in by_label and f not in with_it]
                 # a value in a scan's frame only where the registration it rests on stands and places its tooth
                 # (phase 2; brief 5.3: a tooth that failed the registration's control is never drawn in place):
                 # otherwise it may be another jaw's, a mirror's, another patient's (lens 2, A-3, A-4). A finding without
                 # a value places nothing: said with its own reasons - its number passed the gates above - and never
                 # counted as a value held back (R5A-09, RC5A-02)
+                # each value's placement and link, recorded once it has passed every gate below (RC5G-04: a value
+                # held back is never pointed at, nor its tooth by its registration, marks and move)
+                placed_by: dict = {}
                 if src.get("needs_link"):
                     regs = _scan_registrations(doc, rid)
                     waiting, why, loose, loose_why = [], set(), [], set()
@@ -529,23 +637,37 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
                             loose.append(f)
                             loose_why |= set(lost)
                             continue
-                        for g, link, t in teeth:
-                            links.append(link["link_id"])
-                            placements.add((rid, g["registration_id"], link["link_id"], t["fdi"], t["level"],
-                                            tuple(t["marks"]), t["moved_mm"]))
+                        placed_by[f["finding_id"]] = [
+                            (link["link_id"], (rid, g["registration_id"], link["link_id"], t["fdi"], t["level"],
+                                               tuple(t["marks"]), t["moved_mm"])) for g, link, t in teeth]
                     if waiting:
                         reasons.append(_reason("link_not_ready", *sorted(why), study=k, held=waiting))
                     if loose:
                         reasons.append(_reason("tooth_not_registered", *sorted(loose_why), study=k, held=loose))
                     fs = [f for f in fs if f not in waiting and f not in loose]
-                # an occlusal value only from a study declared in habitual occlusion (brief 5.3, H15)
-                occlusal = [f for f in fs if any(fnmatch.fnmatchcase(f["quantity"], p) for p in src.get("occlusal", ()))]
+                # an occlusal value only from a study declared in habitual occlusion (brief 5.3, H15) - a value of
+                # dental-ct's measured against the opposing jaw's plane among them, whatever its quantity (R5F-06):
+                # marked so, or resting on a jaw whose plane it borrows (RC5F-03)
+                lent = _borrowed_jaws(doc, ctx, r)
+                borrowed = {f["finding_id"]: sorted({m.group(1) for c in f["source_status"]
+                                                     for m in [BORROWED_FRAME.fullmatch(c)] if m}
+                                                    | ({j for j in _jaws_of(f) & lent}
+                                                       if not any(fnmatch.fnmatchcase(f["quantity"], p)
+                                                                  for p in FRAME_FREE) else set()))
+                            for f in fs if r["module"] == "dental-ct"}
+                occlusal = [f for f in fs if any(fnmatch.fnmatchcase(f["quantity"], p) for p in src.get("occlusal", ()))
+                            or borrowed.get(f["finding_id"])]
                 if occlusal and study["mandible_state"] != HABITUAL:
+                    jaws = sorted({j for f in occlusal for j in borrowed.get(f["finding_id"], [])})
                     reasons.append(_reason("mandible_state_not_habitual", f"mandible_state={study['mandible_state']}",
-                                           study=k, held=occlusal))
+                                           *(f"frame_borrowed={j}" for j in jaws), study=k, held=occlusal))
                     fs = [f for f in fs if f not in occlusal]
                 given = [f for f in fs if f["value"] is not None]
                 seen += [f["finding_id"] for f in given]
+                for f in given:
+                    for link_id, placement in placed_by.get(f["finding_id"], []):
+                        links.append(link_id)
+                        placements.add(placement)
                 # the module's own verdicts on them, as they stand - a disabled one says what it waits for
                 verdicts += [f["finding_id"] for f in fs if f["verdicts"]]
                 # what it did not give - each finding without a value, with the module's own reasons - is not
@@ -557,10 +679,10 @@ def _answer(doc: dict, ctx: dict, q: dict) -> dict:
                 if refused:
                     reasons.append(_reason("value_not_taken", *_null_codes(doc, ctx, refused), study=k,
                                            findings=[f["finding_id"] for f in refused]))
-                # a value its module was not asked for (dental-seg's `not_requested`: an option of its command the
-                # platform's step does not take - its crown meshes) is the platform's, never the module's (RC5B-03)
-                unasked = [f for f in none if r["module"] == "dental-seg" and any(
-                    c.endswith("=not_requested") for c in _null_codes(doc, ctx, [f]))]
+                # a value its module was not asked for (an option of its command the platform's step does not take -
+                # dental-seg's crown meshes) is the platform's, never the module's (RC5B-03); no other (R5F-03)
+                unasked = [f for f in none if any(
+                    c in PLATFORM_UNASKED.get(r["module"], ()) for c in _null_codes(doc, ctx, [f]))]
                 none = [f for f in none if f not in unasked]
                 if unasked:
                     reasons.append(_reason("not_requested", *_null_codes(doc, ctx, unasked), study=k,
@@ -589,9 +711,12 @@ def _inventory(doc: dict, ctx: dict, q: dict) -> dict:
     unnumbered) -, each with the registrations that placed it (the tooth map, phase 2) and their identity, side and
     link level: no row joins two modules by a number alone (brief 5.2). A result an unresolved contradiction withholds or
     its module blocks whole gives no tooth; a study's teeth wait for its declarations (П-6, П-11); a number dental-ct
-    withholds is not listed (its rule 3.6), nor a tooth it says is missing or absent in a quadrant where it withholds a
-    number - it assesses the numbering per segment (its `qa.dentition.segments`), and such an absence rests on the
-    numbering of that segment (Д-168); a jaw whose missing teeth dental-ct does not assess is said (H06), and so are a
+    withholds (its rule 3.6) or marks as contradicting its place (its numbering checks) is not listed, nor a tooth it
+    says is missing or absent in a quadrant where it withholds or marks a number - it assesses the numbering per
+    segment (its `qa.dentition.segments`), and such an absence rests on the numbering of that segment (Д-168) -, in a
+    jaw one of whose numbers a numbering check limits (the tooth it names may stand in the other quadrant: Д-220) or in
+    a jaw it left partly unnumbered (an absence there may be a tooth it did not number: Д-215; RC5F-01) - as every
+    question holds them; a jaw whose missing teeth dental-ct does not assess is said (H06), and so are a
     jaw no scan result of the case is of (Д-200), a jaw dental-seg says has no tooth, the results' partial blocks and
     the unresolved contradictions on teeth, in the case's order. Each value held back is counted on its reason, never shown. Nothing renumbered, no absence read from a
     tooth a result lacks."""
@@ -633,9 +758,17 @@ def _inventory(doc: dict, ctx: dict, q: dict) -> dict:
         used.append(rid)
         blocks += [f"{rid}:{b}" for b in r["module_blocks"] or []]
         obs = r["observations"] or {}
-        held = set(obs.get("numbering_withheld") or []) if r["module"] == "dental-ct" else set()
-        held_segments = {_quadrant(t) for t in held}
+        # a number dental-ct withholds (rule 3.6) or marks (its numbering checks, `limited.numbering`) is not listed,
+        # nor an absence in its segment, in a jaw one of whose numbers a numbering check limits or in a jaw it left
+        # partly unnumbered - an absence there may be a tooth it numbered elsewhere or did not number: the rules of
+        # every question (Д-168, Д-215, Д-220; RC5F-01, RC5F-02)
+        held = (set(obs.get("numbering_withheld") or []) | _marked_numbers(doc, ctx, r)) if r["module"] == "dental-ct" \
+            else set()
+        checked = _numbering_checked_jaws(doc, ctx, r)
+        unnumbered, unnumbered_codes = _unnumbered_quadrants(doc, ctx, r)
+        held_segments = {_quadrant(t) for t in held} | {q for j in checked for q in JAW_QUADRANTS[j]}
         n_held = len(set(obs.get("teeth") or []) & held)
+        by_jaw, by_label = set(), 0
 
         def placed(fdi: int) -> list[dict]:
             out = []
@@ -650,9 +783,15 @@ def _inventory(doc: dict, ctx: dict, q: dict) -> dict:
         for t in sorted(set(obs.get("teeth") or []) - held):
             rows.append({"result_id": rid, "fdi": t, "state": "present", "placed": placed(t), "codes": []})
         for f in _findings_of(doc, ctx, rid):
-            if f["quantity"] in ("inventory:missing", "inventory:third_molar_absent") and f["value"] is True:
-                if f["entity"]["fdi"] in held or _quadrant(f["entity"]["fdi"]) in held_segments:
+            if f["quantity"] in ABSENCES and f["value"] is True:
+                quad = _quadrant(f["entity"]["fdi"])
+                if f["entity"]["fdi"] in held or quad in held_segments:
                     n_held += 1
+                    by_jaw |= {j for j in checked if quad in JAW_QUADRANTS[j]}
+                    continue
+                if quad in unnumbered:
+                    n_held += 1
+                    by_label += 1
                     continue
                 rows.append({"result_id": rid, "fdi": f["entity"]["fdi"], "state": f["quantity"].split(":")[1],
                              "placed": [], "codes": []})
@@ -663,9 +802,10 @@ def _inventory(doc: dict, ctx: dict, q: dict) -> dict:
                 # a jaw dental-seg says has no tooth: said, never a silence
                 rows.append({"result_id": rid, "fdi": None, "state": "edentulous", "placed": [],
                              "codes": [f"jaw={f['entity'].get('jaw')}", "edentulous.state=complete"]})
-        if held:
-            reasons.append(_reason("module_blocked", *(f"numbering_withheld={t}" for t in sorted(held)), study=k,
-                                   held=n_held or None))
+        if held or by_jaw or by_label:
+            reasons.append(_reason("module_blocked", *(f"numbering_withheld={t}" for t in sorted(held)),
+                                   *(f"numbering_checked_jaw={j}" for j in sorted(by_jaw)),
+                                   *(unnumbered_codes if by_label else []), study=k, held=n_held or None))
         for jaw, codes in sorted((obs.get("missing_not_assessed") or {}).items()):
             not_assessed.append({"result_id": rid, "jaw": jaw, "codes": list(codes)})
             reasons.append(_reason("module_cannot", *codes, study=k))

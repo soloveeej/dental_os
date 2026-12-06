@@ -75,7 +75,9 @@ MADE_BY_A_TEST = {("dental-ct", "cbct_analysis"): {
     "transverse:upper_minus_lower_apical_mm": "test_dental_cts_transverse_table_is_read_jaw_by_jaw",
     # its fixtures hold no upper site and no ridge widths that are no table: made by lens 4's test of a changed site
     "implant_site:crest_to_sinus_floor_mm": "test_dental_cts_sites_of_missing_teeth_are_read_site_by_site_as_it_writes_them",
-    "implant_site:ridge_width_mm": "test_dental_cts_sites_of_missing_teeth_are_read_site_by_site_as_it_writes_them"},
+    "implant_site:ridge_width_mm": "test_dental_cts_sites_of_missing_teeth_are_read_site_by_site_as_it_writes_them",
+    # its fixtures hold no bridge: made by lens 5's test of a changed table
+    "restoration:bridge": "test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place"},
     # dental-seg's code and example write no contact yet (ЗК-24): a contact's gap is made by this test
     ("dental-seg", "scan_segmentation"): {
     "contact:gap_mm": "test_dental_segs_crown_surfaces_objects_and_contacts_are_said_per_tooth_as_it_gives_them",
@@ -1617,3 +1619,395 @@ def test_the_case_document_holds_dental_cts_relation_in_its_own_words(full_case)
     assert case.problems(doc) == []
     f["value"] = "possible contact (below the limit of what dental-ct resolves here)"
     assert case.problems(doc)
+
+
+# ---------------------------------------------------------------------------------- lens 5: prosthodontics (Д-222)
+def test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth():
+    """Lens 5, P-2 and P-4: per tooth of dental-ct's analysis, its root's and its crown's lengths from the CEJ, their
+    ratio, the root in bone, the CEJ to the crest, the bone support, the roots counted and the crown tip's signed
+    distance to its jaw's occlusal plane - each as it writes it, with what it is (its definition as a code), its own
+    marks (a CEJ not found or covered by a crown: none, with that reason; a plane borrowed from the opposing jaw: a
+    limit) and the tooth's number's marks; a value it leaves out (no crest found) said, never a silence; one that is
+    no number the platform's refusal."""
+    doc = raw("dental-ct", "cbct_analysis")
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    units = dict(FD.CT_TOOTH_PROSTHETIC)
+    for key, t in ((k, x) for k, x in doc["teeth"].items() if k.isdigit()):
+        na = t.get("not_assessed") or {}
+        for q, unit in units.items():
+            f = one(found, f"tooth:{q}", fdi=int(key))
+            assert f["unit"] == unit and f["value"] == (None if q in na else t.get(q)), (key, q)
+            assert f["source_status"] == FD.CT_TOOTH_MEANING.get(q, []), (key, q)
+            if q in na:
+                assert f["_nulls"]["value"]["codes"] == [f"{q}={r}" for r in na[q]], (key, q)
+    # the crown tip's sign as dental-ct's frame.py JawFrame.height says it («positive = beyond the plane towards the
+    # opposing jaw»); the other definitions are held to dental-ct's own numbers below
+    assert one(found, "tooth:tip_to_occlusal_plane_mm", fdi=16)["source_status"] == [
+        "sign=positive_beyond_the_plane_towards_the_opposing_jaw"]
+    # a value dental-ct marks not assessed is none whatever the file holds there (a CEJ it only estimates: tooth 16's)
+    t16 = doc["teeth"]["16"]
+    assert "root_length_mm" in t16["not_assessed"]
+    t16["root_length_mm"] = 12.3
+    planted = one(made("dental-ct", "cbct_analysis", doc), "tooth:root_length_mm", fdi=16)
+    assert planted["value"] is None and planted["_nulls"]["value"]["codes"] == [
+        f"root_length_mm={r}" for r in t16["not_assessed"]["root_length_mm"]]
+    # a crest not found: dental-ct leaves the bone's values out - said; a plane borrowed: limited; no number refused
+    t = doc["teeth"]["11"]
+    for q in ("root_in_bone_mm", "cej_to_crest_mm", "bone_support_pct"):
+        t.pop(q, None)
+        (t.get("not_assessed") or {}).pop(q, None)
+    t.setdefault("limited", {})["tip_to_occlusal_plane_mm"] = ["dependency:frame_upper"]
+    t["crown_root_ratio"], (t.get("not_assessed") or {}).pop("crown_root_ratio", None)
+    t["crown_root_ratio"] = "long"
+    found = made("dental-ct", "cbct_analysis", doc)
+    for q in ("root_in_bone_mm", "cej_to_crest_mm", "bone_support_pct"):
+        f = one(found, f"tooth:{q}", fdi=11)
+        assert f["value"] is None and f["_nulls"]["value"]["codes"] == [f"{q}=no_entry"], q
+    # with dental-ct's reason for the tooth's bone (its pipeline: no crest found, or no plane): said with each (R5F-04)
+    t.setdefault("not_assessed", {})["bone"] = ["dependency:crest"]
+    found = made("dental-ct", "cbct_analysis", doc)
+    for q in ("root_in_bone_mm", "cej_to_crest_mm", "bone_support_pct"):
+        f = one(found, f"tooth:{q}", fdi=11)
+        assert f["_nulls"]["value"]["codes"] == [f"{q}=no_entry", "bone=dependency:crest"], q
+    assert one(found, "tooth:root_length_mm", fdi=11)["value"] is not None          # the others are not the bone's
+    del t["not_assessed"]["bone"]
+    tip = one(found, "tooth:tip_to_occlusal_plane_mm", fdi=11)
+    assert tip["value"] == t["tip_to_occlusal_plane_mm"] and "limited.tip_to_occlusal_plane_mm=dependency:frame_upper" in \
+        tip["source_status"]
+    ratio = one(found, "tooth:crown_root_ratio", fdi=11)
+    assert ratio["value"] is None and ratio["_nulls"]["value"]["reason"] == "value_not_taken"
+    # a count of roots is a number: a word for it is refused, never taken as a category
+    t["n_roots"] = "three"
+    (t.get("not_assessed") or {}).pop("n_roots", None)
+    roots = one(made("dental-ct", "cbct_analysis", doc), "tooth:n_roots", fdi=11)
+    assert roots["value"] is None and roots["_nulls"]["value"]["reason"] == "value_not_taken"
+    # a tooth whose number dental-ct limits: said with every value of it
+    t["limited"]["numbering"] = ["qa_limited:numbering_check"]
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert all("limited.numbering=qa_limited:numbering_check" in one(found, f"tooth:{q}", fdi=11)["source_status"]
+               for q in units)
+    # a tooth dental-ct measured against the opposing jaw's plane (its `frame_borrowed`): said with every value of it,
+    # its verdicts too - a lens holds what rests on it outside habitual occlusion (RC5F-03)
+    doc["teeth"]["33"]["frame_borrowed"] = True
+    found = made("dental-ct", "cbct_analysis", doc)
+    of33 = [f for f in found if f["entity"].get("fdi") == 33 and f["entity"]["kind"] == "tooth"
+            and f["quantity"].startswith("tooth:")]
+    assert of33 and all("frame_borrowed=lower" in f["source_status"] for f in of33)
+    assert not [f for f in found if "frame_borrowed=lower" in f["source_status"] and f["entity"].get("fdi") != 33]
+
+
+def test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place():
+    """Lens 5, P-1 and P-4: dental-ct's restorations as it writes them - a crown a finding of the tooth it sits on, with
+    the teeth in its ring; a bridge and an implant by their place in its table (an implant by no tooth number: dental-ct
+    names its site nowhere), each with the tooth it touches most, a bridge with its abutments, an implant with its
+    length and diameter, what they are and its teeth (held with it: R5F-13); their volumes and centroids never read; a
+    table not given or not assessed, a part that is no list and an entry that is no restoration said; an entry whose
+    teeth are no tooth numbers and a length that is no number refused - never shown with fewer numbers than it rests
+    on (R5F-10)."""
+    doc = raw("dental-ct", "cbct_analysis")
+    rest = doc["restorations"]
+    found = made("dental-ct", "cbct_analysis", doc)
+    crown = one(found, "restoration:crown", fdi=rest["crowns"][0]["on_tooth"])
+    assert crown["value"] is True and crown["source_status"] == [f"touches_tooth={x}" for x in rest["crowns"][0]["touches_teeth"]]
+    implant = one(found, "restoration:implant", name="restorations")
+    first = rest["implants"][0]
+    teeth = ([f"on_tooth={first['on_tooth']}"] if "on_tooth" in first else []) + [
+        f"touches_tooth={x}" for x in first["touches_teeth"]]
+    assert implant["value"] is True and implant["source_status"] == ["implant=1"] + teeth
+    for q, basis in (("length_mm", "extent_along_its_principal_axis"), ("diameter_mm", "cylinder_of_its_volume_and_length")):
+        f = one(found, f"restoration:implant:{q}", name="restorations")
+        assert (f["value"], f["unit"], f["source_status"]) == (first[q], "mm", ["implant=1"] + teeth + [f"basis={basis}"])
+    assert not [c for f in found if f["quantity"].startswith("restoration") for c in f["source_status"]
+                if c.startswith(("volume", "centroid")) or "[" in c or str(first["volume_mm3"]) in c]
+    # a bridge on 14-16 with 15 between, a crown on no tooth, an implant touching 35 most without its length, one with
+    # a word for its length; entries whose teeth are no tooth numbers
+    rest["bridges"] = [{"volume_mm3": 900.0, "centroid": [1.0, 2.0, 3.0], "touches_teeth": [14, 15, 16], "on_tooth": 14,
+                        "abutments": [14, 16]}]
+    rest["crowns"] += [{"volume_mm3": 50.0, "centroid": [0.0, 0.0, 0.0], "touches_teeth": []},
+                       {"volume_mm3": 50.0, "centroid": [0.0, 0.0, 0.0], "touches_teeth": [16], "on_tooth": "16"}]
+    rest["implants"] += [
+        {"volume_mm3": 80.0, "centroid": [0.0, 1.0, 0.0], "touches_teeth": [35, 36], "on_tooth": 35, "diameter_mm": 4.0},
+        {"volume_mm3": 80.0, "centroid": [0.0, 1.0, 0.0], "touches_teeth": [], "length_mm": "long", "diameter_mm": 3.5},
+        {"volume_mm3": 80.0, "centroid": [0.0, 1.0, 0.0], "touches_teeth": [35, 7], "length_mm": 9.0, "diameter_mm": 3.5},
+        {"volume_mm3": 80.0, "centroid": [0.0, 1.0, 0.0], "touches_teeth": [35, True], "length_mm": 9.0, "diameter_mm": 3.5},
+        {"volume_mm3": 80.0, "centroid": [0.0, 1.0, 0.0], "touches_teeth": 36, "length_mm": 9.0, "diameter_mm": 3.5}]
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    bridge = one(found, "restoration:bridge", name="restorations")
+    assert bridge["source_status"] == ["bridge=1", "on_tooth=14", "abutment=14", "abutment=16", "touches_tooth=14",
+                                       "touches_tooth=15", "touches_tooth=16"]
+    crowns = [f for f in found if f["quantity"] == "restoration:crown" and f["entity"]["kind"] == "structure"]
+    assert [(f["value"], f["source_status"]) for f in crowns] == [(True, ["crown=2"]), (None, ["crown=3"])]
+    assert crowns[1]["_nulls"]["value"]["codes"] == ["restorations.crowns=teeth_not_tooth_numbers", "value_not_taken"]
+    implants = [f for f in found if f["quantity"] == "restoration:implant"]
+    assert [(f["value"], f["source_status"]) for f in implants] == [
+        (True, ["implant=1"] + teeth), (True, ["implant=2", "on_tooth=35", "touches_tooth=35", "touches_tooth=36"]),
+        (True, ["implant=3"]), (None, ["implant=4"]), (None, ["implant=5"]), (None, ["implant=6"])]
+    assert all(f["_nulls"]["value"]["codes"] == ["restorations.implants=teeth_not_tooth_numbers", "value_not_taken"]
+               for f in implants[3:])
+    lengths = [f for f in found if f["quantity"] == "restoration:implant:length_mm"]
+    assert [f["source_status"][0] for f in lengths] == ["implant=1", "implant=2", "implant=3"]    # a refused one: none
+    assert lengths[1]["value"] is None and lengths[1]["_nulls"]["value"]["codes"] == ["length_mm=no_entry"]
+    assert lengths[1]["source_status"][:4] == ["implant=2", "on_tooth=35", "touches_tooth=35", "touches_tooth=36"]
+    assert lengths[2]["value"] is None and lengths[2]["_nulls"]["value"]["reason"] == "value_not_taken"
+    # the table's own limits go with each restoration
+    doc.setdefault("limited", {})["restorations"] = ["param_pending:restoration_rule"]
+    limited = made("dental-ct", "cbct_analysis", doc)
+    assert all("limited.restorations=param_pending:restoration_rule" in f["source_status"] for f in limited
+               if f["quantity"].startswith("restoration:"))
+    del doc["limited"]["restorations"]
+    # a part that is no list, an entry that is no restoration
+    rest["bridges"], rest["crowns"] = {"a": 1}, rest["crowns"] + [7]
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert one(found, "restoration:bridge", name="restorations")["_nulls"]["value"] == {
+        "reason": "value_not_taken", "codes": ["restorations.bridges=not_a_list", "value_not_taken"]}
+    odd = [f for f in found if f["quantity"] == "restoration:crown" and f["_nulls"].get("value", {}).get("codes", [None])[0]
+           == "restorations.crowns=not_an_entry"]
+    assert [f["_nulls"]["value"]["codes"] for f in odd] == [["restorations.crowns=not_an_entry", "value_not_taken"]]
+    # a result that gives the table empty and not assessed (a blocked one: dental-ct's blocked fixture), or none: one
+    # finding with its reasons
+    blocked = FD.extract("dental-ct", "cbct_analysis", json.loads(
+        (MODULE_FIXTURES / "dental-ct/blocked/analysis.json").read_text(encoding="utf-8")))
+    absent = one(blocked, "restoration", name="restorations")
+    assert absent["value"] is None and absent["_nulls"]["value"]["codes"] == ["restorations=orientation_unconfirmed"]
+    assert not [f for f in blocked if f["quantity"].startswith("restoration:")]
+    del doc["restorations"]
+    absent = one(made("dental-ct", "cbct_analysis", doc), "restoration", name="restorations")
+    assert absent["value"] is None
+
+
+def test_dental_cts_crown_root_and_bone_definitions_hold_on_its_own_numbers():
+    """R5F-09: what each of a tooth's crown, root and bone values is (`basis=…`, `sign=…`, CT_TOOTH_MEANING) is held to
+    dental-ct's own numbers in its research example, tooth by tooth - its CEJ's and crest's heights above the apex and
+    the tooth's length (teeth.py measure_tooth) -, never to a copy of itself: each definition has its relation here, and
+    each value dental-ct computes as a difference carries its sign."""
+    doc = raw("dental-ct", "cbct_analysis")
+    cej = lambda t: t["cej"]["height_mm"]                                         # noqa: E731
+    crest = lambda t: t["crest"]["height_mm"]                                     # noqa: E731
+    relations = {
+        "basis=apex_to_cej_along_the_axis": (cej, 0.011),
+        "basis=tooth_length_less_root_length": (lambda t: t["length_mm"] - cej(t), 0.021),
+        "basis=crown_length_over_root_length": (lambda t: (t["length_mm"] - cej(t)) / cej(t), 0.011),
+        "basis=apex_to_bone_crest_along_the_axis": (lambda t: min(crest(t), t["length_mm"]), 0.011),
+        "basis=cej_to_bone_crest_along_the_axis": (lambda t: cej(t) - crest(t), 0.021),
+        "basis=apex_to_crest_at_most_the_cej_over_apex_to_cej": (lambda t: 100.0 * min(crest(t), cej(t)) / cej(t), 0.15)}
+    signs = {"sign=positive_with_the_crest_towards_the_apex": lambda t, v: (v > 0) == (crest(t) < cej(t))}
+    # every value but the count of roots says what it is: a length, a ratio or a share one basis, the tip its sign
+    # alone; dental-ct computes these as a difference: each carries its sign (RC5F-04)
+    assert set(FD.CT_TOOTH_MEANING) == {q for q, _ in FD.CT_TOOTH_PROSTHETIC} - {"n_roots"}
+    assert all(sum(c.startswith("basis=") for c in codes) == (q != "tip_to_occlusal_plane_mm")
+               for q, codes in FD.CT_TOOTH_MEANING.items())
+    assert [q for q, codes in FD.CT_TOOTH_MEANING.items() if any(c.startswith("sign=") for c in codes)] == [
+        "cej_to_crest_mm", "tip_to_occlusal_plane_mm"]
+    # the crown tip's distance and its sign held to dental-ct's own frames: (tip - origin) along its jaw's occlusal
+    # direction, the opposite of `normal_superior` for the upper jaw (its frame.py JawFrame.occlusal and .height)
+    tips = 0
+    for key, t in ((k, x) for k, x in doc["teeth"].items() if k.isdigit()):
+        v, fr = t.get("tip_to_occlusal_plane_mm"), doc["frames"].get(FD._jaw_of(int(key)))
+        if v is None or not isinstance(fr, dict) or not FD._point(t.get("crown_tip")):
+            continue
+        n = [x * (-1 if FD._jaw_of(int(key)) == "upper" else 1) for x in fr["normal_superior"]]
+        height = sum((a - b) * c for a, b, c in zip(t["crown_tip"], fr["origin"], n))
+        assert abs(v - height) <= 0.05, (key, v, height)
+        assert "sign=positive_beyond_the_plane_towards_the_opposing_jaw" in FD.CT_TOOTH_MEANING["tip_to_occlusal_plane_mm"]
+        tips += 1
+    assert tips > 20
+    checked = 0
+    for key, t in ((k, x) for k, x in doc["teeth"].items() if k.isdigit()):
+        for q, codes in FD.CT_TOOTH_MEANING.items():
+            v = t.get(q)
+            if v is None or not isinstance(t.get("cej"), dict) or t["cej"].get("status") != "ok" or \
+                    (q in FD.CT_TOOTH_BONE and not isinstance(t.get("crest"), dict)):
+                continue
+            for c in codes:
+                if c.startswith("basis="):
+                    rel, tol = relations[c]
+                    assert abs(v - rel(t)) <= tol, (key, q, v, rel(t))
+                    checked += 1
+                elif q != "tip_to_occlusal_plane_mm":
+                    assert signs[c](t, v), (key, q, v)
+    assert checked > 100
+
+
+def test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not():
+    """Lens 5, P-1: dental-seg's Kennedy class as it estimates it - its modifications and the override as codes, its
+    status and assumptions in its own words beside it (R5F-05: its control of its hazard H18; a class whose assumptions
+    cannot be read refused) -, its surveying and its vibrating line given or not, its denture landmarks each by its name
+    (never its geometry) - each with its own reason where it gives none; an empty list of landmarks no value (ЗК-37).
+    Its examples' blocks and a block dental-seg's schema takes; what its schema refuses is refused here too (R5F-15)."""
+    doc = raw("dental-seg", "scan_segmentation")
+    jaw = doc["jaw"]
+    found = made("dental-seg", "scan_segmentation", doc)
+    ed_why = doc["edentulous"]["null_reasons"]
+    for q in ("kennedy", "surveying", "vibrating_line"):
+        f = one(found, f"edentulous:{q}", kind="arch", jaw=jaw)
+        assert f["value"] is None and f["_nulls"]["value"]["codes"] == [f"edentulous.{q}={ed_why[q]}"], q
+    assert one(found, "edentulous:denture_landmarks", kind="arch")["_nulls"]["value"]["codes"] == [
+        "denture_landmarks=empty_list"]
+    doc["edentulous"].update(
+        # dental-seg's own example of the block (its docs/phase0/tools/build_schema.py)
+        kennedy={"class": "II", "modifications": 1, "status": "estimated",
+                 "assumptions": ["Applegate rules applied; unreplaced missing third molars ignored"],
+                 "override": None, "null_reasons": {"override": "not_requested"}},
+        surveying={"path_of_insertion": [0.0, 0.0, 1.0], "survey_line": {"file": "survey/line.ply", "sha256": "1" * 64},
+                   "undercut_maps": {"0.25": {"file": "survey/u25.ply", "sha256": "2" * 64}, "0.5": None, "0.75": None},
+                   "guide_plane_candidates": [], "null_reasons": {}},
+        denture_landmarks=[{"name": "retromolar_pad_left", "geometry": [1.0, 2.0, 3.0], "confidence": 0.8,
+                            "provenance": "estimated"}])
+    adapters._schema_check("dental-seg", "dental-seg-2.0.schema.json", doc)
+    found = made("dental-seg", "scan_segmentation", doc)
+    assert FD.problems("dental-seg", "scan_segmentation", found) == []
+    ken = one(found, "edentulous:kennedy", kind="arch", jaw=jaw)
+    assert ken["value"] == "II" and ken["source_status"] == ["modifications=1", "status=estimated",
+                                                              "override=not_requested"]
+    assert ken["verdicts"] == [{"name": "kennedy", "state": "estimated", "codes": ["assumptions=1"], "values": {},
+                                "text": ["Applegate rules applied; unreplaced missing third molars ignored"]}]
+    sv = one(found, "edentulous:surveying", kind="arch", jaw=jaw)
+    assert sv["value"] is True and sv["source_status"] == [
+        "path_of_insertion=given", "survey_line=given", "undercut_maps.0.25=given", "undercut_maps.0.5=null",
+        "undercut_maps.0.75=null", "guide_plane_candidates=0"]
+    mark = one(found, "edentulous:denture_landmark:retromolar_pad_left", kind="arch", jaw=jaw)
+    assert mark["value"] is True and mark["source_status"] == ["provenance=estimated", "confidence=0.8"]
+    assert not [c for f in found if f["quantity"].startswith("edentulous:") for c in f["source_status"]
+                if "Applegate" in c or "survey/" in c or "[" in c]
+    # a class with no class: its own reason; its assumptions that are no words: the class refused, never shown without
+    # them; a count of modifications that is no count, a table of maps that is none, candidates that are no list, a
+    # vibrating line that is no line: not taken (what dental-seg's schema refuses)
+    ken = doc["edentulous"]["kennedy"]
+    for change, want in (({"class": None, "null_reasons": {"class": "low_confidence"}}, ["kennedy.class=low_confidence"]),
+                         ({"assumptions": "Applegate"}, ["kennedy.assumptions=not_taken", "value_not_taken"]),
+                         ({"assumptions": [7]}, ["kennedy.assumptions=not_taken", "value_not_taken"])):
+        f = one(made("dental-seg", "scan_segmentation", dict(doc, edentulous=dict(doc["edentulous"], kennedy=dict(
+            ken, **change)))), "edentulous:kennedy", kind="arch")
+        assert f["value"] is None and f["_nulls"]["value"]["codes"] == want and f["verdicts"] == [], change
+    odd = dict(doc["edentulous"], kennedy=dict(ken, modifications="two"),
+               surveying=dict(doc["edentulous"]["surveying"], undercut_maps=[1], guide_plane_candidates={"a": 1}),
+               vibrating_line=[1, 2])
+    found = made("dental-seg", "scan_segmentation", dict(doc, edentulous=odd))
+    assert one(found, "edentulous:kennedy", kind="arch")["source_status"][0] == "modifications=not_taken"
+    assert one(found, "edentulous:surveying", kind="arch")["source_status"][2:] == [
+        "undercut_maps.0.25=not_taken", "undercut_maps.0.5=not_taken", "undercut_maps.0.75=not_taken",
+        "guide_plane_candidates=not_taken"]
+    line = one(found, "edentulous:vibrating_line", kind="arch")
+    assert line["value"] is None and line["_nulls"]["value"]["reason"] == "value_not_taken"
+    odd["vibrating_line"] = {"points": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], "closed": False}
+    assert one(made("dental-seg", "scan_segmentation", dict(doc, edentulous=odd)), "edentulous:vibrating_line",
+               kind="arch")["value"] is True
+    # a class dental-seg does not write: no value the case document holds; its own reason for a part it does not give
+    doc["edentulous"]["kennedy"]["class"] = "V"
+    doc["edentulous"]["surveying"]["null_reasons"] = {"survey_line": "not_implemented_in_this_version"}
+    doc["edentulous"]["surveying"]["survey_line"] = None
+    doc["edentulous"]["surveying"]["path_of_insertion"] = [0.0, 1.0]
+    found = made("dental-seg", "scan_segmentation", doc)
+    assert one(found, "edentulous:kennedy", kind="arch")["value"] is None
+    assert one(found, "edentulous:surveying", kind="arch")["source_status"][:2] == [
+        "path_of_insertion=not_taken", "survey_line=not_implemented_in_this_version"]
+    # a landmark that is no entry, one whose name is no name of dental-seg's, one whose geometry is no point nor line:
+    # each the platform's refusal, never left out; a line given
+    doc["edentulous"]["denture_landmarks"] += [
+        7, {"name": "Retromolar pad", "geometry": [0.0, 0.0, 0.0], "confidence": 0.5, "provenance": "estimated"},
+        {"name": "tuberosity_left", "geometry": [1.0, 2.0], "confidence": 0.5, "provenance": "measured"},
+        {"name": "mylohyoid_ridge_left", "geometry": {"points": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], "closed": False},
+         "confidence": 0.5, "provenance": "measured"}]
+    found = made("dental-seg", "scan_segmentation", doc)
+    assert FD.problems("dental-seg", "scan_segmentation", found) == []
+    odd = [f["_nulls"]["value"]["codes"] for f in found if f["quantity"] == "edentulous:denture_landmarks"]
+    assert odd == [["denture_landmark=not_an_entry", "value_not_taken"], ["denture_landmark=not_named", "value_not_taken"]]
+    tub = one(found, "edentulous:denture_landmark:tuberosity_left", kind="arch")
+    assert tub["value"] is None and tub["_nulls"]["value"] == {"reason": "value_not_taken",
+                                                                "codes": ["geometry=not_a_point_or_line", "value_not_taken"]}
+    assert one(found, "edentulous:denture_landmark:mylohyoid_ridge_left", kind="arch")["value"] is True
+
+
+def test_dental_segs_preparation_is_said_per_tooth_its_margin_by_its_segments_visibility():
+    """Lens 5, P-5: a tooth's preparation as dental-seg gives it - given or not with its own reason (its code: not
+    implemented in this version); given, its margin by its segments' visibility (counted, never their points), its
+    insertion axis and its undercut and reduction maps given or not with their own reasons (never the axis or a file);
+    a preparation dental-seg's schema takes."""
+    doc = raw("dental-seg", "scan_segmentation")
+    found = made("dental-seg", "scan_segmentation", doc)
+    t = next(x for x in doc["teeth"] if isinstance(x.get("fdi"), int))
+    first = one(found, "tooth:preparation", fdi=t["fdi"])
+    assert first["value"] is None and first["_nulls"]["value"]["codes"] == [
+        f"preparation={(t.get('null_reasons') or {}).get('preparation') or 'null'}"]
+    seg = {"points": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], "visibility": "visible"}
+    t["preparation"] = {"margin": [seg, dict(seg, visibility="obscured"), dict(seg)], "insertion_axis": [0.0, 0.0, 1.0],
+                        "undercut_map": None, "reduction_map": {"file": "prep/red.ply", "sha256": "3" * 64},
+                        "null_reasons": {"undercut_map": "not_requested"}}
+    adapters._schema_check("dental-seg", "dental-seg-2.0.schema.json", doc)
+    found = made("dental-seg", "scan_segmentation", doc)
+    assert FD.problems("dental-seg", "scan_segmentation", found) == []
+    assert one(found, "tooth:preparation", fdi=t["fdi"])["value"] is True
+    margin = one(found, "tooth:preparation_margin", fdi=t["fdi"])
+    assert margin["value"] is True and margin["source_status"] == ["visible=2", "obscured=1"]
+    assert one(found, "tooth:insertion_axis", fdi=t["fdi"])["value"] is True
+    assert one(found, "tooth:reduction_map", fdi=t["fdi"])["value"] is True
+    under = one(found, "tooth:undercut_map", fdi=t["fdi"])
+    assert under["value"] is None and under["_nulls"]["value"]["codes"] == ["undercut_map=not_requested"]
+    assert not [c for f in found if f["quantity"].startswith(("tooth:prep", "tooth:insertion", "tooth:undercut",
+                                                              "tooth:reduction")) for c in f["source_status"]
+                if "prep/" in c or "[" in c]
+    t["preparation"]["insertion_axis"] = [0.0, 1.0]
+    odd = one(made("dental-seg", "scan_segmentation", doc), "tooth:insertion_axis", fdi=t["fdi"])
+    assert odd["value"] is None and odd["_nulls"]["value"]["reason"] == "value_not_taken"
+    # a margin with a segment that is none of dental-seg's - a visibility it does not write, a single point -: the
+    # platform's refusal, its other segments never counted as the margin
+    for bad in (dict(seg, visibility="unclear"), dict(seg, points=[[0.0, 0.0, 0.0]]), 7):
+        t["preparation"]["margin"] = [dict(seg), bad]
+        m = one(made("dental-seg", "scan_segmentation", doc), "tooth:preparation_margin", fdi=t["fdi"])
+        assert m["value"] is None and m["source_status"] == [] and m["_nulls"]["value"] == {
+            "reason": "value_not_taken", "codes": ["margin=null", "value_not_taken"]}, bad
+    # dental-seg's own example: a tooth's preparation with its margin visible and interpolated, its maps' own reasons
+    mixed = FD.extract("dental-seg", "scan_segmentation", json.loads(
+        (MODULE_FIXTURES / "dental-seg/scan_upper_mixed.json").read_text(encoding="utf-8")))
+    assert one(mixed, "tooth:preparation_margin", fdi=16)["source_status"] == ["visible=1", "interpolated=1"]
+    assert one(mixed, "tooth:reduction_map", fdi=16)["_nulls"]["value"]["codes"] == ["reduction_map=no_bite_transform"]
+
+
+def test_a_stored_case_whose_codes_or_module_words_could_carry_a_date_or_a_card_is_refused(full_case):
+    """RC5G-07: the stored document's parser screens a finding's codes and a module's words on it as the intake does
+    (findings.screened) - a Kennedy class's assumption, a norm's source, a code: a date or a card number in any is a
+    problem of the case, said without repeating it (the problems go into the case's errors and its page's refusal)."""
+    from dentalcase import case
+
+    assert case.problems(full_case) == []
+    with_words = next(i for i, f in enumerate(full_case["findings"]) if f["verdicts"])
+    plain = next(i for i, f in enumerate(full_case["findings"]) if not f["verdicts"])
+    for planted, change in (("2093", lambda d: d["findings"][with_words]["verdicts"][0]["text"].append(
+                                "seen on 12 March 2093")),
+                            ("4111", lambda d: d["findings"][with_words]["verdicts"][0]["text"].append(
+                                "card 4111 1111 1111 1111")),
+                            ("2093", lambda d: d["findings"][with_words]["verdicts"][0]["codes"].append(
+                                "seen=30_nov_2093")),
+                            ("2093", lambda d: d["findings"][plain]["source_status"].append("note=12.03.2093")),
+                            ("4111", lambda d: d["findings"][plain]["evidence"].append("card=4111111111111111")),
+                            # a code that is no name=value (the schema's pattern takes it)
+                            ("nocode", lambda d: d["findings"][plain]["source_status"].append("nocode"))):
+        doc = copy.deepcopy(full_case)
+        change(doc)
+        said = case.problems(doc)
+        assert [x for x in said if "could carry a date or a card" in x], (planted, said)
+        assert not [x for x in said if planted in x], (planted, said)
+
+
+def test_a_schema_problem_of_a_stored_case_never_repeats_what_it_refuses(full_case):
+    """Found while fixing RC5G-07: the parser's problems go into the case's errors and its page's refusal - a value the
+    schema refuses (a code with a date in words, a name where a state stands, a property it does not know) is said by
+    where it is and which rule it breaks, never repeated; a property a document lacks is named."""
+    from dentalcase import case
+
+    f = next(i for i, x in enumerate(full_case["findings"]) if not x["verdicts"])
+    for planted, change in (("2093", lambda d: d["findings"][f]["source_status"].append("note=12 March 2093")),
+                            ("Petrenko", lambda d: d["studies"][0].update(mandible_state="Petrenko")),
+                            ("Petrenko", lambda d: d["studies"][0].update(Petrenko=True)),
+                            # a key on the way to what it refuses, as the adapter screens a module file's
+                            ("2093", lambda d: d["null_reasons"].update({"/seen_12_march_2093": {"codes": [7]}}))):
+        doc = copy.deepcopy(full_case)
+        change(doc)
+        said = case.problems(doc)
+        assert said and all(x.startswith("schema: ") for x in said), (planted, said)
+        assert not [x for x in said if planted in x], (planted, said)
+    doc = copy.deepcopy(full_case)
+    del doc["studies"][0]["mandible_state"]
+    assert "schema: studies/0: lacks mandible_state" in case.problems(doc)
