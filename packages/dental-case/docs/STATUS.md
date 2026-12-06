@@ -258,7 +258,11 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   37 passed (its browser tests in headless Chrome on a fresh demo case); the repository 126 passed (the fixtures made
   anew by the modules' own commands among them). The new or changed breakage entries (114 of 763 since 35bc1ca), each
   tried one by one in a copy of the working tree: the 112 of the code and the page caught, each by its own test; the 2
-  of the fixtures - held by the repository's tests - left to the run after the commits.
+  of the fixtures - held by the repository's tests - left to the run after the commits. Commits `case:` 430b436,
+  `viewer:` b7ab279, `root:` 5ebf17d. **06.12: its breakage run** (the 114 entries new or changed since lens 5, in two
+  fresh copies of 5ebf17d, each with a cache of its own): 114 of 114 caught; the 2 of the fixtures, tried there first,
+  seen in a copy to pass unbroken and to fail for their own reason (a pulp's volume against the phantom's labelled
+  voxels; the clinical fixture's keys when it is made in research mode).
 
 ## What exists
 
@@ -357,8 +361,8 @@ modalities; built, reviewed and re-checked) → aligners (built, reviewed and ch
 brackets (built, reviewed and checked twice again, in main; its 113 breakages caught) → implantology and
 augmentation (built, reviewed - R5E -, re-checked - RC5E -, in main; its 90 breakages caught) → prosthodontics
 (built, reviewed - R5F -, re-checked - RC5F -, checked a third time - RC5G -, in main; its 170 breakages caught) →
-endodontics and restorative (built in the working tree, reviewed - R6 -, re-checked - RC6 -, checked a third time -
-RC6C -, their fixes in; the full runs next) → the rest. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,
+endodontics and restorative (built, reviewed - R6 -, re-checked - RC6 -, checked a third time - RC6C -, in main; its
+114 breakages caught) → the rest. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,
 the source of each norm) recorded as a decision under the standing instruction → code → tests; a lens reads the case
 document only and has no thresholds of its own (brief, section 6).
 For the user to decide, none of it blocking (`docs/decisions.md`, Д-112…Д-117, Д-133, Д-135): whether a face link
@@ -505,3 +509,6 @@ runs the copy's code - check `dentalface.__file__` in the copy before a run).
 - 2026-12-06: phase 5 - lens 6's independent review (R6-01…R6-13) and its fixes (Д-239…Д-248), in the working tree.
 - 2026-12-06: phase 5 - lens 6's re-check (RC6-01…RC6-05) and its fixes (Д-249…Д-252), in the working tree.
 - 2026-12-06: phase 5 - lens 6's third check (RC6C-01…RC6C-05) and its fixes (Д-253…Д-255), in the working tree.
+- 2026-12-06: phase 5 - lens 6's full runs (the package 1013 passed and its slowest test, the viewer 37, the
+  repository 126); commits `case:` 430b436, `viewer:` b7ab279, `root:` 5ebf17d; its breakage run in fresh copies
+  (114 of 114; commit `case:`).
