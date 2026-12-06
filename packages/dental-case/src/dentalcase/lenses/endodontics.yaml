@@ -1,0 +1,59 @@
+# The endodontic and restorative lens: the diagnostic inputs of a tooth's treatment (brief 6; its one-page
+# specification docs/lenses/endodontics.md, decision Д-235). One lens for endodontics and restorative dentistry, as
+# Р-5 makes them one step. As lenses 1-5: each question names the findings that answer it (module, result kind,
+# quantity patterns of findings.yaml) and the modality they come from; `needs_declarations` (no value without the
+# study's dentition stage and age; a tooth by number never without them), `jaws` (each jaw the source does not cover
+# said: Д-200), `inventory` (the inventory of teeth across modalities, as lens 1's O-16), `not_in_v1` (a part the case
+# cannot answer yet: the reason alone). The lens diagnoses nothing - no caries, no lesion, no pulp's state -, proposes
+# no treatment, measures nothing and has no threshold of its own: a point is never a value; dental-ct's experimental
+# signs come only from a result in research mode.
+id: endodontics
+version: 0.1.0
+# the scene's layers its questions look at: the teeth with their roots (E-1, E-3, E-5, E-6), the restorations (E-2),
+# the bone (E-7: a sign near the apex)
+layers: [teeth, restorations, bone]
+questions:
+  - id: E-1
+    term: lens_q_inventory
+    inventory: true
+  - id: E-2
+    term: lens_q_restorations
+    sources:
+      # dental-ct: its restorations, each resting on every tooth it names (lens 5's P-1, Д-223), and the kind of its
+      # root-filling finding - its dense material in a crown is its restoration mark (its coverage map S10: fillings,
+      # inlays, posts), a filling in the root a post not told apart (R6-07, Д-245)
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["restoration", "restoration:crown", "restoration:bridge", "restoration:implant", "root_filling"], needs_declarations: true}
+      # dental-seg: per tooth its restoration and the objects on it (its code writes the restoration null)
+      - {modality: intraoral_scan, module: dental-seg, kind: scan_segmentation, jaws: true, patterns: ["tooth:restoration", "tooth:object", "object"], needs_declarations: true}
+  - id: E-3
+    term: lens_q_endodontically_treated
+    sources:
+      # dental-ct's root-canal filling finding (F06): its kind, its extent in the root and its end against the apex
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["root_filling", "root_filling:*"], needs_declarations: true}
+  - id: E-4
+    term: lens_q_crown_defects_caries
+    sources:
+      # no module detects caries (brief 6: said as not assessed, never as a guess)
+      - {not_in_v1: caries_not_detected}
+      # no module gives a visible defect of a crown (dental-seg's tooth gives a restoration; dental-photo none)
+      - {not_in_v1: crown_defects_not_given}
+  - id: E-5
+    term: lens_q_pulp_canals
+    sources:
+      # dental-ct's pulp from a label map with it: its volume, the end of the visible canal, whether it was found (an
+      # experimental sign of research mode, F07)
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["pulp", "pulp:*"], needs_declarations: true}
+      # the number of canals: no module counts canals (dental-ct counts roots)
+      - {not_in_v1: canal_count}
+  - id: E-6
+    term: lens_q_root_lengths_apices
+    sources:
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["tooth:root_length_mm", "tooth:n_roots", "tooth:apex"], needs_declarations: true}
+      # a root's length from a CBCT is not a working length (brief 6), and no module gives one
+      - {not_in_v1: working_length}
+  - id: E-7
+    term: lens_q_periapical_signs
+    sources:
+      # a darker zone near the apex: research mode alone (F12, an experimental sign); in clinical mode dental-ct's own
+      # reason for the whole file
+      - {modality: cbct, module: dental-ct, kind: cbct_analysis, jaws: true, patterns: ["periapical:relative_drop"], needs_declarations: true}

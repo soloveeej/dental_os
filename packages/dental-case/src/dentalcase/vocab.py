@@ -33,8 +33,10 @@ from __future__ import annotations
 # 0.12.0 (phase 5, lens 5: prosthodontics; decision Д-223): an entry on the prosthodontic lens; the findings of
 # dental-ct's restorations (`restorations`) and of its teeth's crown, root and bone values and crown tip against the
 # occlusal plane, dental-seg's Kennedy class, surveying, denture landmarks, vibrating line and preparations.
-SCHEMA = "dental-case/0.12"
-SCHEMA_VERSION = "0.12.0"
+# 0.13.0 (phase 5, lens 6: endodontics and restorative dentistry; decision Д-236): an entry on the endodontic lens; the
+# findings of dental-ct's root-canal filling, pulp and sign near the apex and of its tooth's apex given or not.
+SCHEMA = "dental-case/0.13"
+SCHEMA_VERSION = "0.13.0"
 
 # The finding (Д-141): what it is of, in which frame, with which kind of uncertainty (brief 5.5: «95 %
 # інтервал, розкид вибірок, немає»; a spread of samples is never renamed into a probability).

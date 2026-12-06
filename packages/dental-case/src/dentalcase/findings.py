@@ -106,6 +106,28 @@ def flagged(module: str, kind: str, quantity: str) -> tuple | None:
     return tuple(v for vs in rows for v in vs) if rows else None
 
 
+# the forms a row of the contract may give its value alone (findings.yaml: `<form>: true`), and what each takes - none
+# of them a unit: `given` - true or none (a value the platform says as given or not, or writes true where the module
+# names what it is of: a missing tooth, a crown, a tooth without a number); `truth` - true, false or none (a module's own
+# truth value: whether dental-ct found the pulp); `none` - none alone (a part the module does not give, said with its
+# reasons) (Д-240, Д-251, Д-254)
+FORMS = {"given": lambda v: v is None or v is True, "truth": lambda v: v is None or isinstance(v, bool),
+         "none": lambda v: v is None}
+
+
+@lru_cache(maxsize=None)
+def _form_rows() -> dict:
+    """{(module, kind): ((pattern, form), ...)} of the contract's rows whose value has one form alone (`FORMS`)."""
+    return {(k["module"], k["kind"]): tuple((q["pattern"], form) for q in k["quantities"]
+                                            for form in FORMS if q.get(form) is True)
+            for k in contract()["kinds"]}
+
+
+def value_form(module: str, kind: str, quantity: str) -> str | None:
+    """The form the contract gives this quantity's value alone (`given`, `truth` or `none`), or None."""
+    return next((f for p, f in _form_rows().get((module, kind), ()) if _matches(p, quantity)), None)
+
+
 def listed(module: str, kind: str, quantity: str) -> tuple:
     """The values the contract lists for a quantity, as the module's own code writes them (its source named in
     `findings.yaml`): a value among them is taken as it is."""
@@ -115,11 +137,22 @@ def listed(module: str, kind: str, quantity: str) -> tuple:
 def value_ok(module: str, kind: str, quantity: str, value: Any, unit: str | None = None) -> bool:
     """Whether the case document holds this value of a finding: a finite number, a truth value, a category that
     passes the screen of notes, or one the contract lists for its quantity (the parser asks it of a stored document) -
-    a value of dental-ct's with a unit a finite number alone (Д-206; RC5D-05)."""
+    a value of dental-ct's with a unit a finite number alone (Д-206; RC5D-05), a quantity whose values the contract
+    lists one of them alone, one of a form of its own that form alone (`FORMS`: Д-240, Д-254) - and none of these with
+    a unit (RC6-01, RC6-03)."""
+    form, values = value_form(module, kind, quantity), listed(module, kind, quantity)
+    if form or values:
+        # a value of one form, or one of its listed words - the extractor writes no unit there: a unit is no value of
+        # it, whatever the module (asked before dental-ct's units: RC6-01)
+        if unit is not None:
+            return False
+        if form:                                 # given (true), a truth value, none: that alone (R6-02, RC6C-03)
+            return FORMS[form](value)
+        return value is None or _value(value, values) == value      # one of its words as written, nothing else
     if module == "dental-ct" and unit is not None:
         return value is None or _number(value) is not None
     if isinstance(value, str):
-        return _value(value, listed(module, kind, quantity)) == value
+        return _value(value) == value
     return value is None or isinstance(value, bool) or _number(value) is not None
 
 
@@ -145,12 +178,15 @@ def _value(v: Any, listed_values: tuple = ()) -> Any:
     (`value_not_taken`)."""
     from .review import note_suspect             # (review reads this module's lenses: imported when first used)
 
-    if isinstance(v, bool) or v is None:
+    if v is None:
+        return v
+    if listed_values:           # a quantity whose values the contract lists: those alone, as written - a truth value or
+        # a number there is none of them (R6-02: a root filling's kind `true` would read «treated: yes»)
+        return v if isinstance(v, str) and v in listed_values and LISTED.fullmatch(v) else None
+    if isinstance(v, bool):
         return v
     if isinstance(v, (int, float)):
         return _number(v)
-    if isinstance(v, str) and listed_values:     # a quantity whose values the contract lists: those alone
-        return v if v in listed_values and LISTED.fullmatch(v) else None
     if isinstance(v, str) and CATEGORY.fullmatch(v) and not note_suspect(v.replace("_", " ")):
         return v
     return None
@@ -271,7 +307,9 @@ def _ceph(doc: dict) -> list[dict]:
 
 # --------------------------------------------------------------------------------------------------- dental-ct
 CT_TOOTH_ANGLES = ("angulation_deg", "inclination_deg", "tilt_from_plane_normal_deg")
-CT_CBCT_POINTS = ("axis", "crown_tip")           # lens 3, B-1: given or not, in the CBCT's frame
+# given or not, in the CBCT's frame: lens 3, B-1 (the axis, the crown tip); lens 6, E-6 (the apex: the mean of its
+# apices)
+CT_CBCT_POINTS = ("axis", "crown_tip", "apex")
 # lens 5 (P-2, P-4): a tooth's crown, root and bone along its axis, and its crown tip against its jaw's occlusal plane, as
 # dental-ct's teeth.py measure_tooth writes them - each a number (a count of roots too) with what it is (dental-ct's
 # definition, as a code)
@@ -294,6 +332,37 @@ CT_TOOTH_MEANING = {
     # its frame.py JawFrame.height: positive beyond the plane towards the opposing jaw
     "tip_to_occlusal_plane_mm": [code("sign", "positive_beyond_the_plane_towards_the_opposing_jaw")],
 }
+# lens 6 (E-3, E-5, E-7): what each of dental-ct's endodontic values is, read from its analysis/findings.py - a root
+# filling's extent and its end against the apex (`root_filling`: h = (point - apex) . axis, its root part below the
+# boundary of crown and root; negative past the mean apex, `beyond_mean_apex`), the pulp's volume (its pulp labels'
+# voxels) and the end of the visible canal (`pulp_info`), the relative drop of grey near the apex (`periapical_lucency`:
+# (the bone shell's median - the zone's mean) / (the bone shell's median - soft tissue's)); whether the pulp was found
+# and a darker zone near the apex its experimental signs (F07, F12: research mode only)
+CT_ENDO_MEANING = {
+    "root_filling:extent_mm": [code("basis", "extent_of_its_dense_root_core_along_the_axis")],
+    "root_filling:closest_to_apex_mm": [code("basis", "apex_to_its_most_apical_point_along_the_axis"),
+                                        code("sign", "negative_past_the_mean_apex")],
+    "pulp:volume_mm3": [code("basis", "its_pulp_labels_voxels")],
+    "pulp:canal_end_to_apex_mm": [code("basis", "apex_to_the_pulps_most_apical_point_along_the_axis")],
+    "pulp:detected": [code("sign", "experimental")],
+    "periapical:relative_drop": [code("basis", "bone_shell_median_less_apex_zone_mean_over_bone_less_soft_tissue"),
+                                 code("sign", "experimental")],
+}
+CT_ROOT_CANAL_FILLING = "root canal filling suspected"     # its root_filling's kind in the root (F06)
+# dental-ct's own limit of its rule: very dense material in the root's core may be a post - "A post is not told apart
+# from a filling" (its configs/thresholds.yaml, root_filling_rule's note; its R-END-01: and so it is written; its
+# analysis/findings.py: "root-canal filling / post") - said with a filling in the root and its measures (R6-06, Д-244)
+CT_ROOT_FILLING_LIMIT = [code("limit", "post_not_told_apart_from_filling")]
+# its other kind: dense material in the crown - written where less than its `root_min_mm3` (`root_filling_rule`,
+# pending) of the dense material it finds lies below its boundary of crown and root (its analysis/findings.py
+# root_filling); its coverage map S10 calls it its restoration mark. It does not say the root holds no filling: one with
+# less than that in the root is not told apart from none - said with it, on the page too (RC6-04, RC6C-01, Д-253)
+CT_CROWN_DENSE = "dense material in the crown (restoration)"
+CT_CROWN_DENSE_MEANING = [code("basis", "less_than_root_min_mm3_of_it_below_the_crown_root_boundary"),
+                          code("limit", "a_root_filling_under_root_min_mm3_not_excluded")]
+# its status.py distance takes any value below its resolution limit as not determined - an end at or past the mean
+# apex (a negative one) too: said beside its reasons, on the page too (R6-08, RC6-04, Д-250; request ЗК-40 (f))
+CT_CANAL_END_BELOW = code("canal_end", "below_resolution_includes_at_or_past_the_mean_apex")
 CT_SIDES = ("buccal", "lingual")
 CT_JAWS = ("upper", "lower")
 CT_VERDICT_STATES = ("enabled", "disabled")      # its analysis/status.py: enabled only when every parameter is approved
@@ -412,6 +481,115 @@ def _ct_verdicts(doc: dict, path: tuple, entity: dict, prefix: str, status: list
     return out
 
 
+def _ct_endo(doc: dict, t: dict, base: tuple, tooth: dict, number: list[str]) -> list[dict]:
+    """Lens 6 (E-3, E-5, E-7): dental-ct's root-canal filling finding (`root_filling`, its F06: very dense material in
+    the root's core - its kind as it writes it, for a filling in the root its extent and its end against the apex, said
+    with its own limit: a post is not told apart), the pulp from a label map with it (`pulp`: its volume, the end of the
+    visible canal, and whether it was found - an experimental sign, F07) and a darker zone near the apex (`periapical`,
+    F12: an experimental sign, its relative drop) - each with its own marks. Its experimental signs come from a result
+    in research mode alone: from another its own reason for the whole file where it gives one, else its mode - and an
+    entry there the platform's refusal (R6-03). A tooth it writes no entry for is said so, with what the file says of it
+    (its label map without the pulp) - never «not treated», never «no lesion»; a volume of dense material in a crown
+    and the grey values (they depend on the device) are never read."""
+    out = []
+    research = doc.get("mode") == "research"
+    rf = t.get("root_filling")
+    path = base + ("root_filling",)
+    if not isinstance(rf, dict):
+        lim, na = _ct_marks(doc, path)
+        f = _f(tooth, "root_filling", None, None, "cbct", status=number + lim,
+               why=na or [code("root_filling", "no_entry" if "root_filling" not in t else
+                               None if rf is None else "not_an_entry")])
+        out.append(_refused(f) if rf is not None and not na else f)
+    else:
+        lim, na = _ct_marks(doc, path + ("kind",))
+        kind = rf.get("kind")
+        in_root = kind == CT_ROOT_CANAL_FILLING and not na
+        out.append(_f(tooth, "root_filling", None if na else kind, None, "cbct",
+                      status=number + lim + (CT_ROOT_FILLING_LIMIT if in_root else
+                                             CT_CROWN_DENSE_MEANING if kind == CT_CROWN_DENSE and not na else []),
+                      why=na or ([] if kind is not None else [code("kind", "no_entry" if "kind" not in rf else None)]),
+                      listed_values=listed("dental-ct", "cbct_analysis", "root_filling")))
+        # a filling in the root: its extent along the axis and its end against the apex (none for dense material in
+        # the crown, which it measures by a volume the platform does not read)
+        if in_root:
+            beyond = [code("beyond_mean_apex", rf["beyond_mean_apex"])] if "beyond_mean_apex" in rf else []
+            for q in ("extent_mm", "closest_to_apex_mm"):
+                lim_q, na_q = _ct_marks(doc, path + (q,))
+                v = rf.get(q)
+                # a mark above the filling (the tooth's, the file's) is on the way to its kind and to each measure:
+                # said once (R6-13)
+                out.append(_f(tooth, f"root_filling:{q}", None if na_q else v, "mm", "cbct",
+                              status=number + lim + [c for c in lim_q if c not in lim] +
+                              CT_ENDO_MEANING[f"root_filling:{q}"] + CT_ROOT_FILLING_LIMIT +
+                              (beyond if q == "closest_to_apex_mm" else []),
+                              why=na_q or ([] if v is not None else [code(q, "no_entry" if q not in rf else None)]),
+                              numeric=True))
+    pulp = t.get("pulp")
+    if not isinstance(pulp, dict):
+        lim, na = _ct_marks(doc, base + ("pulp",))
+        # no pulp in its label map (schema v1, or none labelled): said with the schema it names
+        why = na or [code("pulp", "no_entry" if "pulp" not in t else None if pulp is None else "not_an_entry"),
+                     code("label_schema", doc.get("label_schema"))]
+        f = _f(tooth, "pulp", None, None, "cbct", status=number + lim, why=why)
+        out.append(_refused(f) if pulp is not None and not na else f)
+    else:
+        for q, unit in (("volume_mm3", "mm3"), ("canal_end_to_apex_mm", "mm")):
+            lim, na = _ct_marks(doc, base + ("pulp", q))
+            v = pulp.get(q)
+            below = [CT_CANAL_END_BELOW] if q == "canal_end_to_apex_mm" and f"{q}=below_resolution" in na else []
+            out.append(_f(tooth, f"pulp:{q}", None if na else v, unit, "cbct",
+                          status=number + lim + CT_ENDO_MEANING[f"pulp:{q}"],
+                          why=(na + below) or ([] if v is not None else [code(q, "no_entry" if q not in pulp else None)]),
+                          numeric=True))
+        # whether it found the pulp (F07): research mode alone - in clinical mode its own reason for the whole file
+        lim, na = _ct_marks(doc, base + ("pulp", "detected"))
+        na = na + [code("pulp_visibility", r) for r in ((doc.get("not_assessed") or {}).get("pulp_visibility") or [])]
+        v = pulp.get("detected")
+        if na:                       # the file's own reason wins, whatever the tooth holds
+            taken, why, refuse = None, na, False
+        elif not research:           # a result in another mode: no experimental sign of it (R6-03)
+            taken, why, refuse = None, [code("mode", doc.get("mode"))], v is not None
+        elif isinstance(v, bool):
+            taken, why, refuse = v, [], False
+        else:
+            taken, refuse = None, v is not None
+            why = [code("detected", "no_entry" if "detected" not in pulp else None if v is None else "not_a_truth_value")]
+        f = _f(tooth, "pulp:detected", taken, None, "cbct", status=number + lim + CT_ENDO_MEANING["pulp:detected"],
+               why=why)
+        out.append(_refused(f) if refuse else f)
+    # a darker zone near the apex (F12): research mode alone - in clinical mode its own reason for the whole file
+    lim, na = _ct_marks(doc, base + ("periapical", "relative_drop"))
+    na = na + [code("periapical_lucency", r) for r in
+               ((doc.get("not_assessed") or {}).get("periapical_lucency") or [])]
+    pa = t.get("periapical")
+    status = number + lim + CT_ENDO_MEANING["periapical:relative_drop"]
+    # a crown tip with no distance to a plane (its jaw has none, and none to borrow - its teeth.py): dental-ct's
+    # protective filter on the plane (`below_plane_skip_mm`: a tooth deep below it is not looked at) is not applied -
+    # its pipeline looks at every such tooth, a deep one too; said with what it gives, or beside its no entry, with the
+    # tooth's own reasons for that distance (RC6-02, Д-249)
+    unfiltered = [code("below_plane_skip_mm", "not_applied")] + _ct_marks(doc, base + ("tip_to_occlusal_plane_mm",))[1] \
+        if research and _number(t.get("tip_to_occlusal_plane_mm")) is None else []
+    if na:                           # the file's own reason wins, whatever the tooth holds (R6-09)
+        out.append(_f(tooth, "periapical:relative_drop", None, "ratio", "cbct", status=status, why=na, numeric=True))
+    elif not research:               # a result in another mode: no experimental sign of it (R6-03)
+        f = _f(tooth, "periapical:relative_drop", None, "ratio", "cbct", status=status,
+               why=[code("mode", doc.get("mode"))], numeric=True)
+        out.append(_refused(f) if pa is not None else f)
+    elif pa is not None and not isinstance(pa, dict):
+        out.append(_refused(_f(tooth, "periapical:relative_drop", None, "ratio", "cbct", status=status,
+                               why=[code("periapical", "not_an_entry")], numeric=True)))
+    else:
+        v = (pa or {}).get("relative_drop")
+        out.append(_f(tooth, "periapical:relative_drop", v, "ratio", "cbct",
+                      status=status + (unfiltered if v is not None else []),
+                      why=[] if v is not None else
+                      ([code("periapical", "no_entry")] if pa is None else
+                       [code("relative_drop", "no_entry" if "relative_drop" not in pa else None)]) + unfiltered,
+                      numeric=True))
+    return out
+
+
 def _ct(doc: dict) -> list[dict]:
     out = []
     # the levels below the crest the file gives the bone's thickness at, for any of its teeth: one it gives for the
@@ -440,6 +618,12 @@ def _ct(doc: dict) -> list[dict]:
             lim, na = _ct_marks(doc, base + (name,))
             raw = t.get(name)
             given = _point(raw) and not na
+            if name == "apex":
+                # the mean of its apices (its teeth.py raw_geometry): their count said with it, never their points
+                # (lens 6, E-6: a root's length is the tooth's, from that mean - R6-05)
+                apices = t.get("apices")
+                lim = lim + ([code("apices", len(apices))] if isinstance(apices, list) and all(_point(x) for x in apices)
+                             else [code("apices", "not_points")] if apices is not None else [])
             f = _f(tooth, f"tooth:{name}", True if given else None, None, "cbct", status=number + lim,
                    why=[] if given else (na or [code(name, None if raw is None else "not_a_point")]))
             # a value that is no point (three numbers): the platform's refusal, never the module's null (RC5D-01)
@@ -459,6 +643,8 @@ def _ct(doc: dict) -> list[dict]:
                           why=na or ([] if v is not None else absent), numeric=True))
         # the module's own verdicts on the tooth (short root, bone loss) and on its bone (thin bone), as they stand
         out += _ct_verdicts(doc, base, tooth, "tooth", number)
+        # its root-canal filling, its pulp and a sign near its apex (lens 6, E-3, E-5, E-7)
+        out += _ct_endo(doc, t, base, tooth, number)
         bone = t.get("bone")
         if not isinstance(bone, dict):
             out.append(_ct_absent(doc, base + ("bone",), tooth, "bone", status=number))

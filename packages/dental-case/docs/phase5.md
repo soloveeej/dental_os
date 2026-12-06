@@ -2,9 +2,11 @@
 
 Design and order of work, written on 2026-12-05 before any code of the phase, while the last breakage runs of phase 4
 ran (its gate: `docs/gates/phase-4.md`); what was built, and where it differs from the design, is section 8,
-lens 2 (aligners) section 9, lens 3 (brackets) section 10 and lens 4 (implants) section 11. The choices are decisions Д-140…Д-147, those of the
+lens 2 (aligners) section 9, lens 3 (brackets) section 10, lens 4 (implants) section 11, lens 5 (prosthodontics) section
+12 and lens 6 (endodontics and restorative dentistry) section 13. The choices are decisions Д-140…Д-147, those of the
 review of what was built Д-148…Д-162 and of its re-check Д-163…Д-176, lens 2's Д-177…Д-179 and those of its review and
-two re-checks Д-180…Д-195, lens 3's Д-196…Д-198 and those of its review and two checks Д-199…Д-210, lens 4's Д-211…Д-214 and those of its review and re-check Д-215…Д-221
+two re-checks Д-180…Д-195, lens 3's Д-196…Д-198 and those of its review and two checks Д-199…Д-210, lens 4's Д-211…Д-214 and those of its review and re-check Д-215…Д-221,
+lens 5's Д-222…Д-225 and those of its review and two checks Д-226…Д-234, lens 6's Д-235…Д-238 and those of its review and two checks Д-239…Д-255
 (`decisions.md`),
 taken under the user's standing
 instruction of 2026-11-30 (repeated on 2026-12-01 and 2026-12-04): the brief has the user approve each lens's
@@ -605,3 +607,99 @@ nit; RC5F 5 fixed, 1 partly, RC5F-02's premise unreachable) and fixed (Д-234). 
   held still named by its tooth's `restoration_covers_cej` (now held with it); the stored document's parser screened no
   code and no line of a module's words (now it does, and says a schema problem by its place and rule, never what it
   holds there); words.
+
+## 13. Lens 6 — endodontics and restorative dentistry: the inputs of a tooth's treatment (as built, 2026-12-06; Д-235…Д-255)
+
+Its one-page specification is `docs/lenses/endodontics.md` (recorded before code, Д-235): one lens (`endodontics`,
+E-1…E-7) for both, as Р-5 makes them one step. What it took to build:
+
+- **The facts** (the modules' code and their own outputs): dental-ct's analysis (`analysis/findings.py`, run per tooth
+  by `pipeline.py`) writes a tooth's root-canal filling finding where its rule (F06, `root_filling_rule`: pending)
+  finds very dense material in the root's core - its kind (`root canal filling suspected`, or `dense material in the
+  crown (restoration)` where too little of it lies in the root), for a filling in the root its extent along the axis
+  and its end against the apex (h = (point - apex) . axis; negative past the mean apex, with `beyond_mean_apex`; below
+  the resolution not assessed), its kind limited where the boundary of crown and root is only estimated
+  (`cej_not_found`); nothing where it finds none or no root core - no reason either way. Its own documents say a post is
+  not told apart from a filling (`root_filling_rule`'s note, its R-END-01); its output does not. From a label map with the pulp
+  (its schema v2) it writes the pulp's volume (its pulp labels' voxels; none below `pulp_min_mm3`: in clinical mode
+  `research_only`, in research mode `below_resolution`) and the end of the visible canal (the pulp's most apical point
+  above the apex - the mean of its apices - along the axis, or not assessed below the resolution, which it also says of
+  an end at or past the mean apex); whether it found the pulp only in research mode (F07, an experimental sign); with no
+  pulp in its label map, no entry. Its root length is one per tooth, from the mean of its apices to the CEJ. In research mode only it looks for a
+  darker zone near the apex (F12, `periapical_rule`: pending) at a tooth whose crown tip is not below the plane by more
+  than `below_plane_skip_mm` (a protective filter - and where a jaw has no plane at all, a tip with no distance to one,
+  at every tooth of it: its filter not applied) - its relative drop of grey, given only at or above `min_relative_drop`, its grey values
+  dropped when written; in clinical mode it says both experimental signs are not assessed for the whole file
+  (`not_assessed.periapical_lucency`, `not_assessed.pulp_visibility`: `research_only`). Its flags on them are a note
+  (`root_filling`) and experimental signs (`no_pulp`, `periapical_lucency`), no verdicts. Its own phantom can label
+  the pulp (`PhantomConfig.pulp_labels`), its command not: the fixtures `dental-ct/pulp/` are that phantom with its
+  record written as `dentalct phantom` writes it, analysed by `dentalct analyze` in both modes. dental-seg's tooth
+  gives a restoration (its code: null, not implemented in this version), no defect; dental-photo gives no tooth's
+  surface; no module detects caries or counts canals.
+- **The finding record** (case document 0.13.0, Д-236): an entry on the endodontic lens; dental-ct's `root_filling`
+  (its kind as the contract lists it - one of its words alone, Д-240 -, a filling in the root said with its own limit,
+  `limit=post_not_told_apart_from_filling`, Д-244), `root_filling:extent_mm`, `:closest_to_apex_mm`, `pulp` (its
+  absence, with the label map's schema), `pulp:volume_mm3`, `:canal_end_to_apex_mm`, `:detected`,
+  `periapical:relative_drop`, `tooth:apex` (given or not, with the count of the apices it is the mean of: Д-243) - the
+  measures, the pulp's values and the sign each with its definition as codes (`basis=…`, `sign=…`; `sign=experimental`
+  on the experimental signs; the kind in the root with its limit alone, the kind in the crown with its definition and
+  its limit - Д-253 -, an absence and the apex with none), all with their own marks, the file's own
+  reasons for the whole file where it gives them; the experimental signs from a result in research mode alone, from
+  another its own reason or its mode, an entry there refused (Д-241), a sign from a jaw with no plane said with its
+  filter not applied (`below_plane_skip_mm=not_applied`, Д-249); the crown's dense material said with what dental-ct's
+  rule decided - less than its root minimum of it below the boundary of crown and root - and that a root filling under
+  it is not excluded, never «no root filling» (Д-250, Д-253); a canal's end below the resolution said with what it may
+  be (Д-250); an entry that is no entry, a kind its code does not write and a finding that is no truth value refused; a
+  volume of dense material in a crown and the grey values never read. The contract's forms of a value (Д-240, Д-251,
+  Д-254): `given: true` - true or none - on 40 rows of lenses 1-6 (those said as given or not, those written true where
+  the module names them), `truth: true` - true, false or none - on whether the pulp was found, `none: true` - none alone
+  - on the 18 rows of a part a module does not give; none of them, nor a listed row, takes a unit, asked before
+  dental-ct's units; a test classes every row of the contract.
+- **The lens** (`lenses/endodontics.yaml`): E-1 the inventory of teeth as lens 1's O-16 (one function, the same rows);
+  E-2 the restorations (dental-ct's crowns, bridges and implants, each resting on every tooth it names, and its
+  root-filling finding's kind - its dense material in a crown is its restoration mark: Д-245, Д-253; dental-seg's restoration
+  of each tooth and the objects on it); E-3 the root-canal filling finding; E-4 `not_in_v1` (caries, a crown's visible
+  defects); E-5 the pulp (and `not_in_v1` the number of canals); E-6 each tooth's root length (one per tooth, from the
+  mean of its apices), the roots counted and the apex given (and `not_in_v1` the working length); E-7 the sign near the
+  apex. Every CBCT and scan source waits for its study's declarations and says the jaws it does not cover; every value
+  holds as in every lens - by a number dental-ct withholds or marks, with a restoration held by number or label (a
+  crowned tooth's values from the CEJ), with a borrowed plane but what dental-ct takes from its segmentation alone (the
+  pulp, the apex, the roots counted, the restorations, the inventory: `FRAME_FREE`) - the sign near the apex, a given
+  one too, waits with its jaw: which teeth dental-ct looks at is its protective filter on the plane (Д-242); from a jaw
+  with no plane at all it stands, said with its filter not applied (Д-249). No verdict
+  of its findings: its draft list «немає затверджених правил». Its layers: the teeth, the restorations and the bone.
+- **The page**: the four not-in-v1 codes in the glossary's words beside them (`lens_nv_*`); the inventory as lens 1
+  shows it; the page tests of the lens - on the demo case, and on dental-ct's pulp fixture in research mode with a
+  filling and a sign (each value with what it is, the experimental signs marked so, the post's limit, the apices'
+  count: Д-247).
+- **The self-check** (before the review): a kind dental-ct's code does not write was said with `kind=null` beside the
+  platform's refusal (now the refusal alone); the inventory's rows name both questions that read them; the definitions
+  read from dental-ct's code (their tests held the platform's values to the same file's - no definition: R6-10, now
+  the pulp's held to dental-ct's phantom, Д-247); five controls no test
+  held, found while writing the breakages - the wait for the declarations, a jaw not covered, a clinician's entry, a
+  tooth's marks on its endodontic values, dental-ct's mark on a sign near the apex - each now held by a test (Д-237);
+  request ЗК-40. Its breakages: 64 entries in `scripts/breakages_phase5.py` (and 14 of earlier lenses brought to its
+  texts) - with those of its review and re-check, below.
+- **The independent review** (R6-01…R6-13: 0 critical, 3 major, 10 minor; Д-239…Д-248): the new fixtures' names failed
+  the adapters' test, before the package's full run (renamed as dental-ct's other variants); a listed kind taken when it
+  was a truth value or a number, and a value said as given or not taken as a word by the parser (one of the listed words
+  alone; `truth: true`); the experimental signs gated by dental-ct's marks, never by the result's mode (research alone);
+  a given sign held with a borrowed plane without a recorded reason (its reason recorded: dental-ct's protective filter);
+  «each root's length» (one per tooth; the apices counted); a post not told apart (dental-ct's own limit, carried); the
+  crown's dense material outside the restorations (E-2 reads it); a canal's end past the mean apex said below the
+  resolution (said, ЗК-40 (f)); a malformed sign said as the platform's refusal beside dental-ct's own reason (its
+  reason wins); tests that held no definition, and five gaps in the tests' evidence (each now held); wording; a mark
+  said twice. Each fix of the code held by a test and a breakage entry (a rename and words need none).
+- **The re-check** (RC6: 11 of R6 fixed, 2 partly; RC6-01…RC6-05: 2 major, 3 minor; Д-249…Д-252): the parser's new
+  rules bypassed by a unit on dental-ct's rows (asked first now); a jaw with no plane at all looked at whole by
+  dental-ct, its sign shown with nothing said (said now: the filter not applied); rows written true alone or none alone
+  left unmarked (marked: Д-251, Д-254); two safeguards only in glossary meanings the page never shows (carried as
+  codes); records that claimed more than was done (brought to it).
+- **The third check** (RC6C: 5 of RC6 and its residues fixed, 2 partly; RC6C-01…RC6C-05: 1 major, 4 minor;
+  Д-253…Д-255): the crown kind's new code said «not a root filling», which dental-ct's rule does not decide (said now
+  as what it decided, with a root filling under its minimum not excluded); an absence row left unmarked, and `false`
+  taken where the extractor writes true or none (three forms of a value; every row of the contract classed by a test);
+  the no-plane tests planted in a state dental-ct cannot write (planted as it writes); Д-242's wording and reason (now
+  the mandible's position, H15). Lens 6's breakage entries against 35bc1ca: 99 with new names (lens 6's, its review's,
+  its re-check's and its third check's - 97 of the code and the fixtures, 1 of the page - and one earlier entry
+  renamed) and 15 earlier ones brought to new texts: 114 to run.

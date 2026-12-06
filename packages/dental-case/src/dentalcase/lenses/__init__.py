@@ -27,7 +27,7 @@ import yaml
 
 from .. import findings, registration
 
-LENS_IDS = ("orthodontics", "aligners", "brackets", "implants", "prosthodontics")
+LENS_IDS = ("orthodontics", "aligners", "brackets", "implants", "prosthodontics", "endodontics")
 # why a question (or a part of it) has no finding: a closed list (Д-142)
 # (`data_missing`: no study of the modality; `no_result`: a study of it holds no result of the kind - its module has not
 # run on it, waits to run again after a change of what it ran from, or its step stopped: the case document does not
@@ -218,9 +218,16 @@ BORROWED_FRAME = re.compile(r"limited\.[^=]+=dependency:frame_(upper|lower)")
 # structures.py: a structure's distance at the apex): the rest of what it gives of a jaw whose plane it borrows - its
 # marked values (its CEJ among them, so a root mesh cut at it), and those it computes from them unmarked (the root in
 # bone from the crest, the verdicts on its values, root proximity and a root's distance below the crest) - rests on
-# that plane (RC5F-03, RC5G-05)
+# that plane (RC5F-03, RC5G-05). Its pulp is its segmentation's alone (findings.py pulp_info: its pulp labels' voxels,
+# the canal's end from the apex along the axis); a root filling is not - its crown and its root are split at the CEJ -,
+# nor a sign near the apex, a given one too: which teeth it looks at is its protective filter on a crown tip against
+# the plane (`below_plane_skip_mm`: a tooth deep below it - an impacted one among them - is not looked at), so with a
+# borrowed plane - set by where the mandible was - a darker zone may be given at a tooth a plane at the jaw's own level
+# would keep out, and the platform cannot tell which (lens 6, Д-236, Д-242). With no plane at all the filter is not
+# applied - every tooth looked at -, which the finding says (`below_plane_skip_mm=not_applied`): nothing of it rests
+# on the mandible, so it stands (Д-249)
 FRAME_FREE = ("inventory:*", "restoration", "restoration:*", "tooth:n_roots", "tooth:axis", "tooth:crown_tip",
-              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm")
+              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*")
 # dental-ct's segments (its qa.dentition.segment_of; registration.segment_of) and their quadrants; a jaw's quadrants
 SEGMENT_QUADRANT = {"upper_right": 1, "upper_left": 2, "lower_left": 3, "lower_right": 4}
 JAW_QUADRANTS = {"upper": {1, 2}, "lower": {3, 4}}

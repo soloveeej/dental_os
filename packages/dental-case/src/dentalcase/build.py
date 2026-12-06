@@ -396,10 +396,11 @@ def write(case_dir, doc: dict) -> dict:
 # with the first code of phase 3 - 0.5, before `quality_check` -, or with phase 4's - 0.7, before `findings` -, or
 # with lens 1's - 0.8, before a pair of teeth -, or with lens 2's - 0.9, before an entry on the bracket lens -, or with
 # lens 3's - 0.10, before an entry on the implant lens and its sites -, or with lens 4's - 0.11, before an entry on the
-# prosthodontic lens and dental-ct's restorations - is made again with this one: its last version stays, unread, under
-# versions/; Д-59, Д-64, Д-141, Д-178, Д-197, Д-212, Д-223)
+# prosthodontic lens and dental-ct's restorations -, or with lens 5's - 0.12, before an entry on the endodontic lens and
+# dental-ct's root fillings and pulp - is made again with this one: its last version stays, unread, under versions/;
+# Д-59, Д-64, Д-141, Д-178, Д-197, Д-212, Д-223, Д-236)
 EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5", "dental-case/0.6", "dental-case/0.7", "dental-case/0.8",
-                   "dental-case/0.9", "dental-case/0.10", "dental-case/0.11")
+                   "dental-case/0.9", "dental-case/0.10", "dental-case/0.11", "dental-case/0.12")
 
 
 def _stored(current: Path) -> dict:

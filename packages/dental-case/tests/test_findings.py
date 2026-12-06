@@ -63,7 +63,9 @@ def test_the_contract_names_each_kind_once_with_its_frame():
 # the module's other examples (each read too), and the rows only a test of a changed example makes - each such test
 # names its row and follows the module's own code path for it
 MORE_FIXTURES = {("dental-ct", "cbct_analysis"): ("dental-ct/blocked/analysis.json", "dental-ct/clinical/analysis.json",
-                                                 "dental-ct/small_field/analysis.json"),
+                                                 "dental-ct/small_field/analysis.json",
+                                                 "dental-ct/pulp/research/analysis.json",
+                                                 "dental-ct/pulp/clinical/analysis.json"),
                  ("dental-seg", "scan_segmentation"): ("dental-seg/scan_upper_edentulous.json",
                                                        "dental-seg/scan_upper_mixed.json"),
                  ("dental-photo", "photo_analysis"): ("dental-photo/extraoral_only.json",
@@ -77,7 +79,10 @@ MADE_BY_A_TEST = {("dental-ct", "cbct_analysis"): {
     "implant_site:crest_to_sinus_floor_mm": "test_dental_cts_sites_of_missing_teeth_are_read_site_by_site_as_it_writes_them",
     "implant_site:ridge_width_mm": "test_dental_cts_sites_of_missing_teeth_are_read_site_by_site_as_it_writes_them",
     # its fixtures hold no bridge: made by lens 5's test of a changed table
-    "restoration:bridge": "test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place"},
+    "restoration:bridge": "test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place",
+    # its phantoms hold no root-canal filling: made by lens 6's test of a changed tooth
+    "root_filling:extent_mm": "test_dental_cts_root_canal_filling_finding_is_read_as_it_writes_it",
+    "root_filling:closest_to_apex_mm": "test_dental_cts_root_canal_filling_finding_is_read_as_it_writes_it"},
     # dental-seg's code and example write no contact yet (ЗК-24): a contact's gap is made by this test
     ("dental-seg", "scan_segmentation"): {
     "contact:gap_mm": "test_dental_segs_crown_surfaces_objects_and_contacts_are_said_per_tooth_as_it_gives_them",
@@ -108,6 +113,9 @@ def test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_ro
     assert set(unmade) == set(by_test) and all(name in globals() for name in by_test.values())
     assert {f["frame"] for f in found} == {FD.families()[key]["frame"]}
     assert FD.problems(module, kind, found) == []
+    # a value of a form of its own (given, truth, none): in that form, with no unit
+    assert not [f for f in found if FD.value_form(module, kind, f["quantity"])
+                and not (FD.FORMS[FD.value_form(module, kind, f["quantity"])](f["value"]) and f["unit"] is None)]
 
 
 def _matches(pattern: str, quantity: str) -> bool:
@@ -2011,3 +2019,396 @@ def test_a_schema_problem_of_a_stored_case_never_repeats_what_it_refuses(full_ca
     doc = copy.deepcopy(full_case)
     del doc["studies"][0]["mandible_state"]
     assert "schema: studies/0: lacks mandible_state" in case.problems(doc)
+
+
+# ------------------------------------------------------------------- lens 6: endodontics and restorative (Д-235, Д-236)
+def _codes(found: list[dict], f: dict) -> list[str]:
+    """A finding's null codes as the extractor gives them (its `_nulls`)."""
+    return f["_nulls"].get("value", {}).get("codes", [])
+
+
+def test_dental_cts_root_canal_filling_finding_is_read_as_it_writes_it():
+    """Lens 6, E-3: dental-ct's root-canal filling finding as its analysis/findings.py root_filling writes it (F06) -
+    its kind as written (the contract lists the two its code writes); for a filling in the root its extent along the
+    axis and its end against the apex, each with what it is, the end's sign past the mean apex (`beyond_mean_apex`) and
+    its own marks (below the resolution: not assessed), the kind's limit where the boundary of crown and root is only
+    estimated said with each, and dental-ct's own limit of its rule with the kind and each measure - a post is not told
+    apart from a filling (`limit=post_not_told_apart_from_filling`: R6-06); dense material in the crown said by its
+    kind alone (its volume never read); a tooth with no entry said so (`root_filling=no_entry` - never «not treated»);
+    an entry that is no entry, or a kind its code does not write - a word or a truth value or a number (R6-02) -, the
+    platform's refusal; a mark above the filling said once with each measure (R6-13)."""
+    doc = raw("dental-ct", "cbct_analysis")
+    teeth = doc["teeth"]
+    assert not [k for k, t in teeth.items() if "root_filling" in t]        # its phantom holds none
+    teeth["11"]["root_filling"] = {"kind": "root canal filling suspected", "extent_mm": 9.4, "closest_to_apex_mm": 1.2}
+    teeth["12"]["root_filling"] = {"kind": "root canal filling suspected", "extent_mm": 10.1,
+                                   "closest_to_apex_mm": -0.6, "beyond_mean_apex": True}
+    teeth["13"]["root_filling"] = {"kind": "root canal filling suspected", "extent_mm": 8.0,
+                                   "closest_to_apex_mm": None, "not_assessed": {"closest_to_apex_mm": ["below_resolution"]},
+                                   "limited": {"kind": ["cej_not_found"]}}
+    teeth["14"]["root_filling"] = {"kind": "dense material in the crown (restoration)", "volume_mm3": 3.2}
+    teeth["15"]["root_filling"] = "yes"
+    teeth["17"]["root_filling"] = {"kind": "obturated"}
+    teeth["22"]["root_filling"] = {"kind": True}
+    teeth["23"]["root_filling"] = {"kind": 1}
+    teeth["16"]["root_filling"] = {"kind": "root canal filling suspected", "extent_mm": 7.5, "closest_to_apex_mm": 2.0}
+    teeth["16"].setdefault("limited", {})["root_filling"] = ["a_test_reason"]
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    post = ["limit=post_not_told_apart_from_filling"]
+    basis = {"extent_mm": ["basis=extent_of_its_dense_root_core_along_the_axis"],
+             "closest_to_apex_mm": ["basis=apex_to_its_most_apical_point_along_the_axis",
+                                    "sign=negative_past_the_mean_apex"]}
+    for fdi, extent, closest, extra in ((11, 9.4, 1.2, []), (12, 10.1, -0.6, ["beyond_mean_apex=true"])):
+        kind = one(found, "root_filling", fdi=fdi)
+        assert kind["value"] == "root canal filling suspected" and kind["source_status"] == post
+        e, c = one(found, "root_filling:extent_mm", fdi=fdi), one(found, "root_filling:closest_to_apex_mm", fdi=fdi)
+        assert (e["value"], e["unit"], e["source_status"]) == (extent, "mm", basis["extent_mm"] + post)
+        assert (c["value"], c["unit"], c["source_status"]) == (closest, "mm", basis["closest_to_apex_mm"] + post + extra)
+    kind = one(found, "root_filling", fdi=13)
+    assert kind["value"] == "root canal filling suspected"
+    assert kind["source_status"] == ["limited.kind=cej_not_found"] + post
+    e, c = one(found, "root_filling:extent_mm", fdi=13), one(found, "root_filling:closest_to_apex_mm", fdi=13)
+    assert e["value"] == 8.0 and e["source_status"] == ["limited.kind=cej_not_found"] + basis["extent_mm"] + post
+    assert c["value"] is None and _codes(found, c) == ["closest_to_apex_mm=below_resolution"]
+    # a mark above the filling (here the tooth's own on it): on the way to its kind and to each measure, said once
+    for q in ("root_filling", "root_filling:extent_mm", "root_filling:closest_to_apex_mm"):
+        assert one(found, q, fdi=16)["source_status"].count("limited.root_filling=a_test_reason") == 1, q
+    crown = one(found, "root_filling", fdi=14)
+    assert crown["value"] == "dense material in the crown (restoration)"
+    # what dental-ct's rule decided, and what it does not exclude - never «no root filling» (RC6-04, RC6C-01)
+    assert crown["source_status"] == ["basis=less_than_root_min_mm3_of_it_below_the_crown_root_boundary",
+                                      "limit=a_root_filling_under_root_min_mm3_not_excluded"]
+    assert not [f for f in found if f["quantity"].startswith("root_filling:") and f["entity"]["fdi"] == 14]
+    assert not [c for f in found if f["quantity"].startswith("root_filling") for c in f["source_status"] + _codes(found, f)
+                if "volume" in c or "3.2" in c]
+    for fdi, why in ((15, ["root_filling=not_an_entry", "value_not_taken"]), (17, ["value_not_taken"]),
+                     (22, ["value_not_taken"]), (23, ["value_not_taken"])):
+        f = one(found, "root_filling", fdi=fdi)
+        assert f["value"] is None and _codes(found, f) == why and f["_nulls"]["value"]["reason"] == "value_not_taken"
+    f = one(found, "root_filling", fdi=21)
+    assert f["value"] is None and _codes(found, f) == ["root_filling=no_entry"]
+    assert f["_nulls"]["value"]["reason"] == "not_provided_by_module"
+
+
+def test_dental_cts_pulp_is_read_from_a_label_map_with_it_and_its_visibility_only_in_research_mode():
+    """Lens 6, E-5: the pulp as dental-ct's analysis/findings.py pulp_info writes it on its phantom with the pulp
+    labelled (its label schema v2: the fixtures `pulp/`) - its volume (its pulp labels' voxels) and the end of the visible
+    canal against the apex, each with what it is and its own marks (below the resolution: not assessed, with its
+    reasons); whether it found the pulp only in research mode, an experimental sign (F07) - in clinical mode not
+    assessed with the file's own reason (`pulp_visibility=research_only`), whatever the tooth holds; a label map
+    without the pulp (schema v1) said so (`pulp=no_entry`, `label_schema=v1`); a pulp below its minimum said with its
+    reason; an entry that is no entry, or a finding that is no truth value, the platform's refusal."""
+    research = json.loads((MODULE_FIXTURES / "dental-ct/pulp/research/analysis.json").read_text(encoding="utf-8"))
+    clinical = json.loads((MODULE_FIXTURES / "dental-ct/pulp/clinical/analysis.json").read_text(encoding="utf-8"))
+    assert research["label_schema"] == clinical["label_schema"] == "v2"
+    for doc, mode in ((research, "research"), (clinical, "clinical")):
+        found = made("dental-ct", "cbct_analysis", doc)
+        assert FD.problems("dental-ct", "cbct_analysis", found) == []
+        teeth = {int(k): t for k, t in doc["teeth"].items() if isinstance(t.get("pulp"), dict)}
+        assert teeth and set(teeth) == {int(k) for k in doc["teeth"]}
+        for fdi, t in teeth.items():
+            v = one(found, "pulp:volume_mm3", fdi=fdi)
+            assert (v["value"], v["unit"], v["source_status"]) == (t["pulp"]["volume_mm3"], "mm3",
+                                                                   ["basis=its_pulp_labels_voxels"])
+            c = one(found, "pulp:canal_end_to_apex_mm", fdi=fdi)
+            assert c["source_status"] == ["basis=apex_to_the_pulps_most_apical_point_along_the_axis"]
+            if t["pulp"]["canal_end_to_apex_mm"] is not None:
+                assert (c["value"], c["unit"]) == (t["pulp"]["canal_end_to_apex_mm"], "mm")
+            else:
+                # below the resolution: what dental-ct also says of an end at or past the mean apex, said (RC6-04)
+                assert c["value"] is None and _codes(found, c) == [
+                    f"canal_end_to_apex_mm={r}" for r in t["pulp"]["not_assessed"]["canal_end_to_apex_mm"]] + [
+                    "canal_end=below_resolution_includes_at_or_past_the_mean_apex"]
+            d = one(found, "pulp:detected", fdi=fdi)
+            assert d["source_status"] == ["sign=experimental"]
+            if mode == "research":
+                assert d["value"] is t["pulp"]["detected"] is True
+            else:
+                assert d["value"] is None and _codes(found, d) == ["pulp_visibility=research_only"]
+        assert {f["entity"]["fdi"] for f in found if f["quantity"] == "pulp:canal_end_to_apex_mm"
+                and f["value"] is not None} and {f["entity"]["fdi"] for f in found
+                                                 if f["quantity"] == "pulp:canal_end_to_apex_mm" and f["value"] is None}
+    # a label map without the pulp: its research fixture (schema v1)
+    found = made("dental-ct", "cbct_analysis")
+    f = one(found, "pulp", fdi=11)
+    assert f["value"] is None and _codes(found, f) == ["pulp=no_entry", "label_schema=v1"]
+    assert not [f for f in found if f["quantity"].startswith("pulp:")]
+    # a pulp below its minimum in each mode, and entries the platform does not take
+    for doc, reason in ((copy.deepcopy(research), "below_resolution"), (copy.deepcopy(clinical), "research_only")):
+        doc["teeth"]["11"]["pulp"] = {"volume_mm3": None, "not_assessed": {"volume_mm3": [reason]}}
+        doc["teeth"]["12"]["pulp"] = "found"
+        doc["teeth"]["13"]["pulp"]["detected"] = "yes"
+        found = made("dental-ct", "cbct_analysis", doc)
+        f = one(found, "pulp:volume_mm3", fdi=11)
+        assert f["value"] is None and _codes(found, f) == [f"volume_mm3={reason}"]
+        f = one(found, "pulp", fdi=12)
+        assert f["value"] is None and f["_nulls"]["value"]["reason"] == "value_not_taken"
+        assert "pulp=not_an_entry" in _codes(found, f)
+        f = one(found, "pulp:detected", fdi=13)
+        assert f["value"] is None
+        if reason == "below_resolution":            # research: the platform's refusal
+            assert f["_nulls"]["value"]["reason"] == "value_not_taken" and "detected=not_a_truth_value" in _codes(found, f)
+        else:                                       # clinical: the file's own reason wins
+            assert _codes(found, f) == ["pulp_visibility=research_only"]
+    # a result in clinical mode without that reason of its own (an earlier output of the module, say): no experimental
+    # sign of it - its mode said, and whether it found the pulp there the platform's refusal (R6-03)
+    doc = copy.deepcopy(clinical)
+    del doc["not_assessed"]
+    doc["teeth"]["11"]["pulp"]["detected"] = False
+    found = made("dental-ct", "cbct_analysis", doc)
+    f = one(found, "pulp:detected", fdi=11)
+    assert f["value"] is None and f["_nulls"]["value"] == {"reason": "value_not_taken",
+                                                         "codes": ["mode=clinical", "value_not_taken"]}
+    f = one(found, "pulp:detected", fdi=12)
+    assert f["value"] is None and f["_nulls"]["value"] == {"reason": "not_provided_by_module", "codes": ["mode=clinical"]}
+    assert one(found, "pulp:volume_mm3", fdi=11)["value"] == clinical["teeth"]["11"]["pulp"]["volume_mm3"]
+
+
+def test_dental_cts_sign_near_the_apex_is_read_only_from_research_mode_and_its_grey_values_never():
+    """Lens 6, E-7: dental-ct's darker zone near the apex (analysis/findings.py periapical_lucency, F12) - research mode
+    alone: its relative drop with what it is, an experimental sign (`sign=experimental`), never a grey value (they
+    depend on the device: R-QA-16); in research mode a tooth with no entry said so (`periapical=no_entry`: no sign, or
+    not looked at - it does not say which); in clinical mode not assessed with the file's own reason
+    (`periapical_lucency=research_only`), whatever a tooth holds; an entry that is no entry the platform's refusal."""
+    doc = raw("dental-ct", "cbct_analysis")
+    assert doc["mode"] == "research" and not [k for k, t in doc["teeth"].items() if "periapical" in t]
+    doc["teeth"]["11"]["periapical"] = {"relative_drop": 0.62, "_grey": {"inner_mean": 812, "bone_median": 1490}}
+    doc["teeth"]["12"]["periapical"] = "dark"
+    found = made("dental-ct", "cbct_analysis", doc)
+    assert FD.problems("dental-ct", "cbct_analysis", found) == []
+    f = one(found, "periapical:relative_drop", fdi=11)
+    assert (f["value"], f["unit"], f["source_status"]) == (
+        0.62, "ratio", ["basis=bone_shell_median_less_apex_zone_mean_over_bone_less_soft_tissue", "sign=experimental"])
+    assert not [c for x in found for c in x["source_status"] + _codes(found, x) if "812" in c or "1490" in c
+                or "grey" in c]
+    f = one(found, "periapical:relative_drop", fdi=12)
+    assert f["value"] is None and f["_nulls"]["value"]["reason"] == "value_not_taken"
+    assert "periapical=not_an_entry" in _codes(found, f)
+    f = one(found, "periapical:relative_drop", fdi=13)
+    assert f["value"] is None and _codes(found, f) == ["periapical=no_entry"]
+    # a mark of dental-ct's status.py on a tooth's sign, as on any value of its file (it writes none there today; the
+    # reasons here are the test's own): a limit said with the value, a reason it is not assessed nulling it
+    for k, table in (("14", "limited"), ("15", "not_assessed")):
+        doc["teeth"][k]["periapical"] = {"relative_drop": 0.4}
+        doc["teeth"][k].setdefault(table, {})["periapical"] = ["a_test_reason"]
+    found = made("dental-ct", "cbct_analysis", doc)
+    f = one(found, "periapical:relative_drop", fdi=14)
+    assert f["value"] == 0.4 and "limited.periapical=a_test_reason" in f["source_status"]
+    f = one(found, "periapical:relative_drop", fdi=15)
+    assert f["value"] is None and _codes(found, f) == ["periapical=a_test_reason"]
+    # a result with no plane at all (neither jaw has one to give or to borrow), as its teeth.py writes a tooth with no
+    # frame - every value it takes from the plane null, with its reasons: its protective filter is not applied (every
+    # tooth looked at, a deep one too) - said with a sign it gives and beside a no entry, with the tooth's own reasons;
+    # in the same result with its planes (above), nothing said (RC6-02, RC6C-04)
+    doc = raw("dental-ct", "cbct_analysis")
+    from_plane = ("angulation_deg", "inclination_deg", "tilt_from_plane_normal_deg", "arc_mm", "tip_to_occlusal_plane_mm",
+                  "bone_margin_height_mm", "cej", "crest", "center_of_resistance", "root_length_mm", "crown_length_mm",
+                  "crown_root_ratio", "cej_to_crest_mm", "bone_support_pct")       # its teeth.py FROM_FRAME
+    for t in doc["teeth"].values():
+        for key in from_plane:
+            t[key] = None
+            t.setdefault("not_assessed", {})[key] = ["dependency:occlusal_plane", "param_pending:min_teeth_plane"]
+    doc["teeth"]["31"]["periapical"] = {"relative_drop": 0.6}
+    doc["teeth"]["23"]["periapical"] = {"relative_drop": 0.7}
+    found = made("dental-ct", "cbct_analysis", doc)
+    note = ["below_plane_skip_mm=not_applied", "tip_to_occlusal_plane_mm=dependency:occlusal_plane",
+            "tip_to_occlusal_plane_mm=param_pending:min_teeth_plane"]
+    for fdi, v in ((31, 0.6), (23, 0.7)):
+        f = one(found, "periapical:relative_drop", fdi=fdi)
+        assert f["value"] == v and f["source_status"] == [
+            "basis=bone_shell_median_less_apex_zone_mean_over_bone_less_soft_tissue", "sign=experimental"] + note
+    for k in doc["teeth"]:
+        if k not in ("31", "23"):
+            f = one(found, "periapical:relative_drop", fdi=int(k))
+            assert f["value"] is None and _codes(found, f) == ["periapical=no_entry"] + note, k
+    clinical = raw_ct = json.loads((MODULE_FIXTURES / "dental-ct/clinical/analysis.json").read_text(encoding="utf-8"))
+    assert raw_ct["not_assessed"]["periapical_lucency"] == ["research_only"]
+    clinical["teeth"]["11"]["periapical"] = {"relative_drop": 0.62}
+    found = made("dental-ct", "cbct_analysis", clinical)
+    for k in clinical["teeth"]:
+        f = one(found, "periapical:relative_drop", fdi=int(k))
+        assert f["value"] is None and _codes(found, f) == ["periapical_lucency=research_only"], k
+        assert f["_nulls"]["value"]["reason"] == "not_provided_by_module", k
+    # an entry there that is no entry: the file's own reason wins, as for the pulp (R6-09)
+    clinical["teeth"]["12"]["periapical"] = "dark"
+    f = one(made("dental-ct", "cbct_analysis", clinical), "periapical:relative_drop", fdi=12)
+    assert f["_nulls"]["value"] == {"reason": "not_provided_by_module", "codes": ["periapical_lucency=research_only"]}
+    # a result in clinical mode without that reason of its own: no sign of it - its mode said, a value there the
+    # platform's refusal (R6-03)
+    del clinical["not_assessed"]
+    found = made("dental-ct", "cbct_analysis", clinical)
+    f = one(found, "periapical:relative_drop", fdi=11)
+    assert f["value"] is None and f["_nulls"]["value"] == {"reason": "value_not_taken",
+                                                         "codes": ["mode=clinical", "value_not_taken"]}
+    f = one(found, "periapical:relative_drop", fdi=13)
+    assert f["value"] is None and f["_nulls"]["value"] == {"reason": "not_provided_by_module", "codes": ["mode=clinical"]}
+
+
+def test_dental_cts_apex_is_said_as_given_or_not_never_by_its_coordinates():
+    """Lens 6, E-6: a tooth's apex in the CBCT's frame - the mean of its apices, said with their count (`apices=<n>`:
+    a root's length is the tooth's, from that mean - R6-05) - given or not, never its coordinates nor theirs; anything
+    there that is no point the platform's refusal (`apex=not_a_point`), apices that are no points said so."""
+    doc = raw("dental-ct", "cbct_analysis")
+    found = made("dental-ct", "cbct_analysis", doc)
+    counts = set()
+    for k, t in doc["teeth"].items():
+        f = one(found, "tooth:apex", fdi=int(k))
+        assert f["value"] is True and f["source_status"] == [f"apices={len(t['apices'])}"], k
+        counts.add(len(t["apices"]))
+    assert min(counts) >= 1 and max(counts) > 1          # its multi-rooted teeth among them
+    doc["teeth"]["11"]["apex"] = [1.0, 2.0]
+    doc["teeth"]["12"]["apices"] = [[1.0, 2.0, 3.0], "x"]
+    found = made("dental-ct", "cbct_analysis", doc)
+    f = one(found, "tooth:apex", fdi=11)
+    assert f["value"] is None and f["_nulls"]["value"]["reason"] == "value_not_taken"
+    assert "apex=not_a_point" in f["_nulls"]["value"]["codes"]
+    f = one(found, "tooth:apex", fdi=12)
+    assert f["value"] is True and f["source_status"] == ["apices=not_points"]
+
+
+def test_a_tooths_number_marks_and_borrowed_plane_are_said_with_each_of_its_endodontic_values():
+    """Lens 6, as every value of a tooth (RC5F-03): a tooth whose number dental-ct limits, and one it measured against
+    the opposing jaw's plane (`frame_borrowed`), said so with its root filling and its measures, its pulp's values,
+    whether it found the pulp and its sign near the apex - a lens holds them by it, the page shows it - and no other
+    tooth's."""
+    doc = json.loads((MODULE_FIXTURES / "dental-ct/pulp/research/analysis.json").read_text(encoding="utf-8"))
+    for k in ("11", "33"):
+        t = doc["teeth"][k]
+        t["root_filling"] = {"kind": "root canal filling suspected", "extent_mm": 9.0, "closest_to_apex_mm": 1.0}
+        t["periapical"] = {"relative_drop": 0.5}
+    doc["teeth"]["11"].setdefault("limited", {})["numbering"] = ["qa_limited:numbering_check"]
+    doc["teeth"]["33"]["frame_borrowed"] = True
+    found = made("dental-ct", "cbct_analysis", doc)
+    endo = ("root_filling", "root_filling:extent_mm", "root_filling:closest_to_apex_mm", "pulp:volume_mm3",
+            "pulp:canal_end_to_apex_mm", "pulp:detected", "periapical:relative_drop")
+    for fdi, mark in ((11, "limited.numbering=qa_limited:numbering_check"), (33, "frame_borrowed=lower")):
+        for quantity in endo:
+            assert mark in one(found, quantity, fdi=fdi)["source_status"], (fdi, quantity)
+        assert not [f for f in found if mark in f["source_status"] and f["entity"].get("fdi") != fdi]
+
+
+# the rows the extractor writes true where the module names what they are of (findings.py: dental-ct's inventory and
+# restorations, dental-seg's tooth without a number) - true or none, as those said given or not (RC6-03, RC6C-03)
+WRITTEN_TRUE = {("dental-ct", "cbct_analysis", "inventory:missing"),
+                ("dental-ct", "cbct_analysis", "inventory:third_molar_absent"),
+                ("dental-ct", "cbct_analysis", "inventory:unnumbered_teeth_left"),
+                ("dental-ct", "cbct_analysis", "restoration:crown"), ("dental-ct", "cbct_analysis", "restoration:bridge"),
+                ("dental-ct", "cbct_analysis", "restoration:implant"),
+                ("dental-seg", "scan_segmentation", "tooth:unnumbered")}
+# the rows of a part the module does not give - written with no value and its reasons alone (findings.py: `_ct_absent`,
+# the pairs' and the sites' tables, an implant site's ridge widths that are no table, the pulp, a tooth's relation
+# outside the module's scope, the planner file's tooth not assessed whole, dental-seg's empty saddles and denture
+# landmarks) - none alone (RC6-03, RC6C-02)
+WRITTEN_NONE = {("dental-ct", "cbct_analysis", q) for q in (
+    "pulp", "bone", "eruption", "transverse", "airway", "interdental", "parallelism", "root_proximity", "tad_sites",
+    "implant_site", "implant_site:ridge_width_mm", "sinus_canal", "root_to_sinus", "root_to_canal", "restoration")} | {
+    ("dental-ct", "cbct_planner_scan_frame", "tooth"), ("dental-seg", "scan_segmentation", "edentulous:saddles"),
+    ("dental-seg", "scan_segmentation", "edentulous:denture_landmarks")}
+# the rows of no form of their own and no listed values that take a value no committed fixture gives - a verdict its
+# module keeps disabled, a value its phantoms and examples do not give, one a test makes (MADE_BY_A_TEST): every other
+# such row shows a value in a fixture (RC6C-02: a row written in one form alone and left unmarked shows none, and is
+# not here)
+VALUE_NOT_SHOWN = {("dental-ceph", "ceph_analysis", q) for q in ("rule:vertical_type", "rule:incisors")} | {
+    ("dental-ct", "cbct_analysis", q) for q in (
+        "periapical:relative_drop", "tooth:verdict:short_root", "tooth:verdict:bone_loss", "bone:verdict:thin_bone",
+        "bone_envelope:*:*", "dehiscence_fenestration:*:verdict:*", "eruption:verdict:status",
+        "transverse:upper_minus_lower_furcation_mm", "transverse:upper_minus_lower_apical_mm", "airway:verdict:*", "interdental:verdict:*", "implant_site:crest_to_sinus_floor_mm",
+        "implant_site:verdict:available_length_mm", "implant_site:verdict:*", "root_filling:extent_mm",
+        "root_filling:closest_to_apex_mm")} | {
+    ("dental-ct", "cbct_planner_scan_frame", "envelope:*:*")} | {
+    ("dental-seg", "scan_segmentation", q) for q in ("tooth:mesiodistal_width_mm", "tooth:crown_height_mm",
+                                                     "arch_width:*", "edentulous:saddle_length_mm", "contact:gap_mm")}
+
+
+def _every_fixtures_findings() -> dict:
+    """{(module, kind): [finding, ...]} of every committed module fixture the extractor reads."""
+    out = {}
+    for key, name in FIXTURES.items():
+        found = made(*key)
+        for extra in MORE_FIXTURES.get(key, ()):
+            found += FD.extract(*key, json.loads((MODULE_FIXTURES / extra).read_text(encoding="utf-8")))
+        out[key] = found
+    return out
+
+
+def test_a_listed_value_is_one_of_its_words_and_one_of_a_form_that_form_alone():
+    """R6-02, RC6-01, RC6-03, RC6C-03 (Д-240, Д-251, Д-254): a quantity whose values the contract lists takes one of them
+    as written and nothing else - a truth value or a number there is no value of it (a root filling's kind `true` would
+    read «treated: yes»), at intake and in a stored document. A row of a form of its own takes that form alone: `given`
+    - true or none - on every row whose source says it is given or not and on those written true where the module names
+    what they are of (`false` there would read «no crown»: dental-ct never says it); `truth` - true, false or none - on
+    dental-ct's whether it found the pulp alone; `none` on a part the module does not give. None of these takes a unit -
+    dental-ct's units asked after them."""
+    import re
+
+    given = re.compile(r"given( \([^)]*\))? or not")
+    rows = [(k["module"], k["kind"], q) for k in FD.contract()["kinds"] for q in k["quantities"]]
+    marked = {form: {(m, kind, q["pattern"]) for m, kind, q in rows if q.get(form) is True} for form in FD.FORMS}
+    assert set(FD.FORMS) == {"given", "truth", "none"}
+    assert marked["given"] == {(m, kind, q["pattern"]) for m, kind, q in rows if given.search(q["source"])} | WRITTEN_TRUE
+    assert marked["truth"] == {("dental-ct", "cbct_analysis", "pulp:detected")}
+    assert marked["none"] == WRITTEN_NONE
+    assert all(sum(q.get(form) is True for form in FD.FORMS) <= 1 for _, _, q in rows)
+    assert all(q.get(form) in (None, True) for _, _, q in rows for form in FD.FORMS)
+    takes = {"given": (True, None), "truth": (True, False, None), "none": (None,)}
+    for form, keys in marked.items():
+        for m, kind, pattern in keys:
+            quantity = pattern.replace("*", "x")
+            assert FD.value_form(m, kind, quantity) == form, pattern
+            for v in takes[form]:
+                assert FD.value_ok(m, kind, quantity, v), (pattern, v)
+            for v in {True, False, None} - set(takes[form]) | {"yes", "given", 3, 1, 0, 0.5}:
+                assert not FD.value_ok(m, kind, quantity, v), (pattern, v)
+            for v, unit in ((True, "mm"), (False, "mm"), (3.2, "mm"), (1, "ratio"), (None, "mm")):
+                assert not FD.value_ok(m, kind, quantity, v, unit), (pattern, v, unit)
+    listed = [(m, kind, q) for m, kind, q in rows if q.get("values")]
+    assert listed and not {(m, kind, q["pattern"]) for m, kind, q in listed} & set().union(*marked.values())
+    for m, kind, q in listed:
+        quantity = q["pattern"].replace("*", "x")
+        for v in q["values"]:
+            assert FD.value_ok(m, kind, quantity, v) and FD._value(v, tuple(q["values"])) == v, (q["pattern"], v)
+            assert not FD.value_ok(m, kind, quantity, v, "mm"), (q["pattern"], v)
+        for v in (True, False, 1, 0, 2.5, "not_one_of_them"):
+            assert not FD.value_ok(m, kind, quantity, v) and FD._value(v, tuple(q["values"])) is None, (q["pattern"], v)
+        for v in (1, 2.5):
+            assert not FD.value_ok(m, kind, quantity, v, "mm"), (q["pattern"], v)
+        assert FD.value_ok(m, kind, quantity, None)
+    # a quantity that lists none and has no form of its own: as before - a number, a truth value, a category; a value
+    # of dental-ct's with a unit a finite number
+    assert FD.value_ok("dental-ct", "cbct_analysis", "tooth:verdict:short_root", True)
+    assert FD.value_ok("dental-seg", "scan_segmentation", "edentulous:state", "partial")
+    assert FD.value_ok("dental-ct", "cbct_analysis", "tooth:root_length_mm", 12.4, "mm")
+    assert not FD.value_ok("dental-ct", "cbct_analysis", "tooth:root_length_mm", True, "mm")
+
+
+def test_every_row_of_the_contract_lists_its_values_has_a_form_or_shows_its_kind_of_value():
+    """RC6C-02 (Д-254): a row written in one form alone must say so - else the parser takes any value there. Every row
+    of the contract lists its values, has a form of its own, or shows a value of another kind in a committed fixture -
+    or is named among the rows whose value no fixture gives (`VALUE_NOT_SHOWN`, kept to those); and no row a fixture
+    shows only true (or none) for is left without the form `given`."""
+    found = _every_fixtures_findings()
+    rows = [(k["module"], k["kind"], q) for k in FD.contract()["kinds"] for q in k["quantities"]]
+    unclassed, true_only = [], []
+    for m, kind, q in rows:
+        if q.get("values") or any(q.get(form) for form in FD.FORMS):
+            assert (m, kind, q["pattern"]) not in VALUE_NOT_SHOWN, q["pattern"]
+            continue
+        values = [f["value"] for f in found[(m, kind)] if _matches(q["pattern"], f["quantity"]) and f["value"] is not None]
+        if not values:
+            unclassed.append((m, kind, q["pattern"]))
+        elif all(v is True for v in values):
+            true_only.append((m, kind, q["pattern"]))
+    assert set(unclassed) == VALUE_NOT_SHOWN
+    assert true_only == []
+
+
+def test_each_endodontic_value_of_dental_ct_carries_what_it_is():
+    """Lens 6 (as Д-233 for lens 5): every endodontic value of dental-ct's carries its definition - a basis, and the
+    sign where it has one - as read from its code (findings.CT_ENDO_MEANING), whatever else the tooth holds."""
+    assert set(FD.CT_ENDO_MEANING) == {"root_filling:extent_mm", "root_filling:closest_to_apex_mm", "pulp:volume_mm3",
+                                       "pulp:canal_end_to_apex_mm", "pulp:detected", "periapical:relative_drop"}
+    assert all(len([c for c in v if c.startswith("basis=")]) == (0 if q == "pulp:detected" else 1)
+               for q, v in FD.CT_ENDO_MEANING.items())
+    assert FD.CT_ENDO_MEANING["pulp:detected"] == FD.CT_ENDO_MEANING["periapical:relative_drop"][1:] == [
+        "sign=experimental"]

@@ -100,6 +100,20 @@
    "variant": "small field of view: lower jaw only"
   },
   {
+   "module": "dental-ct",
+   "file": "dental-ct/pulp/research/analysis.json",
+   "sha256": "3fe7800ee2030713435688725f7472de52094c5529085261ebd579dcc86194b2",
+   "how": "dentalct analyze --mode research on the phantom with its pulp labelled (PhantomConfig.pulp_labels), with its record",
+   "variant": "pulp labelled (label schema v2), mode research"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/pulp/clinical/analysis.json",
+   "sha256": "16a4d72f69d852a6f7e6f12ba6b87fc68370b03a86a6edd2b9d9af4d78c5085c",
+   "how": "dentalct analyze --mode clinical on the phantom with its pulp labelled (PhantomConfig.pulp_labels), with its record",
+   "variant": "pulp labelled (label schema v2), mode clinical"
+  },
+  {
    "module": "dental-photo",
    "file": "dental-photo/intraoral_only.json",
    "sha256": "901366db945d02cc333ee8f1bede0eb8d326bf6ed180c02b4752b4cf16a176e1",

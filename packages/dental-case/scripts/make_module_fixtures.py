@@ -174,6 +174,36 @@ def ct_small_field(made: list, work: Path) -> None:
            "small field of view: lower jaw only")
 
 
+def ct_pulp(made: list, work: Path) -> None:
+    """The phantom with the pulp of every tooth labelled apart (its PhantomConfig.pulp_labels: 100 + FDI, as
+    ToothFairy3 - dental-ct's label schema v2), its orientation record written exactly as `dentalct phantom` writes it
+    (cli.cmd_phantom), analysed by `dentalct analyze` in research and in clinical mode: the pulp as dental-ct gives it
+    (lens 6, E-5; Д-236)."""
+    import SimpleITK as sitk
+    from dentalct import provenance as PV
+    from dentalct.ids import study_id_from_path
+    from dentalct.io import read_image, write_image, write_json
+    from dentalct.qa import orientation as OQ
+    from dentalct.synthetic import PhantomConfig, make_phantom
+
+    d = work / "ct_pulp"
+    d.mkdir()
+    ph = make_phantom(PhantomConfig(pulp_labels=True))
+    vol, lab = d / "phantom-pulp_cbct.nii.gz", d / "phantom-pulp_cbct_labels.nii.gz"
+    write_image(ph.raw(), vol)
+    write_image(ph.labels, lab)
+    write_json(OQ.phantom_record_path(vol), OQ.phantom_record(study_id_from_path(vol).study_id,
+                                                              PV.image_digest(read_image(vol)),
+                                                              PV.image_digest(sitk.ReadImage(str(lab)))))
+    for mode in ("research", "clinical"):
+        res = d / f"out_{mode}"
+        run("dentalct", "analyze", "--image", str(vol), "--labels", str(lab), "--out", str(res), "--no-figures",
+            "--mode", mode)
+        record(made, "dental-ct", res / "phantom-pulp_cbct_analysis.json", f"pulp/{mode}/analysis.json",
+               f"dentalct analyze --mode {mode} on the phantom with its pulp labelled (PhantomConfig.pulp_labels), "
+               "with its record", f"pulp labelled (label schema v2), mode {mode}")
+
+
 def photo_variants(made: list, work: Path) -> None:
     """The photo module's own pipeline on its own synthetic case with only some of its photos (as the module's
     compact example drops one: packages/dental-photo/scripts/make_examples.py)."""
@@ -242,6 +272,7 @@ def generate(out: Path, everything: bool = False, photo: bool = True) -> list[di
             record(made, "dental-ct", src, name, "dentalct analyze --scan --mode research on the phantom volume "
                    "without its record", "orientation unconfirmed: no numbers, no sides, no fusion")
         ct_small_field(made, work)
+        ct_pulp(made, work)
         if photo:
             photo_variants(made, work)
         seg_from_phantom(made, ct, work)
