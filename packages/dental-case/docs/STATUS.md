@@ -190,7 +190,9 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   repository test's left to the run of the copies). The runs on the working tree before its commits: the package's
   tests 971 passed with the slowest left out and the slowest (every combination) passed alone, the viewer's 34 (the
   browser's in headless Chrome, on a demo case made anew), the repository's 125; `breakages_phase5.py` holds 524 (texts
-  found, syntax holds).
+  found, syntax holds). Commits `case:` 1a6a719, `viewer:` 45f0c51, `root:` 52f8445 (the repository test that holds
+  each `flagged` list to dental-ct's `collect_flags`). **06.12: its breakage run** (the 90 entries new or changed since
+  lens 3, in two fresh copies of 52f8445): 90 of 90 caught, each by its own test.
 
 ## What exists
 
