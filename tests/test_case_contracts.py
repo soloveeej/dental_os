@@ -14,6 +14,8 @@ fixtures to the modules as they are now:
   * the axis meanings dental-case gives dental-seg's canonical arch frame agree with dental-seg's verified side table;
   * the results of dental-ct's verdicts its findings contract names as flagged are those dental-ct's own flags select
     (Д-199, Д-214);
+  * what dental-case says dental-ct's pulp values are (lens 6: its volume, the end of the visible canal) is what its
+    phantom with the pulp labelled holds, computed from the label map alone (R6-10, Д-247);
   * dental-face (phase 4): its two result schemas are copied byte for byte; what its own commands write now - the
     scan results with their surfaces, a registration with the teeth and one between two states - is accepted, each
     surface is one the platform takes, and each number the platform reads of a fit is the one the file holds; the
@@ -331,3 +333,46 @@ def test_the_results_the_platform_takes_as_flagged_are_those_dental_cts_own_flag
         selected = sorted(str(v) for v in tried if raised[v] - common)
         expected = [] if len(selected) == len(tried) else selected
         assert sorted(str(v) for v in row["flagged"]) == expected, (quantity, raised)
+
+
+def test_what_dental_case_says_the_pulps_values_are_is_what_dental_cts_phantom_holds():
+    """Д-237, R6-10 (Д-247): the definitions dental-case attaches to dental-ct's pulp values (findings.CT_ENDO_MEANING)
+    held to dental-ct's own output - its phantom with the pulp labelled (made again here by its own code, as the
+    fixture was made) and the fixture of its analysis: each tooth's pulp volume is its pulp label's voxels
+    (`basis=its_pulp_labels_voxels`), and the end of the visible canal the pulp's lowest point above the tooth's apex
+    along its axis, the apex and the axis as the file gives them
+    (`basis=apex_to_the_pulps_most_apical_point_along_the_axis`) - computed here from the label map alone, never by
+    dental-ct's pulp_info; the fixture's values those within its rounding, an end below its resolution limit not
+    given. (A root filling and a sign near the apex: no output of dental-ct holds one - its phantom has neither.)"""
+    import numpy as np
+    import SimpleITK as sitk
+    from dentalct import labels as L
+    from dentalct.synthetic import PhantomConfig, make_phantom
+    from dentalcase import findings as FD
+
+    assert FD.CT_ENDO_MEANING["pulp:volume_mm3"] == ["basis=its_pulp_labels_voxels"]
+    assert FD.CT_ENDO_MEANING["pulp:canal_end_to_apex_mm"] == [
+        "basis=apex_to_the_pulps_most_apical_point_along_the_axis"]
+    ph = make_phantom(PhantomConfig(pulp_labels=True))
+    lab = sitk.GetArrayFromImage(ph.labels)                       # z, y, x
+    spacing = np.array(ph.labels.GetSpacing(), dtype=float)       # x, y, z
+    origin = np.array(ph.labels.GetOrigin(), dtype=float)
+    direction = np.array(ph.labels.GetDirection(), dtype=float).reshape(3, 3)
+    doc = json.loads((CASE / "tests/data/modules/dental-ct/pulp/research/analysis.json").read_text(encoding="utf-8"))
+    assert doc["label_schema"] == "v2"
+    limit = doc["resolution"]["limit_mm"]
+    given = below = 0
+    for k, t in sorted(doc["teeth"].items()):
+        xyz = np.argwhere(lab == L.PULP_OFFSET + int(k))[:, ::-1].astype(float)
+        assert len(xyz), k
+        assert t["pulp"]["volume_mm3"] == round(len(xyz) * float(np.prod(spacing)), 1), k
+        world = origin + (xyz * spacing) @ direction.T
+        h = float(((world - np.array(t["apex"])) @ np.array(t["axis"])).min())
+        end = t["pulp"].get("canal_end_to_apex_mm")
+        if end is None:
+            assert h < limit + 0.1 and t["pulp"]["not_assessed"]["canal_end_to_apex_mm"][0] == "below_resolution", k
+            below += 1
+        else:
+            assert end >= limit and abs(end - h) <= 0.1, (k, end, h)
+            given += 1
+    assert given and below
