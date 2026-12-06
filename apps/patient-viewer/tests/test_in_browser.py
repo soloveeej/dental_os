@@ -1254,3 +1254,138 @@ def test_the_prosthodontic_lens_shows_the_inputs_of_a_prosthesis_in_glossary_wor
     assert view["problems"]["items"] == [] and report["lens_parts"]["lens-entries"] is None
     assert "[object" not in pane and not re.search(r"\[-?\d+\.\d+, ?-?\d+\.\d+", pane)
     assert not re.search(r"-?\d+\.\d+_+-?\d+\.\d+", pane)
+
+
+def test_the_endodontic_lens_shows_the_inputs_of_a_tooths_treatment_in_glossary_words_and_diagnoses_nothing(demo,
+                                                                                                           tmp_path):
+    """Lens 6 (Д-235, Д-236): the endodontic and restorative lens is offered and chosen, and shows each of its seven
+    questions in both languages, each reason with its codes and what it holds back - what the lens cannot assess said
+    as not in this version in the glossary's words beside its code (caries, a crown's visible defects, the number of
+    canals, the working length) -, the inventory of teeth as lens 1 gives it (each tooth by its module's number and
+    state), a crown by the tooth it sits on, each tooth's root length - one per tooth, from the mean of its apices -
+    with what it is and its apex given or not - never its coordinates -, what dental-ct writes no entry for said with its code (no root filling found, no pulp in its label
+    map, no sign near the apex), and its draft list empty: «немає затверджених правил», no entry."""
+    from dentalcase import lenses
+
+    case_dir = _pristine(demo, tmp_path / "case")
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))
+    try:
+        report = _check(served.url, tmp_path / "shots", "--lens", "endodontics")
+        doc = case.load(case_dir / "case.json")
+    finally:
+        served.close()
+    assert report["errors"] == [] and report["lens_options"] == ["", *lenses.LENS_IDS]
+    assert "endodontics" in lenses.LENS_IDS
+    view = lenses.view(doc, "endodontics")
+    pane, pane_en = _flat(report["lens_pane"]), _flat(report["lens_pane_en"])
+    assert pane.startswith(f"{_word('lens_endodontics')} {_word('not_validated_notice')}")
+    for q in view["questions"]:
+        assert _word(q["term"]) in pane and _word(q["term"], "en") in pane_en, q["id"]
+        for r in q["not_assessed"]:
+            assert _word("lens_reason_" + r["reason"]) in pane, (q["id"], r["reason"])
+            assert all(c in pane for c in r["codes"]), (q["id"], r["codes"])
+            if r.get("held"):
+                assert f"{_word('lens_values_held')}: {r['held']}" in pane, q["id"]
+            if r.get("held_not_given"):
+                assert f"{_word('lens_not_given_held')}: {r['held_not_given']}" in pane, q["id"]
+    nv = [c for x in view["questions"] for r in x["not_assessed"] if r["reason"] == "not_in_v1" for c in r["codes"]]
+    assert set(nv) == {"caries_not_detected", "crown_defects_not_given", "canal_count", "working_length"}
+    for c in nv:
+        assert f"{_word('lens_reason_not_in_v1')} {_word('lens_nv_' + c)} {c}" in pane, c
+        assert f"{_word('lens_reason_not_in_v1', 'en')} {_word('lens_nv_' + c, 'en')} {c}" in pane_en, c
+    # the inventory of teeth as lens 1 gives it: each tooth by its module's number and state
+    inv = next(x for x in view["questions"] if x["id"] == "E-1")["inventory"]
+    assert inv == next(x for x in lenses.view(doc, "orthodontics")["questions"] if x["id"] == "O-16")["inventory"]
+    present = [r for r in inv["teeth"] if r["state"] == "present" and r["fdi"] is not None]
+    assert present and all(f"{r['result_id']} fdi={r['fdi']} {_word('lens_inventory_present')}" in pane and
+                           f"{r['result_id']} fdi={r['fdi']} {_word('lens_inventory_present', 'en')}" in pane_en
+                           for r in present)
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    e2 = next(x for x in view["questions"] if x["id"] == "E-2")
+    crowns = [by_id[i] for i in e2["findings"] if by_id[i]["quantity"] == "restoration:crown"
+              and by_id[i]["entity"]["kind"] == "tooth"]
+    assert crowns and all(" ".join([f"fdi={f['entity']['fdi']} restoration:crown true", *f["source_status"]]) in pane
+                          for f in crowns)
+    e6 = next(x for x in view["questions"] if x["id"] == "E-6")
+    lengths = [by_id[i] for i in e6["findings"] if by_id[i]["quantity"] == "tooth:root_length_mm"]
+    assert lengths and all(f"fdi={f['entity']['fdi']} tooth:root_length_mm {_js(f['value'])} mm" in pane
+                           for f in lengths)
+    assert "basis=apex_to_cej_along_the_axis" in pane
+    apices = [by_id[i] for i in e6["findings"] if by_id[i]["quantity"] == "tooth:apex"]
+    assert apices and all(f"fdi={f['entity']['fdi']} tooth:apex true" in pane for f in apices)
+    # what dental-ct writes no entry for: said with its code, never as a negative finding
+    for code in ("root_filling=no_entry", "pulp=no_entry", "periapical=no_entry"):
+        assert code in pane, code
+    assert report["lens_parts"]["lens-no-rules"] == _word("lens_rules_none_approved")
+    assert view["problems"]["items"] == [] and report["lens_parts"]["lens-entries"] is None
+    assert "[object" not in pane and not re.search(r"\[-?\d+\.\d+, ?-?\d+\.\d+", pane)
+    assert not re.search(r"-?\d+\.\d+_+-?\d+\.\d+", pane)
+
+
+def test_the_endodontic_lens_shows_dental_cts_experimental_signs_only_as_such_and_a_post_not_told_apart(tmp_path):
+    """Lens 6 on dental-ct's own analysis of its phantom with the pulp labelled, in research mode (the fixture
+    `dental-ct/pulp/research/analysis.json`), with a filling dental-ct finds in 11's root and a darker zone it finds at
+    12 and dense material it finds in 14's crown, as its code writes them (R6-11, RC6-04, H05): the page shows each
+    pulp's volume with what it is, whether it found the pulp and the sign near the apex each with `sign=experimental` -
+    never a lesion -, the filling's kind in the restorations and the endodontic question with dental-ct's own limit (a
+    post is not told apart), the crown's dense material said as what dental-ct's rule decided - less than its minimum
+    of it in the root - and that a root filling under that minimum is not excluded (never «no root filling»), the
+    filling's extent and end with what each is, a canal's end below the resolution said with its reasons and with what it may
+    be (an end at or past the mean apex), and a tooth's apex with the count of the apices it is the mean of - never a
+    coordinate."""
+    from dentalcase import lenses
+
+    fixtures = tmp_path / "fixtures"
+    shutil.copytree(synthetic.FIXTURES, fixtures)
+    analysis = json.loads((synthetic.FIXTURES / "dental-ct/pulp/research/analysis.json").read_text(encoding="utf-8"))
+    analysis["teeth"]["11"]["root_filling"] = {"kind": "root canal filling suspected", "extent_mm": 9.4,
+                                               "closest_to_apex_mm": 1.2}
+    analysis["teeth"]["12"]["periapical"] = {"relative_drop": 0.62}
+    analysis["teeth"]["14"]["root_filling"] = {"kind": "dense material in the crown (restoration)", "volume_mm3": 3.2}
+    (fixtures / "dental-ct/small_field/analysis.json").write_text(json.dumps(analysis, indent=1), encoding="utf-8")
+    case_dir = tmp_path / "case"
+    doc = synthetic.make_case(case_dir, ("cbct",), fixtures=fixtures, ct="small_field")
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))
+    try:
+        report = _check(served.url, tmp_path / "shots", "--lens", "endodontics")
+    finally:
+        served.close()
+    assert report["errors"] == []
+    view = lenses.view(doc, "endodontics")
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    pane = _flat(report["lens_pane"])
+
+    def row(f):
+        value = "true" if f["value"] is True else f"{_js(f['value'])} {f['unit']}" if f["unit"] else str(f["value"])
+        return " ".join([f"fdi={f['entity']['fdi']} {f['quantity']} {value}", *f["source_status"]])
+
+    qs = {x["id"]: x for x in view["questions"]}
+    shown = {qid: [by_id[i] for i in x["findings"]] for qid, x in qs.items()}
+    sign = [f for f in shown["E-7"] if f["quantity"] == "periapical:relative_drop"]
+    assert [row(f) for f in sign] == ["fdi=12 periapical:relative_drop 0.62 ratio "
+                                      "basis=bone_shell_median_less_apex_zone_mean_over_bone_less_soft_tissue "
+                                      "sign=experimental"]
+    found = [f for f in shown["E-5"] if f["quantity"] == "pulp:detected"]
+    assert found and all(row(f) == f"fdi={f['entity']['fdi']} pulp:detected true sign=experimental" for f in found)
+    volumes = [f for f in shown["E-5"] if f["quantity"] == "pulp:volume_mm3"]
+    assert volumes and all("basis=its_pulp_labels_voxels" in row(f) for f in volumes)
+    kind = sorted((f for f in shown["E-3"] if f["quantity"] == "root_filling"), key=lambda f: f["entity"]["fdi"])
+    assert [row(f) for f in kind] == ["fdi=11 root_filling root canal filling suspected "
+                                      "limit=post_not_told_apart_from_filling",
+                                      "fdi=14 root_filling dense material in the crown (restoration) "
+                                      "basis=less_than_root_min_mm3_of_it_below_the_crown_root_boundary "
+                                      "limit=a_root_filling_under_root_min_mm3_not_excluded"]
+    assert all(f["finding_id"] in qs["E-2"]["findings"] for f in kind)
+    measures = [f for f in shown["E-3"] if f["quantity"].startswith("root_filling:")]
+    assert len(measures) == 2 and all("basis=" in row(f) and "limit=post_not_told_apart_from_filling" in row(f)
+                                      for f in measures)
+    apices = [f for f in shown["E-6"] if f["quantity"] == "tooth:apex"]
+    assert apices and all(
+        row(f) == f"fdi={f['entity']['fdi']} tooth:apex true apices={len(analysis['teeth'][str(f['entity']['fdi'])]['apices'])}"
+        for f in apices)
+    for f in sign + found + volumes + kind + measures + apices:
+        assert row(f) in pane, row(f)
+    assert "canal_end_to_apex_mm=below_resolution" in pane
+    assert "canal_end=below_resolution_includes_at_or_past_the_mean_apex" in pane          # RC6-04
+    assert "lesion" not in pane.lower() and "уражен" not in pane
+    assert "[object" not in pane and not re.search(r"\[-?\d+\.\d+, ?-?\d+\.\d+", pane)
