@@ -1,0 +1,86 @@
+# The light commands of the three skills (skills/dental-os-*), run on 2026-12-10 after the skills were corrected.
+# Each block: the command as the skill gives it, the first lines of its output, its exit code.
+# <scratch> stands for the session's scratch folder; the long runs are in skill-check-2026-12-10.md.
+
+$ git switch -q main && git fetch -q origin main && git merge -q --ff-only origin/main
+[exit 0]
+
+$ git push --dry-run origin main
+Everything up-to-date
+[exit 0]
+
+$ pwd; df -h . | tail -1
+/home/claude/dental_os
+/dev/vda        252G   14G   59G  19% /
+[exit 0]
+
+$ ls -la . ~ /mnt/user-data /mnt/user-data/outputs /mnt/user-data/uploads /mnt/user-data/attachments/* 2>&1 | wc -l
+108
+[exit 0]
+
+$ find / -xdev \( -path /proc -o -path /sys -o -path /usr -o -name node_modules -o -name .venv \) -prune -o -name .git -print -prune 2>/dev/null
+/root/.cache/pre-commit/repo5ts4ejpt/.git
+/root/.cache/uv/sdists-v9/.git
+<tmp>/review/B/dental_os/.git
+<tmp>/review/A/dental_os/.git
+<scratch>/rescue/t/review-check/D/dental_os/.git
+<scratch>/rescue/t/review-check/B/dental_os/.git
+<scratch>/rescue/t/review-check/A/dental_os/.git
+<scratch>/rescue/t/review-check/C/dental_os/.git
+<scratch>/check2/t/review2/E/dental_os/.git
+<scratch>/check2/t/review2/F/dental_os/.git
+/home/claude/dental_os/.git
+[exit 0]
+
+$ git status --short --ignored | grep -v '^!! .venv' ; git stash list; git branch -vv | cut -c1-90
+!! packages/dental-case/scripts/__pycache__/
+!! packages/dental-case/src/dental_case.egg-info/
+!! packages/dental-case/src/dentalcase/__pycache__/
+!! packages/dental-ceph/src/dental_ceph.egg-info/
+!! packages/dental-ceph/src/dentalceph/__pycache__/
+!! packages/dental-ceph/src/dentalceph/geometry/__pycache__/
+[exit 0]
+
+$ git log --oneline --branches --not --remotes
+[exit 0]
+
+$ git rev-parse --short origin/main
+e9f2e43
+[exit 0]
+
+$ uv run --no-sync pre-commit install
+pre-commit installed at .git/hooks/pre-commit
+[exit 0]
+
+$ python3 -I skills/dental-os-handover/scripts/history_store.py <scratch>/check2/t/turns --chat 9c1349d1
+chat 9c1349d1-f23a-4c85-8eec-2edfd6450003: the chat has 76 turns (numbers from 0)
+written: 0; left as they were (already as long): 27; in <scratch>/check2/t/turns: 27 turns
+missing: [0, 1, 2, 4, 6, 7, 9, 10, 11, 12, 13, 14, 17, 18, 21, 22, 23, 25, 27, 29, 30, 32, 34, 35, 37, 39, 41, 42, 44, 46, 48, 49, 51, 53, 54, 56, 57, 59, 62, 63, 65, 67,
+[exit 0]
+
+$ python3 -I skills/dental-os-handover/scripts/tool_calls.py <scratch>/rescue/turns dump-agents <scratch>/check2/t/agent-prompts 2>/dev/null; ls <scratch>/check2/t/agent-prompts | wc -l
+turn   3 | general-purpose  | model -       |   4196 chars | Verify TMJ literature facts
+turn   3 | general-purpose  | model -       |   2271 chars | Verify dataset licences
+turn   5 | general-purpose  | model -       |   3414 chars | Independent compliance review of stage 0
+[exit 0]
+
+$ python3 -I skills/dental-os-handover/scripts/tool_calls.py <scratch>/rescue/turns dump-agents
+List what the tools were asked in the saved turns of a chat. Reads the store of history_store.py.
+
+Usage:
+[exit 2]
+
+$ git log --oneline a96e7d5..HEAD -- packages/dental-tmj-mri | wc -l; git diff --stat a96e7d5..HEAD -- packages/dental-tmj-mri | tail -n 1
+13
+ 120 files changed, 13910 insertions(+), 321 deletions(-)
+[exit 0]
+
+$ python3 skills/dental-os-tmj-mri/scripts/weak_catches.py | sed -n '3p'
+breaks: 611; caught first by a broad test: 8 (candidates: read what each protects); not caught - open: 1
+[exit 0]
+
+$ bash skills/dental-os-tmj-mri/scripts/state.sh | sed -n '2p;22,23p'
+branch        main   (the work is committed on main and pushed from it)
+newest ADR    0024-key-images-enhanced-mr.md
+assumptions   last number: 42
+[exit 0]

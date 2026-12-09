@@ -13,7 +13,10 @@ them. The texts are as they were found; only what the list below names was left 
 | `session-2026-12-09/inventory.uk.md` | What the development chat and its session held on 2026-12-09, whether it was already kept, and where it went (Ukrainian) | The rescue of that day | this file |
 | `session-2026-12-09/cache-files.sha256.txt` | Every file of the session's cache: sha256, size, path | the same | the inventory |
 | `session-2026-12-09/inputs-vs-attachments.txt` | The user's four attachments compared with their copies in `docs/inputs/`: identical | the same | `docs/inputs/` (the header of each copy calls it verbatim) |
-| `session-2026-12-09/skill-commands-run.txt` | Every command the skills of `skills/dental-os-*` name, run on 2026-12-09, with its exit code and the end of its output (the first `find` of the handover skill, which ended with 1 on unreadable folders, was replaced by the form after it) | the same | `skills/dental-os-tmj-mri/references/commands.md` |
+| `session-2026-12-09/skill-commands-run.txt` | Every command the skills of `skills/dental-os-*` name, run on 2026-12-09, with its exit code and the end of its output (the first `find` of the handover skill, which ended with 1 on unreadable folders, was replaced by the form after it). The scripts are those of that day; they were corrected on 2026-12-10 | the same | `skills/dental-os-tmj-mri/references/commands.md` |
+| `session-2026-12-09/skill-check-2026-12-10.md` | The skills read twice by an agent that had only their folders: what it found, what was changed, the commands run with the corrected scripts, what was not run | The end of the same rescue, 2026-12-10 | `docs/gates/audit-2026-11-18.md`, the last section |
+| `session-2026-12-09/skill-check-round-1.prompt.txt`, `skill-check-round-1.report.md`, `skill-check-round-2.prompt.txt`, `skill-check-round-2.report.md` | The prompt given to each of the two agents and the report it handed back, as the session's records held them | the same | `skill-check-2026-12-10.md` |
+| `session-2026-12-09/skill-commands-run-2026-12-10.txt` | The light commands of the corrected skills with their exit codes | the same | `skill-check-2026-12-10.md` |
 | `session-2026-12-09/patch-archive-vs-main.txt` | The last patch archive compared with the commits on `main` | the same | `docs/gates/audit-2026-11-18.md`, step 1 |
 
 ## What is not here, and why

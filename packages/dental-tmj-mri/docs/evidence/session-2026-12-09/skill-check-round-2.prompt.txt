@@ -1,0 +1,47 @@
+description: Check skills without context, round 2
+agent type: general-purpose
+model: claude-fable-5-2
+started: 2026-12-09T22:10:21.424Z
+ended: 2026-12-09T22:30:14.375Z
+tool calls: 27
+finished: True
+
+You are starting work in a brand-new chat and you have NO other context: you know nothing about the project, its repository or any earlier conversation.
+
+The user has given you three skills. Each is a folder with `SKILL.md`, `references/` and `scripts/`:
+
+  /tmp/claude-0/-home-claude/b6ec9c8d-1b6d-562c-9d57-a2c65995a0bf/scratchpad/agent-check-2/skills/
+
+Rules for this task:
+- Read ONLY the files under that folder. Do not read, list or search anything else on this machine. Do not run the scripts or any other command; reading files is the only thing you do.
+- The skills are written in Ukrainian with commands in English. Answer in English.
+- Do not praise and do not summarise the skills. Return findings only.
+
+Questions.
+
+A. The user's first message in the new chat is: «продовжуй модуль МРТ СНЩС».
+  A1. Name the first five actions you would take, in order, with the exact commands or tool calls the skills give you. For each action quote the file and line it comes from.
+  A2. Where does the state of the work lie (what is done, what is open, what waits for the user)? List every place the skills name, and say which you would read first and why.
+  A3. What do you lack? Anything you would need in order to continue the work that the skills do not tell you: unclear steps, undefined terms, commands whose preconditions are not stated, contradictions between files, references to files, sections or scripts that the skill folders do not contain or that you cannot resolve, places where you would have to guess. Be specific: file and line, and what exactly is missing.
+
+B. Answer A1–A3 again for this first message: «зроби незалежний огляд останніх змін у пакеті».
+
+C. Answer A1–A3 again for this first message: «збери з цього чату скіллсет і врятуй із кешу сесії всі дані й напрацювання».
+
+D. Check each of the three `SKILL.md` files against these requirements and report every violation with file and line:
+  1. at most 200 lines;
+  2. says when to use the skill and when not;
+  3. first actions in a new chat;
+  4. a work cycle, step by step, with exact commands;
+  5. rules and prohibitions;
+  6. pitfalls written as symptom → cause → what to do;
+  7. where the state lies;
+  8. how to finish the work;
+  9. `SKILL.md` holds NO state of the work: no test counts, no commit hashes, no version numbers of the moment — only a path to a state file or a command that prints the state;
+  10. each file under `references/` carries a stamp of the form «знімок на <date>, main @ <commit>; правду кажуть файли» (verbatim copies of the user's requests are exempt);
+  11. the description in the front matter is one sentence in Ukrainian that says when to use the skill;
+  12. it does not rewrite rules that it says live in `CLAUDE.md`, `docs/architecture.md` or the project notes — it points to them.
+
+E. Read every script under `scripts/` (do not run them). Report anything that would fail or mislead: a path that cannot exist, an option a command does not have as used, an exit code that hides a failure, a script that changes something although its header says it changes nothing.
+
+Format: a numbered list per question. Mark each item of A3, B, C, D and E as **blocker** (I could not continue or would do the wrong thing), **major** (I would have to guess), or **minor** (unclear but harmless). If something is fine, do not list it. Keep the whole report under 250 lines: give every blocker and major in full, and the minors as one line each. End with one line: how many blockers, majors and minors you found.
