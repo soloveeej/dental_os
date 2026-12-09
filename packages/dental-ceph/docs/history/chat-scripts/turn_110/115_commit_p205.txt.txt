@@ -1,0 +1,24 @@
+ceph: audit P2-05 - a point outside the image refused, different points at one spot warned about
+
+Audit 17.11, P2-05: the input did not check that a point lies on the image - the
+audit's point (-500; 99999) on a 1886 x 1950 image was taken (lip to the E-line
+-7.46 mm, status ok) - and two different points with equal coordinates (A = B) were
+taken silently.
+
+- measure.validate_input: a landmark (px, or a contour of pair_px) outside the frame
+  [0, width] x [0, height] pixels -> InputError naming every such point with its
+  coordinates and what to do in the annotator; measure and sensitivity --landmarks
+  exit with code 2, no output (refusal, as for a file without the profile side,
+  decision RL-3).
+- measure_case: different landmarks with exactly the same coordinates -> flag
+  landmarks_same_position:<A>,<B>[,...] (config order, one flag per spot) and a
+  message; a warning only - the measures are what the points give (two points can
+  coincide on the image too, e.g. incisal edges in an edge-to-edge bite).
+- cli sensitivity --landmarks: validate_input first (the same checks as measure).
+Version 0.11.0.dev19.
+
+Tests: uv run pytest packages/dental-ceph - 904 passed (2 new test_p2_05_*);
+uv run pytest tests - 46 passed; scripts/guard_private_files.py - exit 0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

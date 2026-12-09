@@ -1,0 +1,35 @@
+import json, sys, math
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph import ear_rods as ER
+from dentalceph.validation import ear_rod_marks
+
+cfg = load_config()
+rng0 = np.random.default_rng(11)
+off = float(sys.argv[1])
+rng_d = cfg.geometry["projection"]["source_to_midsagittal_mm"]["unknown_range"]
+zr, zc, ss, zcen = [], [], [], []
+for i in range(6000):
+    rng = np.random.default_rng(rng0.integers(1 << 62))
+    g = rng.uniform(0.6, 1, 2)
+    d = rng.uniform(*rng_d)
+    doc = {"image": {"width_px": 2000, "height_px": 2000, "profile": "right"}}
+    c = np.zeros(2)
+    t = ear_rod_marks(doc, rng, c, g, d, origin=(-100.0, 100.0), spacing_mm=(0.1, 0.1), offset_sd_mm=off)
+    er = ER.analyse(doc, cfg)
+    if er["central_ray_axes"] != ["similarity", "similarity"]:
+        continue
+    for k in (0, 1):
+        zr.append((er["rho"][k] - t["rho"][k]) / er["rho_sd"][k])
+        ss.append(er["rho_sd"][k] / (er["rho"][k] - 1))
+        cv = np.asarray(er["central_ray_cov_px"])
+        zc.append((er["central_ray_px"][k] - t["center_px"][k]) / math.sqrt(cv[k, k]))
+    # centres of the marks vs truth
+    for m in er["marks"]:
+        pass
+zr, zc, ss = map(np.asarray, (zr, zc, ss))
+print("n axes", len(zr), "rho |z|<1.96:", np.mean(np.abs(zr) < 1.96).round(3), "rho z mean", zr.mean().round(3), "sd", zr.std().round(3))
+print("c |z|<1.96:", np.mean(np.abs(zc) < 1.96).round(3), "c z mean", zc.mean().round(3), "sd", zc.std().round(3))
+for lo, hi in ((0, 0.15), (0.15, 0.25), (0.25, 0.34)):
+    m = (ss >= lo) & (ss < hi)
+    print(f"s in [{lo},{hi}): n={m.sum()} c cov {np.mean(np.abs(zc[m]) < 1.96):.3f} rho cov {np.mean(np.abs(zr[m]) < 1.96):.3f}")

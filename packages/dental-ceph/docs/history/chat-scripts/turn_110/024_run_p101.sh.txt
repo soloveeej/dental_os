@@ -1,0 +1,12 @@
+#!/bin/bash
+cd /home/claude/dental_os/packages/dental-ceph
+uv run dentalceph single-contour-check --n 1000 --json $S/scc_uniform.json > $S/scc_uniform.md 2> $S/scc_uniform.err &
+uv run dentalceph single-contour-check --n 1000 --asym-model sanders --json $S/scc_sanders.json > $S/scc_sanders.md 2> $S/scc_sanders.err &
+wait
+echo "checks done \$(date +%T)"
+cd /home/claude/dental_os
+( time uv run pytest packages/dental-ceph -p no:cacheprovider -o addopts="" -q ) > $S/full_p101.txt 2>&1
+echo "full done \$(date +%T)"
+uv run pytest tests -p no:cacheprovider -o addopts="" -q > $S/root_p101.txt 2>&1
+uv run python scripts/guard_private_files.py > $S/guard_p101.txt 2>&1; echo "guard exit \$?" >> $S/guard_p101.txt
+echo "all done \$(date +%T)"

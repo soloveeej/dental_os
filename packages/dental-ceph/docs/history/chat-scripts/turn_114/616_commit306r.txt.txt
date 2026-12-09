@@ -1,0 +1,10 @@
+root: guard and .gitignore block ceph_unzip/ (ceph audit 17.11 P3-06)
+
+dental-ceph now unpacks a zip case into ceph_unzip/ next to ids.csv while it reads the originals (they carry the
+patients' data: DICOM headers, and whatever else a clinic's zip holds, a PDF report say). Like ceph_pending/, the
+folder is never to enter git: scripts/guard_private_files.py blocks anything inside it (BLOCKED_DIRS) and
+.gitignore lists it. tests/test_guard_private_files.py: a DICOM and a PDF inside ceph_unzip/ are refused.
+Guard tests: 23 passed; repository tests: 68 passed; the guard on the tree: code 0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

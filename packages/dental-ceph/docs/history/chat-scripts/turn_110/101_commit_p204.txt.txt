@@ -1,0 +1,32 @@
+ceph: audit P2-04 - every unconfirmed number of the configs listed, a test for verify comments without an entry
+
+Audit 17.11, P2-04: the unconfirmed sections (the assumptions block of the output) were
+incomplete: ear_rods.rho_min_sigma and projection.g.device_determined_max_width said
+verify only in a comment, and 18 numbers of the audit's section 8 that live in these
+configs acted with no mark at all. Values unchanged - only the marks.
+
+- geometry.yaml 1.13: verify entries for pixel_spacing_to_imager_ratio,
+  u1_length_check.expected_mm, hp_from_sn_deg,
+  projection.source_to_midsagittal_mm.unknown_range and .deterministic,
+  projection.g.device_determined_max_width, central_ray.offset_mm and .sigma_mm,
+  ear_rods.rho_min_sigma, half_width_prior_mm.Go/.Ar/.Co/.U6/.canine,
+  pair_midpoint_tolerance_mm; the comment on the device g conflict rule names the
+  assumption the code writes (device_g_prior.conflict_rule).
+- uncertainty.yaml 1.5: aspect_ratio_unknown_range, rough_scale_for_intervals.u1_rel_sd,
+  .sn_rel_sd, .sn_reference.adult, .sn_reference.child.
+- measure: each is listed in the output only when it took part (doubling computed
+  with an unknown D / the ray from Po / the SN-7 horizontal; h from the table; the
+  sizes of two ear-rod marks compared; pairs with trusted mm; the scale checked
+  against the band; the rough scale used; the unknown pixel aspect in the
+  Monte-Carlo); device_determined_max_width never (device-g only).
+- tests: a comment of geometry.yaml or uncertainty.yaml saying verify or
+  confirm_by_clinician without an entry fails (shown on an example and on the real
+  config without an entry); the pinned assumptions of test_review_findings now
+  include the section-8 numbers that take part.
+Version 0.11.0.dev18.
+
+Tests: uv run pytest packages/dental-ceph - __N__ passed (3 new test_p2_04_*);
+uv run pytest tests - 46 passed; scripts/guard_private_files.py - exit 0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

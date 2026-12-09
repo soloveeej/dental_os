@@ -1,0 +1,58 @@
+"""claude/ceph-analysis.md: the 06.11 version (step 2) → stage 2 step 3 (device profiles, the device prior of g, Л5)
+and its review.  Every replacement must match exactly once.  Fill-ins: state3/fill.json."""
+import json
+
+F = "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/state3"
+t = open(f"{F}/current.md", encoding="utf-8").read()
+V = json.load(open(f"{F}/fill.json", encoding="utf-8"))
+
+
+def rep(old, new):
+    global t
+    n = t.count(old)
+    assert n == 1, (n, old[:90])
+    t = t.replace(old, new)
+
+
+rep("# Аналіз бокової ТРГ: рішення та стан (06.11.2026)", "# Аналіз бокової ТРГ: рішення та стан (08.11.2026)")
+rep("«Р. Етап 2» — питання етапу 2 (Р2 і Р3 вирішено 06.11; план етапу 2 — `docs/stage2.md` пакета).",
+    "«Р. Етап 2» — питання етапу 2 (Р2 і Р3 вирішено 06.11; Р10–Р11 — з кроку 3; план етапу 2 — `docs/stage2.md` "
+    "пакета).")
+i = t.index("- Наступний — крок 3 етапу 2:")
+j = t.index("\n", i)
+t = t[:i] + V["state_step3"] + "\n" + V["next"] + t[j:]
+rep("## Що є в коді (етап 1 — 0.10.1; етап 2, кроки 1–2 — 0.11.0.dev5)\n",
+    f"## Що є в коді (етап 1 — 0.10.1; етап 2, кроки 1–3 — {V['version']})\n" + V["code_step3"] + "\n")
+rep("`dicom_sid_sod` і знімок пацієнта `study` (`ceph`, `ceph2` …), файл 1.0 з ними невалідний;",
+    "`dicom_sid_sod`, знімок пацієнта `study` (`ceph`, `ceph2` …), а з кроку 3 — ключ апарата `image.device_key` і "
+    "профіль апарата `scale.device_profile` / `device_profile_sha256`, файл 1.0 з ними невалідний;")
+rep("`schema_version` 1.11 — з полем `study`,", "`schema_version` 1.12 — з полем `study`, ключем апарата й `rotation.g_prior`,")
+rep("- Команди: `import` і `redact` (етап 2, крок 2),", "- Команди: `import` (з кроку 3 — профілі апаратів, `--device`) і `redact` (етап 2, крок 2),")
+rep("`device-g` (g апарата — добуток правдоподібностей його знімків; `--source-distance-mm` — D з профілю апарата),",
+    "`device-g` (g апарата — добуток правдоподібностей його знімків; `--source-distance-mm` — D з профілю апарата; "
+    "`--write` — файл апарата, з яким `measure --device-g` бере апріорне g, Л5), `device-prior-check` (Л5 на "
+    "фантомах),")
+rep("крок 2 і його огляд — `tests/test_deid.py`.",
+    "крок 2 і його огляд — `tests/test_deid.py`, крок 3 і його огляд — `tests/test_devices.py`, "
+    "`tests/test_device_prior.py`.")
+rep("- Етап 2 (план, розділ «Р»; `docs/stage2.md`; поки немає відповіді, діє вказане в дужках; Р2 і Р3 вирішено 06.11; "
+    "Р7–Р9 — з огляду кроку 2):",
+    "- Етап 2 (план, розділ «Р»; `docs/stage2.md`; поки немає відповіді, діє вказане в дужках; Р2 і Р3 вирішено 06.11; "
+    "Р7–Р9 — з огляду кроку 2; Р10–Р11 — з кроку 3):")
+i = t.index("  - Р9: стать і вік у заготовці файлу точок")
+j = t.index("\n", i)
+t = t[:j + 1] + V["questions"] + "\n" + t[j + 1:]
+rep("(755 тестів: 644 етапу 1 і 111 етапу 2, ≈ 5–7 хв на 2 ядрах; перевірено 06.11)", V["tests_line"])
+rep("- Етап 2: кроки 1–2 зроблено (0.11.0.dev5); наступний — крок 3, профілі апаратів (`docs/stage2.md`).", V["continue"])
+rep("У Р1, Р4–Р9 поки діє вказане в дужках", "У Р1, Р4–Р11 поки діє вказане в дужках")
+rep("- Етап 2 (кроки 1–2 — читання DICOM / TIFF / PNG / JPEG / BMP і блоки масштабу за А1, И5 і І1, знеособлення й ID "
+    "(`import`, `redact`) — зроблено, 0.11.0.dev5; решта — `docs/stage2.md`): `configs/devices/` (D, g, профілі), "
+    "мітки вушних олив",
+    f"- Етап 2 (кроки 1–3 — читання DICOM / TIFF / PNG / JPEG / BMP і блоки масштабу за А1, И5 і І1, знеособлення й ID "
+    f"(`import`, `redact`), профілі апаратів і апріорне g апарата (Л5) — зроблено, {V['version']}; решта — "
+    f"`docs/stage2.md`): профіль апарата клініки (дані — Р10), мітки вушних олив")
+rep("; Л5 — апостеріорна сітка g апарата як апріорне для його нових знімків (g з сітки в кожній вибірці, без самого "
+    "знімка, перевірка конфлікту → позначка й U(0, 1), ключ апарата Manufacturer + ManufacturerModelName + "
+    "DeviceSerialNumber + розмір кадру)", "")
+open(f"{F}/ceph-analysis.md", "w", encoding="utf-8").write(t)
+print("ok", len(t))

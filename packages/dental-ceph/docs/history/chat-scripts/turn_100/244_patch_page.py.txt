@@ -1,0 +1,393 @@
+from pathlib import Path
+p = Path('src/dentalceph/templates/annotator.html')
+s = p.read_text()
+def rep(old, new, n=1):
+    global s
+    c = s.count(old)
+    assert c == n, (old[:90], c)
+    s = s.replace(old, new)
+
+# ---- CSP: only the page's own script runs (its hash is put in by build_html)
+rep("script-src 'unsafe-inline';", "script-src __SCRIPT_HASH__;")
+
+# ---- texts
+rep("""<p class="def">Клацайте по поділках лінійки — щонайменше дві, краще п'ять і більше вздовж усієї видимої частини; значення поділки (мм, як написано на лінійці) — у таблиці. Крок і його похибку рахує модуль (клас A, З6); крок з тегів знімка, що розходиться з лінійкою понад 2 %, ховає мм (А1).</p>""",
+    """<p class="def">Клацайте по поділках лінійки — щонайменше дві; що більше поділок уздовж видимої частини, то точніше (з двох похибку кроку не оцінити). Значення поділки (мм, як написано на лінійці) — у таблиці. Крок і його похибку рахує модуль (клас A, З6); лінійка міряє крок уздовж себе, поперек — з відношення кроків пікселя; крок з тегів знімка, що розходиться з лінійкою понад 2 %, ховає мм (А1).</p>""")
+rep("""      <p class="def">Виберіть точку в списку ліворуч і клацніть на знімку. Двобічні точки (Or, Po, Go, Ar, Co, U6, L6, UPM, LPM, RP, MT): «Два контури» — клацніть контур 1, потім контур 2 (робоча точка — середина); «Контури збігаються» — обидва видно, і вони одне на одному; «Один контур» — другого не видно (И4).</p>""",
+    """      <p class="def">Виберіть точку в списку ліворуч і клацніть на знімку: клац ставить вибрану точку, поки її не поставлено (навіть біля іншої точки). Поставлену точку посуньте, перетягнувши її, чи поставте наново Shift + клацом; клац по іншій точці тоді її вибирає. Двобічні точки (Or, Po, Go, Ar, Co, U6, L6, UPM, LPM, RP, MT): «Два контури» — клацніть контур 1, потім контур 2 (робоча точка — середина); «Контури збігаються» — обидва видно, і вони одне на одному; «Один контур» — другого не видно (И4).</p>""")
+rep("""        <tr><td><kbd>Delete</kbd></td><td>видалити точку</td></tr>""",
+    """        <tr><td><kbd>Delete</kbd>, <kbd>Backspace</kbd></td><td>видалити точку</td></tr>
+        <tr><td><kbd>Shift</kbd> + клац</td><td>поставити вибрану точку тут (і поставлену)</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>скасувати перетягування</td></tr>""")
+
+# ---- state
+rep("""  ruler: [], regions: [], result: null, showResult: true,""",
+    """  ruler: [], regions: [], result: null, showResult: true, resultBase: null, resultMoved: [],""")
+
+# ---- buildDoc: the schema's limit of ticks
+rep("""  if (S.ruler.length === 1) errors.push('Лінійка: одна поділка — поставте ще хоч одну або приберіть лінійку');""",
+    """  if (S.ruler.length === 1) errors.push('Лінійка: одна поділка — поставте ще хоч одну або приберіть лінійку');
+  if (S.ruler.length > 64) errors.push(`Лінійка: ${S.ruler.length} поділок — щонайбільше 64`);""")
+
+# ---- undo keeps the selection with the document
+rep("""function snapshot() {
+  return JSON.stringify({lm: S.doc.landmarks, partial: S.partial, ear: S.ear.marks, ruler: S.ruler, regions: S.regions,
+    log: S.log, image: S.doc.image, patient: S.doc.patient, fop: S.doc.fop_variant, fopt: S.doc.fop_teeth});
+}
+function restore(js) {
+  const o = JSON.parse(js);
+  S.doc.landmarks = o.lm; S.partial = o.partial; S.ear.marks = o.ear; S.ruler = o.ruler; S.regions = o.regions;
+  S.log = o.log; S.doc.image = o.image;""",
+    """// the document and what is selected in it (undo puts back both: the next click goes where it went before)
+function snapshot() {
+  return JSON.stringify({lm: S.doc.landmarks, partial: S.partial, ear: S.ear.marks, ruler: S.ruler, regions: S.regions,
+    log: S.log, image: S.doc.image, patient: S.doc.patient, fop: S.doc.fop_variant, fopt: S.doc.fop_teeth,
+    ui: {sel: S.sel, contour: S.contour, ear: S.ear.active}});
+}
+function restore(js) {
+  const o = JSON.parse(js);
+  S.doc.landmarks = o.lm; S.partial = o.partial; S.ear.marks = o.ear; S.ruler = o.ruler; S.regions = o.regions;
+  S.log = o.log; S.doc.image = o.image;
+  if (o.ui) { S.sel = o.ui.sel; S.contour = o.ui.contour; S.ear.active = o.ui.ear; }""")
+
+# ---- К4 / Л6 stay; applicability shown
+rep("""function cleanupDeps() {
+  // К4 and Л6 only make sense in their situation: remove what no longer applies
+  const ar = entry('Ar'), rp = entry('RP');
+  const arSingle = ar && ar.px && !ar.pair_px && ar.contours !== 'coincident';
+  if (rp && rp.same_contour_as_ar !== undefined && !(arSingle && rp.px && !rp.pair_px && rp.contours !== 'coincident')) delete rp.same_contour_as_ar;
+  if (ar && ar.contour_continues_into) {
+    const t = entry(ar.contour_continues_into.point);
+    if (!arSingle || !t || !t.pair_px) delete ar.contour_continues_into;
+  }
+}
+""", """// К4 and Л6 are the doctor's statements: they stay in the file when the contours change so that they no longer apply
+// (measure then says so and leaves them out, and they apply again when the contours come back); the page shows why
+const oneContour = e => !!(e && e.px && !e.pair_px && e.contours !== 'coincident' && e.status !== 'uncertain');
+function k4Why() {
+  if (!oneContour(entry('Ar'))) return 'Ar зараз не з одним контуром (чи невпевнена)';
+  if (!oneContour(entry('RP'))) return 'RP зараз не з одним контуром (чи невпевнена)';
+  return null;
+}
+function l6Why(mark) {
+  if (!oneContour(entry('Ar'))) return 'Ar зараз не з одним контуром (чи невпевнена)';
+  const t = mark && entry(mark.point);
+  if (mark && !(t && t.pair_px && t.status !== 'uncertain')) return `у ${mark.point} зараз немає двох контурів (чи точка невпевнена)`;
+  return null;
+}
+
+// a point the doctor places where there was none: the doctor's, nothing of what a model said of it stays (position,
+// uncertainty, confidence, status) — only the doctor's own К4 / Л6 marks
+function freshEntry(e) {
+  const n = {source: 'manual'};
+  if (e && e.same_contour_as_ar !== undefined) n.same_contour_as_ar = e.same_contour_as_ar;
+  if (e && e.contour_continues_into) n.contour_continues_into = e.contour_continues_into;
+  return n;
+}
+
+// the selected point is still to be placed (or the other contour of its pair): a click puts it where clicked
+function awaitingPlacement(code) { const e = entry(code); return !(e && e.px) || !!S.partial[code]; }
+""")
+rep("""        const oldPx = e && e.px ? e.px.slice() : null;
+        const ne = Object.assign(e || {}, {px: mid(pair[0], pair[1]), pair_px: pair});
+        delete ne.contours;
+        if (!ne.source) ne.source = 'manual';""",
+    """        const oldPx = e && e.px ? e.px.slice() : null;
+        const ne = Object.assign(oldPx ? e : freshEntry(e), {px: mid(pair[0], pair[1]), pair_px: pair});
+        delete ne.contours;
+        if (!ne.source) ne.source = 'manual';""")
+rep("""      const old = e && e.px;
+      const ne = e || {};
+      ne.px = p;""",
+    """      const old = e && e.px;
+      const ne = old ? e : freshEntry(e);
+      ne.px = p;""")
+rep("""      if (!old) advance(code);
+    }
+    cleanupDeps();
+  });
+}""", """      if (!old) advance(code);
+    }
+  });
+}""")
+rep("""      if (was !== mode) { unconfirm(e); logAct(mode === 'coincident' ? 'mark_coincident' : 'mark_single', code, was === 'pair' ? oldPx : null, e.px); }
+    }
+    cleanupDeps();
+  });""", """      if (was !== mode) { unconfirm(e); logAct(mode === 'coincident' ? 'mark_coincident' : 'mark_single', code, was === 'pair' ? oldPx : null, e.px); }
+    }
+  });""")
+rep("""    delete S.doc.landmarks[code];
+    delete S.partial[code];
+    cleanupDeps();
+  });""", """    delete S.doc.landmarks[code];
+    delete S.partial[code];
+  });""")
+
+# ---- confirm all: which points, one entry each
+rep("""  change(() => { for (const c of todo) entry(c).confirmed = true; logAct('confirm_all', null); });""",
+    """  change(() => { for (const c of todo) { entry(c).confirmed = true; logAct('confirm_all', c); } });""")
+
+# ---- certain again: in the journal, and a confirmation given while it was uncertain no longer stands
+rep("""    } else {
+      delete e.status;
+      if (e.reason !== 'moved_by_clinician') delete e.reason;
+    }
+  });
+}""", """    } else if (e.status === 'uncertain') {
+      delete e.status;
+      if (e.reason !== 'moved_by_clinician') delete e.reason;
+      unconfirm(e);
+      logAct('mark_certain', code);
+    }
+  });
+}""")
+
+# ---- staleness of the calculation
+rep("""function resultStale() {
+  if (!S.result || !S.doc) return null;
+  const changed = [];
+  for (const c of Object.keys(S.result.landmarks || {})) {
+    const r = S.result.landmarks[c], e = entry(c);
+    if (!e || !e.px || !r || !r.px || dist(e.px, r.px) > 0.01) changed.push(c);
+  }
+  for (const c of placedCodes()) if (!(S.result.landmarks || {})[c] && !changed.includes(c)) changed.push(c);
+  return changed;
+}""", """// what the module's calculation depends on: the document as it would be saved, without the review (the journal and
+// the confirmations change no marker)
+function calcState() {
+  const {doc} = buildDoc();
+  delete doc.review;
+  for (const e of Object.values(doc.landmarks || {})) delete e.confirmed;
+  return JSON.stringify(doc);
+}
+
+// a result opened with points elsewhere than in the open file is of another state of the file
+function pxMismatch(R) {
+  const changed = [];
+  for (const c of Object.keys(R.landmarks || {})) {
+    const r = R.landmarks[c], e = entry(c);
+    if (!e || !isPt(e.px) || !r || !isPt(r.px) || dist(e.px, r.px) > 0.01) changed.push(c);
+  }
+  for (const c of placedCodes()) if (!(R.landmarks || {})[c] && !changed.includes(c)) changed.push(c);
+  return changed;
+}
+
+// after it is opened, any change that reaches the calculation (points, contours, К4, Л6, ear-rod marks, the ruler,
+// the image and patient fields) makes its markers stale; undoing back to that state makes them current again
+function resultStale() {
+  if (!S.result || !S.doc) return null;
+  if (S.resultBase === null) return S.resultMoved;
+  const now = calcState();
+  if (now === S.resultBase) return [];
+  const a = JSON.parse(S.resultBase).landmarks || {}, b = JSON.parse(now).landmarks || {};
+  const ch = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(c => JSON.stringify(a[c]) !== JSON.stringify(b[c]));
+  return ch.length ? ch : ['мітки олив, лінійка чи дані знімка'];
+}""")
+rep("""    for (const [nm, s] of Object.entries(ent.sides)) {
+      if (!s.midpoint_px) continue;""", """    for (const [nm, s] of Object.entries(ent.sides)) {
+      if (!s || !isPt(s.midpoint_px)) continue;""")
+rep("""    if (ent.midpoint_estimate && ent.midpoint_estimate.px) drawDiamond(ent.midpoint_estimate.px, 4, '#ffffff', '#ffffff');""",
+    """    if (ent.midpoint_estimate && isPt(ent.midpoint_estimate.px)) drawDiamond(ent.midpoint_estimate.px, 4, '#ffffff', '#ffffff');""")
+rep("""  if (er && er.central_ray_px && er.central_ray_used) {""", """  if (er && isPt(er.central_ray_px) && er.central_ray_used) {""")
+
+# ---- the mouse: a click places the point still to be placed; a press on another point selects it (on release) or
+# drags it (from 3 screen pixels)
+rep("""  if (h) {
+    if (h.code) select(h.code, h.kind === 'pair' ? h.i : undefined);
+    // a drag keeps the offset between the cursor and the point, and starts only after 3 screen pixels: a click that
+    // selects a point must not move (and unconfirm) it
+    S.drag = {h, start: p, orig: hitPos(h), sx, sy, before: snapshot(), moved: false,
+      noStaff: (h.kind === 'lm' || h.kind === 'pair') && !STAFF_RE.test(S.by)};
+    return;
+  }""", """  if (h) {
+    // a press on a point: a drag (from 3 screen pixels, keeping the offset to the cursor) moves it; a click — on
+    // release: puts the selected point here while it is still to be placed (a point close by must not take that click,
+    // nor be moved by the next), else selects the point clicked
+    S.drag = {h, start: p, orig: hitPos(h), sx, sy, before: snapshot(), moved: false, shift: ev.shiftKey,
+      noStaff: (h.kind === 'lm' || h.kind === 'pair') && !STAFF_RE.test(S.by)};
+    return;
+  }""")
+rep("""  } else if (S.tab === 'point' && S.sel) {
+    placeAt(S.sel, p);
+    if (S.pendingSel) { select(S.pendingSel); S.pendingSel = null; }
+  } else if (S.sel) {""", """  } else if (S.tab === 'point' && S.sel) {
+    if (awaitingPlacement(S.sel) || ev.shiftKey) placeHere(S.sel, p);
+    else say(`${S.sel} уже поставлено: щоб посунути — перетягніть точку, щоб поставити наново тут — Shift + клац`, 'info');
+  } else if (S.sel) {""")
+rep("""function hitPos(h) {""", """function placeHere(code, p) {
+  placeAt(code, p);
+  if (S.pendingSel) { select(S.pendingSel); S.pendingSel = null; }
+}
+
+function hitPos(h) {""")
+rep("""  if (S.drag.noStaff) { S.drag = null; needStaff(); return; }
+  const o = S.drag.orig, st = S.drag.start;""", """  if (S.drag.noStaff) { S.drag = null; needStaff(); return; }
+  if (!S.drag.moved && S.drag.h.code && S.drag.h.code !== S.sel) select(S.drag.h.code, S.drag.h.kind === 'pair' ? S.drag.h.i : undefined);
+  const o = S.drag.orig, st = S.drag.start;""")
+rep("""  if (!S.drag) return;
+  const d = S.drag; S.drag = null;
+  if (!d.moved) return;
+  const after = snapshot();""", """  if (!S.drag) return;
+  const d = S.drag; S.drag = null;
+  if (!d.moved) {
+    const h = d.h, sel = S.sel;
+    if (!h.code) return;                                 // a click on a mark, a tick or a corner: nothing
+    if (S.tab === 'point' && sel && h.code !== sel && (d.shift || awaitingPlacement(sel))) placeHere(sel, d.start);
+    else select(h.code, h.kind === 'pair' ? h.i : undefined);
+    return;
+  }
+  const after = snapshot();""")
+rep("""  change(() => {
+    S.doc.landmarks = now.lm; S.partial = now.partial; S.ear.marks = now.ear; S.ruler = now.ruler;""",
+    """  change(() => {
+    S.doc.landmarks = now.lm; S.partial = now.partial; S.ear.marks = now.ear; S.ruler = now.ruler;
+    S.sel = now.ui.sel; S.contour = now.ui.contour;""")
+
+# ---- keys: nothing but Esc while something is being dragged
+rep("""window.addEventListener('keydown', ev => {
+  const tag = (ev.target && ev.target.tagName) || '';""", """window.addEventListener('keydown', ev => {
+  if (S.drag || S.rect || S.pan) {                       // a drag in progress: Esc cancels it, every other key waits
+    if (ev.key === 'Escape') cancelPointer();
+    ev.preventDefault();
+    return;
+  }
+  const tag = (ev.target && ev.target.tagName) || '';""")
+
+# ---- renderPoint: hint of the contour buttons; К4 and Л6 shown with whether they apply
+rep("""      h += `<div class="row"><span class="seg">${[0, 1].map(i => `<button data-contour="${i}" class="${S.contour === i ? 'act' : ''}">Контур ${i + 1}${(e && e.pair_px) || (part && part.i === i) ? ' ✓' : ''}</button>`).join('')}</span><span class="note">клац ставить контур ${S.contour + 1}</span></div>`;""",
+    """      h += `<div class="row"><span class="seg">${[0, 1].map(i => `<button data-contour="${i}" class="${S.contour === i ? 'act' : ''}">Контур ${i + 1}${(e && e.pair_px) || (part && part.i === i) ? ' ✓' : ''}</button>`).join('')}</span><span class="note">${awaitingPlacement(code) ? `клац ставить контур ${S.contour + 1}` : `Shift + клац ставить контур ${S.contour + 1} наново`}</span></div>`;""")
+rep("""  // К4
+  const ar = entry('Ar');
+  const arSingle = ar && ar.px && !ar.pair_px && ar.contours !== 'coincident';
+  if (code === 'RP' && e && e.px && !e.pair_px && e.contours !== 'coincident' && arSingle) {
+    const v = e.same_contour_as_ar === undefined ? '' : String(e.same_contour_as_ar);
+    h += `<h4>Ar і RP (К4)</h4><div class="row"><select id="k4"><option value="" ${v === '' ? 'selected' : ''}>— не вказано (вважається той самий) —</option><option value="true" ${v === 'true' ? 'selected' : ''}>той самий контур (суцільна лінія від виростка до кута)</option><option value="false" ${v === 'false' ? 'selected' : ''}>різні контури (RP — іншого боку, ніж Ar)</option></select></div>`;
+  }
+  // Л6
+  if (code === 'Ar' && e && arSingle) {
+    const opts = (CFG.continuation_points || []).filter(c => entry(c) && entry(c).pair_px);
+    const cur = e.contour_continues_into ? `${e.contour_continues_into.point}:${e.contour_continues_into.contour}` : '';
+    h += `<h4>Контур Ar переходить у (Л6)</h4>`;
+    if (!opts.length) h += `<p class="note">Поставте ${esc((CFG.continuation_points || []).join(' чи '))} двома контурами — тоді можна вказати, у котрий з них переходить контур Ar (це визначає бік Ar).</p>`;
+    else {
+      h += `<div class="row"><select id="l6"><option value="">— не вказано —</option>`;
+      for (const c of opts) for (const [k, t] of [['posterior', 'задній'], ['anterior', 'передній']]) {
+        const v = `${c}:${k}`;
+        h += `<option value="${v}" ${cur === v ? 'selected' : ''}>${t} контур ${esc(c)}</option>`;
+      }
+      h += `</select></div><p class="note">Задній — далі назад уздовж FH. Позначка визначає бік Ar прямо, а не лише ймовірностями (модуль перевіряє, чи вона можлива).</p>`;
+    }
+  }""", """  // К4 — shown where it applies, and wherever it was given (then with why it does not apply now)
+  if (code === 'RP' && e && e.px) {
+    const why = k4Why(), v = e.same_contour_as_ar === undefined ? '' : String(e.same_contour_as_ar);
+    if (!why || v !== '') {
+      h += `<h4>Ar і RP (К4)</h4><div class="row"><select id="k4"><option value="" ${v === '' ? 'selected' : ''}>— не вказано (вважається той самий) —</option><option value="true" ${v === 'true' ? 'selected' : ''}>той самий контур (суцільна лінія від виростка до кута)</option><option value="false" ${v === 'false' ? 'selected' : ''}>різні контури (RP — іншого боку, ніж Ar)</option></select></div>`;
+      if (why) h += `<p class="warn">Позначка зараз не діє: ${esc(why)} — measure її не врахує (у файлі вона лишається; щоб прибрати — «не вказано»).</p>`;
+    }
+  }
+  // Л6 — the same
+  if (code === 'Ar' && e && e.px) {
+    const mark = e.contour_continues_into, why = l6Why(mark);
+    if (!why || mark) {
+      const cur = mark ? `${mark.point}:${mark.contour}` : '';
+      const opts = (CFG.continuation_points || []).filter(c => (entry(c) && entry(c).pair_px) || (mark && mark.point === c));
+      h += `<h4>Контур Ar переходить у (Л6)</h4>`;
+      if (!opts.length) h += `<p class="note">Поставте ${esc((CFG.continuation_points || []).join(' чи '))} двома контурами — тоді можна вказати, у котрий з них переходить контур Ar (це визначає бік Ar).</p>`;
+      else {
+        h += `<div class="row"><select id="l6"><option value="">— не вказано —</option>`;
+        for (const c of opts) for (const [k, t] of [['posterior', 'задній'], ['anterior', 'передній']]) {
+          const v = `${c}:${k}`;
+          h += `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${t} контур ${esc(c)}</option>`;
+        }
+        h += `</select></div><p class="note">Задній — далі назад уздовж FH. Позначка визначає бік Ar прямо, а не лише ймовірностями (модуль перевіряє, чи вона можлива).</p>`;
+        if (why) h += `<p class="warn">Позначка зараз не діє: ${esc(why)} — measure її не врахує (у файлі вона лишається; щоб прибрати — «не вказано»).</p>`;
+      }
+    }
+  }""")
+
+# ---- regions: escaped (a file's values never become markup)
+rep("""      `<tr><td>${j + 1}</td><td>${r[0]}, ${r[1]} – ${r[2]}, ${r[3]}</td><td><button data-regdel="${j}" class="danger">×</button></td></tr>`).join('') + '</table>';""",
+    """      `<tr><td>${j + 1}</td><td>${esc(r[0])}, ${esc(r[1])} – ${esc(r[2])}, ${esc(r[3])}</td><td><button data-regdel="${j}" class="danger">×</button></td></tr>`).join('') + '</table>';""")
+
+# ---- the banner
+rep("""  if (st && st.length) { b.textContent = `Точки змінено після розрахунку (${st.slice(0, 8).join(', ')}${st.length > 8 ? ' …' : ''}): маркери розрахунку застарілі — збережіть і перерахуйте (dentalceph measure).`; b.style.display = 'block'; }""",
+    """  if (st && st.length) { b.textContent = `Змінено після розрахунку (${st.slice(0, 8).join(', ')}${st.length > 8 ? ' …' : ''}): маркери розрахунку застарілі — збережіть і перерахуйте (dentalceph measure).`; b.style.display = 'block'; }""")
+
+# ---- refresh: not re-entered (a field that loses its focus while a panel is redrawn commits its value then)
+rep("""function refresh() {
+  if (!S.doc) return;
+  $('caseLabel').textContent""", """let refreshing = false, refreshAgain = false;
+function refresh() {
+  if (!S.doc) return;
+  if (refreshing) { refreshAgain = true; return; }
+  refreshing = true;
+  try {
+    do { refreshAgain = false; renderAll(); } while (refreshAgain);
+  } finally { refreshing = false; }
+}
+
+function renderAll() {
+  $('caseLabel').textContent""")
+
+# ---- files: the regions file checked as redact checks it, its loading undoable
+rep("""    if (regions) {
+      if (regions.case_id !== S.doc.case_id || (regions.study || 'ceph') !== (S.doc.study || 'ceph')) throw new Error('Файл областей — іншого знімка');
+      S.regions = (regions.regions || []).map(r => r.slice());
+      S.dirtyRegions = false;
+    }""", """    if (regions) {
+      if (regions.case_id !== S.doc.case_id || (regions.study || 'ceph') !== (S.doc.study || 'ceph')) throw new Error('Файл областей — іншого знімка');
+      const rs = checkRegions(regions);
+      if (S.dirtyRegions && S.regions.length && !window.confirm('Області цього знімка не збережено. Замінити їх областями з файлу?')) return;
+      change(() => { S.regions = rs; }, {regions: true});
+      S.dirtyRegions = false;
+    }""")
+rep("""const isPt = p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && isFinite(v));""",
+    """const isPt = p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && isFinite(v));
+
+// a regions file as dentalceph redact checks it (schema/redaction.schema.json, deid._regions): 1–64 regions of whole
+// pixels inside the frame, not empty
+function checkRegions(doc) {
+  if (doc.version !== '1.0' || !/^[A-Z0-9]{8}$/.test(String(doc.case_id))) throw new Error('Файл областей: не та версія чи ID');
+  const rs = doc.regions;
+  if (!Array.isArray(rs) || rs.length < 1 || rs.length > 64) throw new Error('Файл областей: має бути 1–64 області');
+  for (const r of rs) {
+    if (!(Array.isArray(r) && r.length === 4 && r.every(v => Number.isInteger(v) && v >= 0)
+          && r[0] < r[2] && r[2] <= S.W && r[1] < r[3] && r[3] <= S.H)) throw new Error('Файл областей: область — чотири цілі числа всередині кадру, непорожня');
+  }
+  return rs.map(r => r.slice());
+}""")
+rep("""  S.result = R;
+  S.showResult = true; $('showResult').checked = true;
+}""", """  S.result = R;
+  S.resultMoved = pxMismatch(R);
+  S.resultBase = S.resultMoved.length ? null : calcState();
+  S.showResult = true; $('showResult').checked = true;
+}""")
+
+# ---- saving: a value still being typed is committed first
+rep("""async function savePoints() {
+  if (!S.doc) return;
+  const {doc, errors} = buildDoc();""", """// a value still being typed (age, a ruler value, a tooth) is committed — its change runs on blur — before saving
+function commitTyping() { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); }
+
+async function savePoints() {
+  if (!S.doc) return;
+  commitTyping();
+  const {doc, errors} = buildDoc();""")
+rep("""async function saveRegions() {
+  if (!S.doc) return;""", """async function saveRegions() {
+  if (!S.doc) return;
+  commitTyping();""")
+
+# ---- a select gives the focus back after a choice: the arrow keys are the page's (next point), not a new value
+rep("""document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('button'); if (b) b.blur(); });""",
+    """document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('button'); if (b) b.blur(); });
+// so does a list after a choice: the arrow keys then go to the page (next point), not to a new value in the list
+document.addEventListener('change', ev => { if (ev.target && ev.target.tagName === 'SELECT' && ev.target.blur) ev.target.blur(); });""")
+
+# ---- hints
+rep("""  const hints = {point: 'клац — поставити вибрану точку; тягніть точку, щоб посунути', ear: 'клац — точка контуру мітки олив; Alt + клац — видалити',""",
+    """  const hints = {point: 'клац — поставити вибрану точку (поставлену — Shift + клац); тягніть точку, щоб посунути; клац по точці — вибрати', ear: 'клац — точка контуру мітки олив; Alt + клац — видалити',""")
+
+p.write_text(s)
+print("ok")

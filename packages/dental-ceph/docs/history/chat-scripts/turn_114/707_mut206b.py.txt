@@ -1,0 +1,24 @@
+import pathlib, subprocess
+F = pathlib.Path("/home/claude/dental_os/packages/dental-ceph/src/dentalceph/measure.py")
+MUTS = [
+    ("M18_origin_mid", "    o, q = allpts[o_code], allpts[q_code]\n", "    o, q = (allpts[o_code] + allpts[q_code]) / 2.0, allpts[q_code]\n"),
+    ("M20_angle_no_sign", '             "angles": {m: {"value": meas_out[m]["value"], "uncertainty": meas_out[m]["uncertainty"],\n',
+     '             "angles": {m: {"value": None if meas_out[m]["value"] is None else abs(meas_out[m]["value"]), "uncertainty": meas_out[m]["uncertainty"],\n'),
+    ("M22_origin_U6", "        d = allpts[code] - o\n", "        d = allpts[code] - allpts[\"U6\"]\n"),
+    ("M19_scale", "        block[\"points_fop\"][code] = [float(P.dot(d, u)), float(P.dot(d, n))]\n",
+     "        block[\"points_fop\"][code] = [1.1 * float(P.dot(d, u)), 1.1 * float(P.dot(d, n))]\n"),
+    ("M21_units_mm", '"units": "mm" if mm_ok else "relative",', '"units": "mm",'),
+    ("M24_uncertain_shown", "        if cfg.computed_closure([code]) & uncertain:\n", "        if False:\n"),
+]
+orig = F.read_text(encoding="utf-8")
+try:
+    for name, a, b in MUTS:
+        assert orig.count(a) == 1, name
+        F.write_text(orig.replace(a, b), encoding="utf-8")
+        r = subprocess.run(["uv", "run", "pytest", "tests/test_ceph_reference_3d_contract.py", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--tb=no"],
+                           cwd="/home/claude/dental_os", capture_output=True, text=True)
+        last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l][-1:]
+        print(name, ("CAUGHT " if r.returncode else "MISSED ") + " ".join(last), flush=True)
+finally:
+    F.write_text(orig, encoding="utf-8")
+print("restored", F.read_text(encoding="utf-8") == orig)

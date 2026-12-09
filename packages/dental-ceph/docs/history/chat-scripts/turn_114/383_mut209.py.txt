@@ -1,0 +1,74 @@
+"""Mutations of the P2-09 code: each must make the P2-09 / P2-03 tests fail."""
+import subprocess, sys
+from pathlib import Path
+PKG = Path("/home/claude/dental_os/packages/dental-ceph")
+M = [
+ ("in_force rule off", "src/dentalceph/config.py",
+  'elif st == "in_force" and not (d.get("sets") or d.get("keys") or d.get("tests")):', 'elif False:'),
+ ("pending where off", "src/dentalceph/config.py",
+  'elif st == "pending" and not _nonempty(d.get("where_uk")):', 'elif False:'),
+ ("info note off", "src/dentalceph/config.py",
+  'elif st == "info" and not _nonempty(d.get("note_uk")):', 'elif False:'),
+ ("sets value not compared", "src/dentalceph/config.py",
+  'elif not _same(have, want):', 'elif False:'),
+ ("_same always true", "src/dentalceph/config.py",
+  '    if isinstance(a, bool) or isinstance(b, bool):\n        return a is b', '    return True\n    if isinstance(a, bool) or isinstance(b, bool):\n        return a is b'),
+ ("covers always true", "src/dentalceph/config.py",
+  '    return any(isinstance(k, str) and (k == key or key.startswith(k + ".")) for k in (keys or []))', '    return True'),
+ ("covers ancestor off", "src/dentalceph/config.py",
+  '(k == key or key.startswith(k + "."))', '(k == key)'),
+ ("not in force accepted", "src/dentalceph/config.py",
+  'elif isinstance(decisions[did], dict) and decisions[did].get("status") != "in_force":', 'elif False:'),
+ ("open_question unknown accepted", "src/dentalceph/config.py",
+  '            elif q not in opn:', '            elif False:'),
+ ("open_question decided accepted", "src/dentalceph/config.py",
+  '            if q in dec:\n                out.append(f"{m.analysis}.{mid}: open_question', '            if False:\n                out.append(f"{m.analysis}.{mid}: open_question'),
+ ("open in decisions accepted", "src/dentalceph/config.py",
+  '        if qid in dec:', '        if False:'),
+ ("open interim not required", "src/dentalceph/config.py",
+  '        for k in ("where_uk", "question_uk", "interim_uk"):', '        for k in ("where_uk", "question_uk"):'),
+ ("is_date loose", "src/dentalceph/config.py",
+  '        datetime.date.fromisoformat(v)', '        pass'),
+ ("date fullmatch -> match", "src/dentalceph/config.py",
+  'if not (isinstance(v, str) and DATE_RE.fullmatch(v)):', 'if not (isinstance(v, str) and DATE_RE.match(v)):'),
+ ("keys not resolved", "src/dentalceph/config.py",
+  '                elif config_path(doc, key) is _MISSING:\n                    out.append(f"{w}: keys — у configs/{f} немає ключа {key}")', '                elif False:\n                    pass'),
+ ("extra fields accepted", "src/dentalceph/config.py",
+  '    out += [f"{w}: зайвий ключ {k!r}" for k in d if k not in _DECISION_FIELDS | set(extra)]', '    pass'),
+ ("see unchecked", "src/dentalceph/config.py",
+  '            out += [f"{w}: see — {s!r} немає в реєстрі" for s in see if s not in ids]', '            pass'),
+ ("unnumbered title unchecked", "src/dentalceph/config.py",
+  '        if not _nonempty(t):\n            out.append(f"{w}: title_uk', '        if False:\n            out.append(f"{w}: title_uk'),
+ ("source cross-check off", "src/dentalceph/config.py",
+  'if ok and "decision" in r and not covers(decisions[r["decision"]].get("sets"), f"{where}:{k}"):', 'if False:'),
+ ("norm cross-check off", "src/dentalceph/config.py",
+  '                                and not covers(cfg.decisions[r["decision"]].get("sets"), key):', '                                and False:'),
+ ("register in the hash", "src/dentalceph/config.py",
+  '        if rel == DECISIONS_FILE:\n            continue', '        if False:\n            continue'),
+ ("register not checked", "src/dentalceph/config.py",
+  '    problems += _check_decisions(cfg)', '    pass'),
+ ("follow does nothing", "src/dentalceph/config.py",
+  '            if v is not _MISSING and not _same(v, sets[ref]):', '            if False:'),
+ ("docs without tests column", "src/dentalceph/docs_gen.py",
+  'f"{_where_seen(d)} | {_code_list(d.get(\'tests\') or [])} |")\n        if prefix == "А" and unn:', 'f"{_where_seen(d)} |  |")\n        if prefix == "А" and unn:'),
+ ("docs without sets", "src/dentalceph/docs_gen.py",
+  '    return "<br>".join(sets + [f"`{_esc(k)}`" for k in d.get("keys") or []])', '    return "<br>".join([f"`{_esc(k)}`" for k in d.get("keys") or []])'),
+ ("docs without open", "src/dentalceph/docs_gen.py",
+  '    for qid, q in opn.items():', '    for qid, q in list(opn.items())[1:]:'),
+]
+sel = sys.argv[1:] or None
+res = []
+for name, rel, old, new in M:
+    p = PKG / rel; src = p.read_text(encoding="utf-8")
+    if src.count(old) != 1:
+        res.append((name, "NOT APPLIED", src.count(old))); continue
+    p.write_text(src.replace(old, new), encoding="utf-8")
+    try:
+        r = subprocess.run(["uv", "run", "pytest", "tests/test_audit_17_11.py", "-k", "p2_09 or p2_03 or p2_11", "-x", "-q",
+                            "-p", "no:cacheprovider", "-o", "addopts="], cwd=PKG, capture_output=True, text=True, timeout=600)
+        caught = r.returncode != 0
+        res.append((name, "caught" if caught else "NOT CAUGHT", r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""))
+    finally:
+        p.write_text(src, encoding="utf-8")
+for x in res:
+    print(*x, sep=" | ")

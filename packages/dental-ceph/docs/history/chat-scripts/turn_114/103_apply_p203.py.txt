@@ -1,0 +1,313 @@
+"""P2-03: the source of every number — check-config requires a mark (unconfirmed), a decision with an id or an
+article with a PMID or a DOI and the place in it."""
+import shutil
+from pathlib import Path
+
+PKG = Path("/home/claude/dental_os/packages/dental-ceph")
+HERE = Path(__file__).resolve().parent
+
+
+def rep(s, old, new, count=1):
+    assert s.count(old) == count, (old[:90], s.count(old))
+    return s.replace(old, new)
+
+
+# ------------------------------------------------------------------ decisions.yaml
+shutil.copyfile(HERE / "decisions.yaml", PKG / "configs" / "decisions.yaml")
+
+# ------------------------------------------------------------------ config.py
+p = PKG / "src/dentalceph/config.py"
+s = p.read_text(encoding="utf-8")
+s = rep(s, "import yaml\n", "import re\n\nimport yaml\n") if "\nimport re\n" not in s else s
+s = rep(s, """_UNCONFIRMED = {"verify", "confirm_by_clinician"}
+""", """_UNCONFIRMED = {"verify", "confirm_by_clinician"}
+# аудит 17.11, P2-03: the source of a number — a decision of the doctor with an id (configs/decisions.yaml) or an
+# article with a PMID or a DOI and the place in it
+DECISION_ID_RE = re.compile(r"^(?:[А-ЯҐЄІЇ]{1,2}-?\\d+)$")       # А1, Б6, Ж2, З1, Н5, О2, Р14, РЛ-1, ТЗ-7
+DOI_RE = re.compile(r"^10\\.\\d{4,9}/\\S+$")
+DATE_RE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}$")
+_REF_KEYS = {"cite", "pmid", "doi", "where", "note_uk"}
+_SOURCE_SKIP = ("version", "unconfirmed", "sources")
+""")
+s = rep(s, """    ar_prior: object | None = None               # М2: ar_prior.ArPrior when ar_shift.midpoint_prior is «data»
+""", """    ar_prior: object | None = None               # М2: ar_prior.ArPrior when ar_shift.midpoint_prior is «data»
+    decisions: dict = field(default_factory=dict)  # аудит 17.11, P2-03: id → {date, summary_uk} (decisions.yaml)
+""")
+s = rep(s, """    files, digest = _hash_files(root)
+    cfg = Config(""", """    files, digest = _hash_files(root)
+    dec = root / "decisions.yaml"
+    cfg = Config(""")
+s = rep(s, """        versions=versions,
+    )
+    if check:""", """        versions=versions,
+        decisions=((_load_yaml(dec) or {}).get("decisions") or {}) if dec.is_file() else {},
+    )
+    if dec.is_file():
+        versions["decisions"] = (_load_yaml(dec) or {}).get("version")
+    if check:""")
+# the checks
+s = rep(s, """    problems += _check_uncertainty_zh(u)
+    problems += _check_unconfirmed("uncertainty.yaml", u)
+""", """    problems += _check_uncertainty_zh(u)
+    problems += _check_unconfirmed("uncertainty.yaml", u)
+    problems += check_sources("uncertainty.yaml", u, cfg.decisions)
+    problems += _check_decisions(cfg.decisions)
+""")
+s = rep(s, """    out += _check_unconfirmed(w, g)
+    for want, lines in (g.get("expected_directions") or {}).items():""", """    out += _check_unconfirmed(w, g)
+    out += check_sources(w, g, cfg.decisions)
+    for want, lines in (g.get("expected_directions") or {}).items():""")
+s = rep(s, """            if n.get("source") is None and not n.get("no_z"):
+                problems.append(f"{w}: без джерела норма може бути лише довідкою (no_z: true)")
+""", """            if n.get("source") is None and not n.get("no_z"):
+                problems.append(f"{w}: без джерела норма може бути лише довідкою (no_z: true)")
+            # аудит 17.11, P2-03: a norm without verify names where it comes from — an article with a PMID or a DOI
+            # and the place in it, or a decision of the doctor with an id (a reference-only norm without a source
+            # is marked by no_z already)
+            refs, ref_ok = n.get("ref"), False
+            if refs is not None:
+                if not isinstance(refs, list) or not refs:
+                    problems.append(f"{w}: ref — непорожній список посилань")
+                else:
+                    for i, r in enumerate(refs):
+                        probs, ok = _check_ref(f"{w}.ref[{i}]", r, cfg.decisions)
+                        problems += probs
+                        ref_ok = ref_ok or ok
+            if not n.get("verify") and not (n.get("no_z") and n.get("source") is None) and not ref_ok:
+                problems.append(f"{w}: норма без verify — потрібне ref: стаття з PMID чи DOI і місцем у ній (where) "
+                                "або рішення лікаря з ідентифікатором (decision, configs/decisions.yaml); до того — "
+                                "verify: true (аудит 17.11, P2-03)")
+""")
+s = rep(s, """def _check_unconfirmed(where: str, d: dict) -> list[str]:""", '''def numeric_keys(d: dict, prefix: str = ""):
+    """Аудит 17.11, P2-03: the dotted key of every number of a config — a number, or a list holding numbers (one key
+    for the whole list) — outside version, unconfirmed and sources."""
+    for k, v in d.items():
+        if not prefix and k in _SOURCE_SKIP:
+            continue
+        key = f"{prefix}.{k}" if prefix else str(k)
+        if _is_num(v):
+            yield key
+        elif isinstance(v, dict):
+            yield from numeric_keys(v, key)
+        elif isinstance(v, list):
+            if _holds_number(v):
+                yield key
+            for x in v:
+                if isinstance(x, dict):
+                    yield from numeric_keys(x, key)
+
+
+def _holds_number(v) -> bool:
+    return _is_num(v) or (isinstance(v, list) and any(_holds_number(x) for x in v))
+
+
+def _ancestors(key: str) -> set[str]:
+    parts = key.split(".")
+    return {".".join(parts[:i]) for i in range(1, len(parts) + 1)}
+
+
+def _check_ref(where: str, ref, decisions: dict) -> tuple[list[str], bool]:
+    """Problems of one reference, and whether it names the source of a number: a decision of the doctor that the
+    register has, or an article with a PMID or a DOI and the place in it (``where``; null — the article is named, the
+    number not found in it)."""
+    if not isinstance(ref, dict):
+        return [f"{where}: посилання — {{decision: ідентифікатор}} або {{cite, pmid, doi, where}}"], False
+    if "decision" in ref:
+        out = [f"{where}: зайвий ключ {k!r} (рішення — decision і note_uk)" for k in ref if k not in ("decision",
+                                                                                                    "note_uk")]
+        did = ref["decision"]
+        if not (isinstance(did, str) and DECISION_ID_RE.match(did)):
+            out.append(f"{where}: decision — ідентифікатор рішення лікаря (А1, З1, Н5, РЛ-1 …), маємо {did!r}")
+        elif did not in decisions:
+            out.append(f"{where}: рішення {did} немає в configs/decisions.yaml")
+        return out, not out
+    out = [f"{where}: зайвий ключ {k!r}" for k in ref if k not in _REF_KEYS]
+    if not (isinstance(ref.get("cite"), str) and ref["cite"].strip()):
+        out.append(f"{where}: cite — автори, рік, видання")
+    pmid, doi, loc = ref.get("pmid"), ref.get("doi"), ref.get("where")
+    if pmid is not None and not (isinstance(pmid, int) and not isinstance(pmid, bool) and pmid > 0):
+        out.append(f"{where}: pmid — ціле число (PubMed), маємо {pmid!r}")
+    if doi is not None and not (isinstance(doi, str) and DOI_RE.match(doi)):
+        out.append(f"{where}: doi — 10.xxxx/…, маємо {doi!r}")
+    if loc is not None and not (isinstance(loc, str) and loc.strip()):
+        out.append(f"{where}: where — сторінка, таблиця чи «анотація»; null — число в статті не знайдено")
+    return out, not out and (pmid is not None or doi is not None) and loc is not None
+
+
+def check_sources(where: str, d: dict, decisions: dict) -> list[str]:
+    """Аудит 17.11, P2-03: every number of the config is either unconfirmed (an entry for its key or a key above it)
+    or has a source in ``sources`` (for its key or a key above): a decision of the doctor with an id or an article
+    with a PMID or a DOI and the place in it.  An article at a number that stays unconfirmed says what of it is
+    checked."""
+    out, counted = [], set()
+    src = d.get("sources")
+    if src is not None and not isinstance(src, dict):
+        return [f"{where}: sources — ключ → посилання чи список посилань"]
+    for k, v in (src or {}).items():
+        if config_path(d, k) is _MISSING or k.split(".")[0] in _SOURCE_SKIP:
+            out.append(f"{where}: sources.{k} — такого параметра немає")
+            continue
+        refs = v if isinstance(v, list) else [v]
+        if not refs:
+            out.append(f"{where}: sources.{k} — порожній список")
+        for i, r in enumerate(refs):
+            probs, ok = _check_ref(f"{where}: sources.{k}" + (f"[{i}]" if isinstance(v, list) else ""), r, decisions)
+            out += probs
+            if ok:
+                counted.add(k)
+    marked = set(d.get("unconfirmed") or {})
+    for key in numeric_keys(d):
+        if not _ancestors(key) & (marked | counted):
+            out.append(f"{where}: {key} — число без джерела: запис у unconfirmed (verify), рішення лікаря з "
+                       "ідентифікатором (sources: {decision: …}, configs/decisions.yaml) чи стаття з PMID або DOI і "
+                       "місцем у ній (sources: {cite, pmid, doi, where}) — аудит 17.11, P2-03")
+    return out
+
+
+def _check_decisions(decisions: dict) -> list[str]:
+    out = []
+    for did, d in (decisions or {}).items():
+        w = f"decisions.yaml: {did}"
+        if not (isinstance(did, str) and DECISION_ID_RE.match(did)):
+            out.append(f"{w} — ідентифікатор рішення лікаря (А1, З1, Н5, РЛ-1 …)")
+        if not isinstance(d, dict):
+            out.append(f"{w} — {{date, summary_uk}}")
+            continue
+        if not (isinstance(d.get("date"), str) and DATE_RE.match(d["date"])):
+            out.append(f"{w}: date — РРРР-ММ-ДД, коли рішення прийнято")
+        if not (isinstance(d.get("summary_uk"), str) and d["summary_uk"].strip()):
+            out.append(f"{w}: summary_uk — що рішення каже про ці числа")
+        out += [f"{w}: зайвий ключ {k!r}" for k in d if k not in ("date", "summary_uk")]
+    return out
+
+
+def _check_unconfirmed(where: str, d: dict) -> list[str]:''')
+p.write_text(s, encoding="utf-8")
+
+# ------------------------------------------------------------------ geometry.yaml
+p = PKG / "configs/geometry.yaml"
+s = p.read_text(encoding="utf-8")
+s = rep(s, 'version: "1.14"', 'version: "1.15"')
+s = s.rstrip("\n") + """
+
+# Аудит 17.11, P2-03: звідки кожне число. Число без запису в unconfirmed мусить мати тут джерело — рішення лікаря з
+# ідентифікатором (configs/decisions.yaml) чи статтю з PMID або DOI і місцем у ній (where); check-config перевіряє
+# кожне. Ключ — як в unconfirmed: запис для ключа діє й на вкладені. Стаття при числі з unconfirmed каже, що з неї
+# звірено (where: null — статтю названо, числа в ній не знайдено); позначка лишається, поки є що звіряти.
+sources:
+  sn_length_plausible_mm: {decision: А1}
+  u1_length_check.min_age_years: {decision: З5}
+  gnathion_check.chord_fraction: {decision: Б1}
+  projection.g.unknown_range: {decision: Ж2}
+  projection.g.deterministic: {decision: З3}
+  projection.cbct_synthetic_g: {decision: Ж2}
+  asymmetry_test_chi2: {decision: З1}
+  rotation_flags_deg: {decision: Б6}
+  projection_error_deg.bands: {decision: З1, note_uk: "колишні смуги Ahlqvist — лише для порівняння покриття (И1 б)"}
+  projection_error_deg.no_z_above_deg: {decision: И1}
+  ar_shift.other_side_min_probability: {decision: Н5}
+  ar_shift.prior_check: {decision: О2}
+  asymmetry_sd_mm:
+    - cite: "Sanders DA, Chandhoke TK, Uribe FA, Rigali PH, Nanda R. Prog Orthod 2014;15:26"
+      pmid: 24935152
+      doi: "10.1186/s40510-014-0026-0"
+      where: "табл. 3 (до осьової площини — вертикаль) і 4 (до корональної — вперед-назад), SD; звірено 25.11.2026"
+  central_ray.offset_mm:
+    - cite: "Pancherz H, Gökbuget K. Eur J Orthod 1996;18:367–372"
+      pmid: 8921658
+      doi: "10.1093/ejo/18.4.367"
+      where: "анотація: машинний Po ≈ 9 мм нижче й 2 мм попереду анатомічного (11 і 14 років); самі 2,3 і −10,3 мм —
+        Choi 2015, у PubMed не знайдено"
+  projection.source_to_midsagittal_mm.unknown_range:
+    - cite: "Yoon YJ, Kim KS, Hwang MS, Kim HJ, Choi EH, Kim KW. Angle Orthod 2001;71:396–403"
+      pmid: 11605875
+      doi: "10.1043/0003-3219(2001)071<0396:EOHROL>2.0.CO;2"
+      where: null              # 1355 мм (Planmeca PM 2002) в анотації немає, сторінку не звірено
+"""
+p.write_text(s, encoding="utf-8")
+
+# ------------------------------------------------------------------ uncertainty.yaml
+p = PKG / "configs/uncertainty.yaml"
+s = p.read_text(encoding="utf-8")
+s = rep(s, 'version: "1.5"', 'version: "1.6"')
+s = s.rstrip("\n") + """
+
+# Аудит 17.11, P2-03: звідки кожне число без запису в unconfirmed (див. geometry.yaml, sources).
+sources:
+  samples: {decision: ТЗ-7, note_uk: "1000 — понад мінімум ТЗ (500): технічне, хвіст 2,5 % відомий до ≈ ±0,5 %"}
+  min_samples: {decision: Л4}
+  doubling_residual_sigma_factor: {decision: З1}
+  rough_scale_for_intervals.disagreement_flag: {decision: З5}
+  film_photo.max_aspect_error_rel: {decision: З7}
+"""
+p.write_text(s, encoding="utf-8")
+
+# ------------------------------------------------------------------ norms/classic.yaml
+p = PKG / "configs/norms/classic.yaml"
+s = p.read_text(encoding="utf-8")
+s = rep(s, """# Кожен запис: джерело; decided — рішення лікаря з датою; verify — не звірено з першоджерелом.
+""", """# Кожен запис: джерело; decided — рішення лікаря з датою; verify — не звірено з першоджерелом.
+# ref (аудит 17.11, P2-03): стаття — cite, pmid і / чи doi, where (сторінка, таблиця чи «анотація»; null — статтю
+#   названо, норми в ній не знайдено) — або рішення лікаря {decision: ідентифікатор} з configs/decisions.yaml.
+#   Норма без verify мусить мати ref зі статтею й місцем у ній чи з рішенням (перевіряє check-config).
+""")
+s = rep(s, 'version: "1.1"', 'version: "1.2"')
+J76 = """    ref:
+      - cite: "Jacobson A. Am J Orthod 1976;70:179–189"
+        pmid: 1066054
+        doi: "10.1016/s0002-9416(76)90318-3"
+        where: null      # стаття про Wits; у її анотації цієї норми немає, повного тексту не звірено
+"""
+for mid, entries in (("SNA", "    entries: [{mean: 82.0, sd: 3.5}]\n"), ("ANB", "    entries: [{mean: 2.0, sd: 2.0}]\n"),
+                     ("SN_GoGn", "    entries: [{mean: 32.0, sd: 5.0}]\n")):
+    src = "Jacobson 1976 (значення Steiner)" if mid == "SN_GoGn" else "Jacobson 1976"
+    old = f"""  {mid}:
+    unit: deg
+    source: {src}
+    decided: "2026-10-30"
+{entries}"""
+    new = f"""  {mid}:
+    unit: deg
+    source: {src}
+    decided: "2026-10-30"
+    verify: true         # аудит 17.11, P2-03 (РЛ-7 а): сторінки джерела немає
+{J76}{entries}"""
+    s = rep(s, old, new)
+s = rep(s, """  Wits:
+    unit: mm
+    source: Jacobson 1976; середні — також Jacobson 1975
+    population_uk: 21 чоловік і 25 жінок з відмінною оклюзією (Jacobson 1975, за PubMed — з повідомлення лікаря 30.10)
+    decided: "2026-10-30"
+    magnification: unknown
+""", """  Wits:
+    unit: mm
+    source: Jacobson 1976; середні — також Jacobson 1975
+    population_uk: 21 чоловік і 25 жінок з відмінною оклюзією (Jacobson 1975, за PubMed — з повідомлення лікаря 30.10)
+    decided: "2026-10-30"
+    verify: true         # аудит 17.11, P2-03: SD 2,0 мм в анотації Jacobson 1975 немає (повний текст не звірено)
+    ref:
+      - cite: "Jacobson A. Am J Orthod 1975;67:125–138"
+        pmid: 1054214
+        doi: "10.1016/0002-9416(75)90065-2"
+        where: "анотація: у жінок AO і BO збігаються, у чоловіків BO на 1 мм попереду AO (21 ♂, 25 ♀)"
+      - cite: "Jacobson A. Am J Orthod 1976;70:179–189"
+        pmid: 1066054
+        doi: "10.1016/s0002-9416(76)90318-3"
+        where: null
+    magnification: unknown
+""")
+p.write_text(s, encoding="utf-8")
+
+# ------------------------------------------------------------------ docs_gen.py: the PMIDs beside the norm
+p = PKG / "src/dentalceph/docs_gen.py"
+s = p.read_text(encoding="utf-8")
+s = rep(s, """    src = n.get("source") or "джерело не встановлено"
+    tail = []
+""", """    src = n.get("source") or "джерело не встановлено"
+    pm = [f"PMID {r['pmid']}" for r in n.get("ref") or [] if isinstance(r, dict) and r.get("pmid")]
+    if pm:                                          # аудит 17.11, P2-03
+        src += "; " + ", ".join(pm)
+    tail = []
+""")
+p.write_text(s, encoding="utf-8")
+print("ok")

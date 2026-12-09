@@ -1,0 +1,121 @@
+"""P2-04 edits: configs (comments, unconfirmed entries, versions), measure.py in-use rules, version bump."""
+from pathlib import Path
+
+ROOT = Path("/home/claude/dental_os/packages/dental-ceph")
+
+
+def rep(s, old, new, count=1):
+    assert s.count(old) == count, (old[:80], s.count(old))
+    return s.replace(old, new)
+
+
+# ---------------------------------------------------------------- geometry.yaml
+p = ROOT / "configs/geometry.yaml"
+s = p.read_text(encoding="utf-8")
+s = rep(s, 'version: "1.12"', 'version: "1.13"')
+s = rep(s, """    # апарата → позначка й U(0, 1) для цього знімка (моє формулювання, verify). Фіксувати g як відоме — ні.""",
+        """    # апарата → позначка й U(0, 1) для цього знімка (моє формулювання, verify — правило коду, у JSON — assumptions:
+    # device_g_prior.conflict_rule). Фіксувати g як відоме — ні.""")
+s = rep(s, """# ρ − 1 > rho_min_sigma · σ(ρ) (1/(ρ − 1) нелінійне — моє, verify), і тоді, коли центри збігаються; інакше по цій осі —""",
+        """# ρ − 1 > rho_min_sigma · σ(ρ) (1/(ρ − 1) нелінійне), і тоді, коли центри збігаються; інакше по цій осі —""")
+s = rep(s, """  rho_min_sigma: 3.0
+""", """  rho_min_sigma: 3.0         # поріг «розміри міток розходяться помітно» — моє, verify
+""")
+s = rep(s, """  ar_shift.safeguard_with_prior: verify         # Н2: lift — лише коли підтвердиться на апріорному з даних
+""", """  ar_shift.safeguard_with_prior: verify         # Н2: lift — лише коли підтвердиться на апріорному з даних
+  # Аудит 17.11, P2-04 (розділ 8 аудиту): числа, що діяли без позначки, — джерело в пакеті не назване чи не звірене
+  pixel_spacing_to_imager_ratio: verify         # И5 «цитовані апарати»: переліку апаратів і джерел збільшення немає
+  u1_length_check.expected_mm: verify           # Ж4: 10,5 + 13 мм — джерела анатомічної довжини не названо
+  hp_from_sn_deg: verify                        # рішення 30.10 (горизонталь Burstone): джерела 7° у пакеті немає
+  projection.source_to_midsagittal_mm.unknown_range: verify   # 1355 мм — Yoon 2001 (сторінку не звірено); 1524 — без джерела
+  projection.source_to_midsagittal_mm.deterministic: verify   # Ж2: 1440 мм — те саме
+  projection.g.device_determined_max_width: verify            # Л5: межа «g апарата визначено» — лише device-g
+  central_ray.offset_mm: verify                 # Choi 2015 у PubMed не знайдено (аудит); вибірка — дорослі
+  central_ray.sigma_mm: verify                  # те саме джерело
+  ear_rods.rho_min_sigma: verify                # технічний поріг центру подібності міток олив (моє)
+  half_width_prior_mm.Go: verify                # авторів, року й DOI трьох вибірок у пакеті немає
+  half_width_prior_mm.Ar: verify                # те саме (Тайвань, Корея)
+  half_width_prior_mm.Co: verify                # як Ar
+  half_width_prior_mm.U6: verify                # те саме (Корея, КПКТ)
+  half_width_prior_mm.canine: verify            # те саме; опора для премолярів
+  pair_midpoint_tolerance_mm: verify            # технічний допуск перевірки введення, не клінічна межа
+""")
+p.write_text(s, encoding="utf-8")
+
+# ---------------------------------------------------------------- uncertainty.yaml
+p = ROOT / "configs/uncertainty.yaml"
+s = p.read_text(encoding="utf-8")
+s = rep(s, 'version: "1.4"', 'version: "1.5"')
+s = rep(s, """  ruler.residual_check_level: verify
+""", """  ruler.residual_check_level: verify
+  # Аудит 17.11, P2-04 (розділ 8 аудиту): числа, що діяли без позначки
+  aspect_ratio_unknown_range: verify            # Ж5: «Orthophos DS 0,96–1,03» — джерела не названо
+  rough_scale_for_intervals.u1_rel_sd: verify   # З5: «~10–12 %» — середина; джерела немає
+  rough_scale_for_intervals.sn_rel_sd: verify   # З5: «~6–8 %» — середина; джерела немає
+  rough_scale_for_intervals.sn_reference.adult: verify   # Jarabak: видання й сторінку не звірено
+  rough_scale_for_intervals.sn_reference.child: verify   # «Колумбія, Veraviewepocs 2D»: статті не названо
+""")
+p.write_text(s, encoding="utf-8")
+
+# ---------------------------------------------------------------- measure.py
+p = ROOT / "src/dentalceph/measure.py"
+s = p.read_text(encoding="utf-8")
+s = rep(s, """    aspect_range = u.get("aspect_ratio_unknown_range") if scale.get("pixel_aspect_assumed") else None
+""", """    aspect_range = u.get("aspect_ratio_unknown_range") if scale.get("pixel_aspect_assumed") else None
+    aspect_unknown_used = aspect_range is not None      # P2-04: the configured range (not the film photo's) in the MC
+""")
+s = rep(s, """            aspect_range, aspect_sd = [1.0 - float(e), 1.0 + float(e)], None
+""", """            aspect_range, aspect_sd = [1.0 - float(e), 1.0 + float(e)], None
+            aspect_unknown_used = False
+""")
+s = rep(s, """    out = {
+        "schema_version": SCHEMA_VERSION,""", """    # аудит 17.11, P2-04: did the numbers of the audit's section 8 take part — the doubling geometry (D, central ray,
+    # head horizontal), the rough scale (U1, S–N and their references)
+    geometry_used = any(isinstance(e_, dict) and (e_.get("expected_mm") is not None
+                                                  or e_.get("predicted_mm") is not None) for e_ in doubling.values())
+    rough_used = rough is not None and (mc is not None or rough_rot)
+    rough_src, rough_ref = (rough or {}).get("sources") or [], (rough or {}).get("sn_reference")
+    out = {
+        "schema_version": SCHEMA_VERSION,""")
+s = rep(s, """            "z_status.normal_within": any((b["norm"]["z"] is not None or b["norm"]["z_range"] is not None)
+                                          and b["norm"]["status"] in ("normal", "high", "low", "borderline")
+                                          for b in meas_out.values()),
+        }, extra=""", """            "z_status.normal_within": any((b["norm"]["z"] is not None or b["norm"]["z_range"] is not None)
+                                          and b["norm"]["status"] in ("normal", "high", "low", "borderline")
+                                          for b in meas_out.values()),
+            # аудит 17.11, P2-04 (розділ 8): the numbers that acted without a mark
+            "pixel_spacing_to_imager_ratio": scale.get("imager_ratio") is not None
+                                             or scale.get("magnification") is not None,   # И5: the ratio, M of tags
+            "u1_length_check.expected_mm": u1_check_used or (rough_used and "U1" in rough_src),
+            "hp_from_sn_deg": geometry_used and proj.horizontal == "HP_SN_minus_7",
+            "projection.source_to_midsagittal_mm.unknown_range": geometry_used and proj.d_source == "unknown",
+            "projection.source_to_midsagittal_mm.deterministic": geometry_used and proj.d_source == "unknown",
+            "projection.g.device_determined_max_width": False,              # dentalceph device-g only
+            "central_ray.offset_mm": geometry_used and str(proj.center_source or "").endswith("_offset"),
+            "central_ray.sigma_mm": geometry_used and str(proj.center_source or "").endswith("_offset"),
+            "ear_rods.rho_min_sigma": er_out is not None and er_out.get("rho") is not None,
+            "half_width_prior_mm.Go": "Go" in use["priors"],
+            "half_width_prior_mm.Ar": "Ar" in use["priors"],
+            "half_width_prior_mm.Co": "Co" in use["priors"],
+            "half_width_prior_mm.U6": "U6" in use["priors"],
+            "half_width_prior_mm.canine": "canine" in use["priors"],
+            "pair_midpoint_tolerance_mm": mm_ok and bool(pairs),
+            "aspect_ratio_unknown_range": mc is not None and aspect_unknown_used,
+            "rough_scale_for_intervals.u1_rel_sd": rough_used and "U1" in rough_src,
+            "rough_scale_for_intervals.sn_rel_sd": rough_used and "S-N" in rough_src,
+            "rough_scale_for_intervals.sn_reference.adult": rough_used and "S-N" in rough_src and rough_ref in (
+                "adult", "adult_assumed", "adolescent_interpolated"),
+            "rough_scale_for_intervals.sn_reference.child": rough_used and "S-N" in rough_src and rough_ref in (
+                "child", "adolescent_interpolated"),
+        }, extra=""")
+p.write_text(s, encoding="utf-8")
+
+# ---------------------------------------------------------------- versions
+for f, old, new in (("pyproject.toml", 'version = "0.11.0.dev17"', 'version = "0.11.0.dev18"'),
+                    ("src/dentalceph/__init__.py", '__version__ = "0.11.0.dev17"', '__version__ = "0.11.0.dev18"'),
+                    ("tests/test_audit_30_10.py", 'assert v["geometry"] == "1.12" and v["uncertainty"] == "1.4"',
+                     'assert v["geometry"] == "1.13" and v["uncertainty"] == "1.5"')):
+    q = ROOT / f
+    t = q.read_text(encoding="utf-8")
+    q.write_text(rep(t, old, new), encoding="utf-8")
+print("ok")

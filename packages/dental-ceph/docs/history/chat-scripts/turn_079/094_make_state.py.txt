@@ -1,0 +1,80 @@
+"""claude/ceph-analysis.md, 06.11: the local copy of 05.11 20:56 → the project version (four edits made after the repo
+was connected) → the update for П1–П2, the partial coverage rerun and stage 2 step 1.  Every replacement must match
+exactly once."""
+import sys
+
+F = "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/state"
+t = open(f"{F}/local_0556.md", encoding="utf-8").read()
+
+
+def rep(old, new):
+    global t
+    n = t.count(old)
+    assert n == 1, (n, old[:80])
+    t = t.replace(old, new)
+
+
+# --- 1. the project version as it stands (edits of 05.11 evening, after the repo was connected) ---
+rep("Код: пакет `dental-ceph`, команда `dentalceph`. План:",
+    "Код: пакет `dental-ceph`, команда `dentalceph` — **`packages/dental-ceph` у монорепозиторії "
+    "`github.com/soloveeej/dental_os`** (з 05.11.2026; архів `dental-ceph-stage1-v0.10.0.zip` імпортовано як знімок "
+    "0.10.0 і він застарів). План:")
+rep("(у чаті «ТРГ»; замінює 0.9.0). 637 тестів.", "(у чаті «ТРГ»; замінює 0.9.0; з 05.11 — у репозиторії dental_os). 637 тестів.")
+OLD_CONT = "- Завантажити `dental-ceph-stage1-v0.10.0.zip`, розпакувати, `pip install -e \".[dev]\" && python -m pytest`; README → «Як продовжити»."
+rep(OLD_CONT,
+    "- Код — `packages/dental-ceph` у `github.com/soloveeej/dental_os`: написати Claude «підключи репозиторій "
+    "soloveeej/dental_os» (zip більше не потрібен; загальні правила — `claude/dental-os-repo.md`, кореневий "
+    "`CLAUDE.md`, `docs/architecture.md`); `uv sync --all-packages`; `cd packages/dental-ceph && uv run python -m "
+    "pytest` (637 тестів, ≈ 1 хв; перевірено 05.11) і `dentalceph check-config`; README пакета → «Як продовжити». "
+    "Коміти з префіксом `ceph:`, пуш у `main`.")
+rep("- Для етапу 2 потрібен архів `dental-ct-runpod.zip` (28.10) — знеособлення й таблиця ID; реальні знімки — лише в "
+    "чаті чи клініці, ніколи на RunPod.",
+    "- Для етапу 2 знеособлення й таблиця ID беруться з `packages/dental-ct` того самого репозиторію "
+    "(`dentalct.anonymize`; архів `dental-ct-runpod.zip` більше не потрібен); реальні знімки — лише в чаті чи клініці, "
+    "ніколи на RunPod.")
+open(f"{F}/project_0511.md", "w", encoding="utf-8").write(t)
+
+# --- 2. the update of 06.11 ---
+exec(open(f"{F}/new_text.py", encoding="utf-8").read())      # defines the dict NEW (texts with the numbers)
+
+rep("# Аналіз бокової ТРГ: рішення та стан (05.11.2026)", "# Аналіз бокової ТРГ: рішення та стан (06.11.2026)")
+rep("«Н. Після рішень М» і «О. Після рішень Н» — затверджені зміни; «П. Після рішень О» — нові питання.",
+    "«Н. Після рішень М», «О. Після рішень Н» і «П. Після рішень О» — затверджені зміни; «Р. Етап 2» — нові питання "
+    "(план етапу 2 — `docs/stage2.md` пакета).")
+NEXT = ("- Наступний — етап 2: прийом DICOM / TIFF / PNG, масштаб за А1, Ж4 / З6 і И5, знеособлення за "
+        "`dentalct.anonymize`, анотатор (один HTML, з розрізненням «контури збігаються» / «другого не видно»), "
+        "HTML/PDF-звіт.")
+rep(NEXT, NEW["state_p"] + "\n" + NEW["state_s2"] + "\n" + NEW["next"])
+rep("## Що є в коді (етап 1, 0.10.0)\n", "## Що є в коді (етап 1 — 0.10.1; етап 2, крок 1 — 0.11.0.dev3)\n"
+    + NEW["code_s2"] + "\n" + NEW["code_p"] + "\n")
+rep("(`schema/landmarks.schema.json`, формат 1.0, нові необов'язкові поля Ж і И:",
+    "(`schema/landmarks.schema.json`, формат 1.0 / 1.1 — 1.1 з етапу 2: джерела масштабу `png_phys`, `bmp_resolution`, "
+    "`dicom_sid_sod`, файл 1.0 з ними невалідний; нові необов'язкові поля Ж і И:")
+rep("`schema_version` 1.9, детермінований, крім часу запису журналу О2 а).",
+    "`schema_version` 1.10, детермінований, крім часу запису журналу О2 а).")
+rep("О і огляди О — `tests/test_decisions_o.py`.",
+    "О і огляди О — `tests/test_decisions_o.py`, П і огляд П — там само (розділ «огляд П»); крок 1 етапу 2 і його "
+    "огляд — `tests/test_imageio.py` (синтетичні DICOM — `tests/dicom_synth.py`).")
+rep("- **Вісь для 3D:**", NEW["decisions"] + "\n- **Вісь для 3D:**")
+rep("## Відкриті питання (не блокують етап 2)", "## Відкриті питання")
+i0 = t.index("- Нові після рішень О (README, «Відкриті питання»;")
+i1 = t.index("  - Лишаються verify (Н6):")
+i2 = t.index("\n", i1)
+o1 = t.index("  - О1 (колишнє Н1):")
+o1_end = t.index("\n", o1)
+keep_o1, keep_verify = t[o1:o1_end], t[i1:i2]
+t = t[:i0] + ("- Після рішень О (README, «Відкриті питання»; поки немає відповіді, діє вказане в дужках):\n"
+              + keep_o1 + "\n" + keep_verify + "\n" + NEW["open_r"]) + t[i2:]
+rep(t[t.index("- Код — `packages/dental-ceph` у `github.com/soloveeej/dental_os`: написати Claude"):
+      t.index("\n", t.index("- Код — `packages/dental-ceph` у `github.com/soloveeej/dental_os`: написати Claude"))],
+    NEW["continue_code"])
+rep("«не пройдено» — (б), множник — з журналу; на фантомах журнал бачить ≈ половину хибних (П2).",
+    "«не пройдено» — (б), множник — з журналу; " + NEW["continue_journal"])
+rep("ніколи на RunPod.\n", "ніколи на RunPod.\n" + NEW["continue_s2"] + "\n")
+rep("- Етап 2: читання DICOM / TIFF / PNG / JPEG / BMP і масштаб за А1 і Ж4 (синтетичні DICOM), `configs/devices/`",
+    NEW["later_s2"] + " `configs/devices/`")
+rep("знеособлення (PS3.15, EXIF, вшитий текст) і адаптер `ids.csv`",
+    "знеособлення (нова копія за білим списком, EXIF, вшитий текст — Р2, Р3) і адаптер `ids.csv`")
+assert "XXX" not in t
+open(f"{F}/ceph-analysis.0611.md", "w", encoding="utf-8").write(t)
+print(len(t), "chars")

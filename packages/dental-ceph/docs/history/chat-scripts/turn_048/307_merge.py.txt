@@ -1,0 +1,21 @@
+"""Merge the chunked coverage runs (same meta) into one JSON in the variant order of COVERAGE_VARIANTS."""
+import json
+import sys
+
+sys.path.insert(0, "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/final070/dental-ceph/src")
+from dentalceph.cli import COVERAGE_VARIANTS  # noqa: E402
+
+out, *ins = sys.argv[1:]
+res, lab, meta = {}, {}, None
+for f in ins:
+    d = json.load(open(f))
+    m = {k: v for k, v in d["meta"].items()}
+    assert meta is None or m == meta, (m, meta)
+    meta = m
+    res.update(d["results"])
+    lab.update(d["labels"])
+order = [k for k in COVERAGE_VARIANTS if k in res]
+assert order == list(COVERAGE_VARIANTS), (order, list(COVERAGE_VARIANTS))
+json.dump({"results": {k: res[k] for k in order}, "labels": {k: lab[k] for k in order}, "meta": meta},
+          open(out, "w"), ensure_ascii=False, indent=1)
+print("merged", len(order), "variants", meta)

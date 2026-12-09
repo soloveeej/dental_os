@@ -1,0 +1,10 @@
+import hashlib, json, yaml
+d = yaml.safe_load(open("/home/claude/dental_os/packages/dental-ceph/configs/decisions.yaml", encoding="utf-8"))
+dec = d["decisions"]
+out = {}
+for k, v in dec.items():
+    if isinstance(v, dict) and v.get("sets"):
+        blob = json.dumps({"date": str(v.get("date")), "status": v.get("status"), "sets": v["sets"]}, sort_keys=True, ensure_ascii=False)
+        out[k] = hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+print(len(out))
+print(json.dumps(out, ensure_ascii=False))

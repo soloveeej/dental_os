@@ -1,0 +1,30 @@
+ceph: audit 17.11 P2-09 - decisions register with values, keys and tests; docs/decisions.md; reviews as files
+
+configs/decisions.yaml 2.0: 69 decisions with the id of the plan (TZ-7, the table of 30.10, the series of the
+plan, R of stage 2, RL of the audit), 5 rows of the table of 30.10 without a number (by title) and 48 open
+questions with what acts now. A decision has its date, what it says, a status (in_force, pending, info) and where
+it is seen: sets (the key and the value it set, compared with the configuration), keys and tests - each of the 70
+decisions in force names tests (243 references to 218 tests).
+
+check-config checks the register: ids, real dates, the status and what it asks for, the form of keys and tests,
+that keys exist and that the values of sets equal the configuration. A number in sources or a norm in ref rests
+only on a decision in force whose sets hold that key (review of P2-03, no. 2: a changed number under a decision, a
+decision about another number and a new number under a decided block are errors now); the open_question of a
+measure names an open question only. The register changes no number and is not part of the config hash (the hash
+differs from dev24: ci95 shift slightly, statuses do not). Copies of the configuration that change a decided
+number on purpose (coverage comparison variants, tests) let their own register follow (follow_register); the
+shipped register is never edited that way.
+
+dentalceph docs writes docs/decisions.md. docs/reviews/: the index and the first review report kept as a file
+(the review of P2-08, P2-03, P2-11, verbatim); reports of earlier reviews were not kept - the index says where
+their findings and tests are.
+
+On the way, as the sets rule requires: samples 1000 is verify (technical - TZ-7 asks for at least 500; review
+no. 7), the FH fallback of 7 degrees rests on decision B2 and stays verify, projection_error_deg rests on the
+decision that removed the bands.
+
+Tests: 999 passed (35 new: 34 test_p2_09_*, one case of test_p2_03), repository tests 61 passed; 26 mutations of
+the new code - 25 caught, 1 equivalent. geometry.yaml 1.16, uncertainty.yaml 1.8, 0.11.0.dev25.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

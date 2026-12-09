@@ -1,0 +1,26 @@
+"""О3: is the bias of the «found Ar far from Ba» subgroup the selection on the module's own estimate of the rotation?
+For a variant's phantoms: the true |ψ| and the estimated, the subgroup, the error of S–Ar–Go."""
+import json, sys, tempfile
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+import numpy as np
+sys.path.insert(0, sys.argv[3])
+from dentalceph.cli import COVERAGE_VARIANTS, _variant_cfg
+from dentalceph.validation import phantom, run_one
+
+vid, tmpdir = sys.argv[1], sys.argv[2]
+label, edits, gen = COVERAGE_VARIANTS[vid]
+ed = list(edits) + [("geometry.yaml", ["ar_shift", "midpoint_prior_file"], "priors/_coverage_prior.yaml")]
+cfg = _variant_cfg(Path(sys.argv[3]).parent / "configs", ed, Path(tempfile.mkdtemp(dir=tmpdir)),
+                   {"priors/_coverage_prior.yaml": str(Path(sys.argv[3]).parent / "configs/priors/ar_synthetic.yaml")})
+
+def one(i):
+    ph = phantom(cfg, np.random.default_rng(i), sigma_mm=0.5, case_id=f"COV{i:08d}", **gen)
+    r = run_one((cfg, i, 0.5, 1000, gen))
+    return {"i": i, "psi": float(ph.psi_deg), "psi_est": r.get("psi_est"), "groups": r["groups"],
+            "err": {m: float(r["stats"][m][0]) for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me") if m in r["stats"]}}
+
+with ProcessPoolExecutor(2) as ex:
+    rows = list(ex.map(one, range(int(sys.argv[4])), chunksize=8))
+json.dump(rows, open(f"{tmpdir}/psi_{vid}.json", "w"))
+print(len(rows))

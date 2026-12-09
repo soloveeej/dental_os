@@ -1,0 +1,47 @@
+import copy
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph import ear_rods as ER
+from dentalceph.measure import measure_case
+from dentalceph.validation import phantom
+
+cfg = load_config()
+orig = ER.analyse
+
+def widths(o):
+    w = {}
+    for k, m in o["measurements"].items():
+        ci = (m.get("uncertainty") or {}).get("ci95")
+        if ci:
+            w[k] = ci[1] - ci[0]
+    return w
+
+for seed in (7, 8, 11):
+    ph = phantom(cfg, np.random.default_rng(seed), ear_rods={})
+    base = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=600)
+    def wide(doc, c=None):
+        er = orig(doc, c)
+        if er is not None and er.get("central_ray_cov_px") is not None:
+            er["central_ray_cov_px"] = (np.asarray(er["central_ray_cov_px"]) * 1e4).tolist()
+        return er
+    ER.analyse = wide
+    o2 = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=600)
+    ER.analyse = orig
+    wb, w2 = widths(base), widths(o2)
+    r = sorted(((w2[k] / wb[k], k) for k in wb if k in w2 and wb[k] > 0), reverse=True)
+    print(seed, base["ear_rods"]["central_ray_sd_px"], "max ratios", [(round(a, 3), k) for a, k in r[:5]], "n>1.05:", sum(a > 1.05 for a, _ in r))
+# aspect σ ×10
+a_true = 1.03
+ph = phantom(cfg, np.random.default_rng(8), ear_rods={}, scale_class="none", pixel_spacing_mm=(0.1 * a_true, 0.1))
+base = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=600)
+def wide_a(doc, c=None):
+    er = orig(doc, c)
+    if er is not None and er.get("aspect_sd_rel") is not None:
+        er["aspect_sd_rel"] *= 10.0
+    return er
+ER.analyse = wide_a
+o2 = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=600)
+ER.analyse = orig
+wb, w2 = widths(base), widths(o2)
+r = sorted(((w2[k] / wb[k], k) for k in wb if k in w2 and wb[k] > 0), reverse=True)
+print("aspect", base["scale"]["pixel_aspect_sd_rel"], [(round(a, 3), k) for a, k in r[:5]], "n>1.05:", sum(a > 1.05 for a, _ in r), "of", len(r))

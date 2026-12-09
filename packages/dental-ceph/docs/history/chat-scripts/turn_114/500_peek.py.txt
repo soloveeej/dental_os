@@ -1,0 +1,13 @@
+import json, sys
+import numpy as np
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-ceph/tests")
+from dentalceph.config import load_config
+from dentalceph.phantoms import typical_tracing, tracing_to_input, bilateral_pairs
+from dentalceph.measure import measure_case
+import inspect
+cfg = load_config("/home/claude/dental_os/packages/dental-ceph/configs")
+print(inspect.signature(bilateral_pairs))
+print(inspect.signature(tracing_to_input))
+pts = typical_tracing()
+pairs = bilateral_pairs(pts, cfg.geometry, psi_deg=3.0, phi_deg=1.0)
+print(type(pairs), list(pairs)[:12] if hasattr(pairs, "__iter__") else pairs)

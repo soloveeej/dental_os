@@ -1,0 +1,39 @@
+"""Why did the full Bayes (applies_to: draws) cover 83-90 %?  Single-contour Ar phantoms, the synthetic prior."""
+import json, sys, tempfile, time
+from pathlib import Path
+sys.path.insert(0, sys.argv[1] + "/src")
+from dentalceph.cli import _variant_cfg, _PRIOR_DATA, _DET_MODEL, _PRIOR_DRAWS
+from dentalceph import validation as V
+
+root = Path(sys.argv[1]) / "configs"
+n = int(sys.argv[2]); out = sys.argv[3]
+prior_file = root / "priors" / "ar_synthetic.yaml"
+extra = {"priors/ar_cl_detection.yaml": prior_file}
+exps = {
+    "A_draws_gen_prior": ([_PRIOR_DATA, _DET_MODEL, _PRIOR_DRAWS], {"ar_single": True, "ar_prior_gen": {}}),
+    "B_side_gen_prior": ([_PRIOR_DATA, _DET_MODEL], {"ar_single": True, "ar_prior_gen": {}}),
+    "C_uniform_gen_prior": ([], {"ar_single": True, "ar_prior_gen": {}}),
+    "D_draws_gen_prior_straight_sanders": ([_PRIOR_DATA, _DET_MODEL, _PRIOR_DRAWS],
+                                           {"ar_single": True, "ar_prior_gen": {}, "curved_ar": False,
+                                            "asym_model": "sanders"}),
+    "E_side_gen_prior_straight_sanders": ([_PRIOR_DATA, _DET_MODEL],
+                                          {"ar_single": True, "ar_prior_gen": {}, "curved_ar": False,
+                                           "asym_model": "sanders"}),
+    "F_draws_at_plus2": ([_PRIOR_DATA, _DET_MODEL, _PRIOR_DRAWS], {"ar_single": True, "ar_prior_gen": {"at_sd": 2.0}}),
+}
+sel = sys.argv[4].split(",") if len(sys.argv) > 4 else list(exps)
+res = {}
+for name in sel:
+    edits, kw = exps[name]
+    t0 = time.time()
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = _variant_cfg(root, edits, Path(tmp), extra=extra)
+        r = V.coverage(cfg, n=n, seed=7, sigma_mm=0.5, samples=1000, workers=2, **kw)
+    g = r["by_group"]["ar_single"]
+    row = {"n_cases": g["n_cases"], "ar_hidden": g["ar_hidden"], "pooled": r["pooled"],
+           "per": {m: g["per_measure"].get(m) for m in V.AR_MEASURES}, "seconds": time.time() - t0}
+    res[name] = row
+    print(name, json.dumps({m: (round(v["coverage"], 3), v["n"], round(v["mean_error"], 2), round(v["se_mean_error"], 2),
+                                round(v["mean_width"], 1)) if v else None for m, v in row["per"].items()}),
+          f"{row['seconds']:.0f}s", flush=True)
+    Path(out).write_text(json.dumps(res, ensure_ascii=False, indent=1))

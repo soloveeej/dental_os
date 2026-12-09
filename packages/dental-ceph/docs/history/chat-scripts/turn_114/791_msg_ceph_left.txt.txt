@@ -1,0 +1,11 @@
+ceph: audit 17.11 - what is left and who decides; README state refreshed
+
+docs/audit_17_11.md gets a closing section: every finding that needs
+no decision is closed; P1-04, P2-01 (with P3-04), P2-10, P2-12,
+P3-03, RL-7, RL-8, RG-1, RG-2 and the readings 92-105 wait for the
+clinician, the lawyer or the regulatory consultant, each with what
+is needed. The README state line names 1137 tests (0.11.0.dev30) and
+points to that section. Docs only; tests: 1137 passed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

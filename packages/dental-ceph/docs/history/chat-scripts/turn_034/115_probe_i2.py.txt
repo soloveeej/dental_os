@@ -1,0 +1,19 @@
+import math, numpy as np, sys
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import bilateral_pairs, tracing_to_input, typical_tracing
+cfg = load_config("configs")
+t = typical_tracing()
+single = {c: "single" for c, d in cfg.landmarks.items() if d.get("bilateral")}
+for psi in (0.5, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0):
+    pairs = bilateral_pairs(t, cfg.geometry, psi, 1.0, codes=["Po", "Or", "Co"])
+    cont = {k: v for k, v in single.items() if k not in pairs}
+    doc = tracing_to_input(t, pairs=pairs, contours=cont, projection_g=[1.0, 1.0], source_to_midsagittal_mm=1440.0)
+    out = measure_case(doc, cfg, sigma_mm=0.5, samples=2000)
+    ar = out["doubling"]["Ar"]
+    m = out["measurements"]["N_S_Ar"]; bj = out["measurements"]["Bjork_sum"]
+    print(psi, "share", ar.get("beyond_limit_share"), ar.get("status"), ar.get("reason"), "second", ar.get("second_ar_toward_limit_mm"), "L", ar.get("limit_mm"),
+          "| N_S_Ar", m["status"], m["value"] and round(m["value"], 2), (m["uncertainty"] or {}).get("ci95"), (m["uncertainty"] or {}).get("n_valid"),
+          "| Bjork", bj["status"], bj["value"] and round(bj["value"], 2), (bj["uncertainty"] or {}).get("ci95"))
+print([f for f in out["flags"] if "ar" in f.lower()])
+print([x for x in out["messages_uk"] if "Ar" in x])

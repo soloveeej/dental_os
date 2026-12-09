@@ -1,0 +1,31 @@
+"""Numbers for the hand-written notes of docs/coverage.md, README and the plan, from the final coverage JSON."""
+import json
+import sys
+
+r = json.load(open(sys.argv[1]))
+f = lambda x: f"{x:.1f}".replace(".", ",")
+pc = lambda v, k: r[v]["per_measure"][k]["coverage"] * 100
+FOP = ["SN_FOP", "FH_FOP", "PP_FOP", "MP_FOP", "U1_FOP", "L1_FOP"]
+MID = ["SNA", "SNB", "ANB", "SN_PP", "Convexity"]
+
+
+def rng(v, ids):
+    xs = [pc(v, k) for k in ids]
+    return f"{f(min(xs))}–{f(max(xs))}"
+
+
+def outside(v):
+    return sorted((round(x["coverage"] * 100, 1), k) for k, x in r[v]["per_measure"].items()
+                  if not 0.93 <= x["coverage"] <= 0.97)
+
+
+for v in r:
+    pm = r[v]["per_measure"]
+    xs = [x["coverage"] * 100 for x in pm.values()]
+    bands = [x["pooled"] * 100 for x in r[v]["by_rotation"].values()]
+    print(f"v{v}: pooled {f(r[v]['pooled'] * 100)}; bands {f(min(bands))}–{f(max(bands))}; range {f(min(xs))}–{f(max(xs))};"
+          f" outside {len(outside(v))}: {outside(v)}")
+    print(f"    Wits {f(pc(v, 'Wits'))}; FOP {rng(v, FOP)}; Jarabak {f(pc(v, 'Jarabak_ratio'))}; mid {rng(v, MID)}"
+          f" {[f(pc(v, k)) for k in MID]}; FMA {f(pc(v, 'FMA'))}; IMPA {f(pc(v, 'IMPA'))}; SN_FH {f(pc(v, 'SN_FH'))};"
+          f" N_S_Ar {f(pc(v, 'N_S_Ar'))}; S_Ar_Go {f(pc(v, 'S_Ar_Go'))}; Ar_Go_Me {f(pc(v, 'Ar_Go_Me'))};"
+          f" L1_APog {f(pc(v, 'L1_APog'))}; LAFH {f(pc(v, 'LAFH_ratio'))}")

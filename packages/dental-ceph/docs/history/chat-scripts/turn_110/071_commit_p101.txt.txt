@@ -1,0 +1,32 @@
+ceph: audit P1-01 - one-contour bilateral points flagged at the measure, with values for both sides
+
+Audit 17.11, P1-01 (doctor's decision RL-2 a): with sigma of the points not set (the
+default until stage 3) a measure resting on a bilateral point traced with one contour
+came out with the visible contour's value, status ok, no flag and a norm status from
+the point z, though the module predicted the doubling itself.
+
+- measure: block single_contour at every such measure (points; side unknown, or
+  chosen by the module for Ar; the value for every combination of the sides of its
+  one-contour points, up to 4 points; reason when there are none); flags
+  single_contour_side_unknown:<point> / single_contour_side_chosen:<point> at the
+  measure and once per point on the case, with a message. The value stays the
+  visible contour's (or the side chosen for Ar, as before).
+- without sigma of the points and with an estimated rotation: the two-point mixture
+  run alone (side, rotation, g, D, central ray, h, natural asymmetry; no landmark
+  noise) gives single_contour.range95 and uncertainty.single_contour_range; also for
+  measures with more than 4 such points (FH-FOP, MP-FOP).
+- norms: norm.z_sides from the side values and the range ends; status borderline
+  when they give different statuses.
+- bilateral: side_shifts (half the predicted doubling either way; Ar along the base,
+  RP on the contour of Ar goes with its side; a side the model excludes is left out).
+- validation / CLI: single-contour-check on phantoms (docs/coverage.md: the range
+  covers the truth in 95.3 % with the module's asymmetry SDs and 92.3 % with uniform
+  0-3 mm asymmetry without landmark noise, 80.4 / 78.6 % with 0.5 mm noise; one of the
+  side values is nearer the truth than the reported one in about 90 %).
+- no new rules for Ar (decision 18.11); schema 1.20; version 0.11.0.dev17.
+
+Tests: uv run pytest packages/dental-ceph - 899 passed (15 new test_p1_01_*);
+uv run pytest tests - 46 passed; scripts/guard_private_files.py - exit 0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

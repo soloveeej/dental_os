@@ -1,0 +1,65 @@
+import copy, json, sys
+import numpy as np
+sys.path.insert(0, "tests")
+import jsonschema
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import typical_tracing, tracing_to_input, bilateral_pairs
+from dentalceph.validation import phantom
+import dentalceph.uncertainty as U
+cfg = load_config()
+SCH = json.load(open("src/dentalceph/schema/ceph.schema.json", encoding="utf-8"))
+T = typical_tracing()
+def A(o): return {a["parameter"] for a in o["assumptions"]}
+def one(doc, code, which):
+    d = copy.deepcopy(doc); e = d["landmarks"][code]; e["px"] = e.pop("pair_px")[which]; e["contours"] = "single"; return d
+def V(o): jsonschema.validate(o, SCH); return o
+SEC = ["projection.source_to_midsagittal_mm.unknown_range", "central_ray.offset_mm", "hp_from_sn_deg", "pixel_spacing_to_imager_ratio"]
+# F1 no scale rotated, no sigma
+doc = tracing_to_input(T, pairs=bilateral_pairs(T, cfg.geometry, psi_deg=3.0, phi_deg=1.0), sex="M", age_years=30)
+d = copy.deepcopy(doc); d["scale"] = {"method": "none"}
+o = V(measure_case(d, cfg)); print("F1 no-scale:", o["rotation"]["status"], o["rotation"].get("scale"), [k for k in SEC if k in A(o)])
+d = copy.deepcopy(doc); d["image"]["acquisition"] = "cbct_synthetic"
+o = V(measure_case(d, cfg)); print("F7b cbct:", o["rotation"]["status"], [k for k in SEC if k in A(o)])
+# F2 no scale, one contour Go, no sigma
+d = one(doc, "Go", 0); d["scale"] = {"method": "none"}
+o = V(measure_case(d, cfg))
+m = o["measurements"]["Ar_Go_Me"]; sc = m["single_contour"]
+print("F2:", sc["values"] is not None, sc["range95"], sc["range95_reason"], sorted(x for x in A(o) if x.startswith(("half_width", "asym", "contours", "premolar"))), "contours_not_stated" in o["flags"])
+# F7a equal spacings, no M
+d = copy.deepcopy(doc); d["scale"]["imager_pixel_spacing_mm"] = list(d["scale"]["pixel_spacing_mm"])
+o = V(measure_case(d, cfg)); print("F7a:", o["scale"]["source_class"], o["scale"]["class_rule"], "pixel_spacing_to_imager_ratio" in A(o))
+# F4 contradicted psi 7
+dl = tracing_to_input(T, pairs=bilateral_pairs(T, cfg.geometry, psi_deg=7.0, phi_deg=1.0), sex="M", age_years=30, mirrored=True)
+dl["image"]["profile"] = "right"
+o = V(measure_case(dl, cfg)); print("F4:", "profile_side_contradicted" in o["flags"], "gnathion_check_failed" in o["flags"], o["checks"]["gnathion"].get("ok"), o["checks"]["gnathion"].get("reason"), [x[:40] for x in o["messages_uk"] if x.startswith("Gn")])
+# P1-02i markers
+dl2 = one(tracing_to_input(T, pairs=bilateral_pairs(T, cfg.geometry, psi_deg=3.0, phi_deg=1.0), sex="M", age_years=30, mirrored=True), "Ar", 0)
+dr2 = copy.deepcopy(dl2); dr2["image"]["profile"] = "left"
+dl2["image"]["profile"] = "right"
+oc = V(measure_case(dl2, cfg)); ok_ = V(measure_case(dr2, cfg))
+mk = lambda o: {k: (v or {}).get("midpoint_px") for k, v in ((o["doubling"].get("Ar") or {}).get("sides") or {}).items()}
+print("P1-02i: contradicted", "profile_side_contradicted" in oc["flags"], mk(oc), "| consistent", mk(ok_), (ok_["doubling"]["Ar"].get("midpoint_estimate") or {}).get("px"))
+dl2["patient"]["age_years"] = 9
+o = measure_case(dl2, cfg); print("P1-03g:", [f for f in o["flags"] if f.startswith("norm_population")], [x[:30] for x in o["messages_uk"] if "норм" in x][:2])
+# P1-01d sides possible
+pts = dict(T); pts["Ba"] = T["Ar"] + 0.08 * (T["Ba"] - T["Ar"])
+pairs = bilateral_pairs(pts, cfg.geometry, 4.0, 1.0, codes=["Po", "Or", "Co"])
+single = {c: "single" for c, dd in cfg.landmarks.items() if dd.get("bilateral") and c in pts and c not in pairs}
+dd = tracing_to_input(pts, pairs=pairs, contours=single, projection_g=[1.0, 1.0], source_to_midsagittal_mm=1440.0, sex="M", age_years=30)
+o = V(measure_case(dd, cfg)); ar = o["doubling"]["Ar"]
+print("P1-01d: sides_possible", ar.get("sides_possible"), [(e["sides"], round(e["value"], 2)) for e in o["measurements"]["N_S_Ar"]["single_contour"]["values"]], o["measurements"]["N_S_Ar"]["single_contour"]["side"])
+# P1-01g lone Ar pair
+ap = bilateral_pairs(T, cfg.geometry, psi_deg=3.0, phi_deg=1.0, codes=["Ar"])
+single = {c: "single" for c, dd_ in cfg.landmarks.items() if dd_.get("bilateral") and c not in ap}
+o = V(measure_case(tracing_to_input(T, pairs=ap, contours=single, sex="M", age_years=30), cfg))
+sc = o["measurements"]["FMA"]["single_contour"]
+print("P1-01g:", o["rotation"]["status"], sc["values"] is not None, sc["range95"], sc["range95_reason"], "single_contour_range" in o["uncertainty"])
+# F3 too few draws
+U.MAX_DRAW_ROUNDS = 1
+o = V(measure_case(dd, cfg, samples=600))
+print("F3:", o["uncertainty"].get("single_contour_range"))
+for mid in ("N_S_Ar", "S_Ar_Go", "FMA", "SN_GoGn"):
+    m = o["measurements"][mid]; sc = m.get("single_contour") or {}
+    print("   ", mid, m["status"], sc.get("points"), sc.get("range95"), sc.get("range95_reason"))
+U.MAX_DRAW_ROUNDS = 20

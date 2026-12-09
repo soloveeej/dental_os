@@ -1,0 +1,18 @@
+"""К1 groups: coverage and bias of the Ar measures per group, from a coverage JSON."""
+import json
+import sys
+
+d = json.load(open(sys.argv[1]))
+for vid, r in d["results"].items():
+    print(f"== variant {vid}: n={r['n']} pooled={r['pooled']*100:.1f}  label={d['labels'].get(vid)}")
+    for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me", "Bjork_sum", "SNA"):
+        v = r["per_measure"].get(m)
+        if v:
+            print(f"   all  {m:9s} n={v['n']:5d} cov={v['coverage']*100:5.1f}  bias={v['mean_error']:+.2f}±{v['se_mean_error']:.2f}")
+    for g, gd in (r.get("by_group") or {}).items():
+        print(f"   group {g}: cases={gd['n_cases']} pooled={None if gd['pooled'] is None else round(gd['pooled']*100,1)}")
+        for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me"):
+            v = gd["per_measure"].get(m)
+            if v:
+                print(f"       {m:9s} n={v['n']:5d} cov={v['coverage']*100:5.1f}  bias={v['mean_error']:+.2f}±{(v['se_mean_error'] or 0):.2f}"
+                      f"  sd_err={v['sd_error']:.2f} rms_sd={v['rms_sd']:.2f}")

@@ -1,0 +1,31 @@
+ceph: stage 2 step 4 - ear-rod marks give the central ray and the pixel aspect (0.11.0.dev9)
+
+- ear_rods.py: an axis-aligned ellipse through the outline points of each mark (landmarks
+  format 1.1, ear_rods: shape ball / ring / null, one or two marks of >= 6 points); the
+  residual sigma of both marks pooled and widened to Student t; a rotation test (xy term of
+  a general conic); near / far mark by size.
+- Central ray (Zh2), per image axis: the centre of similarity whenever the far mark is
+  measurably larger (rho - 1 > 3 sigma, geometry.yaml ear_rods.rho_min_sigma, verify),
+  coinciding centres included, with a second-order term of 1/(rho - 1); an axis without
+  divergence - the middle of the centres if they coincide; one mark - its centre (both rest
+  on Zh2); otherwise Po + offset as before. The plain mean of coinciding centres was dropped:
+  with the rods 5 mm off the ray its 95 % ellipse covered 14 %.
+- Pixel aspect (Zh5, Z7): two unrotated balls (geometric mean, cancels the projection
+  stretch of a scanning device), one ball only with a known equal g, rings never; used only
+  when no tag gives the aspect (A1), otherwise a check (> 2 % and > 1.96 sigma - a flag,
+  verify); film photo without its own aspect error - 1.96 sigma of the balls for rule Z7.
+- bilateral: the ray from the marks replaces Po + offset and central_ray_px; Monte Carlo
+  draws it from N(c, Sigma) and a measured aspect from N(1, sigma).
+- Output schema 1.13 (block ear_rods), geometry.yaml 1.11; dentalceph ear-rods-check
+  (phantom marks, per-axis coverage, |g*dc|); docs/ear_rods.md, stage 2 plan, assumptions
+  71-74, questions R13-R14.
+- 200 phantoms: rods on the ray - the marks give the ray in 190, 0.44 mm RMS against 4.6 mm
+  for Po + offset, per-axis 95 % coverage 95.9-97.5 %; rods 5 mm off - in 87, similarity
+  axes 89.7 %, middle axes miss by the offset but move the doubling by 1.1 mm (Po + offset
+  2.3 mm); measurement coverage unchanged (94.5 / 94.4 %); 12 outline points per mark
+  instead of 8 - 98.8 / 92.7 %.
+- 801 tests pass (11 new in tests/test_ear_rods.py); the independent review follows in the
+  next commit.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

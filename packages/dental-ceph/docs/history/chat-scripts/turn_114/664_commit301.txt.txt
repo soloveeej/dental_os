@@ -1,0 +1,12 @@
+ceph: audit 17.11 P3-01, P3-02 - the root README names the current version; Python and test dependencies as in the repository
+
+P3-01: the root README showed dental-ceph 0.11.0.dev8 while the package was at dev14. Its row now names 0.11.0.dev29
+and where the audit stands; test_p3_01_the_root_readme_names_the_current_version requires the row to name the
+current version (and pyproject.toml the same as __version__), so the row changes with every version.
+P3-02: the package asked for Python >= 3.10 while the repository needs >= 3.11 - now >= 3.11; tests/test_annotator.py
+checks the chi-square quantiles against SciPy, which the package did not name - scipy>=1.11 is in its dev extra
+(uv.lock: that line only); test_p3_02_*. The audit prompt's table and checklist live outside the repository.
+Code unchanged (0.11.0.dev29). Tests: 1109 passed (2 new); repository tests 68 passed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

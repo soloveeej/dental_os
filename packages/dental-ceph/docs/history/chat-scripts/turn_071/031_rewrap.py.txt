@@ -1,0 +1,24 @@
+"""Re-wrap the bullet paragraphs of a Markdown file at 120 columns (tables, headings and blank-line structure kept)."""
+import re, sys, textwrap
+p = sys.argv[1]
+lines = open(p, encoding="utf-8").read().split("\n")
+out, i = [], 0
+bullet = re.compile(r"^(\s*)([-*]|\d+\.) ")
+while i < len(lines):
+    l = lines[i]
+    m = bullet.match(l)
+    if m and not l.lstrip().startswith("|"):
+        ind = len(m.group(1)); marker = m.group(2)
+        cont = " " * (ind + len(marker) + 1)
+        block = [l.strip()[len(marker):].strip()]
+        j = i + 1
+        while j < len(lines) and lines[j].startswith(cont) and lines[j].strip() and not bullet.match(lines[j]) \
+                and not lines[j].lstrip().startswith("|"):
+            block.append(lines[j].strip()); j += 1
+        text = " ".join(block)
+        out += textwrap.wrap(text, width=120, initial_indent=" " * ind + marker + " ", subsequent_indent=cont,
+                             break_long_words=False, break_on_hyphens=False)
+        i = j
+    else:
+        out.append(l); i += 1
+open(p, "w", encoding="utf-8").write("\n".join(out))

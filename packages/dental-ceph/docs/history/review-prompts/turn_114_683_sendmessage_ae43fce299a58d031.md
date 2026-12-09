@@ -1,0 +1,12 @@
+to: ae43fce299a58d031
+
+---- message ----
+Thank you — your implementation agreed with the main one everywhere, and your 19 readings are recorded in reference/README.md (three clarified in the spec wording). An independent review then found two gaps in what the comparison covers, so the specification reference/spec/doubling.md has been EXTENDED (same rules as before for what you may read: only reference/spec/doubling.md, reference/README.md and the two reference files of 30.10 as style examples; never src/, tests/, docs/, configs/).
+
+Please re-read reference/spec/doubling.md and implement the two additions in reference/ref_doubling.py, keeping everything else unchanged:
+1. New section 3а — `half_width(code, table, premolars, sex=None, fop_variant=None, fop_teeth=None, pts=None, alpha_deg=0.0)` returning (h, SD) or (None, None): the prior table by sex / `any`, RP between Go and Ar by height (З8, with the clamp and the 0.5 fallback), MT like Go with the SD factor, the premolars between the canine and the first molar by position (PM1 / PM2 from the FOP variant or from the FDI tooth number), unknown point → (None, None). The table and the premolar settings come in as dictionaries (the test will pass them in); the section names their keys.
+2. Section 5, step 2 — the orientation rule now has three cases in order: `orient` given (pair in the joint fit) → σ = orient; else, when `omega` is given (rotation estimated; g is the same `g` argument) → σ is the one of ±1 minimising |σ·d₀ − M| (tie → +1), M = the predicted doubling Δ of section 3 with r = m − c and that ω (for an Ar pair: O(u, v)·Δ); else the old geometric rule. New keyword `omega=None` in `pair(...)`.
+
+Add hand-derived cases for both to reference/test_ref_doubling_selfcheck.py (derivations in comments; at least: each h rule including the RP clamp at 0 and 1 and the 0.5 fallback, MT, PM1 / PM2 / FDI x4 / x5 / a deciduous tooth, sex vs any, an unknown code; and the orientation rule where the omega-rule and the geometric rule disagree, a tie, and an Ar pair). Run: cd /home/claude/dental_os/packages/dental-ceph && uv run pytest reference/test_ref_doubling_selfcheck.py -q -p no:cacheprovider -o addopts=""
+
+Do not modify any file other than reference/ref_doubling.py and reference/test_ref_doubling_selfcheck.py; no git commands. If the extended spec is ambiguous or seems wrong, implement the most literal reading, mark it SPEC AMBIGUITY, and list it. Final message: the test summary line, the new ambiguities (if any), and confirmation of what you read.

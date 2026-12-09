@@ -1,0 +1,19 @@
+import json, sys, time
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.phantoms import typical_tracing, tracing_to_input, bilateral_pairs
+from dentalceph.measure import measure_case
+cfg = load_config("/home/claude/dental_os/packages/dental-ceph/configs")
+pts = typical_tracing()
+pairs = bilateral_pairs(pts, cfg.geometry, psi_deg=3.0, phi_deg=1.0)
+two = {c: pairs[c] for c in ("Go", "Po", "Or", "Co")}
+doc = tracing_to_input(pts, sex="M", age_years=30, pairs=two, contours={"Ar": "single", "U6": "single", "L6": "single"})
+t = time.time()
+out = measure_case(cfg, doc)
+print("time", time.time() - t)
+print(json.dumps(out["projection"] if "projection" in out else {k: out[k] for k in out if "proj" in k}, ensure_ascii=False)[:800])
+rot = out.get("rotation")
+print(json.dumps({k: rot[k] for k in ("status", "method", "psi_deg", "phi_deg", "omega", "g_estimate") if k in rot}, ensure_ascii=False)[:900])
+for c in ("Ar", "U6", "Go"):
+    print(c, json.dumps(out["doubling"].get(c), ensure_ascii=False)[:1500])
+print(sorted(out.keys()))

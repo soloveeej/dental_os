@@ -1,0 +1,13 @@
+import json
+from dentalceph.config import load_config
+from dentalceph.phantoms import typical_tracing, tracing_to_input, bilateral_pairs
+from dentalceph.measure import measure_case
+cfg = load_config("/home/claude/dental_os/packages/dental-ceph/configs")
+pts = typical_tracing()
+pairs = bilateral_pairs(pts, cfg.geometry, psi_deg=3.0, phi_deg=1.0)
+two = {c: pairs[c] for c in ("Go", "Po", "Or", "Co")}
+doc = tracing_to_input(pts, sex="M", age_years=30, pairs=two, contours={"Ar": "single", "U6": "single", "L6": "single"})
+out = measure_case(doc, cfg)
+for mid in ("S_Ar_Go", "SN_FOP", "Wits"):
+    m = out["measurements"][mid]
+    print(mid, m["value"], json.dumps(m.get("single_contour"), ensure_ascii=False)[:900])

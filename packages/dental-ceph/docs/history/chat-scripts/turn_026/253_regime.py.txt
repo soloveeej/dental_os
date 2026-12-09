@@ -1,0 +1,39 @@
+"""Coverage by fit regime (no pair / one pair / joint) on phantoms with few double contours."""
+import math, sys
+from concurrent.futures import ProcessPoolExecutor
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph.measure import measure_case
+
+cfg = load_config()
+
+def one(seed):
+    rng = np.random.default_rng(seed)
+    ph = V.phantom(cfg, rng, sigma_mm=0.5, p_two=0.15, case_id=f"REG{seed % 10**8:08d}")
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=1000)
+    rot = out["rotation"]
+    regime = "none" if rot["status"] != "ok" else ("one" if rot["method"] == "single_pair" else "joint")
+    cov = {}
+    for mid, m in out["measurements"].items():
+        u = m["uncertainty"] or {}
+        if m["value"] is None or u.get("status") != "ok" or ph.truth.get(mid) is None:
+            continue
+        cov[mid] = V._covered(m["value"], ph.truth[mid], u["ci95"], m["kind"])
+    return regime, math.hypot(ph.psi_deg, ph.phi_deg), cov
+
+if __name__ == "__main__":
+    n = int(sys.argv[1]) if len(sys.argv) > 1 else 600
+    with ProcessPoolExecutor(2) as ex:
+        res = list(ex.map(one, range(50_000, 50_000 + n), chunksize=8))
+    for reg in ("none", "one", "joint"):
+        rs = [r for r in res if r[0] == reg]
+        allc = [ok for _, _, c in rs for ok in c.values()]
+        big = [ok for _, t, c in rs if t >= 5 for ok in c.values()]
+        worst = {}
+        for _, _, c in rs:
+            for k, ok in c.items():
+                worst.setdefault(k, []).append(ok)
+        low = sorted((np.mean(v), k) for k, v in worst.items())[:4]
+        print(f"{reg}: phantoms {len(rs)}, pooled {np.mean(allc)*100:.1f} %, rotation ≥ 5°: {np.mean(big)*100 if big else float('nan'):.1f} %,"
+              f" lowest {[(k, round(c*100, 1)) for c, k in low]}")

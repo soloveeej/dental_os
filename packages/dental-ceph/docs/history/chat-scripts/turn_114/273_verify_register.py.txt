@@ -1,0 +1,31 @@
+import ast, sys, yaml
+from pathlib import Path
+PKG = Path("/home/claude/dental_os/packages/dental-ceph")
+reg = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+funcs = {}
+for f in (PKG / "tests").glob("test_*.py"):
+    funcs[f.name] = {n.name for n in ast.parse(f.read_text(encoding="utf-8")).body if isinstance(n, ast.FunctionDef)}
+cache = {}
+def resolve(ref):
+    f, k = ref.split(":", 1)
+    if f not in cache:
+        p = PKG / "configs" / f
+        cache[f] = yaml.safe_load(open(p, encoding="utf-8")) if p.is_file() else None
+    cur = cache[f]
+    if cur is None: return False
+    for part in k.split("."):
+        if not isinstance(cur, dict) or part not in cur: return False
+        cur = cur[part]
+    return True
+bad = 0
+entries = [(i, e) for i, e in reg["decisions"].items()] + [(e["title_uk"], e) for e in reg["unnumbered"]] + \
+          [(i, e) for i, e in reg["open"].items()]
+for i, e in entries:
+    for k in e.get("keys", []):
+        if not resolve(k): print("KEY", i, k); bad += 1
+    for t in e.get("tests", []):
+        f, n = t.split("::")
+        if n not in funcs.get(f, set()): print("TEST", i, t); bad += 1
+    for s in e.get("see", []):
+        if s not in reg["decisions"] and s not in reg["open"]: print("SEE", i, s); bad += 1
+print("bad", bad)

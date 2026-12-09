@@ -1,0 +1,26 @@
+import copy
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.validation import phantom
+
+cfg = load_config()
+cfg_none = copy.deepcopy(cfg)
+cfg_none.geometry["ear_rods"]["aspect_disagreement_interval"] = "none"
+
+def ci(o):
+    return {k: m["uncertainty"]["ci95"] for k, m in o["measurements"].items()
+            if m.get("value") is not None and (m.get("uncertainty") or {}).get("status") == "ok"}
+
+for seed in range(8, 16):
+    a_true = 1.06
+    ph = phantom(cfg, np.random.default_rng(seed), ear_rods={"edge_sd_px": 0.05, "n_points": 12}, scale_class="none",
+                 pixel_spacing_mm=(0.1 * a_true, 0.1))
+    wrong = copy.deepcopy(ph.doc)
+    wrong["image"].update(pixel_aspect_y_over_x=1.0, pixel_aspect_source="pixel_aspect_ratio_tag")
+    ow = measure_case(wrong, cfg, sigma_mm=0.5, samples=800)
+    on = measure_case(wrong, cfg_none, sigma_mm=0.5, samples=800)
+    cw, cn = ci(ow), ci(on)
+    r = [(cw[k][1] - cw[k][0]) / (cn[k][1] - cn[k][0]) for k in cn if k in cw and cn[k][1] > cn[k][0]]
+    print(seed, "flag", "ear_rod_aspect_disagrees" in ow["flags"], "n", len(r), "mean %.3f" % np.mean(r),
+          ">1.05:", sum(x > 1.05 for x in r), "max %.3f" % max(r), "min %.3f" % min(r))

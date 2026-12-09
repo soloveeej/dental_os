@@ -1,0 +1,4 @@
+t2 = ph.true_points
+print("true Ar", t2["Ar"], "true RP", t2["RP"], "true Ba", t2["Ba"])
+print("angle N S Ar true", ang(t2["N"], t2["S"], t2["Ar"]))
+print("angle with true S N and crossing mid", ang(t2["N"], t2["S"], (cr[0] + cr[1]) / 2))

@@ -1,0 +1,18 @@
+ceph: audit 17.11 P2-08 - asymmetry SD is verify at every age; the ear-rod offset names its age limit
+
+Sanders et al. 2014 (PMID 24935152) selected a symmetric sample (no dental or skeletal
+asymmetries on clinical exam, coincident midlines, class I, 10-18 years), so its SDs
+underestimate the natural asymmetry of patients. asymmetry_sd_mm is now listed as verify in
+the assumptions block whenever it takes part, for every age (before: only adults and an
+unknown age). The 12 SDs of geometry.yaml were checked against the full text (PMC4047766).
+
+The offset of the central ray from Po (adults, Choi 2015) stays verify for every age; its
+comment and docs/assumptions.md item 99 add the age reason (Pancherz and Gokbuget 1996,
+PMID 8921658: machine porion moves down with age). No separate value under 18 is introduced.
+
+geometry.yaml 1.14, package 0.11.0.dev21. Tests: test_p2_08_* (10 new); test_review_findings
+now expects the adolescent case to list asymmetry_sd_mm. Full package suite: 927 passed;
+root tests: 47 passed; privacy guard: clean.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

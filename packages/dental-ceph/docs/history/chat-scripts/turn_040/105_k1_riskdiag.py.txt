@@ -1,0 +1,66 @@
+"""К1 risk group diagnosis: single Ar at |psi| >= 5 — where do the misses come from?"""
+import sys, math, json
+import numpy as np
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+from dentalceph.config import load_config
+from dentalceph.validation import phantom, _covered
+from dentalceph.measure import measure_case
+from dentalceph.geometry import primitives as P
+cfg = load_config("/home/claude/dental-ceph/configs")
+N = int(sys.argv[1]) if len(sys.argv) > 1 else 200
+rows = []
+for i in range(N):
+    rng = np.random.default_rng(10_000 + i)
+    ph = phantom(cfg, rng, psi_min_deg=5.0, ar_single=True)
+    lm = ph.doc["landmarks"]
+    if lm.get("Ar", {}).get("contours") != "single":
+        continue
+    cr = ph.ar_image["crossings"]
+    vis_pt = ph.points_mm["Ar"]
+    # which crossing is the visible one
+    d = [np.inf if c is None else float(np.linalg.norm(c - vis_pt)) for c in cr]
+    kv = int(np.argmin(d)); inv = cr[1 - kv]
+    ba = ph.points_mm["Ba"]
+    e = P.unit(ba - vis_pt); L = float(np.linalg.norm(ba - vis_pt))
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=1000)
+    ar = out["doubling"].get("Ar") or {}
+    m = out["measurements"]["N_S_Ar"]
+    u = m["uncertainty"] or {}
+    cov = _covered(m["value"], ph.truth["N_S_Ar"], u["ci95"], m["kind"]) if u.get("status") == "ok" else None
+    true_vis_post = None if inv is None else bool(float((cr[kv] - inv) @ e) > 0)
+    true_toward = None if inv is None else float((inv - cr[kv]) @ e)
+    rows.append(dict(i=i, psi=ph.psi_deg, far_missing=inv is None, true_vis_post=true_vis_post,
+                     true_toward=true_toward, L=L, pred_toward=ar.get("second_ar_toward_limit_mm"),
+                     sides=ar.get("sides_possible"), det_vis=ar.get("visible_contour"),
+                     p_post=ar.get("p_visible_posterior"), share=ar.get("beyond_limit_share"),
+                     err=(m["value"] - ph.truth["N_S_Ar"]) if m["value"] is not None else None, covered=cov,
+                     psi_hat=out["rotation"].get("psi_deg"), level=out["rotation"].get("level")))
+json.dump(rows, open(sys.argv[2] if len(sys.argv) > 2 else "/tmp/k1_riskdiag.json", "w"))
+import collections
+def summ(sel, name):
+    rr = [r for r in rows if sel(r)]
+    if not rr: print(name, "none"); return
+    cov = [r["covered"] for r in rr if r["covered"] is not None]
+    err = [r["err"] for r in rr if r["err"] is not None]
+    print(f"{name}: n={len(rr)} cov={np.mean(cov)*100:.1f}% err={np.mean(err):+.2f} sd={np.std(err):.2f}")
+summ(lambda r: True, "all")
+summ(lambda r: r["far_missing"], "far side missing")
+summ(lambda r: r["true_vis_post"] is True, "truth: visible posterior")
+summ(lambda r: r["true_vis_post"] is False, "truth: visible anterior")
+summ(lambda r: r["true_vis_post"] is False and r["det_vis"] == "posterior", "  anterior, det says posterior (wrong)")
+summ(lambda r: r["true_vis_post"] is False and r["det_vis"] is None, "  anterior, det both possible")
+summ(lambda r: r["true_vis_post"] is True and r["det_vis"] == "posterior", "  posterior, det says posterior (right)")
+summ(lambda r: r["true_vis_post"] is True and r["det_vis"] is None, "  posterior, det both possible")
+summ(lambda r: r["level"] == "significant", "estimated level significant")
+summ(lambda r: r["level"] != "significant", "estimated level not significant")
+# prediction of the toward-Ba second Ar vs truth (for anterior-visible truth, the invisible is toward Ba)
+pa = [(r["true_toward"], max(r["pred_toward"]), r["L"]) for r in rows if r["true_vis_post"] is False and r["pred_toward"]]
+if pa:
+    a = np.array(pa)
+    print("anterior-visible: true toward mean", a[:, 0].mean().round(2), "pred toward mean", a[:, 1].mean().round(2),
+          "L mean", a[:, 2].mean().round(2), " share pred>L", np.mean(a[:, 1] > a[:, 2]).round(3),
+          " share true>L", np.mean(a[:, 0] > a[:, 2]).round(3))
+pp = [(r["true_toward"], min(r["pred_toward"]), r["L"]) for r in rows if r["true_vis_post"] is True and r["pred_toward"]]
+if pp:
+    a = np.array(pp)
+    print("posterior-visible: true toward mean", a[:, 0].mean().round(2), "pred toward (min side) mean", a[:, 1].mean().round(2))

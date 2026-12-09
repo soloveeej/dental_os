@@ -1,0 +1,20 @@
+import sys, tempfile, json, time
+from pathlib import Path
+import numpy as np
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+from dentalceph.cli import COVERAGE_VARIANTS, _variant_cfg
+from dentalceph.validation import phantom, run_one
+from dentalceph.measure import measure_case
+vid = sys.argv[1]
+label, edits, gen = COVERAGE_VARIANTS[vid]
+tmp = Path(tempfile.mkdtemp(dir=sys.argv[2]))
+ed = list(edits) + [("geometry.yaml", ["ar_shift", "midpoint_prior_file"], "priors/_coverage_prior.yaml")]
+cfg = _variant_cfg(Path("/home/claude/dental-ceph/configs"), ed, tmp,
+                   {"priors/_coverage_prior.yaml": "/home/claude/dental-ceph/configs/priors/ar_synthetic.yaml"})
+for i in [int(x) for x in sys.argv[3].split(",")]:
+    t0 = time.time()
+    ph = phantom(cfg, np.random.default_rng(i), sigma_mm=0.5, case_id=f"COV{i:08d}", **gen)
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=300)
+    a = out["doubling"].get("Ar") or {}
+    print(i, round(time.time() - t0, 2), "s", a.get("side_source"), a.get("visible_contour"), json.dumps(a.get("prior_check"), ensure_ascii=False))
+    from dentalceph.schema import validate_output

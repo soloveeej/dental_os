@@ -1,0 +1,25 @@
+import sys
+sys.path.insert(0, "tests")
+import numpy as np
+from conftest import *  # noqa
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import typical_tracing
+import test_decisions_k as T
+import shutil, tempfile, yaml
+from pathlib import Path
+tmp = Path(tempfile.mkdtemp())
+shutil.copytree("configs", tmp / "configs")
+g = yaml.safe_load((tmp / "configs/geometry.yaml").read_text())
+g["ar_shift"]["single_contour_model"] = "reject"
+g["ar_shift"]["single_contour_at_significant_rotation"] = "not_determined"
+(tmp / "configs/geometry.yaml").write_text(yaml.safe_dump(g, allow_unicode=True))
+cfg = load_config(tmp / "configs")
+t = typical_tracing()
+for seed in range(6):
+    doc = T._single_ar_doc(cfg, t, 4.5)
+    doc["case_id"] = f"X{seed}"
+    out = measure_case(doc, cfg, sigma_mm=0.5, samples=4000, seed=seed)
+    ar = out["doubling"]["Ar"]
+    r = ar["beyond_limit_share"]
+    print(seed, round(ar["p_visible_posterior"], 4), round(0.5 / (1 - r), 4), round(r, 4))

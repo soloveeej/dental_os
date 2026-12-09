@@ -1,0 +1,19 @@
+analysis: tweed
+name_uk: Tweed (MVP-частина)
+version: "1.0"
+measurements:
+  FMA:
+    name_uk: FMA
+    group: vertical
+    unit: deg
+    kind: line_angle
+    lines: [[Po, Or], [MT, Me]]
+    sign_uk: + нижньощелепна площина спадає вперед відносно FH
+  IMPA:
+    name_uk: IMPA
+    group: dental
+    unit: deg
+    kind: axis_angle
+    line: [Me, MT]
+    axis: [L1A, L1T]
+    sign_uk: більше — L1 проклінований

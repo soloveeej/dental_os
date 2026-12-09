@@ -1,0 +1,42 @@
+"""Variant 58: the marked cases counted «side wrong» — tiny true doubling (the found point's noise) or the mark mapped
+to the wrong physical side?"""
+import json, sys, tempfile
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+import numpy as np
+src = sys.argv[3]
+sys.path.insert(0, src)
+from dentalceph.cli import COVERAGE_VARIANTS, _variant_cfg
+from dentalceph.validation import phantom, run_one
+
+vid, tmpdir, n = sys.argv[1], sys.argv[2], int(sys.argv[4])
+label, edits, gen = COVERAGE_VARIANTS[vid]
+ed = list(edits) + [("geometry.yaml", ["ar_shift", "midpoint_prior_file"], "priors/_coverage_prior.yaml")]
+cfg = _variant_cfg(Path(src).parent / "configs", ed, Path(tempfile.mkdtemp(dir=tmpdir)),
+                   {"priors/_coverage_prior.yaml": str(Path(src).parent / "configs/priors/ar_synthetic.yaml")})
+
+def one(i):
+    ph = phantom(cfg, np.random.default_rng(i), sigma_mm=0.5, case_id=f"COV{i:08d}", **gen)
+    r = run_one((cfg, i, 0.5, 1000, gen))
+    if ph.mark is None or (r.get("ar_side") or {}).get("source") != "marked":
+        return None
+    ai = ph.ar_image or {}
+    cr = ai.get("crossings")
+    dbl = None if cr is None or any(c is None for c in cr) else float(np.linalg.norm(np.asarray(cr[0]) - np.asarray(cr[1])))
+    sh_true = None if ai.get("mid_ar") is None else float(np.linalg.norm(np.asarray(ai["mid_ar"]) - ph.points_mm["Ar"]))
+    return {"i": i, "ok": r["ar_side"]["det_correct"], "true": r["ar_side"]["true"], "det": r["ar_side"]["det"],
+            "dbl": dbl, "sh_true": sh_true, "psi": float(ph.psi_deg), "fwd": ph.mark.get("fwd_separation_mm"),
+            "err": (r["stats"].get("S_Ar_Go") or [None])[0]}
+
+with ProcessPoolExecutor(int(sys.argv[5]) if len(sys.argv) > 5 else 1) as ex:
+    rows = [x for x in ex.map(one, range(n), chunksize=4) if x is not None]
+json.dump(rows, open(f"{tmpdir}/mark_wrong_{vid}.json", "w"))
+bad = [x for x in rows if x["ok"] is False]
+print(len(rows), "marked;", len(bad), "wrong")
+def q(a): a = np.asarray([x for x in a if x is not None], float); return np.percentile(a, [10, 50, 90]).round(2) if len(a) else None
+print("wrong: doubling p10/50/90", q([x["dbl"] for x in bad]), " |psi|", q([abs(x["psi"]) for x in bad]),
+      " true==det names", sum(x["true"] == x["det"] for x in bad), " fwd sep", q([x["fwd"] for x in bad]),
+      " |err S-Ar-Go|", q([abs(x["err"]) for x in bad if x["err"] is not None]))
+good = [x for x in rows if x["ok"]]
+print("right: doubling p10/50/90", q([x["dbl"] for x in good]), " |psi|", q([abs(x["psi"]) for x in good]),
+      " |err|", q([abs(x["err"]) for x in good if x["err"] is not None]))

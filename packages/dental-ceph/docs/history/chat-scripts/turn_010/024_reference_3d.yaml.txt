@@ -1,0 +1,50 @@
+# Опорні кути для 3D-планувальника, без норм. FOP — функціональна (M6c → PMc).
+analysis: reference_3d
+name_uk: Опорні кути для 3D
+version: "1.0"
+measurements:
+  SN_FOP:
+    name_uk: SN–FOP
+    group: reference_3d
+    unit: deg
+    kind: line_angle
+    lines: [[S, N], [M6c, PMc]]
+    sign_uk: + площини сходяться дозаду
+  FH_FOP:
+    name_uk: FH–FOP
+    group: reference_3d
+    unit: deg
+    kind: line_angle
+    lines: [[Po, Or], [M6c, PMc]]
+    sign_uk: + площини сходяться дозаду
+  PP_FOP:
+    name_uk: PP–FOP
+    group: reference_3d
+    unit: deg
+    kind: line_angle
+    lines: [[PNS, ANS], [M6c, PMc]]
+    sign_uk: + площини сходяться дозаду
+  MP_FOP:
+    name_uk: MP–FOP
+    group: reference_3d
+    unit: deg
+    kind: line_angle
+    lines: [[M6c, PMc], [MT, Me]]
+    sign_uk: + площини сходяться дозаду
+    note_uk: MP — Tweed (дотична через Me); Tweed чи Go–Gn — питання Б7
+  U1_FOP:
+    name_uk: U1 до перпендикуляра FOP
+    group: reference_3d
+    unit: deg
+    kind: tilt
+    perpendicular_to: [M6c, PMc]
+    tooth: {apex: U1A, tip: U1T}
+    sign_uk: + коронка вперед
+  L1_FOP:
+    name_uk: L1 до перпендикуляра FOP
+    group: reference_3d
+    unit: deg
+    kind: tilt
+    perpendicular_to: [M6c, PMc]
+    tooth: {apex: L1A, tip: L1T}
+    sign_uk: + коронка вперед

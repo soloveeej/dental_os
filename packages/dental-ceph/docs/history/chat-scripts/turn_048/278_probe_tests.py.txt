@@ -1,0 +1,19 @@
+
+print("---- spy on U.run")
+U.MAX_DRAW_ROUNDS = 1
+orig_run = U.run
+rec = []
+def spy(*a, **k):
+    out = orig_run(*a, **k)
+    inf = k.get("info")
+    if inf is not None and inf.get("limited"):
+        rec.append({c: (v["kept"], round(v["ess"], 1), v["rounds"], round(v["zero_weight_share"], 3)) for c, v in inf["limited"].items()})
+    return out
+U.run = spy
+import dentalceph.measure as M
+for frac in (0.5, 0.6, 0.7, 0.8):
+    for psi in (3.0, 4.0):
+        rec.clear()
+        out = measure_case(single_doc(keep, near(frac), psi), keep, sigma_mm=0.5, samples=600)
+        print(frac, psi, rec[:1], [f for f in out["flags"] if "ar_not" in f])
+U.run = orig_run; U.MAX_DRAW_ROUNDS = 20

@@ -1,0 +1,59 @@
+"""Numbers for the hand-written notes of docs/coverage.md and the docs: per variant — pooled, bands, measures outside
+93–97 %, the Ar measures, Ar shown; per risk group — coverage, bias ± SE, n, side chosen / wrong, RMS."""
+import json
+import sys
+
+d = json.load(open(sys.argv[1]))
+bias = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else None
+AR = ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")
+
+
+def pct(x):
+    return f"{x * 100:.1f}"
+
+
+def show(vid, r, groups=None):
+    bands = r["by_rotation"]
+    out = {m: pct(x["coverage"]) for m, x in r["per_measure"].items() if not 0.93 <= x["coverage"] <= 0.97}
+    print(f"== {vid}: pooled {pct(r['pooled'])} | bands " +
+          " / ".join(f"{b} {pct(x['pooled'])} ({x['n_cases']})" for b, x in bands.items() if x["pooled"] is not None)
+          + f" | out: {out}")
+    pm = r["per_measure"]
+    print("   Ar: " + "; ".join(f"{m} n={pm[m]['n']} {pct(pm[m]['coverage'])} {pm[m]['mean_error']:+.2f}±"
+                                f"{pm[m]['se_mean_error']:.2f} rms {pm[m].get('rms_error', float('nan')):.2f}"
+                                for m in AR if m in pm)
+          + (f"; Björk {pct(pm['Bjork_sum']['coverage'])} {pm['Bjork_sum']['mean_error']:+.2f}±"
+             f"{pm['Bjork_sum']['se_mean_error']:.2f}" if "Bjork_sum" in pm else ""))
+    rg = r.get("by_regime") or {}
+    print("   regimes: " + "; ".join(f"{k} {pct(v['pooled']) if v['pooled'] is not None else '—'} "
+                                     f"({pct(v['share'])}, withheld {v['withheld']})" for k, v in rg.items()))
+    for g, gd in (r.get("by_group") or {}).items():
+        if groups and g not in groups or not gd.get("n_cases"):
+            continue
+        sd = gd.get("side") or {}
+        line = f"   [{g}] n={gd['n_cases']} hidden={gd['ar_hidden']}"
+        if sd.get("side_known"):
+            line += (f" side chosen {sd['side_chosen']}/{sd['side_known']} wrong {sd['side_wrong']} "
+                     f"post {sd['true_posterior']}")
+        print(line)
+        for m in AR:
+            v = (gd.get("per_measure") or {}).get(m)
+            if v:
+                print(f"       {m:9s} n={v['n']:4d} cov {pct(v['coverage'])} bias {v['mean_error']:+.2f}±"
+                      f"{(v['se_mean_error'] or 0):.2f} rms {v.get('rms_error', float('nan')):.2f}")
+
+
+for vid, r in d["results"].items():
+    show(vid, r)
+if bias:
+    for vid, r in bias["results"].items():
+        print("##### bias run", bias["meta"])
+        show(vid + "(5000)", r)
+        pm = r["per_measure"]
+        lo = min(x["coverage"] for x in pm.values())
+        hi = max(x["coverage"] for x in pm.values())
+        print(f"   all measures {pct(lo)}–{pct(hi)}")
+        sig = {m: (round(x["mean_error"], 3), round(x["se_mean_error"], 3), round(x["mean_error"] / x["se_mean_error"], 1),
+                   round(x["mean_error"] / x["mean_sd"], 3) if x.get("mean_sd") else None)
+               for m, x in pm.items() if x["se_mean_error"] and abs(x["mean_error"]) > 2.5 * x["se_mean_error"]}
+        print("   significant bias:", sig)

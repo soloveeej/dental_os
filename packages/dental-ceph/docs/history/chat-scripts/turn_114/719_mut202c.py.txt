@@ -1,0 +1,25 @@
+import pathlib, subprocess
+PKG = pathlib.Path("/home/claude/dental_os/packages/dental-ceph")
+BI = PKG / "src/dentalceph/bilateral.py"
+MUTS = [
+    ("M25_k1_side_reversed", "                        i_sel = 0 if w_det[0] > w_det[1] else 1\n", "                        i_sel = 1 if w_det[0] > w_det[1] else 0\n"),
+    ("M27_q_is_1", '            q_miss = float(ars_cfg.get("q_second_contour_missed", 0.5))\n', "            q_miss = 1.0\n"),
+    ("M28_rp_h_without_Z8", "                frac = min(max(float(np.dot(pts[code] - pts[lo_c], up)) / span, 0.0), 1.0)\n        return {\"mu\": a[0] + frac * (b[0] - a[0])",
+     "                frac = 0.5\n        return {\"mu\": a[0] + frac * (b[0] - a[0])"),
+    ("M29_h_x1_05", '    return {"mu": float(v[0]), "sd": float(v[1]), "source": "prior"}\n', '    return {"mu": 1.05 * float(v[0]), "sd": float(v[1]), "source": "prior"}\n'),
+    ("orient_outside_fit_reversed", "            orient = 1.0 if np.linalg.norm(d_in - model) <= np.linalg.norm(-d_in - model) else -1.0\n",
+     "            orient = -1.0 if np.linalg.norm(d_in - model) <= np.linalg.norm(-d_in - model) else 1.0\n"),
+]
+orig = BI.read_text(encoding="utf-8")
+try:
+    for name, a, b in MUTS:
+        if orig.count(a) != 1:
+            print(name, "PATTERN", orig.count(a)); continue
+        BI.write_text(orig.replace(a, b), encoding="utf-8")
+        r = subprocess.run(["uv", "run", "pytest", "tests/test_reference_doubling.py", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "-k", "test_b", "--tb=no"],
+                           cwd=PKG, capture_output=True, text=True, timeout=600)
+        last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l][-1:]
+        print(name, ("CAUGHT " if r.returncode else "MISSED ") + " ".join(last), flush=True)
+finally:
+    BI.write_text(orig, encoding="utf-8")
+print("restored", BI.read_text(encoding="utf-8") == orig)

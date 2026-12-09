@@ -1,0 +1,13 @@
+import math, time
+from dentalceph.config import load_config
+from dentalceph import validation as V
+cfg = load_config("/home/claude/dental_os/packages/dental-ceph/configs")
+t = time.time()
+r = V.coverage(cfg, n=100, seed=3, samples=500)
+print("time", round(time.time() - t, 1), "pooled", r["pooled"])
+for name, group in (("Ar", ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")),
+                    ("FOP", ("SN_FOP", "FH_FOP", "PP_FOP", "MP_FOP", "U1_FOP", "L1_FOP", "Wits"))):
+    n_ = sum(r["per_measure"][m]["n"] for m in group)
+    cov = sum(r["per_measure"][m]["n"] * r["per_measure"][m]["coverage"] for m in group) / n_
+    half = 3.29 * math.sqrt(0.95 * 0.05 / n_)
+    print(name, n_, round(cov, 4), "band", round(0.95 - half, 4), round(0.95 + half, 4), {m: (r["per_measure"][m]["n"], round(r["per_measure"][m]["coverage"], 3)) for m in group})

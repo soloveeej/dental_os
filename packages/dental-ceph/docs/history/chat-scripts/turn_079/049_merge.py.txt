@@ -1,0 +1,26 @@
+"""0.10.1 coverage: the seven marked variants rerun on the fixed code (commit in frozen_commit.txt) replace their
+0.10.0 results; every other variant keeps its 0.10.0 run (its deterministic values are unchanged — only the MC seed
+would differ through the config hash).  The meta says which is which."""
+import json
+import sys
+
+F = "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad"
+old = json.load(open(f"{F}/full0100/merged.json"))
+new = json.load(open(f"{F}/full0101/cov_P.json"))
+commit = open(f"{F}/full0101/frozen_commit.txt").read().strip()
+for k in ("n", "seed", "sigma_mm", "samples"):
+    assert old["meta"][k] == new["meta"][k], k
+assert old["meta"].get("prior") == new["meta"].get("prior"), "the prior differs"
+res, lab = dict(old["results"]), dict(old["labels"])
+rerun = list(new["results"])
+for vid in rerun:
+    res[vid] = new["results"][vid]
+    lab[vid] = new["labels"][vid]
+order = list(old["results"])
+meta = {**old["meta"], "version": new["meta"]["version"],
+        "partial": {"rerun": rerun, "rerun_version": new["meta"]["version"], "rerun_commit": commit,
+                    "others_from": old["meta"]["version"]}}
+out = sys.argv[1] if len(sys.argv) > 1 else f"{F}/full0101/merged0101.json"
+json.dump({"results": {k: res[k] for k in order}, "labels": {k: lab[k] for k in order}, "meta": meta},
+          open(out, "w"), ensure_ascii=False, indent=1)
+print("merged", len(order), "variants; rerun", rerun, meta["version"], commit)

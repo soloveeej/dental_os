@@ -1,0 +1,26 @@
+import sys, numpy as np, tempfile, pathlib, json
+sys.path.insert(0, '/home/claude/dental-ceph/tests'); sys.path.insert(0, '/home/claude/dental-ceph/src')
+from dentalceph.phantoms import bilateral_pairs, tracing_to_input, typical_tracing
+from dentalceph.measure import measure_case
+from test_decisions_m import _cfg_prior
+class F:
+    def mktemp(self, n): return pathlib.Path(tempfile.mkdtemp())
+cfg = _cfg_prior(F())
+typ = typical_tracing()
+for psi in (0.0, 1.0, 2.0):
+    pairs = bilateral_pairs(typ, cfg.geometry, psi, 1.0, codes=["Po", "Or", "Co", "RP"])
+    a, b = (np.asarray(q, float) for q in pairs["RP"])
+    mid, half = (a + b) / 2.0, (b - a) / 2.0
+    print("psi", psi, "RP sep", (b - a).round(2))
+    for rot in (False, True):
+        pp = dict(pairs)
+        if rot:
+            r90 = np.array([[0.0, -1.0], [1.0, 0.0]])
+            pp["RP"] = [mid - r90 @ half, mid + r90 @ half]
+        single = {c: "single" for c, d in cfg.landmarks.items() if d.get("bilateral") and c in typ and c not in pp}
+        doc = tracing_to_input(typ, pairs=pp, contours=single, projection_g=[1.0, 1.0], source_to_midsagittal_mm=1440.0)
+        for lab in ("posterior", "anterior"):
+            doc["landmarks"]["Ar"]["contour_continues_into"] = {"point": "RP", "contour": lab}
+            out = measure_case(doc, cfg, sigma_mm=0.5, samples=None)
+            ar = out["doubling"]["Ar"]
+            print("  rot", rot, lab, ar.get("side_source"), ar.get("side_marked"), [f for f in out["flags"] if "contour" in f or "rotation" in f], out["rotation"]["psi_deg"])

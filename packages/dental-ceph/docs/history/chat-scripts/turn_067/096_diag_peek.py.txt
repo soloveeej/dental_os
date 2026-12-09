@@ -1,0 +1,20 @@
+import sys, json, tempfile, pathlib, numpy as np
+sys.path.insert(0, "src")
+from dentalceph.config import load_config
+from dentalceph import cli as C, validation as V
+from dentalceph.measure import measure_case
+root = pathlib.Path("configs")
+label, edits, kw = C.COVERAGE_VARIANTS["42"]
+td = pathlib.Path(tempfile.mkdtemp(dir="/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad"))
+ed = list(edits) + [("geometry.yaml", ["ar_shift", "midpoint_prior_file"], "priors/_coverage_prior.yaml")]
+cfg = C._variant_cfg(root, ed, td, extra={"priors/_coverage_prior.yaml": root / "priors/ar_synthetic.yaml"})
+ph = V.phantom(cfg, np.random.default_rng(5), sigma_mm=0.5, case_id="COV00000005", **kw)
+out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=200)
+ar = out["doubling"]["Ar"]
+def short(x, d=0):
+    if isinstance(x, dict): return {k: short(v, d+1) for k, v in x.items()} if d < 3 else "{...}"
+    if isinstance(x, list): return [short(v, d+1) for v in x[:4]]
+    return x
+print(json.dumps(short(ar), ensure_ascii=False, indent=1, default=str)[:6000])
+print("ar_image keys", list(ph.ar_image.keys()), "points", {k: ph.points_mm[k].tolist() for k in ("Ar","Ba","S") if k in ph.points_mm})
+print("truth S_Ar_Go", ph.truth.get("S_Ar_Go"), "value", out["measurements"]["S_Ar_Go"]["value"])

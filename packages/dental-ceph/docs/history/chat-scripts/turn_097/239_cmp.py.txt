@@ -1,0 +1,16 @@
+import json, sys
+a_dir, b_dir = sys.argv[1], sys.argv[2]
+def flat(d, pre=""):
+    out = {}
+    if isinstance(d, dict):
+        for k, v in d.items():
+            out.update(flat(v, f"{pre}.{k}" if pre else k))
+    else:
+        out[pre] = d
+    return out
+for name in sys.argv[3:]:
+    A = flat(json.load(open(f"{a_dir}/{name}.json"))); B = flat(json.load(open(f"{b_dir}/{name}.json")))
+    diff = [(k, A.get(k), B.get(k)) for k in sorted(set(A) | set(B)) if A.get(k) != B.get(k)]
+    print(f"== {name}: {len(diff)} differing fields")
+    for k, x, y in diff:
+        print(f"   {k}: {x} -> {y}")

@@ -1,0 +1,22 @@
+import json, sys
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from dentalceph.config import load_config
+from dentalceph.annotator import write_html
+from dentalceph.phantoms import tracing_to_input, typical_tracing
+
+d = Path(sys.argv[1])
+cfg = load_config()
+write_html(cfg, d / "ann.html")
+full = tracing_to_input(typical_tracing())
+W, H = full["image"]["width_px"], full["image"]["height_px"]
+stub = {"format": "dentalceph-landmarks", "version": "1.1", "case_id": "Q7K2M9XA", "study": "ceph",
+        "image": {"width_px": W, "height_px": H, "sha256": "0" * 64}, "scale": full["scale"], "landmarks": {},
+        "patient": {"sex": "F", "age_years": 14.0}}
+(d / "Q7K2M9XA_ceph_landmarks.json").write_text(json.dumps(stub, indent=1))
+yy, xx = np.mgrid[0:H, 0:W]
+arr = (64 + 128 * (xx / W) * (yy / H)).astype(np.uint8)
+Image.fromarray(arr, mode="L").save(d / "Q7K2M9XA_ceph_view.png")
+(d / "full.json").write_text(json.dumps(full))
+print(W, H)

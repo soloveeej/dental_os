@@ -1,0 +1,8 @@
+import sys
+sys.path.insert(0, "tests")
+import numpy as np
+from dentalceph.config import load_config
+import test_device_prior as T
+from dentalceph.measure import measure_case
+import conftest
+cfg = load_config(None) if hasattr(load_config, "__call__") else None

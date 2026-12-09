@@ -1,0 +1,20 @@
+import json
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.validation import phantom
+cfg = load_config()
+found = 0
+for seed in range(40):
+    ph = phantom(cfg, np.random.default_rng(seed), ar_single=True) if "ar_single" in phantom.__code__.co_varnames else None
+    if ph is None:
+        print("no ar_single arg"); break
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=200)
+    ent = (out.get("doubling") or {}).get("Ar") or {}
+    if ent.get("sides"):
+        found += 1
+        if found <= 2:
+            print(seed, json.dumps({k: {kk: vv for kk, vv in v.items() if kk in ("probability", "midpoint_px", "side")} for k, v in ent["sides"].items()}, ensure_ascii=False))
+            print("   Ar px", out["landmarks"]["Ar"]["px"], "est", ent.get("midpoint_estimate"))
+        assert "_midpoint_shift_w" not in json.dumps(out)
+print("found", found)

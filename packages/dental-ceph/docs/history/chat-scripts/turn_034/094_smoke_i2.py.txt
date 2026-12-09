@@ -1,0 +1,26 @@
+import math, numpy as np, time
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph.measure import measure_case
+cfg = load_config("configs")
+t0 = time.time()
+cnt = {"single": 0, "pair": 0, "none": 0, "unstable": 0, "one_cross": 0}
+for i in range(40):
+    rng = np.random.default_rng(1000 + i)
+    ph = V.phantom(cfg, rng, sigma_mm=0.5)
+    lm = ph.doc["landmarks"]
+    cr = ph.ar_image["crossings"]
+    if sum(x is not None for x in cr) == 1: cnt["one_cross"] += 1
+    if "Ar" not in lm: cnt["none"] += 1; continue
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=1000)
+    if "pair_px" in lm["Ar"]: cnt["pair"] += 1
+    else: cnt["single"] += 1
+    if "ar_shift_unstable" in out["flags"]: cnt["unstable"] += 1
+    d = out["doubling"].get("Ar", {})
+    if i < 12:
+        m = out["measurements"]["N_S_Ar"]
+        u = m["uncertainty"] or {}
+        print(i, "tot %.1f" % math.hypot(ph.psi_deg, ph.phi_deg), "Ar", lm["Ar"].get("contours", "pair" if "pair_px" in lm["Ar"] else "?"),
+              "share", d.get("beyond_limit_share"), "status", m["status"], "val", m["value"] and round(m["value"], 2), "truth", round(ph.truth["N_S_Ar"], 2),
+              "ci", u.get("ci95") and [round(x, 1) for x in u["ci95"]], d.get("ramus_direction_of"))
+print(cnt, "%.1fs" % (time.time() - t0))

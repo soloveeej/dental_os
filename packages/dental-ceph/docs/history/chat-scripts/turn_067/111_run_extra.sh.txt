@@ -1,0 +1,8 @@
+#!/bin/bash
+# After chunks 3–4: the larger runs for the notes of 0.10.0 (each on the frozen final copy), then the О3 diagnostic.
+F=/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/full0100
+export COPY=$F/copy2
+$F/run_one.sh E64 5000 0 64; tail -1 $F/cov_E64.log
+cd /tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad && python3 diag_shift.py 42,63,54 1000 1000 > $F/diag_shift.log 2>&1; tail -12 $F/diag_shift.log
+$F/run_one.sh BIAS 5000 1 1; tail -1 $F/cov_BIAS.log
+$F/run_one.sh SNB 5000 0 16; tail -1 $F/cov_SNB.log

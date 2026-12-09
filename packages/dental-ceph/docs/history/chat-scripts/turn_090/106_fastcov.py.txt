@@ -1,0 +1,27 @@
+"""Fast coverage of the central ray of the ear-rod marks alone (no measurement): pixel ellipse vs the truth."""
+import json, sys
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph import ear_rods as ER
+from dentalceph.validation import ear_rod_marks
+
+cfg = load_config()
+rng0 = np.random.default_rng(int(sys.argv[2]) if len(sys.argv) > 2 else 7)
+off = float(sys.argv[1])
+rng_d = cfg.geometry["projection"]["source_to_midsagittal_mm"]["unknown_range"]
+res = {}
+for i in range(4000):
+    rng = np.random.default_rng(rng0.integers(1 << 62))
+    g = rng.uniform(0, 1, 2)
+    d = rng.uniform(*rng_d)
+    doc = {"image": {"width_px": 2000, "height_px": 2000, "profile": "right"}}
+    c = np.array([rng.uniform(-20, 20), rng.uniform(-20, 20)])
+    t = ear_rod_marks(doc, rng, c, g, d, origin=(-100.0, 100.0), spacing_mm=(0.1, 0.1), offset_sd_mm=off)
+    er = ER.analyse(doc, cfg)
+    key = "/".join(str(x) for x in er["central_ray_axes"]) if er["central_ray_axes"] else "none"
+    b = res.setdefault(key, [0, 0])
+    b[0] += 1
+    if er["central_ray_px"] is not None:
+        dd = np.asarray(er["central_ray_px"]) - np.asarray(t["center_px"])
+        b[1] += float(dd @ np.linalg.solve(np.asarray(er["central_ray_cov_px"]), dd)) <= ER.CHI2_2_95
+print(json.dumps({k: {"n": v[0], "cov": round(v[1] / v[0], 3)} for k, v in sorted(res.items())}))

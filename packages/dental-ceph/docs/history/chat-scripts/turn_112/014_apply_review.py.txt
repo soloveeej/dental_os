@@ -1,0 +1,217 @@
+"""Fixes of the independent review of the five audit fixes (P1-01, P1-02, P1-03, P2-04, P2-05)."""
+from pathlib import Path
+
+ROOT = Path("/home/claude/dental_os/packages/dental-ceph")
+
+
+def rep(s, old, new, count=1):
+    assert s.count(old) == count, (old[:90], s.count(old))
+    return s.replace(old, new)
+
+
+p = ROOT / "src/dentalceph/measure.py"
+s = p.read_text(encoding="utf-8")
+
+# ---- (6) P2-05: the central ray of the file is a point on the image too
+s = rep(s, '''    w_, h_ = float(doc["image"]["width_px"]), float(doc["image"]["height_px"])
+    outside = [f"{code} ({float(c[0]):g}; {float(c[1]):g})" for code, d in doc["landmarks"].items()
+               for c in [d.get("px")] + list(d.get("pair_px") or [])
+               if c is not None and not (0.0 <= float(c[0]) <= w_ and 0.0 <= float(c[1]) <= h_)]
+    if outside:
+        raise InputError(f"точки поза кадром знімка ({w_:g} × {h_:g} пікселів): " + ", ".join(outside)
+                         + " — на знімку їх немає, тож це помилка файлу точок чи детектора; такий файл не рахується "
+                           "(аудит 17.11, P2-05): в анотаторі виберіть точку в списку й поставте її на знімку "
+                           "(Shift + клац) чи вилучіть, і збережіть файл")
+''', '''    w_, h_ = float(doc["image"]["width_px"]), float(doc["image"]["height_px"])
+
+    def off_(c):
+        return c is not None and not (0.0 <= float(c[0]) <= w_ and 0.0 <= float(c[1]) <= h_)
+
+    outside = [f"{code} ({float(c[0]):g}; {float(c[1]):g})" for code, d in doc["landmarks"].items()
+               for c in [d.get("px")] + list(d.get("pair_px") or []) if off_(c)]
+    ray_ = doc.get("central_ray_px")             # огляд P2-05: the central ray of the file is a point on the image too
+    if outside or off_(ray_):
+        raise InputError(f"точки поза кадром знімка ({w_:g} × {h_:g} пікселів): "
+                         + ", ".join(outside + ([f"central_ray_px ({float(ray_[0]):g}; {float(ray_[1]):g})"]
+                                                if off_(ray_) else []))
+                         + " — на знімку їх немає, тож це помилка файлу точок чи детектора; такий файл не рахується "
+                           "(аудит 17.11, P2-05)"
+                         + (": в анотаторі виберіть точку в списку й поставте її на знімку (Shift + клац) чи вилучіть, "
+                            "і збережіть файл" if outside else "")
+                         + ("; центральний промінь файлу (central_ray_px) виправте чи приберіть" if off_(ray_) else ""))
+''')
+
+# ---- (4) P1-02: the Gn check reads «the convex side» in the frame of the stated side
+s = rep(s, '''        checks["gnathion"] = chk
+        if not chk["ok"]:
+            messages.append(f"Gn поза перевіркою (проєкція на хорду Pog–Me поза {lo_g:.0%}–{hi_g:.0%} "
+                            "або не на опуклому боці)")
+            flags.append("gnathion_check_failed")
+''', '''        checks["gnathion"] = chk                 # said below, once the side of the profile is known to hold
+''')
+s = rep(s, '''                           "файлі (або точки переплутано). Усі виміри й систему координат для 3D-планувальника "
+                           "приховано: перевірте бік профілю в анотаторі (вкладка «Знімок») і точки")
+    messages += [m_ for want_, m_ in dir_msgs if not (profile_contradicted and want_ == "forward")]
+''', '''                           "файлі (або точки переплутано). Усі виміри й систему координат для 3D-планувальника "
+                           "приховано, а ротацію й подвоєння пораховано в цій перевернутій системі — їх не брати: "
+                           "перевірте бік профілю в анотаторі (вкладка «Знімок») і точки")
+    messages += [m_ for want_, m_ in dir_msgs if not (profile_contradicted and want_ == "forward")]
+    gn_ = checks.get("gnathion")
+    if gn_ is not None and not gn_["ok"]:
+        if profile_contradicted:
+            # огляд P1-02: «on the convex side» is read in the frame the stated side gives — flipped here, so a right
+            # Gn fails it; the check is not reported
+            gn_.update(ok=None, reason="profile_side_contradicted")
+        else:
+            messages.append(f"Gn поза перевіркою (проєкція на хорду Pog–Me поза {lo_g:.0%}–{hi_g:.0%} "
+                            "або не на опуклому боці)")
+            flags.append("gnathion_check_failed")
+''')
+
+# ---- (3) P1-01: the mixture-only run — a point whose possible draws are too few gets no range, with the reason
+s = rep(s, '''    geo, geo_w = None, None
+    if (mc is None and run_reason == "sigma_not_set" and mixture is not None and rot_est
+            and n_samples >= min_samples and any(b_["reason"] in SINGLE_RANGE_REASONS for b_ in sc_blocks.values())):
+        geo_info = {}
+        geo = U.run(cfg, {c: pts[c] for c in pts}, {}, n_samples, seed, ids, 0.0, mixture=mixture, omega=bil["omega"],
+                    proj=proj, info=geo_info)
+        geo_w = geo_info.get("weights")
+        unc_info["single_contour_range"] = {"method": "monte_carlo_mixture_only", "samples": n_samples, "seed": seed,
+                                            "points": list(mixture.meta["points"])}
+''', '''    geo, geo_w, geo_short = None, None, set()
+    if (mc is None and run_reason == "sigma_not_set" and mixture is not None and rot_est
+            and n_samples >= min_samples and any(b_["reason"] in SINGLE_RANGE_REASONS for b_ in sc_blocks.values())):
+        geo_info, geo_mix = {}, mixture
+        geo = U.run(cfg, {c: pts[c] for c in pts}, {}, n_samples, seed, ids, 0.0, mixture=geo_mix, omega=bil["omega"],
+                    proj=proj, info=geo_info)
+        geo_short = {c_ for c_, lim_ in (geo_info.get("limited") or {}).items() if lim_["ess"] < min_valid}
+        if geo_short:
+            # огляд P1-01: the effective number of the weighted draws stays below min_samples (as in the Monte-Carlo
+            # of the points, review of К, Л4) — nothing is hidden here (no new rule for Ar): the measures resting on
+            # that point get no range, with the reason, and the rest of the mixture is run again without it
+            kept_ = {c_: sp_ for c_, sp_ in mixture.points.items() if c_ not in geo_short}
+            geo, geo_info, geo_mix = None, {}, None
+            if kept_:
+                geo_mix = B.Mixture(kept_, proj, unit_per_mm, {**mixture.meta, "points": sorted(kept_)})
+                geo = U.run(cfg, {c: pts[c] for c in pts}, {}, n_samples, seed, ids, 0.0, mixture=geo_mix,
+                            omega=bil["omega"], proj=proj, info=geo_info)
+        geo_w = geo_info.get("weights")
+        unc_info["single_contour_range"] = {"method": "monte_carlo_mixture_only", "samples": n_samples, "seed": seed,
+                                            "points": list(geo_mix.meta["points"]) if geo_mix is not None else [],
+                                            "too_few_possible_draws": sorted(geo_short)}
+    if mc is None and (geo is not None or any(b_["values"] is not None for b_ in sc_blocks.values())):
+        # огляд P1-01 × P2-04: the values for both sides and the range rest on what the Monte-Carlo would — h of the
+        # table, the SDs of the asymmetry, the rules of Ar, the contours read as one — so these count as in use
+        use = B.merge_use(use, bil["used_mc"])
+        if geo is not None:
+            flags += bil["flags_mc"]
+        if contours_unstated and not contours_said:
+            contours_said = list(contours_unstated)
+            flags.append("contours_not_stated")
+''')
+s = rep(s, '''            sc = sc_blocks.get(mid)
+            if sc is not None:                       # P1-01: one contour of a bilateral point — said at the number
+                if geo is not None and sc["reason"] in SINGLE_RANGE_REASONS and geo.get(mid) is not None:
+                    rng95 = U.summarize(val, geo[mid], m.kind, min_valid, weights=geo_w)
+                    if rng95.get("status") == "ok":
+                        sc["range95"] = rng95["ci95"]
+                block["single_contour"] = sc
+''', '''            sc = sc_blocks.get(mid)
+            if sc is not None:                       # P1-01: one contour of a bilateral point — said at the number
+                # огляд P1-01: why there is no range, whenever there is none
+                if not rot_est:
+                    sc["range95_reason"] = "rotation_not_estimated"
+                elif mc is not None:
+                    sc["range95_reason"] = "sigma_set"           # the interval of the measure carries the sides
+                elif sc["reason"] not in SINGLE_RANGE_REASONS:
+                    sc["range95_reason"] = "no_values"
+                elif {sc_tied.get(c_, c_) for c_ in sc["points"]} & geo_short:
+                    sc["range95_reason"] = "too_few_possible_draws"
+                elif geo is None or geo.get(mid) is None:
+                    sc["range95_reason"] = "not_run"
+                else:
+                    rng95 = U.summarize(val, geo[mid], m.kind, min_valid, weights=geo_w)
+                    if rng95.get("status") == "ok":
+                        sc["range95"] = rng95["ci95"]
+                    else:
+                        sc["range95_reason"] = "too_few_valid_draws"
+                block["single_contour"] = sc
+''')
+s = rep(s, '''    sc_blocks = {} if profile_contradicted else _single_contours(''', '''    sc_tied = {t_: o_ for o_, inf_ in bil["side_shifts"].items() for t_ in inf_["tied"]}      # RP goes with Ar
+    sc_blocks = {} if profile_contradicted else _single_contours(''')
+s = rep(s, '''        blk = {"points": sp, "side": {c_: ("chosen" if c_ in chosen else "unknown") for c_ in sp},
+               "chosen": chosen or None, "values": None, "range95": None, "reason": None}''',
+        '''        blk = {"points": sp, "side": {c_: ("chosen" if c_ in chosen else "unknown") for c_ in sp},
+               "chosen": chosen or None, "values": None, "range95": None, "range95_reason": None, "reason": None}''')
+
+# ---- (1), (7) P2-04: in use — from what bilateral itself says it used; the band only where it was consulted
+s = rep(s, '''    geometry_used = any(isinstance(e_, dict) and (e_.get("expected_mm") is not None
+                                                  or e_.get("predicted_mm") is not None) for e_ in doubling.values())
+''', '''    # огляд P2-04: the flags bilateral sets where the doubling geometry took part (deterministic, or in the
+    # Monte-Carlo / the mixture-only run that was shown) — also without trusted mm (the rough rotation), never for a
+    # ceph from CBCT (g = 0: no geometric doubling)
+    geo_flags = set(bil["flags"]) | (set(bil["flags_mc"]) if (mc is not None and not withheld) or geo is not None
+                                     else set())
+''')
+s = rep(s, '''            "pixel_spacing_to_imager_ratio": scale.get("imager_ratio") is not None
+                                             or scale.get("magnification") is not None,   # И5: the ratio, M of tags
+            "u1_length_check.expected_mm": u1_check_used or (rough_used and "U1" in rough_src),
+            "hp_from_sn_deg": geometry_used and proj.horizontal == "HP_SN_minus_7",
+            "projection.source_to_midsagittal_mm.unknown_range": geometry_used and proj.d_source == "unknown",
+            "projection.source_to_midsagittal_mm.deterministic": geometry_used and proj.d_source == "unknown",
+            "projection.g.device_determined_max_width": False,              # dentalceph device-g only
+            "central_ray.offset_mm": geometry_used and str(proj.center_source or "").endswith("_offset"),
+            "central_ray.sigma_mm": geometry_used and str(proj.center_source or "").endswith("_offset"),
+''', '''            # И5: the ratio compared with the band (not when the two spacings are equal), or M of the tags / profile
+            "pixel_spacing_to_imager_ratio": (scale.get("imager_ratio") is not None
+                                              and not all(abs(float(r_) - 1.0) <= EQUAL_SPACING_REL
+                                                          for r_ in scale["imager_ratio"]))
+                                             or scale.get("magnification") is not None,
+            "u1_length_check.expected_mm": u1_check_used or (rough_used and "U1" in rough_src),
+            "hp_from_sn_deg": "horizontal_from_SN" in geo_flags,
+            "projection.source_to_midsagittal_mm.unknown_range": "source_distance_unknown" in geo_flags,
+            "projection.source_to_midsagittal_mm.deterministic": "source_distance_unknown" in geo_flags,
+            "projection.g.device_determined_max_width": False,              # dentalceph device-g only
+            "central_ray.offset_mm": "central_ray_from_Po_offset" in geo_flags,
+            "central_ray.sigma_mm": "central_ray_from_Po_offset" in geo_flags,
+''')
+p.write_text(s, encoding="utf-8")
+
+# ---- schema 1.21: why there is no range
+p = ROOT / "src/dentalceph/schema/ceph.schema.json"
+import json  # noqa: E402
+
+sch = json.loads(p.read_text(encoding="utf-8"))
+assert sch["properties"]["schema_version"]["const"] == "1.20"
+sch["properties"]["schema_version"]["const"] = "1.21"
+blk = sch["$defs"]["measurement"]["properties"]["single_contour"]
+blk["required"] = ["points", "side", "chosen", "values", "range95", "range95_reason", "reason"]
+props = blk["properties"]
+new_props = {}
+for k_, v_ in props.items():
+    new_props[k_] = v_
+    if k_ == "range95":
+        new_props["range95_reason"] = {
+            "enum": [None, "sigma_set", "rotation_not_estimated", "no_values", "too_few_possible_draws",
+                     "too_few_valid_draws", "not_run"],
+            "description": "чому range95 немає (null — діапазон є): sigma_set — σ точок задано, тож бік уже в "
+                           "інтервалі виміру (uncertainty.ci95); rotation_not_estimated — ротацію не оцінено; no_values "
+                           "— значень боків немає (reason), їх подвоєння поза сумішшю; too_few_possible_draws — для "
+                           "точки виміру замало можливих вибірок суміші (ефективна кількість < min_samples; вимір не "
+                           "приховано, лише діапазону немає — uncertainty.single_contour_range.too_few_possible_draws); "
+                           "too_few_valid_draws — вимір вироджується в надто багатьох вибірках; not_run — суміш не "
+                           "проганялася (замало вибірок у конфігурації)"}
+blk["properties"] = new_props
+rng = sch["properties"]["uncertainty"]["properties"]["single_contour_range"]
+rng["properties"]["too_few_possible_draws"] = {
+    "type": "array", "items": {"type": "string"},
+    "description": "точки, для яких ефективна кількість вибірок суміші менша за min_samples: їх вилучено з суміші, "
+                   "виміри з ними — без діапазону (range95_reason: too_few_possible_draws)"}
+rng["required"] = ["method", "samples", "seed", "points", "too_few_possible_draws"]
+p.write_text(json.dumps(sch, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+for f, old, new in (("pyproject.toml", 'version = "0.11.0.dev19"', 'version = "0.11.0.dev20"'),
+                    ("src/dentalceph/__init__.py", '__version__ = "0.11.0.dev19"', '__version__ = "0.11.0.dev20"')):
+    q = ROOT / f
+    q.write_text(rep(q.read_text(encoding="utf-8"), old, new), encoding="utf-8")
+print("ok")

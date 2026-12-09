@@ -1,0 +1,8 @@
+import sys
+sys.path.insert(0, "tests")
+from conftest import CONFIGS
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import tracing_to_input, bilateral_pairs, typical_tracing
+cfg = load_config(CONFIGS)
+typ = typical_tracing() if callable(typical_tracing) else None

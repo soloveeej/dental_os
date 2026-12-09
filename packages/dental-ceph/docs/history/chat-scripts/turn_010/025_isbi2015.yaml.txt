@@ -1,0 +1,26 @@
+# ISBI 2015: 400 знімків, 19 точок, Soredex CRANEX Excel Ceph, 0,1 мм/піксель, мітки двох лікарів.
+# Визначення точок у наборі не опубліковані (Sci Rep 2016, додаток S2 — не відкрито) → статус за назвою.
+# Ліцензія: на депозиті figshare немає; продукт — лише з письмовим дозволом. Особистий конвеєр — так.
+dataset: isbi2015
+pixel_spacing_mm: 0.1
+reference_labels: mean_of_two_doctors   # як в офіційному челенджі (пропозиція, питання Д1)
+mapping:   # індекс у наборі (з 1) → наш код; status: same | similar | different
+  1: {code: S, status: same}
+  2: {code: N, status: same}
+  3: {code: Or, status: similar, note: одна точка, у нас середина двох контурів}
+  4: {code: Po, status: similar, note: одна точка, анатомічний чи машинний — не сказано}
+  5: {code: A, status: same}
+  6: {code: B, status: same}
+  7: {code: Pog, status: same}
+  8: {code: Me, status: same}
+  9: {code: Gn, status: similar}
+  10: {code: Go, status: similar, note: анатомічний; наш — конструктивний}
+  11: {code: L1T, status: same}
+  12: {code: U1T, status: same}
+  13: {code: Ls, status: similar, note: «upper lip»}
+  14: {code: Li, status: similar, note: «lower lip»}
+  15: {code: Sn, status: same}
+  16: {code: Pog_s, status: same}
+  17: {code: PNS, status: same}
+  18: {code: ANS, status: same}
+  19: {code: Ar, status: similar}

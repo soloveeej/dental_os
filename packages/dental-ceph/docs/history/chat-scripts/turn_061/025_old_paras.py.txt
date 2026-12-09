@@ -1,0 +1,37 @@
+import json, sys
+d = json.load(open(sys.argv[1]))["results"]
+AR = ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")
+def p(x): return f"{100*x:.1f}"
+def pm(v, m): return d[v]["per_measure"][m]
+def out_of_target(v):
+    return [(m, p(x["coverage"])) for m, x in d[v]["per_measure"].items() if not (0.93 <= x["coverage"] <= 0.97)]
+def ar(v, g=None):
+    src = d[v]["per_measure"] if g is None else d[v]["by_group"][g]["per_measure"]
+    return " / ".join(f"{p(src[m]['coverage'])}% {src[m]['mean_error']:+.2f}±{src[m]['se_mean_error']:.2f} rms {src[m]['rms_error']:.1f} n{src[m]['n']}" for m in AR if m in src)
+def side(v, g):
+    gd = d[v]["by_group"][g]; s = gd["side"]
+    return f"n={gd['n_cases']} hid={gd['ar_hidden']} amb={gd['ambiguous']} chosen {s['side_chosen']}/{s['side_known']} wrong {s['side_wrong']} post {s['true_posterior']}"
+for v in ("1",):
+    r = d[v]
+    print("V1 pooled", p(r["pooled"]), {b: p(x["pooled"]) for b, x in r["by_rotation"].items()}, "out", out_of_target(v), "amb", r["ambiguous"])
+    print("   Ar", ar(v), "| Bjork", p(pm(v, "bjork_sum")["coverage"]) if "bjork_sum" in r["per_measure"] else [k for k in r["per_measure"] if "jork" in k.lower() or "sum" in k.lower()])
+for v in ("1", "27", "28", "19"):
+    print(f"V{v} ar_single", side(v, "ar_single"), "|", ar(v, "ar_single"))
+for v in ("1", "27"):
+    print(f"V{v} old_rule_hidden", side(v, "old_rule_hidden"), "|", ar(v, "old_rule_hidden"))
+for v in ("18", "29"):
+    print(f"V{v} ar_single", side(v, "ar_single"), "|", ar(v, "ar_single"))
+    print(f"V{v} share_le_5", side(v, "ar_single_share_le_5"), "|", ar(v, "ar_single_share_le_5"))
+    print(f"V{v} far", side(v, "far_side_beyond_ba"), "|", ar(v, "far_side_beyond_ba"))
+    print(f"V{v} near", side(v, "ar_near_ba"), "|", ar(v, "ar_near_ba"))
+print("V22 ar_single", side("22", "ar_single"), "|", ar("22", "ar_single"))
+print("V22 share_le_5", side("22", "ar_single_share_le_5"), "|", ar("22", "ar_single_share_le_5"))
+print("V31 marks", d["31"]["marks"], "marked", side("31", "ar_marked"), "|", ar("31", "ar_marked"))
+print("V31 near", side("31", "ar_near_ba"), "|", ar("31", "ar_near_ba"))
+print("V16", side("16", "ar_single"), "| shown", ar("16", "ar_single"))
+for v in ("26", "30", "21", "13", "14", "15", "11", "23", "24", "25", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "17", "20"):
+    r = d[v]
+    print(f"V{v} pooled {p(r['pooled'])} out {out_of_target(v)} | Ar {ar(v)}")
+print("V13 far", side("13", "far_side_beyond_ba"))
+for v in ("8", "9", "10"):
+    print(f"V{v} regimes", {k: (x['n_cases'], None if x['pooled'] is None else p(x['pooled']), x['withheld'], x['intervals']) for k, x in d[v]['by_regime'].items()}, "coinc", d[v].get("coincident_share"))

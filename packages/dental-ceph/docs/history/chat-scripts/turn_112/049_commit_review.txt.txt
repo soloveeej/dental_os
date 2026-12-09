@@ -1,0 +1,33 @@
+ceph: audit 17.11 review - assumptions follow what was used, range95_reason, central ray frame check
+
+Independent review (a separate agent, 52 deliberate mutations) of the five audit fixes
+(P1-02, P1-03, P1-01, P2-04, P2-05): no serious finding; the acceptance criteria and the
+doctor's decisions RL-1..RL-3 hold, no path shows a wrong number with status ok and no
+flag. Fixed:
+
+- P2-04 (medium): D, the ray from Po and the SN-7 horizontal are listed in assumptions
+  from the flags bilateral itself sets (source_distance_unknown,
+  central_ray_from_Po_offset, horizontal_from_SN) - also without trusted mm (rough
+  rotation), never for a ceph from CBCT (g = 0); the band 1.08-1.16 only when the
+  pixel-spacing ratio was compared with it.
+- P1-01 x P2-04 (medium): without sigma the side values and the mixture-only range rest
+  on what the Monte-Carlo would (h of the table, asymmetry SDs, Ar rules, contours read
+  as one) - listed now, with the flag contours_not_stated.
+- P1-01: a mixture-only run with too few possible draws for a point drops that point
+  and runs again; the measures resting on it get no range, with the reason; nothing is
+  hidden. single_contour.range95_reason says why a range is missing (schema 1.21);
+  uncertainty.single_contour_range.too_few_possible_draws.
+- P1-02: with points contradicting the stated side the Gn convex-side check is not
+  reported (checks.gnathion.ok null, with the reason); the first message says rotation
+  and doubling are computed in the flipped frame.
+- P2-05: central_ray_px outside the frame is refused like a landmark.
+- tests: the comment parser of P2-04 sees any case of verify, list items, quoted and
+  odd keys; tests for the 15 mutations no test caught (test_review_*); 22 mutations
+  (those 15, the config-order one and 6 of the new fixes), each alone, all caught.
+Version 0.11.0.dev20, schema 1.21.
+
+Tests: uv run pytest packages/dental-ceph - __N__ passed; uv run pytest tests - 46 passed;
+scripts/guard_private_files.py - exit 0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

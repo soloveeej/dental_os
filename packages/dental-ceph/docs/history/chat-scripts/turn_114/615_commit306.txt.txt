@@ -1,0 +1,19 @@
+ceph: audit 17.11 P3-06 - a zip case is unpacked next to the ID table, the leftovers of a killed run are cleared
+
+dentalceph import unpacked a zip case into the system temp folder and removed it in finally; a run stopped so that
+finally never ran (kill -9, power loss) left the patients' originals there, and nothing removed them.
+
+Now a zip is unpacked into ceph_unzip/ next to ids.csv (the clinic's folder, like ceph_pending/), each into its own
+dentalceph_zip_<process id>_... folder removed after the case; an empty ceph_unzip/ goes too. At the start of every
+run (the dry run too) clear_unzip_leftovers removes the folders whose process is gone - the folders of live runs (a
+dry run beside a real one) and anything else in ceph_unzip/ stay; the log gives only the count. The dry run also
+removes the folders it created itself (the clinic folder when it did not exist): it still writes nothing.
+docs/risks.md H10 names the measure and its tests.
+
+Tests: test_p3_06_* (3): next to ids.csv and gone after a real and a dry run (after a dry run no clinic folder),
+nothing in the system temp folder; the leftovers of a dead process removed, a live one's and other folders kept.
+4 deliberate breaks (system temp again, no clearing at the start, clearing live runs, an empty folder left): all
+caught. 0.11.0.dev27. Tests: 1104 passed (3 new). The guard and .gitignore block ceph_unzip/ in a root commit.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

@@ -1,0 +1,26 @@
+"""Print the К1/Л risk groups (coverage, bias ± SE, n) for the Ar measures, per variant of a saved coverage JSON."""
+import json
+import sys
+
+d = json.load(open(sys.argv[1]))
+res, labels = d["results"], d["labels"]
+groups = sys.argv[2].split(",") if len(sys.argv) > 2 else None
+for vid, r in res.items():
+    print(f"== {vid} pooled {r['pooled']*100:.1f}  ({labels[vid][:90]})")
+    bands = r.get("by_rotation") or r.get("bands")
+    for g, gd in (r.get("by_group") or {}).items():
+        if groups and g not in groups:
+            continue
+        print(f"   {g:30s} n_cases={gd.get('n_cases')} hidden={gd.get('ar_hidden')}")
+        for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me"):
+            v = (gd.get("per_measure") or {}).get(m)
+            if v:
+                se = v.get("se_mean_error") or 0.0
+                z = v["mean_error"] / se if se else float("nan")
+                print(f"      {m:9s} n={v['n']:4d} cov={v['coverage']*100:5.1f} "
+                      f"bias={v['mean_error']:+6.2f}±{se:.2f} (z {z:+.1f})")
+    pm = r.get("per_measure") or {}
+    for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me", "Bjork_sum"):
+        v = pm.get(m)
+        if v:
+            print(f"   all {m:9s} n={v.get('n')} cov={v.get('coverage', float('nan'))*100:5.1f}")

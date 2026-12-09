@@ -1,0 +1,25 @@
+"""Л1: the tilt group (|φ| ≥ 5°, |ψ| < 5°, one contour of Ar and RP) on the 0.6.0 module — bias and coverage of the
+Ar measures with the safeguard by ψ alone (where these phantoms are shown) and by the rotation as a whole."""
+import json, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+from dentalceph.config import load_config
+from dentalceph.cli import _variant_cfg
+from dentalceph.validation import coverage
+root = Path("/home/claude/dental-ceph/configs")
+n = int(sys.argv[1]); out = {}
+for name, val in (("psi_only", "not_determined_psi"), ("whole", "not_determined")):
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _variant_cfg(root, [("geometry.yaml", ["ar_shift", "single_contour_at_significant_rotation"], val)], Path(td))
+        out[name] = coverage(cfg, n=n, seed=0, sigma_mm=0.5, samples=1000, workers=2,
+                             phi_min_deg=5.0, psi_max_deg=5.0, ar_single=True)
+    r = out[name]
+    print("==", name, "pooled", round(r["pooled"] * 100, 1))
+    for g in ("ar_single_phi_ge_5_psi_lt_5", "far_side_beyond_ba", "old_rule_hidden"):
+        gd = r["by_group"][g]
+        print("  ", g, gd["n_cases"], "hidden", gd["ar_hidden"])
+        for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me"):
+            v = gd["per_measure"].get(m)
+            if v:
+                print(f"      {m:9s} n={v['n']:4d} cov={v['coverage']*100:5.1f} bias={v['mean_error']:+6.2f}±{(v['se_mean_error'] or 0):.2f}")
+json.dump(out, open(sys.argv[2], "w"))

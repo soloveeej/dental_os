@@ -1,0 +1,66 @@
+"""Re-check of the mutations the review found uncaught, and of the new fixes: each applied alone, the audit tests run."""
+import subprocess
+import sys
+from pathlib import Path
+
+PKG = Path("/home/claude/dental_os/packages/dental-ceph")
+M = "src/dentalceph/measure.py"
+B = "src/dentalceph/bilateral.py"
+N = "src/dentalceph/norms.py"
+C = "src/dentalceph/config.py"
+
+MUTANTS = [
+    ("P1-02i markers", M, "if w_ is not None and c_ in pts and not profile_contradicted:",
+     "if w_ is not None and c_ in pts:"),
+    ("P1-03g population flag", M, 'if b["value"] is not None and pop_.get("patient") in N.POPULATION_REASONS:',
+     'if pop_.get("patient") in N.POPULATION_REASONS:'),
+    ("P1-03i band <=", C, "band[0] < band[1]))", "band[0] <= band[1]))"),
+    ("P1-03j band > 0", C, "(_is_num(x) and x >= 0) for x in band)", "(_is_num(x) and x > 0) for x in band)"),
+    ("P1-01a plus/minus", B, '"shifts": {"+": {code: -half_w_}, "-": {code: half_w_}}',
+     '"shifts": {"+": {code: half_w_}, "-": {code: -half_w_}}'),
+    ("P1-01d possible", B, '"possible": list(ar_rep.get("sides_possible") or ["+", "-"]),', '"possible": ["+", "-"],'),
+    ("P1-01g rot_est", M, "and mixture is not None and rot_est\n", "and mixture is not None\n"),
+    ("P1-01h range ends", M, 'sides_v = [e_["value"] for e_ in sc.get("values") or []] + list(sc.get("range95") or [])',
+     'sides_v = [e_["value"] for e_ in sc.get("values") or []]'),
+    ("P1-01j range norm sides", N, "        if sides:\n            sts |=", "        if False:\n            sts |="),
+    ("P1-01k flag leak", M, '\n                  and not f.startswith("single_contour_side_")]', "]"),
+    ("P2-04a ray rule", M, '"central_ray.offset_mm": "central_ray_from_Po_offset" in geo_flags,',
+     '"central_ray.offset_mm": bool(geo_flags),'),
+    ("P2-04b rho", M, '"ear_rods.rho_min_sigma": er_out is not None and er_out.get("rho") is not None,',
+     '"ear_rods.rho_min_sigma": er_out is not None,'),
+    ("P2-04c pair tolerance mm", M, '"pair_midpoint_tolerance_mm": mm_ok and bool(pairs),',
+     '"pair_midpoint_tolerance_mm": bool(pairs),'),
+    ("P2-04e film aspect", M, "            aspect_unknown_used = False\n", ""),
+    ("P2-04g adolescent", M, '                "child", "adolescent_interpolated"),', '                "child",),'),
+    ("P2-05d config order", M, "    at_ = {}\n    for code in cfg.landmarks:", "    at_ = {}\n    for code in lm_in:"),
+    ("fix1 geo flags", M, '    geo_flags = set(bil["flags"]) | (', '    geo_flags = set() | ('),
+    ("fix2 used_mc merge", M, '        use = B.merge_use(use, bil["used_mc"])\n', ""),
+    ("fix3 geo short", M, '        geo_short = {c_ for c_, lim_ in (geo_info.get("limited") or {}).items() if lim_["ess"] < min_valid}',
+     "        geo_short = set()"),
+    ("fix4 Gn contradicted", M, "        if profile_contradicted:\n            # огляд P1-02", "        if False:\n            # огляд P1-02"),
+    ("fix6 central ray", M, "    if outside or off_(ray_):", "    if outside:"),
+    ("fix7a band equal", M, "                                              and not all(abs(float(r_) - 1.0) <= EQUAL_SPACING_REL\n"
+                            "                                                          for r_ in scale[\"imager_ratio\"]))",
+     "                                              )"),
+]
+
+which = sys.argv[1:] or [m[0] for m in MUTANTS]
+for name, rel, old, new in MUTANTS:
+    if name not in which:
+        continue
+    f = PKG / rel
+    src = f.read_text(encoding="utf-8")
+    if src.count(old) != 1:
+        print(f"{name}: anchor found {src.count(old)} times — skipped", flush=True)
+        continue
+    f.write_text(src.replace(old, new), encoding="utf-8")
+    try:
+        r = subprocess.run(["uv", "run", "pytest", "packages/dental-ceph/tests/test_audit_17_11.py",
+                            "packages/dental-ceph/tests/test_review_findings.py", "-p", "no:cacheprovider",
+                            "-o", "addopts=", "-q", "-x"], cwd="/home/claude/dental_os", capture_output=True,
+                           text=True, timeout=900)
+        tail = [l_ for l_ in r.stdout.splitlines() if l_.startswith(("FAILED", "ERROR")) or " passed" in l_ or " failed" in l_]
+        print(f"{name}: {'CAUGHT' if r.returncode != 0 else 'NOT CAUGHT'} — {tail[-1] if tail else r.stdout[-200:]}",
+              flush=True)
+    finally:
+        f.write_text(src, encoding="utf-8")

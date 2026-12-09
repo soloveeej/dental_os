@@ -1,0 +1,42 @@
+"""0.10.1 partial rerun against 0.10.0: the numbers for the notes (journal, marks, Ar hidden, coverage, Ar measures)."""
+import json
+import sys
+
+F = "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad"
+old = json.load(open(f"{F}/full0100/merged.json"))["results"]
+new = json.load(open(sys.argv[1] if len(sys.argv) > 1 else f"{F}/full0101/cov_P.json"))["results"]
+AR = ["N_S_Ar", "S_Ar_Go", "Ar_Go_Me"]
+
+
+def pm(r):
+    return r.get("per_measure") or r.get("summary") or {}
+
+
+for vid in new:
+    o, n = old[vid], new[vid]
+    print(f"=== {vid}: pooled {o.get('pooled'):.4f} -> {n.get('pooled'):.4f}")
+    for key in ("marks",):
+        print("  marks", o.get(key), "->", n.get(key))
+    jo, jn = o.get("prior_journal"), n.get("prior_journal")
+    if jo or jn:
+        def short(j):
+            if not j:
+                return None
+            r = j["rule"]
+            return {k: j.get(k) for k in ("records", "shown_without_mark", "prior_chose", "prior_chose_wrong", "confident",
+                                          "confident_wrong", "uncertain_marks", "hidden_with_mark")} | {
+                "rule": (r["evaluated"], r["wrong"], r.get("wrong_uncertain_marks"), r["verdict"])}
+        print("  journal", short(jo))
+        print("       ->", short(jn))
+    so, sn = o.get("summary") or {}, n.get("summary") or {}
+    for mid in AR:
+        a, b = so.get(mid) or {}, sn.get(mid) or {}
+        print(f"  {mid}: n {a.get('n')} -> {b.get('n')}; cov {a.get('coverage')} -> {b.get('coverage')}; "
+              f"bias {a.get('mean_error')} ± {a.get('se_error')} -> {b.get('mean_error')} ± {b.get('se_error')}")
+    for g in ("ar_single", "ar_marked", "ar_single_psi_ge_5", "psi_est_ge_5", "ar_marked_share_gt_5"):
+        go, gn = (o.get("by_group") or {}).get(g), (n.get("by_group") or {}).get(g)
+        if go or gn:
+            print(f"  group {g}: cases {(go or {}).get('cases')} -> {(gn or {}).get('cases')}, hidden "
+                  f"{(go or {}).get('ar_hidden')} -> {(gn or {}).get('ar_hidden')}")
+    out_of = [m for m, d in sn.items() if d.get("coverage") is not None and not (0.93 <= d["coverage"] <= 0.97)]
+    print("  outside 93–97 %:", out_of)

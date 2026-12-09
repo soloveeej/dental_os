@@ -1,0 +1,19 @@
+"""Print the numbers the coverage interpretation needs, from the JSON of `dentalceph coverage`."""
+import json
+import sys
+
+r = json.load(open(sys.argv[1]))
+lo, hi = 0.93, 0.97
+midline = ["SNA", "SNB", "ANB", "SN_PP", "Convexity", "U1_SN", "U1_PP", "U1_NA_deg", "L1_NB_deg", "U1_L1", "Nasolabial"]
+fop = ["Wits", "SN_FOP", "FH_FOP", "PP_FOP", "MP_FOP", "U1_FOP", "L1_FOP"]
+ar = ["N_S_Ar", "S_Ar_Go", "Ar_Go_Me", "Bjork_sum"]
+for vid, res in r.items():
+    pm = res["per_measure"]
+    out = sorted((v["coverage"], k) for k, v in pm.items() if not lo <= v["coverage"] <= hi)
+    rng = (min(v["coverage"] for v in pm.values()), max(v["coverage"] for v in pm.values()))
+    print(f"== {vid}: pooled {res['pooled']:.3f}; bands", {b: round(x["pooled"], 3) for b, x in res["by_rotation"].items()},
+          f"range {rng[0]:.3f}–{rng[1]:.3f}; outside {len(out)}")
+    print("   outside:", [(k, round(c * 100, 1)) for c, k in out])
+    for name, ids in (("midline", midline), ("fop", fop), ("ar", ar)):
+        print(f"   {name}:", {k: round(pm[k]["coverage"] * 100, 1) for k in ids if k in pm})
+    print("   rotation estimated share", res.get("rotation_estimated_share"))

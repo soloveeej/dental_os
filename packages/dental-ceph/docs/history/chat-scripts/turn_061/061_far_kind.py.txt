@@ -1,0 +1,33 @@
+"""Why one side has no crossing: for the phantoms of the far-side group, where that side's ramus contour ends relative
+to the base contour (its top end projected on the base: before its anterior end, between, or behind Ba)."""
+import sys, tempfile
+from pathlib import Path
+import numpy as np
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+from dentalceph.cli import COVERAGE_VARIANTS, _variant_cfg
+from dentalceph.validation import phantom
+
+vid = sys.argv[1]
+label, edits, gen = COVERAGE_VARIANTS[vid]
+tmp = Path(tempfile.mkdtemp(dir=sys.argv[2]))
+ed = list(edits) + [("geometry.yaml", ["ar_shift", "midpoint_prior_file"], "priors/_coverage_prior.yaml")]
+cfg = _variant_cfg(Path("/home/claude/dental-ceph/configs"), ed, tmp,
+                   {"priors/_coverage_prior.yaml": "/home/claude/dental-ceph/configs/priors/ar_synthetic.yaml"})
+seeds = [int(s) for s in sys.argv[3].split(",")] if len(sys.argv) > 3 else range(1000)
+for i in seeds:
+    ph = phantom(cfg, np.random.default_rng(i), sigma_mm=0.5, case_id=f"COV{i:08d}", **gen)
+    ai = ph.ar_image
+    if ai is None or sum(x is None for x in ai["crossings"]) != 1:
+        continue
+    k = [j for j in (0, 1) if ai["crossings"][j] is None][0]
+    base = ai["base"]; ram = ai["ramus"][k]
+    top = ram[-1]
+    # nearest base point to the ramus top and the signed side (above / below the base, by the base normal)
+    j = int(np.argmin(np.linalg.norm(base - top, axis=1)))
+    t = base[min(j + 1, len(base) - 1)] - base[max(j - 1, 0)]
+    nrm = np.array([-t[1], t[0]]) / np.linalg.norm(t)
+    side_ = float((top - base[j]) @ nrm)
+    vis = ai["crossings"][1 - k]
+    jv = int(np.argmin(np.linalg.norm(base - vis, axis=1)))
+    print(i, "missing side", k, "ramus top nearest base idx", j, "of", len(base) - 1, "(Ba = last)",
+          "visible idx", jv, "top offset from base", round(side_, 2), "mm")

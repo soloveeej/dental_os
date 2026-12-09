@@ -1,0 +1,21 @@
+ceph: audit 17.11 P2-11 - the class rule only with the doctor's decision, point sigma only with a source
+
+check-config accepted sagittal_class.enabled: true although decision G1 (the structure and
+numbers of the rule) is not taken; only a test held the rule off. It also accepted any point
+sigma (sigma_mm.default) without a source, and the sigma of the points switches the
+intervals on.
+
+Now sagittal_class.enabled must be true or false, and true only with decided: YYYY-MM-DD
+(the date of the doctor's decision) and, if named, a decision id that the register
+configs/decisions.yaml has. The rules the code cannot evaluate yet and the planner limits
+still cannot be enabled at all. A point sigma written into uncertainty.yaml (default or
+per_landmark) needs sigma_mm.source (where the numbers come from); sigma_mm takes only
+default, per_landmark and source. Experiments keep --sigma-mm. The tests that write a sigma
+into a configuration copy now give it a source.
+
+uncertainty.yaml 1.7, package 0.11.0.dev23. Tests: test_p2_11_* (13 new); 7 deliberate
+breaks of the checks are all caught. Full package suite: 963 passed; root tests: 47 passed;
+privacy guard: clean.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

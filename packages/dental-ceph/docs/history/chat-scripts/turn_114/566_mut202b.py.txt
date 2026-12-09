@@ -1,0 +1,33 @@
+import pathlib, subprocess
+PKG = pathlib.Path("/home/claude/dental_os/packages/dental-ceph")
+BIL = PKG / "src/dentalceph/bilateral.py"
+TST = PKG / "tests/test_reference_doubling.py"
+MUTS = [
+    ("single_side_sign", BIL, '                side_shifts[code] = {"shifts": {"+": {code: -half_w_}, "-": {code: half_w_}}, "tied": [],',
+     '                side_shifts[code] = {"shifts": {"+": {code: half_w_}, "-": {code: half_w_}}, "tied": [],'),
+    ("tied_rp_k4_sign", BIL, '                        by_sign[sg_][ar["rp_code"]] = -(-sv_ if ar.get("rp_other_side") else sv_) * half_rp_',
+     '                        by_sign[sg_][ar["rp_code"]] = -(sv_) * half_rp_'),
+]
+orig = {p: p.read_text(encoding="utf-8") for p in (BIL, TST)}
+try:
+    for name, path, a, b in MUTS:
+        src = orig[path]
+        assert src.count(a) == 1, name
+        path.write_text(src.replace(a, b), encoding="utf-8")
+        r = subprocess.run(["uv", "run", "pytest", "tests/test_reference_doubling.py", "-q", "-p", "no:cacheprovider", "-o",
+                            "addopts=", "-k", "test_b", "--tb=no"], cwd=PKG, capture_output=True, text=True, timeout=900)
+        last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l][-1:]
+        print(name, ("CAUGHT " if r.returncode else "MISSED ") + " ".join(last), flush=True)
+        path.write_text(src, encoding="utf-8")
+    # the counts
+    t = orig[TST]
+    a = '    assert not bad, f"{len(bad)} розбіжностей, перші: {bad[:3]}"\n    assert stats["side_values"] >= 2000, stats'
+    assert t.count(a) == 1
+    TST.write_text(t.replace(a, '    print("STATS", stats)\n' + a), encoding="utf-8")
+    r = subprocess.run(["uv", "run", "pytest", "tests/test_reference_doubling.py", "-q", "-s", "-p", "no:cacheprovider", "-o",
+                        "addopts=", "-k", "test_b"], cwd=PKG, capture_output=True, text=True, timeout=900)
+    print([l for l in r.stdout.splitlines() if "STATS" in l])
+finally:
+    for p, s in orig.items():
+        p.write_text(s, encoding="utf-8")
+print("restored", all(p.read_text(encoding="utf-8") == s for p, s in orig.items()))

@@ -1,0 +1,29 @@
+import sys, copy
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-ceph/tests")
+import pytest
+from conftest import *  # noqa
+from test_decisions_l import _near, _single_ar_doc
+from test_decisions_m import _cfg_prior
+from dentalceph.measure import measure_case
+import numpy as np
+
+
+class F:
+    def __init__(self, base):
+        self.base = base
+        self.i = 0
+
+    def mktemp(self, name, numbered=True):
+        import pathlib, tempfile
+        p = pathlib.Path(tempfile.mkdtemp(dir=self.base))
+        return p
+
+
+base = "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/s6/tmp"
+import os
+os.makedirs(base, exist_ok=True)
+tf = F(base)
+cfg_p = _cfg_prior(tf)
+cfg_c = _cfg_prior(tf, base_direction_with_prior="chord")
+import conftest
+typ = conftest.typical.__wrapped__() if hasattr(conftest.typical, "__wrapped__") else None

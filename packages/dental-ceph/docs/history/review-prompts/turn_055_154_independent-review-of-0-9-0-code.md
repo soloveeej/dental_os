@@ -1,0 +1,6 @@
+description: Independent review of 0.9.0 code
+run_in_background: True
+subagent_type: general-purpose
+
+---- prompt ----
+Read the brief at /tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/review_n/BRIEF.md and carry it out exactly: an independent code review of the 0.9.0 changes of the dental-ceph package (copy at /tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/review_n/dental-ceph; previous version for diffing at /tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/final080/dental-ceph). Work only inside the review copy (and scratch files next to it); do not modify anything else. Put any scripts you write in /tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/review_n/work. Verify every finding with code (a failing test, a script or a small coverage run) before reporting it. The machine has 2 cores and another long computation may be running, so prefer single test files and small coverage runs (--n 100–300) over the full suite. Final answer: the verified findings ranked by severity (serious / medium / minor) with file:line, scenario, evidence and a suggested fix, then a short list of what you checked and found correct. Write it in English.

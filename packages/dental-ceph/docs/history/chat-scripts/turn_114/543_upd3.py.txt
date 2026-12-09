@@ -1,0 +1,22 @@
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+lines = p.read_text(encoding="utf-8").split("\n")
+i = next(k for k, l in enumerate(lines) if l.startswith("- Наступний — "))
+entry = ("  - **P2-06 закрито — контракт блоку `reference_3d`** (коміт 2b4e4d3, `root:`; код пакета той самий, dev26). "
+         "Тест репозиторію `tests/test_ceph_reference_3d_contract.py` запускає модуль власними командами (`phantom` → "
+         "`measure`) і читає лише записаний файл: початок системи — M6c, x — уздовж FOP вперед (M6c → PMc), y — "
+         "перпендикуляр угору, мм серединної площини (S і Po позаду M6c, різці, Pog і Me попереду; N, S, Po, Or і "
+         "верхівка U1 над площиною, Me, Pog і верхівка L1 під нею); осі різців — одиничні вектори від краю до верхівки "
+         "(U1 угору й назад, L1 униз і назад), узгоджені з кутами U1–FOP і L1–FOP того самого блоку; знімок із профілем "
+         "ліворуч чи повернутий на ±8° дає той самий блок; точки проти вказаного боку профілю — `hidden_profile_side` "
+         "без системи, невпевнена точка FOP — `hidden_uncertain_landmark`. Контракт записано в кореневому "
+         "`docs/architecture.md`; 5 навмисних поломок блоку тест ловить усі. `half_width_mm`, читач `<ID>_ct.json` і "
+         "`axis_ceph` — етап 4. Тест репозиторію — 68 passed.")
+lines.insert(i, entry)
+old = ("- Наступний — P2-02 (оновити знімок `reference/spec/`; друга, незалежна реалізація подвоєння 2h·(g ⊙ r)/D і зсуву Ar "
+       "зі звіркою на ≥ 10 000 наборів), P2-06 (контрактний тест `reference_3d` у корені), далі P3-01…P3-08.")
+assert lines[i + 1].startswith(old), lines[i + 1][:200]
+lines[i + 1] = lines[i + 1].replace(old, "- Наступний — P2-02 (оновити знімок `reference/spec/`; друга, незалежна реалізація "
+                                    "подвоєння 2h·(g ⊙ r)/D і зсуву Ar зі звіркою на ≥ 10 000 наборів), далі P3-01…P3-08.")
+p.write_text("\n".join(lines), encoding="utf-8")
+print("ok")

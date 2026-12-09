@@ -1,0 +1,15 @@
+import sys, numpy as np
+sys.path.insert(0, "src")
+from dentalceph.config import load_config
+from dentalceph import validation as V
+cfg = load_config("configs")
+for label, kw in (("psi5_single", dict(psi_min_deg=5.0, ar_single=True)), ("population", {})):
+    red, snap, beyond, nocross = [], [], [], 0
+    for i in range(1000):
+        ph = V.phantom(cfg, np.random.default_rng(i), **kw)
+        ai = ph.ar_image
+        if ai is None: continue
+        if ai["redrawn"]: red.append((i, ai["redrawn"]))
+        snap += [i] * len(ai.get("ar_snapped") or [])
+        beyond += [i] * len(ai.get("beyond_ba_by_projection") or [])
+    print(label, "redrawn", len(red), red[:20], "snapped", snap, "beyond_by_proj", beyond)

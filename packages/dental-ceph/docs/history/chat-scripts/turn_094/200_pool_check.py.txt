@@ -1,0 +1,32 @@
+"""Р14 для апарата на фантомах: серії знімків одного апарата з тегами 1 : 1 при сітці 1,03 (і з правильними тегами) —
+що каже dentalceph device-aspect (pool) після 10 і 20 знімків."""
+import copy, json, sys
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.validation import phantom
+from dentalceph.measure import measure_case
+from dentalceph.device_aspect import pool
+
+cfg = load_config()
+n_points = int(sys.argv[1]) if len(sys.argv) > 1 else 8
+a_true = 1.03
+res = {"wrong": [], "right": []}
+for series in range(6):
+    outs_w, outs_r = [], []
+    for i in range(20):
+        seed = 700000 + series * 100 + i
+        ph = phantom(cfg, np.random.default_rng(seed), sigma_mm=0.5, case_id=f"DA{seed}",
+                     ear_rods={"n_points": n_points, "edge_sd_px": 0.7}, scale_class="none",
+                     pixel_spacing_mm=(0.1 * a_true, 0.1))
+        for kind, a_tag, outs in (("wrong", 1.0, outs_w), ("right", a_true, outs_r)):
+            d = copy.deepcopy(ph.doc)
+            d["image"].update(pixel_aspect_y_over_x=a_tag, pixel_aspect_source="pixel_aspect_ratio_tag",
+                              device_key="K" * 16)
+            o = measure_case(d, cfg, samples=0) if False else measure_case(d, cfg, sigma_mm=None)
+            outs.append(o)
+    for kind, outs in (("wrong", outs_w), ("right", outs_r)):
+        for n in (10, 20):
+            p = pool(outs[:n])
+            res[kind].append({"series": series, "n": n, "images": p["images"], "ratio": p["ratio"], "ci95": p["ci95"],
+                              "chi2_per_dof": p["chi2_per_dof"], "differs": p["differs"]})
+print(json.dumps(res, indent=1))

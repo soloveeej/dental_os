@@ -1,0 +1,44 @@
+"""P2-03: each mutation alone, the P2-03 tests run."""
+import subprocess
+import sys
+from pathlib import Path
+
+PKG = Path("/home/claude/dental_os/packages/dental-ceph")
+C = "src/dentalceph/config.py"
+MUTANTS = [
+    ("no check in geometry", C, "    out += check_sources(w, g, cfg.decisions)\n", ""),
+    ("no check in uncertainty", C, '    problems += check_sources("uncertainty.yaml", u, cfg.decisions)\n', ""),
+    ("article without where counts", C, "(pmid is not None or doi is not None) and loc is not None", "(pmid is not None or doi is not None)"),
+    ("article without id counts", C, "(pmid is not None or doi is not None) and loc is not None", "loc is not None"),
+    ("unknown decision accepted", C, "        elif did not in decisions:\n", "        elif False:\n"),
+    ("norm rule off", C, "            if not n.get(\"verify\") and not (n.get(\"no_z\") and n.get(\"source\") is None) and not ref_ok:",
+     "            if False:"),
+    ("lists not numbers", C, "            if _holds_number(v):\n                yield key\n", ""),
+    ("ancestors exact only", C, '    return {".".join(parts[:i]) for i in range(1, len(parts) + 1)}', "    return {key}"),
+    ("doi any", C, 'DOI_RE = re.compile(r"^10\\.\\d{4,9}/\\S+$")', 'DOI_RE = re.compile(r".*")'),
+    ("date any", C, 'DATE_RE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}$")', 'DATE_RE = re.compile(r".*")'),
+    ("decisions not checked", C, "    problems += _check_decisions(cfg.decisions)\n", ""),
+    ("pmid any", C, "    if pmid is not None and not (isinstance(pmid, int) and not isinstance(pmid, bool) and pmid > 0):",
+     "    if False:"),
+    ("source key existence", C, "        if config_path(d, k) is _MISSING or k.split(\".\")[0] in _SOURCE_SKIP:", "        if False:"),
+    ("id pattern any", C, 'DECISION_ID_RE = re.compile(r"^(?:[А-ЯҐЄІЇ]{1,2}-?\\d+)$")', 'DECISION_ID_RE = re.compile(r".+")'),
+]
+which = sys.argv[1:] or [m[0] for m in MUTANTS]
+for name, rel, old, new in MUTANTS:
+    if name not in which:
+        continue
+    f = PKG / rel
+    src = f.read_text(encoding="utf-8")
+    if src.count(old) != 1:
+        print(f"{name}: anchor found {src.count(old)} times — skipped", flush=True)
+        continue
+    f.write_text(src.replace(old, new), encoding="utf-8")
+    try:
+        r = subprocess.run(["uv", "run", "pytest", "packages/dental-ceph/tests/test_audit_17_11.py", "-k", "p2_03",
+                            "-p", "no:cacheprovider", "-o", "addopts=", "-q"], cwd="/home/claude/dental_os",
+                           capture_output=True, text=True, timeout=900)
+        tail = [l_ for l_ in r.stdout.splitlines() if " passed" in l_ or " failed" in l_ or "error" in l_.lower()]
+        print(f"{name}: {'CAUGHT' if r.returncode != 0 else 'NOT CAUGHT'} — {tail[-1] if tail else r.stdout[-200:]}",
+              flush=True)
+    finally:
+        f.write_text(src, encoding="utf-8")

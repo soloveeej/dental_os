@@ -1,0 +1,38 @@
+import sys, json, shutil, tempfile
+sys.path.insert(0, "tests")
+from pathlib import Path
+import yaml
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import typical_tracing
+import test_decisions_l as TL
+
+def cfg_with(**kw):
+    tmp = Path(tempfile.mkdtemp()) / "configs"
+    shutil.copytree("configs", tmp)
+    p = tmp / "geometry.yaml"
+    d = yaml.safe_load(p.read_text(encoding="utf-8"))
+    d["ar_shift"].update(kw)
+    p.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return load_config(tmp)
+
+t = typical_tracing()
+base = cfg_with()
+pr_side = cfg_with(midpoint_prior="data", midpoint_prior_file="priors/ar_synthetic.yaml")
+pr_model = cfg_with(midpoint_prior="data", midpoint_prior_file="priors/ar_synthetic.yaml", deterministic_side_weights="model")
+pr_draws = cfg_with(midpoint_prior="data", midpoint_prior_file="priors/ar_synthetic.yaml", deterministic_side_weights="model",
+                    midpoint_prior_applies_to="draws")
+doc, truth = TL._s1_case(base, t)
+for name, c in (("uniform/K1", base), ("prior side/K1", pr_side), ("prior side/model", pr_model), ("prior draws/model", pr_draws)):
+    out = measure_case(doc, c, sigma_mm=0.5)
+    ar = out["doubling"]["Ar"]
+    pri = ar.get("prior") or {}
+    print("==", name, ar.get("visible_contour"), ar.get("side_source"), "p_post", ar.get("p_visible_posterior"),
+          {k: (v.get("probability"), v.get("probability_without_prior"), v.get("prior_weight")) for k, v in (ar.get("sides") or {}).items()})
+    print("   prior", {k: pri.get(k) for k in ("r_mean", "r_sd", "r_of_sides", "co_used", "synthetic")}, pri.get("monte_carlo"))
+    for mid in TL.AR_MEASURES:
+        m = out["measurements"][mid]
+        print("  ", mid, round(m["value"] - truth[mid], 2), [round(x - truth[mid], 2) for x in m["uncertainty"]["ci95"]],
+              m.get("value_if_other_side") and round(m["value_if_other_side"] - truth[mid], 2))
+    print("   flags", [f for f in out["flags"] if "prior" in f or "ambig" in f])

@@ -1,0 +1,36 @@
+import math, sys
+import numpy as np
+sys.path.insert(0, "/home/claude/dental-ceph/tests")
+from conftest import CONFIGS, values
+from dentalceph.config import load_config
+from dentalceph.phantoms import typical_tracing, bilateral_pairs, tracing_to_input
+from dentalceph.measure import measure_case
+from dentalceph import uncertainty as U
+from dentalceph.geometry import primitives as P
+import shutil, tempfile, yaml
+from pathlib import Path
+
+def cfg_with(**kw):
+    td = Path(tempfile.mkdtemp()) / "configs"
+    shutil.copytree(CONFIGS, td)
+    p = td / "geometry.yaml"; d = yaml.safe_load(p.read_text(encoding="utf-8"))
+    d["ar_shift"].update(kw); p.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return load_config(td)
+
+cfg = load_config(CONFIGS); keep = cfg_with(single_contour_at_significant_rotation="keep")
+T = typical_tracing()
+def near(frac):
+    p = dict(T); p["Ba"] = T["Ar"] + frac * (T["Ba"] - T["Ar"]); return p
+def single_doc(c, pts, psi, codes=("Po","Or","Co"), extra=()):
+    pairs = bilateral_pairs(pts, c.geometry, psi, 1.0, codes=list(codes)+list(extra))
+    single = {k: "single" for k, d in c.landmarks.items() if d.get("bilateral") and k in pts and k not in pairs}
+    return tracing_to_input(pts, pairs=pairs, contours=single, projection_g=[1.0,1.0], source_to_midsagittal_mm=1440.0)
+
+# 1. ESS < 500 with kept >= 500 (one round)
+U.MAX_DRAW_ROUNDS = 1
+for frac in (0.45, 0.5, 0.55, 0.6, 0.65):
+    for psi in (3.5, 4.0, 4.5):
+        out = measure_case(single_doc(keep, near(frac), psi), keep, sigma_mm=0.5, samples=600)
+        lim = (out["uncertainty"].get("weighted_draws") or {}).get("Ar") or {}
+        print("ess", frac, psi, lim.get("kept"), round(lim.get("ess") or 0, 1), [f for f in out["flags"] if "ar_not" in f])
+U.MAX_DRAW_ROUNDS = 20

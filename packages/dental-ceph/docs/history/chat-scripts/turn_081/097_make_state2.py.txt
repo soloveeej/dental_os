@@ -1,0 +1,56 @@
+"""claude/ceph-analysis.md: the 06.11 version (outputs/ceph-analysis.md, written after the coverage rerun) → stage 2
+step 2 (Р2, Р3, dentalceph import / redact) and its review.  Every replacement must match exactly once."""
+import sys
+
+F = "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/state"
+t = open("/home/claude/outputs/ceph-analysis.md", encoding="utf-8").read()
+exec(open(f"{F}/new_text2.py", encoding="utf-8").read())      # defines NEW2
+
+
+def rep(old, new):
+    global t
+    n = t.count(old)
+    assert n == 1, (n, old[:90])
+    t = t.replace(old, new)
+
+
+rep("і «П. Після рішень О» — затверджені зміни; «Р. Етап 2» — нові питання (план етапу 2 — `docs/stage2.md` пакета).",
+    "і «П. Після рішень О» — затверджені зміни; «Р. Етап 2» — питання етапу 2 (Р2 і Р3 вирішено 06.11; план етапу 2 — "
+    "`docs/stage2.md` пакета).")
+rep("Команди для реальних знімків ще немає: `dentalceph import` (крок 2) чекає відповідей на Р2 і Р3.",
+    "Команда для реальних знімків — з кроком 2 (нижче).")
+i = t.index("- Наступний — крок 2 етапу 2:")
+j = t.index("\n", i)
+t = t[:i] + NEW2["state_step2"] + "\n" + NEW2["next"] + t[j:]
+rep("## Що є в коді (етап 1 — 0.10.1; етап 2, крок 1 — 0.11.0.dev3)\n",
+    f"## Що є в коді (етап 1 — 0.10.1; етап 2, кроки 1–2 — {NEW2['version']})\n" + NEW2["code_step2"] + "\n")
+rep("(`schema/landmarks.schema.json`, формат 1.0 / 1.1 — 1.1 з етапу 2: джерела масштабу `png_phys`, `bmp_resolution`, "
+    "`dicom_sid_sod`, файл 1.0 з ними невалідний;",
+    "(`schema/landmarks.schema.json`, формат 1.0 / 1.1 — 1.1 з етапу 2: джерела масштабу `png_phys`, `bmp_resolution`, "
+    "`dicom_sid_sod` і знімок пацієнта `study` (`ceph`, `ceph2` …), файл 1.0 з ними невалідний;")
+rep("вихід — `ceph/<ID>_ceph.json` (`schema/ceph.schema.json`, `schema_version` 1.10, детермінований, крім часу запису "
+    "журналу О2 а).",
+    "вихід — `ceph/<ID>_<study>.json` (`schema/ceph.schema.json`, `schema_version` 1.11 — з полем `study`, "
+    "детермінований, крім часу запису журналу О2 а).")
+rep("- Команди: `check-config`, `measure`,", "- Команди: `import` і `redact` (етап 2, крок 2), `check-config`, `measure`,")
+rep("- **Вісь для 3D:**", NEW2["decisions"] + "\n- **Вісь для 3D:**")
+i = t.index("- Етап 2 (план, розділ «Р»; `docs/stage2.md`; поки немає відповіді, діє вказане в дужках; крок 2 чекає Р2 і Р3):")
+j = t.index("  - Р4: профіль")
+t = t[:i] + NEW2["open_head"] + "\n" + NEW2["open_r1"] + "\n" + t[j:]
+k = t.index("  - Р6:")
+k2 = t.index("\n", k)
+t = t[:k2 + 1] + NEW2["open_sexage"] + "\n" + t[k2 + 1:]
+rep("`uv run pytest packages/dental-ceph` (690 тестів: 644 етапу 1 і 46 етапу 2, ≈ 5–7 хв на 2 ядрах; перевірено 06.11)",
+    f"`uv run pytest packages/dental-ceph` ({NEW2['tests']}; перевірено 06.11)")
+i = t.index("- Етап 2: крок 2 (`dentalceph import` — знеособлення й ID) — після відповідей лікаря на Р2 і Р3;")
+j = t.index("\n", i)
+t = t[:i] + NEW2["continue_s2"] + t[j:]
+rep("- Етап 2 (крок 1 — читання DICOM / TIFF / PNG / JPEG / BMP і блоки масштабу за А1, И5 і І1 на синтетичних DICOM — "
+    "зроблено, 0.11.0.dev3; решта — `docs/stage2.md`):",
+    f"- Етап 2 (кроки 1–2 — читання DICOM / TIFF / PNG / JPEG / BMP і блоки масштабу за А1, И5 і І1, знеособлення й ID "
+    f"(`import`, `redact`) — зроблено, {NEW2['version']}; решта — `docs/stage2.md`):")
+rep(" знеособлення (нова копія за білим списком, EXIF, вшитий текст — Р2, Р3) і адаптер `ids.csv`,", "")
+rep("анотатор (один HTML; Л6 —", "анотатор (один HTML; перевірка вшитого тексту й файл областей для `redact`, Р3; Л6 —")
+assert "XXX" not in t
+open("/home/claude/outputs/ceph-analysis.md", "w", encoding="utf-8").write(t)
+print(len(t), "chars")

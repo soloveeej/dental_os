@@ -1,0 +1,25 @@
+ceph: review of stage 2 step 4 - film photo band, Fieller sigma of the ray, tags first (0.11.0.dev10)
+
+- Serious: a corrected film photo with its own aspect error took the aspect value from
+  the balls and the band from the correction (the 95 % interval with e = 1 % held the
+  truth in 44 %); now the correction is the source (1 +- e, Z7), the balls only a check.
+- Medium: off the ray the centre of similarity leans toward the rods - the gate
+  rho - 1 > 3 sigma passes the draws whose rho came out high; the variance of the axis is
+  widened to Fieller's interval for (p_near - p_far) / (rho - 1) (per-axis coverage at
+  rho - 1 = 0.05, 60 px off: 92 % instead of 80 %; phantoms 5 mm off: 91.2 % instead of
+  89.7 %). Equal physical size of both marks stated as an assumption (verify, R13). An
+  input aspect "from the ear-rod ellipse" with the marks present is recomputed from them.
+- Minor: the fit halves its step and must end at a stationary point (fit_not_converged);
+  a far mark measurably smaller along an axis gives no ray (ear_rods_sizes_inconsistent);
+  ear_rods: null accepted; messages for the fallback ray (also when there is none), the
+  aspect from the balls and the axes without divergence; ear-rods-check validates
+  --samples and --sigma-mm.
+- 8 tests for the findings and the surviving mutations: 30 of 31 mutations are caught
+  (the convergence guard is not reached by the test fits).
+- Docs: ear_rods.md (new numbers, the reviewer's diagnosis), stage 2 plan, assumptions 72
+  and 74, README. The geometry.yaml change shifts the Monte Carlo seed of every case
+  (noise level, by design).
+- 809 tests pass; repository tests 31.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

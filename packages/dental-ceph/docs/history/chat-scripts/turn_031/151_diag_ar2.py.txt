@@ -1,0 +1,32 @@
+import math, sys
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph import bilateral as B
+from dentalceph.geometry import primitives as P
+from dentalceph.measure import measure_case
+
+cfg = load_config("configs")
+i = int(sys.argv[1])
+seed = 1 * 1_000_003 + i
+rng = np.random.default_rng(seed)
+ph = V.phantom(cfg, rng, sigma_mm=0.5, case_id=f"COV{seed % 10 ** 8:08d}")
+orig = B.ar_crossing_shift
+calls = []
+def spy(half, found, v, side, rp=None, u=None):
+    r = orig(half, found, v, side, rp=rp, u=u)
+    calls.append((np.round(half, 2), side, None if rp is None else np.round(rp - found, 1), np.round(v, 3), np.round(r, 2)))
+    return r
+B.ar_crossing_shift = spy
+out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=1000)
+print("psi phi", round(ph.psi_deg, 2), round(ph.phi_deg, 2), "g", ph.g, "alpha", round(ph.alpha_deg, 1))
+print("Ar doubling", {k: out["doubling"]["Ar"].get(k) for k in ("predicted_mm", "half_shift_mm", "half_length_mm", "half_length_other_side_mm", "shift_over_half_doubling", "ramus_direction", "shift_direction")})
+print("rotation", out["rotation"]["psi_deg"], out["rotation"]["phi_deg"], out["rotation"]["mc_rotation"], out["rotation"]["pairs_used"])
+for c in calls[:4]:
+    print("call", c)
+pts = ph.points_mm
+print("Ar->RP", np.round(pts["RP"] - pts["Ar"], 1), "Ar->Ba", np.round(pts["Ba"] - pts["Ar"], 1))
+u = P.unit(pts["RP"] - pts["Ar"]); v = P.unit(pts["Ba"] - pts["Ar"])
+print("angle u v", round(math.degrees(math.acos(abs(float(np.dot(u, v))))), 1))
+m = out["measurements"]
+print("N_S_Ar", m["N_S_Ar"]["value"], m["N_S_Ar"]["uncertainty"], "truth", ph.truth["N_S_Ar"])

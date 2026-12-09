@@ -1,0 +1,34 @@
+import json, sys
+d = json.load(open(sys.argv[1]))["results"]
+AR = ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")
+def pct(x): return f"{100*x:.1f}"
+def grp(vid, g):
+    gd = (d[vid].get("by_group") or {}).get(g) or {}
+    if not gd.get("n_cases"): return f"{g}: —"
+    sd = gd.get("side") or {}
+    s = f"{g}: n={gd['n_cases']} hid={gd['ar_hidden']} amb={gd.get('ambiguous')}"
+    if sd.get("side_known"):
+        s += f" side {sd['side_chosen']}/{sd['side_known']} wrong {sd['side_wrong']} post {pct(sd['true_posterior']/sd['side_known'])}%"
+    pm = gd.get("per_measure") or {}
+    s += " | " + "; ".join(f"{m} {pct(pm[m]['coverage'])}% {pm[m]['mean_error']:+.2f}±{pm[m]['se_mean_error']:.2f} rms {pm[m]['rms_error']:.1f} n{pm[m]['n']}"
+                           for m in AR if m in pm)
+    return s
+sel = sys.argv[2].split(",")
+groups = sys.argv[3].split(",") if len(sys.argv) > 3 else ["ar_single", "ar_near_ba", "far_side_beyond_ba", "ar_single_psi_ge_5", "ar_marked", "old_rule_hidden", "ar_single_share_le_5"]
+for vid in sel:
+    r = d[vid]
+    pm = r["per_measure"]
+    print(f"== {vid} pooled {pct(r['pooled'])} amb {r.get('ambiguous')} | " + "; ".join(f"{m} {pct(pm[m]['coverage'])}% {pm[m]['mean_error']:+.2f}±{pm[m]['se_mean_error']:.2f} rms {pm[m]['rms_error']:.1f} n{pm[m]['n']}" for m in AR if m in pm))
+    for g in groups:
+        print("   ", grp(vid, g))
+    cal = r.get("side_calibration")
+    if cal:
+        print("    calib n", cal["n"], "mc", cal["source_mc"], " | ".join(f"[{b['lo']}-{b['hi']:.3f}] {b['n']} p{b.get('mean_p', 0):.3f} t{b.get('share_true', 0):.3f}±{b.get('se', 0):.3f}" for b in cal["rule"] if b["n"]))
+    zs = r.get("z_sensitivity")
+    if zs:
+        for m, z in zs.items():
+            print("    zsens", m, {k: (v["n_true_outside"], None if v["sensitivity"] is None else round(v["sensitivity"], 3), None if v["false_alarm"] is None else round(v["false_alarm"], 3)) for k, v in z.items()})
+    pu = r.get("pull")
+    if pu:
+        print("    pull", {m: (round(v["mean"], 2), round(v["se"], 2), None if v["mean_z"] is None else round(v["mean_z"], 2), None if v.get("mean_ci_centre") is None else round(v["mean_ci_centre"], 2)) for m, v in pu.items()})
+    if r.get("marks"): print("    marks", r["marks"])

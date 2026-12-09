@@ -1,0 +1,21 @@
+import subprocess, pathlib, sys
+SRC = pathlib.Path("/home/claude/dental_os/packages/dental-ceph/src/dentalceph/measure.py")
+orig = SRC.read_text(encoding="utf-8")
+muts = {
+    "normal_flipped": ("    u, n = P.line_frame(o, q)\n", "    u, n = P.line_frame(o, q)\n    n = -n\n"),
+    "axis_apex_to_tip": ("            d = allpts[apex] - allpts[tip]\n", "            d = allpts[tip] - allpts[apex]\n"),
+    "x_backward": ("    u, n = P.line_frame(o, q)\n", "    u, n = P.line_frame(q, o)\n"),
+    "no_contradiction_check": ("    if profile_contradicted:\n        # аудит 17.11, P1-02", "    if False:\n        # аудит 17.11, P1-02"),
+    "origin_pmc": ("        d = allpts[code] - o\n", "        d = allpts[code] - q\n"),
+}
+try:
+    for name, (a, b) in muts.items():
+        assert orig.count(a) == 1, name
+        SRC.write_text(orig.replace(a, b), encoding="utf-8")
+        r = subprocess.run(["uv", "run", "pytest", "tests/test_ceph_reference_3d_contract.py", "-q", "-p", "no:cacheprovider", "-o", "addopts="],
+                           cwd="/home/claude/dental_os", capture_output=True, text=True)
+        last = [l for l in r.stdout.splitlines() if "passed" in l or "failed" in l][-1:]
+        print(name, "CAUGHT" if r.returncode else "MISSED", last)
+finally:
+    SRC.write_text(orig, encoding="utf-8")
+print("restored", SRC.read_text(encoding="utf-8") == orig)

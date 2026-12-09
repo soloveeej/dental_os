@@ -1,0 +1,10 @@
+import json, sys
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from dentalceph.config import load_config
+from dentalceph.annotator import write_html
+from dentalceph.phantoms import tracing_to_input, typical_tracing
+d = Path(sys.argv[1])
+cfg = load_config()
+write_html(cfg, d / "ann.html")

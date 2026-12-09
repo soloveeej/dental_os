@@ -1,0 +1,25 @@
+to: a1cd43b34c10d37a0
+
+---- message ----
+Re-check request: fixes for your 0.10.0 findings, plus one new change of mine — please verify them cold, the same way.
+
+Where: a fresh copy of the fixed code at /tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/review_o2/dental-ceph (work only there and in review_o2/work/; your common.py is copied into review_o2/work/ — it points at review_o2/dental-ceph). Your previous copy (review_o/dental-ceph) is the reviewed version, for diffing. Tests of the fixes: tests/test_decisions_o.py, section «огляд О» (the end of the file).
+
+IMPORTANT, CPU: a full coverage run (2 workers) is going on this 2-core machine for the next ~4 h. Keep experiments small (n ≤ 100 phantoms, samples ≤ 500, one process; no full test suite — single test files only).
+
+What was changed:
+- S1: measure.py `_side_ambiguity_message` — the О2 (в) message no longer says the interval covers both sides; with intervals it says «95 % інтервал — за показаним боком, тож значення іншого боку можуть лежати поза ним», without the Monte-Carlo it says nothing about an interval; the Н5 and М1 messages say «інтервал Монте-Карло охоплює обидва боки» only when the measures have intervals (`has_ci`).
+- M1: validation.py run_one — the groups psi_est_ge_5* now use rotation.level_psi == "significant" (the safeguard's own test); labels updated.
+- M2: bilateral.py safeguard block — `prior_would_lift`; with mark_lifts_safeguard false the marked Ar is hidden only where the unmarked one would be; otherwise shown with flag `ar_safeguard_lifted_as_unmarked` (+ assumption safeguard_with_prior); measure.py cleanup list has the new flag.
+- M3: measure.py `_prior_check` — records carry recorded_at (UTC), prior identity (`_prior_identity`: file, file_sha256 from cfg.files, synthetic, dataset, source_sha256) and config_hash; prior_journal.read_records — one record per case_id (the latest recorded_at), ordered by recorded_at (without it — after, by case_id), a missing path raises; new by_prior(); cli.cmd_prior_journal — summarizes the records of the configs' own prior (or the latest record's prior without a prior from data), reports records of other priors, exit 2 on a missing path, the (б) hint uses other_side_min_probability.
+- m1: no record when the shadow run flags ar_prior_unavailable; hidden-by-safeguard status normalized.
+- m3: schema descriptions of value_if_other_side / values_if_other_side / prior_check.
+- M4: validation.py phantom — the straight continuation is gone; a ramus that stops short of the base (both ends on one side of it, no crossing) has the base curvature and the ramus bend redrawn from the phantom's rng up to RAMUS_REDRAWS = 10 times (only such phantoms draw more numbers; others must be identical to before); still short — Ar put on the base nearest that side's projected Ar (`ar_snapped`), or, when that nearest point is the Ba end, no crossing (`beyond_ba_by_projection`). New fields ar_image proj_ar, redrawn. In 1500 phantoms of the |ψ| 5–8° group I count 12 redrawn and 1 snapped (seed 93).
+- m4 (k1 comparison mode): not changed, documented as a question.
+
+The new change of mine (found while checking О3 on variant 58), please review it as hard as the rest — «огляд О (Л6)» in bilateral.py:
+- The side of the marked contour of RP/Go was the sign of its offset from the pair's midpoint along the predicted doubling there, ignoring the natural asymmetry. At small ψ the predicted doubling at RP can be no larger than the asymmetry SD. Now: `mark_side_llr` (8·offsetᵀΣ⁻¹half, Σ = pair_info cov_sep = rotated cov_c + cov_m: contours + asymmetry + g/D/c), P(other) = 1/(1+e^|llr|); the mark is not used when P(other) ≥ other_side_min_probability (flag contour_continues_into_side_uncertain, message, Ar as without the mark — so no journal record); else side_marked.p_other is reported, `sides` probabilities are 1−p / p, and in the Monte-Carlo `_marked_side` draws the side per draw with p (Bernoulli; without cov_sep — the sign as before). Config: ar_shift.mark_side_rule probability | sign (sign — the old behavior), listed in assumptions (confirm_by_clinician) when it took part.
+- Coverage stats: side_display split into one_value_model / one_value_marked / two_values; marks.side_uncertain.
+- My evidence (variant 58, 1000 phantoms, prototype): P(other) ≥ 2.5 % in 81 of 804 marked (all |ψ| < 2.5°); the journal's confident records disagreeing with the mark: 5 of 258, 3 of them among those 81 — after the rule 2 of 248. Note that the coverage's «side wrong» for marked cases at small ψ (≈ 5 % even at P(other) < 0.001) is not the mark: the natural asymmetry of Ar there outweighs its predicted doubling, so the deterministic shift's direction is a coin toss — please check whether that reading is right too.
+
+Output as before: findings ranked (serious / medium / minor) with file:line, scenario, evidence (a failing test or script in review_o2/work/) and a suggested fix; then what you checked and found correct. Keep it focused.

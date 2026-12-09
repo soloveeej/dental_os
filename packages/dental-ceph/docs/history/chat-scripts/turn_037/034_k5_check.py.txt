@@ -1,0 +1,20 @@
+"""K5: what does an image with only a Go pair and an Ar pair give for the device accumulation?"""
+import sys
+sys.path.insert(0, "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/review_i")
+from common import *  # noqa
+
+for codes in (["Go", "Ar"], ["Go", "Or"], ["Go", "Po", "Or"]):
+    pairs = bilateral_pairs(T, CFG.geometry, 4.0, 2.0, codes=codes)
+    single = {c: "single" for c, d in CFG.landmarks.items() if d.get("bilateral") and c not in pairs}
+    doc = tracing_to_input(T, pairs=pairs, contours=single, projection_g=[1.0, 1.0], source_to_midsagittal_mm=1440.0)
+    out = measure_case(doc, CFG, sigma_mm=0.5)
+    ge = out["rotation"].get("g_estimate") or {}
+    comps = ge.get("components")
+    print(codes, "pairs_used", out["rotation"].get("pairs_used"), "determined", ge.get("determined"))
+    print("   value", ge.get("value"), "se", ge.get("se"))
+    print("   unconstrained", ge.get("unconstrained"))
+    print("   components", None if comps is None else [(round(c["weight"], 3), [round(v, 3) for v in c["value"]],
+                                                         [round(s, 3) for s in c["se"]],
+                                                         round(c["cov"][0][1] / (c["se"][0] * c["se"][1]), 3))
+                                                        for c in comps])
+    print("   note", ge.get("note_uk"))

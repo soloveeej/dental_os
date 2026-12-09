@@ -1,0 +1,17 @@
+import sys, tempfile, pathlib
+sys.path.insert(0, '/home/claude/dental-ceph/tests'); sys.path.insert(0, '/home/claude/dental-ceph/src')
+from dentalceph.phantoms import typical_tracing
+from dentalceph.measure import measure_case
+from test_decisions_m import _cfg_prior
+from test_decisions_l import _marked_doc
+class F:
+    def mktemp(self, n): return pathlib.Path(tempfile.mkdtemp())
+cfg = _cfg_prior(F())
+typ = typical_tracing()
+for psi in (1.0, 1.6, 2.0, 2.5, 3.0, 4.0, 6.0):
+    out = measure_case(_marked_doc(cfg, typ, "posterior", psi=psi), cfg, sigma_mm=0.5, samples=500)
+    ar = out["doubling"]["Ar"]
+    sm = ar.get("side_marked") or {}
+    print(psi, ar.get("side_source"), {k: round(v, 4) if isinstance(v, float) else v for k, v in sm.items()},
+          "MC other", None if ar.get("p_visible_posterior") is None else round(1 - ar["p_visible_posterior"], 4),
+          [f for f in out["flags"] if "contour_continues" in f])

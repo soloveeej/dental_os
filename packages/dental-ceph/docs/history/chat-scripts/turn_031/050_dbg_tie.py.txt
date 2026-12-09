@@ -1,0 +1,22 @@
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import bilateral_pairs, tracing_to_input, typical_tracing
+from dentalceph.geometry import primitives as P
+
+cfg = load_config("configs")
+t0 = typical_tracing()
+for tilt in (0.0, 15.0):
+    rot = lambda p: P.rotate(p, tilt, t0["Po"])
+    t = {k: rot(v) for k, v in t0.items()}
+    for g in ([1.0, 1.0], None):
+        for code in ("Po", "Or", "Co", "Go", "U6"):
+            pairs = {k: (rot(a), rot(b)) for k, (a, b) in bilateral_pairs(t0, cfg.geometry, 4.0, codes=[code]).items()}
+            kw = dict(projection_g=g) if g else {}
+            doc = tracing_to_input(t, pairs=pairs, source_to_midsagittal_mm=1440.0, **kw)
+            out = measure_case(doc, cfg, sigma_mm=0.05, samples=4000)
+            r = out["rotation"]
+            p = r["probabilities"]
+            print(tilt, g, code, r["mc_rotation"], "p_tilt>=3", round(p["p_tilt_ge_3"], 3), "p_rot>=3", round(p["p_rot_ge_3"], 3),
+                  "FMA", round(out["measurements"]["FMA"]["uncertainty"].get("sd", float("nan")), 2),
+                  "SN_FH", round(out["measurements"]["SN_FH"]["uncertainty"].get("sd", float("nan")), 2))

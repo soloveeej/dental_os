@@ -1,0 +1,31 @@
+ceph: stage 2 step 5 - the annotator (one local HTML page), a ruler of ticks, landmarks format 1.2 (0.11.0.dev13)
+
+- dentalceph annotator [--out file.html | folder]: one self-contained page built from configs/ (42 base landmarks
+  with names and definitions, the continuation points of L6, the minimum points of an ear-rod mark); no network
+  (CSP: no connection, only the page's own script, by its sha256), nothing kept in the browser
+- the page: landmarks with two contours, one contour or coincident contours (Y4), K4 and L6 (kept when the contours
+  change, with why they do not apply), ear-rod mark outlines with the shape of each (R13), nasion-relator ruler
+  ticks, profile and acquisition (R4), sex and age (R9), dentition, U1, FOP; burned-in text regions saved for
+  dentalceph redact --regions (R3); confirmations; a journal with the staff code and a sequence number, no date or
+  time (question R17); undo with the selection; the measure result as calculation markers (L6 side midpoints with
+  their probabilities, the ray of the marks), never saved, stale after any change that reaches them
+- landmarks format 1.2: scale.ruler.ticks (2-64), journal entries with seq (at only in 1.0 and 1.1), action
+  mark_certain; output schema 1.16: doubling sides midpoint_px, midpoint_estimate.px, scale.ruler,
+  uncertainty.aspect_ratio_fixed_along
+- measure: ruler_fit (ticks in column pixels, principal direction, least squares, sigma from the residuals with
+  n - 2 dof, direction_px); the ruler is class A with sigma from the fit (Z6); the aspect from the tags with the
+  device-profile correction (R14, once), else the balls or 1:1; tags of class A or B are a second source (A1:
+  > 2 % apart - class C, mm hidden; within - one more agreeing source); class C tags are not compared; the
+  Monte-Carlo spreads an uncertain aspect across the ruler, not along it (stretch_aspect); device-aspect keeps
+  images scaled by ticks
+- independent review: 1 serious (Ctrl/Cmd+S saved without a value still being typed, and the redraw then threw)
+  and 8 medium (a focused list took the arrow keys, a click near another point selected it and the next click
+  moved it, K4/L6 dropped silently, certain-again not journaled, staleness by positions only, script from a
+  regions file despite the CSP, device-aspect without ruler images, aspect spread on the rows with a vertical
+  ruler) and minor findings - fixed; 42 mutants of the fixes, all killed (8 after new browser steps)
+- new question R18: how many ticks (and how long) a ruler needs for class A
+- tests: test_annotator.py 24 (3 in Chromium via Playwright, skipped without it); dental-ceph 849 passed,
+  repository 45 passed
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

@@ -1,0 +1,30 @@
+import math, sys, json, numpy as np
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph.measure import measure_case
+cfg = load_config("configs")
+n = int(sys.argv[1]); curved = sys.argv[2] == "1"
+rows = []
+for i in range(n):
+    seed = 0 * 1_000_003 + i
+    rng = np.random.default_rng(seed)
+    ph = V.phantom(cfg, rng, sigma_mm=0.5, case_id=f"COV{seed % 10 ** 8:08d}", curved_ar=curved)
+    lm = ph.doc["landmarks"]
+    cr = ph.ar_image["crossings"] if ph.ar_image else [None, None]
+    kind = "none" if "Ar" not in lm else ("pair" if "pair_px" in lm["Ar"] else lm["Ar"].get("contours", "unstated"))
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=300)
+    m = out["measurements"]["S_Ar_Go"]
+    ar = out["doubling"].get("Ar", {})
+    rows.append({"i": i, "kind": kind, "one_cross": sum(x is not None for x in cr) == 1, "status": m["status"],
+                 "err": None if m["value"] is None else m["value"] - ph.truth["S_Ar_Go"],
+                 "err_nsar": None if out["measurements"]["N_S_Ar"]["value"] is None else out["measurements"]["N_S_Ar"]["value"] - ph.truth["N_S_Ar"],
+                 "share": ar.get("beyond_limit_share"), "tot": math.hypot(ph.psi_deg, ph.phi_deg),
+                 "rp": "pair" if "pair_px" in lm.get("RP", {}) else lm.get("RP", {}).get("contours", "?")})
+json.dump(rows, open(sys.argv[3], "w"))
+import collections
+by = collections.defaultdict(list)
+for r in rows:
+    if r["err"] is not None:
+        by[(r["kind"], r["one_cross"])].append(r["err"])
+for k, v in sorted(by.items(), key=str):
+    v = np.array(v); print(k, len(v), "mean %.2f ± %.2f" % (v.mean(), v.std(ddof=1) / math.sqrt(len(v)) if len(v) > 1 else 0))

@@ -1,0 +1,115 @@
+"""М1 check (after Л2): where does the bias of the Ar measures come from — the deterministic side (larger weight at
+the point estimates) or the Monte-Carlo posterior?  Per phantom: the true visible contour (far side beyond Ba → the
+anterior one: the missing side's ramus crosses the base only behind Ba), the side the deterministic output took and
+why, the weights of both sides at the point estimates, p_visible_posterior of the Monte-Carlo, and the errors of the
+value, of the weighted MC mean and median.  Same phantoms and seeds as `dentalceph coverage` (seed 0).
+
+usage: side_diag.py N OUT.json [targeted]   (targeted: |ψ| 5–8°, one contour of Ar — variant 16 / 18 phantoms)
+The safeguard is off (keep) so that every phantom shows Ar."""
+import json
+import sys
+import tempfile
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+import dentalceph.uncertainty as U  # noqa: E402
+from dentalceph.cli import _variant_cfg  # noqa: E402
+from dentalceph.geometry import primitives as P  # noqa: E402
+from dentalceph.measure import measure_case  # noqa: E402
+from dentalceph.validation import _covered, _error, phantom  # noqa: E402
+
+_orig = U.summarize
+
+
+def _summ(value, samples, kind, min_valid, weights=None):
+    out = _orig(value, samples, kind, min_valid, weights=weights)
+    s = np.asarray(samples, float)
+    ok = np.isfinite(s)
+    w = np.ones(s.size) if weights is None else np.asarray(weights, float)
+    s, w = s[ok], w[ok]
+    if s.size and w.sum() > 0:
+        if kind == "line_angle" and np.isfinite(value):
+            s = value + P.norm180(s - value)
+        out["mc_mean"] = float((w * s).sum() / w.sum())
+        out["mc_median"] = float(U.weighted_quantiles(s, w, [0.5])[0])
+    return out
+
+
+U.summarize = _summ
+TD = tempfile.mkdtemp()
+CFG = _variant_cfg(Path("/home/claude/dental-ceph/configs"),
+                   [("geometry.yaml", ["ar_shift", "single_contour_at_significant_rotation"], "keep")], Path(TD))
+AR = ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")
+KW = {}
+
+
+def one(i):
+    seed = i
+    rng = np.random.default_rng(seed)
+    ph = phantom(CFG, rng, sigma_mm=0.5, case_id=f"COV{seed % 10 ** 8:08d}", **KW)
+    single = (ph.doc["landmarks"].get("Ar") or {}).get("contours") == "single"
+    if not single:
+        return None
+    out = measure_case(ph.doc, CFG, sigma_mm=0.5, samples=1000)
+    lim = ((out["uncertainty"].get("weighted_draws") or {}).get("Ar") or {})
+    ar = out["doubling"].get("Ar") or {}
+    sides = ar.get("sides") or {}
+    row = {"i": i, "share": lim.get("beyond_limit_share"), "p_post": lim.get("p_visible_posterior"),
+           "visible_det": ar.get("visible_contour"), "src": ar.get("side_source"),
+           "w_post": (sides.get("visible_posterior") or {}).get("weight"),
+           "w_ant": (sides.get("visible_anterior") or {}).get("weight"),
+           "psi": ph.psi_deg, "phi": ph.phi_deg, "m": {}}
+    cr = (ph.ar_image or {}).get("crossings")
+    if cr is not None and sum(c is None for c in cr) == 1:
+        row["far_side"] = True
+        row["true_visible"] = "anterior"
+    elif cr is not None and all(c is not None for c in cr):
+        vis = ph.points_mm["Ar"]
+        kv = int(np.argmin([float(np.linalg.norm(c - vis)) for c in cr]))
+        e = ph.points_mm["Ba"] - vis
+        row["true_visible"] = "posterior" if float((cr[kv] - cr[1 - kv]) @ e) > 0 else "anterior"
+    row["ar_ba_mm"] = float(np.linalg.norm(ph.points_mm["Ba"] - ph.points_mm["Ar"]))
+    for mid in AR:
+        m = out["measurements"][mid]
+        u = m["uncertainty"] or {}
+        if m["value"] is None or u.get("status") != "ok":
+            continue
+        t = ph.truth[mid]
+        row["m"][mid] = {"err": _error(m["value"], t, m["kind"]), "err_mean": u["mc_mean"] - t,
+                         "err_median": u["mc_median"] - t, "cov": _covered(m["value"], t, u["ci95"], m["kind"])}
+    return row
+
+
+def init(kw):
+    KW.update(kw)
+
+
+if __name__ == "__main__":
+    n = int(sys.argv[1])
+    kw = {"psi_min_deg": 5.0, "ar_single": True} if len(sys.argv) > 3 and sys.argv[3] == "targeted" else {}
+    with ProcessPoolExecutor(int(sys.argv[4]) if len(sys.argv) > 4 else 1, initializer=init, initargs=(kw,)) as ex:
+        rows = [r for r in ex.map(one, range(n), chunksize=8) if r]
+    json.dump(rows, open(sys.argv[2], "w"))
+
+    def summ(sel, name):
+        rr = [r for r in rows if sel(r)]
+        print(f"{name}: {len(rr)} phantoms; det side: "
+              + ", ".join(f"{k} {sum(1 for r in rr if r['visible_det'] == k)}" for k in ("posterior", "anterior", None))
+              + f"; true posterior {sum(1 for r in rr if r.get('true_visible') == 'posterior')}"
+              + f"; mean p_post {np.mean([r['p_post'] for r in rr if r['p_post'] is not None]):.2f}" if rr else "")
+        for mid in AR:
+            x = [r["m"][mid] for r in rr if mid in r["m"]]
+            if len(x) < 2:
+                continue
+            for k in ("err", "err_mean", "err_median"):
+                v = np.array([y[k] for y in x])
+                print(f"   {mid:9s} {k:10s} {v.mean():+6.2f} ± {v.std(ddof=1) / np.sqrt(v.size):.2f}  (n {v.size})")
+            print(f"   {mid:9s} coverage   {np.mean([y['cov'] for y in x]) * 100:.1f} %")
+
+    summ(lambda r: True, "all one-contour")
+    summ(lambda r: r.get("far_side"), "far side beyond Ba")
+    summ(lambda r: (r["share"] or 0) > 0.05 and not r.get("far_side"), "share > 5 %, not far side")
+    summ(lambda r: (r["share"] or 0) <= 0.05, "share <= 5 %")

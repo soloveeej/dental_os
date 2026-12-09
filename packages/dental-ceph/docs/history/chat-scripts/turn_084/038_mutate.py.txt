@@ -1,0 +1,75 @@
+"""Manual mutation pass over dentalceph/deid.py: one mutation at a time, run tests/test_deid.py, report survivors."""
+import subprocess, sys
+P = "/home/claude/dental_os/packages/dental-ceph/src/dentalceph/deid.py"
+orig = open(P, encoding="utf-8").read()
+M = [
+ ("other_patient", 'if pid and st.pids.get(anon) and pid not in st.pids[anon]:', 'if False:'),
+ ("partly_missing", 'if pids and "" in raw:', 'if False:'),
+ ("unverified_cond", 'and not pid and st.tags.get(anon):', 'and not pid:'),
+ ("other_case_note", 'and pid and st.known_norm.get(pid, anon) != anon:', 'and False:'),
+ ("pending_dir", 'return Path(ids_csv).parent / PENDING_DIR', 'return Path(ids_csv).parent'),
+ ("bom", 'with open(path, newline="", encoding="utf-8-sig") as fh:\n        return list', 'with open(path, newline="", encoding="utf-8") as fh:\n        return list'),
+ ("nfc", 'unicodedata.normalize("NFC", str(s))).strip().casefold()', 'str(s)).strip().lower()'),
+ ("casefold_path", 'return unicodedata.normalize("NFC", str(Path(p).resolve())).casefold()', 'return str(Path(p).resolve())'),
+ ("cs_allowed", 'return all(str(x).strip().upper() in CS_ALLOWED[kw] for x in vals)', 'return True'),
+ ("orientation", 'return len(vals) == 2 and all(re.fullmatch(r"[APRLHF]{1,3}", str(x).strip().upper()) for x in vals)', 'return True'),
+ ("lut_type", 'return all(str(x).strip().upper() in LUT_TYPES for x in vals)', 'return True'),
+ ("tolerance", 'return 0.5 / px + 0.5 / py + 1e-9', 'return 1e-6'),
+ ("salt_needed", '    if needed:\n        raise DeidError("salt_missing"', '    if False:\n        raise DeidError("salt_missing"'),
+ ("blocks_check", 'if orig.format == "dicom" and not _blocks_equal(', 'if False and not _blocks_equal('),
+ ("display_check", 'not np.allclose(chk.display, orig.display, atol=1e-6, rtol=0.0):', 'False:'),
+ ("density_check", 'if density is not None and (d2 is None', 'if False and (d2 is None'),
+ ("burned_no", '    ds.BurnedInAnnotation = "NO"\n', '\n'),
+ ("pres_lut_seq", '                 "PresentationLUTSequence": ("LUTDescriptor", "LUTData")}', '}'),
+ ("ids_rows_sha", 'if r.get("sha256") and r["sha256"] not in st.by_sha:', 'if False:'),
+ ("ids_rows_tags", '            st.tags.setdefault(r["anon_id"], set()).add(r["jaw"])', '            pass'),
+ ("restore", '        if found is not None:\n            if found.name in manifest:', '        if found is not None:\n            if True:'),
+ ("two_phase", 'files = [(pend / (names[k] + ".tmp"), pend / names[k]) for k in ("copy", "view", "stub")]', 'files = [(pend / names[k], pend / names[k]) for k in ("copy", "view", "stub")]'),
+ ("stale", '            stale.append(pend / row["view"])', '            pass'),
+ ("cut_stub", '        if not stub_p.exists() and (pend / row["landmarks"]).exists():\n            stub_p = pend / row["landmarks"]', '        pass'),
+ ("keep_landmarks", 'if old is not None and old.get("landmarks"):', 'if False:'),
+ ("regions_study", 'if doc["case_id"] != anon or doc.get("study", "ceph") != tag:', 'if doc["case_id"] != anon:'),
+ ("raster_fill", '    fill = arr.flat[int(np.argmin(img.display))]\n    for x0, y0, x1, y1 in regions:\n        arr[y0:y1, x0:x1] = fill', '    for x0, y0, x1, y1 in regions:\n        arr[y0:y1, x0:x1] = 0'),
+ ("dicom_fill", 'else arr.flat[int(np.argmin(img.display))]', 'else arr.flat[0]'),
+ ("generic_image", '                except Exception as e:                      # noqa: BLE001 — one bad file must not stop the batch', '                except (DeidError, ImageReadError) as e:'),
+ ("generic_case", '        except Exception as e:                              # noqa: BLE001 — a bad zip, a vanished file …', '        except DeidError as e:'),
+ ("diff_ids", 'if len(ids_by_sha) > 1:', 'if False:'),
+ ("mixes", 'if len(pids) > 1:', 'if False:'),
+ ("series_min", 'SLICE_SERIES_MIN = 20', 'SLICE_SERIES_MIN = 19'),
+ ("defer", 'return pydicom.dcmread(str(p), defer_size=1024, force=raw)', 'return pydicom.dcmread(str(p), stop_before_pixels=True, force=raw)'),
+ ("raster_beside", '    if images:\n        for f in rasters:', '    if dicoms or skipped:\n        for f in rasters:'),
+ ("zip_unsafe", 'if info.filename.startswith(("/", "\\\\")) or ".." in parts or (parts and ":" in parts[0]):', 'if False:'),
+ ("zip_cleanup", '                shutil.rmtree(tmp, ignore_errors=True)', '                pass'),
+ ("target_exists", 'if in_pending and (dst / copy_p.name).exists():', 'if False:'),
+ ("stub_mismatch", 'if own_stub and (stub.get("image") or {}).get("sha256") not in (None, copy_sha):', 'if False:'),
+ ("no_text_keeps", 'elif row.get("burned_in_text") != "redacted":', 'else:'),
+ ("regions_count", 'str(int(row.get("redacted_regions") or 0) + len(regs))', 'str(len(regs))'),
+ ("days", 'r["days_from_first_ceph"] = str((d - first[r["anon_id"]]).days)', 'r["days_from_first_ceph"] = "0"'),
+ ("redact_loc", '    _check_private_location(dst, ids_csv, pend)\n    m = NAME_RE', '    m = NAME_RE'),
+ ("pend_loc", '    if _is_inside(dst, pend):\n        raise', '    if False:\n        raise'),
+ ("salt_loc", '_check_private_location(dst, ids_csv, private_csv, salt_csv, pend,', '_check_private_location(dst, ids_csv, private_csv, pend,'),
+ ("new_id_case", '            if not anon and not dry_run:\n                anon = new_id(st.used)', '            if False:\n                anon = new_id(st.used)'),
+ ("age_months", 'n // 12 if u == "M"', 'n if u == "M"'),
+ ("pad", 'new.PixelData = data + (b"\\x00" if len(data) % 2 else b"")', 'new.PixelData = data'),
+ ("bits_stored", 'bits_stored = min(int(meta.get("bits_stored") or bits_alloc), bits_alloc)', 'bits_stored = bits_alloc'),
+ ("skip_rows", '                if not dry_run and f.skip != "dicomdir":', '                if False:'),
+ ("frame_key", 'f"{rows}x{cols}")', '"")'),
+]
+surv = []
+for name, old, new in M:
+    n = orig.count(old)
+    if n != 1:
+        print(f"!! {name}: matches {n}")
+        continue
+    open(P, "w", encoding="utf-8").write(orig.replace(old, new))
+    try:
+        r = subprocess.run(["uv", "run", "pytest", "packages/dental-ceph/tests/test_deid.py", "-x", "-q",
+                            "-p", "no:cacheprovider", "-o", "addopts="], cwd="/home/claude/dental_os",
+                           capture_output=True, text=True, timeout=600)
+        ok = r.returncode == 0
+    finally:
+        open(P, "w", encoding="utf-8").write(orig)
+    print(("SURVIVED " if ok else "killed   ") + name, flush=True)
+    if ok:
+        surv.append(name)
+print("survivors:", surv)

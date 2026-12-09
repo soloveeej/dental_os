@@ -1,0 +1,12 @@
+import numpy as np, json
+from dentalceph.config import load_config
+from dentalceph.validation import phantom
+from dentalceph.measure import measure_case
+cfg = load_config()
+rng = np.random.default_rng(5000)
+ph = phantom(cfg, rng, case_id="TST00000", p_two=0.5, device_g=(0.3, 0.8), device_d_mm=1500.0, d_in_input=True)
+ph.doc.update(version="1.1", study="ceph")
+o = measure_case(ph.doc, cfg, samples=300, sigma_mm=0.5)
+m = o["measurements"]["SNA"]
+print(json.dumps(m["uncertainty"], ensure_ascii=False)[:400])
+print(o["uncertainty"].get("estimated"), o["uncertainty"].get("reason"), o["scale"]["source_class"], o["scale"]["status"])

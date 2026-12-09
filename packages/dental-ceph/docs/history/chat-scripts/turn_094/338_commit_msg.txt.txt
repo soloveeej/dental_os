@@ -1,0 +1,33 @@
+ceph: decisions R13 and R14 - ring and ball marks, the aspect between tags and balls, the device correction (0.11.0.dev11)
+
+- R13 (open sources, docs/ear_rods.md): a ring in one ear rod and a ball in the other
+  (Planmeca ProMax; Trophy patent US 10,537,298, related art: aligned when the ball's
+  image is inside the ring's); no tolerance and no marker sizes published. Each mark
+  has its own shape; sizes (rho, centre of similarity) are compared only for two marks
+  of one known shape; a ring and a ball give the middle of their centres where they
+  coincide (Zh2), the patent's criterion (ball centre inside the ring's ellipse) is
+  reported and flagged; the aspect comes from balls only.
+- R14 on the image: the tags' value stays (A1) with the flag, and the Monte Carlo takes
+  the aspect between the tags and the balls, ln a = u (ln(balls / tags) + sigma z)
+  (geometry.yaml 1.12, ear_rods.aspect_disagreement_interval; output
+  uncertainty.aspect_ratio_between; no Monte Carlo - its own message).
+- R14 for the device: dentalceph device-aspect pools balls / tags (without the
+  correction) over the images of one device key - weights 1/sigma^2, conservative
+  Student t interval, duplicates once, films and on-image scales left out - checks a
+  correction already applied and prints the profile lines (axis chosen by the doctor;
+  none below 10 images). The confirmed profile's scale.pixel_aspect_correction is
+  applied by measure only with a named profile, to a digital export with a step or an
+  aspect from tags or profile.
+- Phantoms: ear-rods-check --shape ring_ball, --tag-error-rel (flagged-only coverage,
+  widths, device series of 10 and 20 images); numbers in docs/ear_rods.md.
+- Independent review: 1 serious (device-aspect proposed the residual as the new
+  correction on corrected images), 4 medium (a "corrected" flag with nothing corrected,
+  duplicates, key vs profile scope - documented, weak tests) and minor - fixed, with
+  tests; 71 of 71 mutations caught. test_decisions_n: the rejected-draw bound follows
+  the measured seed spread (5.0-6.1 %), the seed moved with geometry.yaml.
+- Output schema 1.14; docs: ear_rods.md, devices.md, stage2.md (R13, R14 answered; R15),
+  assumptions 71-75, README.
+- 819 tests pass; repository tests 31.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

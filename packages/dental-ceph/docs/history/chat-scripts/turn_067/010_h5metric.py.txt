@@ -1,0 +1,15 @@
+"""Under the Н5 rule (one value when P(other) < 2.5 %): how many of those would be wrong — from the calibration bins
+(P of the chosen side ≥ 0.975) — and how many wrong choices would carry the flag."""
+import json, sys
+res = {}
+for f in sys.argv[1].split(","):
+    res.update(json.load(open(f))["results"])
+for v in sys.argv[2].split(","):
+    r = res.get(v)
+    if not r: continue
+    sc = (r.get("side_calibration") or {}).get("rule") or []
+    hi = [b for b in sc if b["lo"] >= 0.975 - 1e-9 and b["n"]]
+    lo = [b for b in sc if b["hi"] <= 0.975 + 1e-9 and b["n"]]
+    n_hi = sum(b["n"] for b in hi); w_hi = sum(round(b["n"] * (1 - b["share_true"])) for b in hi)
+    n_lo = sum(b["n"] for b in lo); w_lo = sum(round(b["n"] * (1 - b["share_true"])) for b in lo)
+    print(f"{v}: P≥0.975 n={n_hi} wrong={w_hi} ({100*w_hi/max(n_hi,1):.1f}%) | P<0.975 n={n_lo} wrong={w_lo}; flagged share of wrong {100*w_lo/max(w_lo+w_hi,1):.0f}%")

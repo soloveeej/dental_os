@@ -1,0 +1,24 @@
+import sys, numpy as np
+sys.path.insert(0, '/home/claude/dental-ceph/src')
+from dentalceph.config import load_config
+from dentalceph import validation as V
+cfg = load_config('/home/claude/dental-ceph/configs')
+cnt = {"continued": 0, "snapped": 0, "beyond_proj": 0, "none_behind": 0, "phantoms": 0}
+far = []
+for seed in range(int(sys.argv[1]), int(sys.argv[2])):
+    ph = V.phantom(cfg, np.random.default_rng(seed), psi_min_deg=5.0, ar_single=True)
+    ai = ph.ar_image
+    cnt["phantoms"] += 1
+    d = float(np.linalg.norm(ai["proj_ar"][0] - ai["proj_ar"][1]))
+    for k in ai.get("ramus_continued", []):
+        cnt["continued"] += 1
+        far.append(("cont", seed, k, round(float(np.linalg.norm(ai["crossings"][k] - ai["proj_ar"][k])), 1), round(d, 1),
+                    round(float(np.linalg.norm(ai["crossings"][k] - ai["mid_ar"])), 1)))
+    for k in ai.get("ar_snapped", []):
+        cnt["snapped"] += 1
+        far.append(("snap", seed, k, round(float(np.linalg.norm(ai["crossings"][k] - ai["proj_ar"][k])), 1), round(d, 1),
+                    round(float(np.linalg.norm(ai["crossings"][k] - ai["mid_ar"])), 1)))
+    cnt["beyond_proj"] += len(ai.get("beyond_ba_by_projection", []))
+    cnt["none_behind"] += sum(1 for k, c in enumerate(ai["crossings"]) if c is None and k not in ai.get("beyond_ba_by_projection", []))
+print(cnt)
+for f in far: print(f)

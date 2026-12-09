@@ -1,0 +1,32 @@
+import math, sys
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph.measure import measure_case
+
+cfg = load_config("configs")
+rows = []
+for i in range(int(sys.argv[1])):
+    seed = 1 * 1_000_003 + i
+    rng = np.random.default_rng(seed)
+    ph = V.phantom(cfg, rng, sigma_mm=0.5, case_id=f"COV{seed % 10 ** 8:08d}")
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=1000)
+    m = out["measurements"]
+    u1, u2 = m["N_S_Ar"]["uncertainty"] or {}, m["Bjork_sum"]["uncertainty"] or {}
+    if u1.get("status") != "ok":
+        continue
+    w1 = u1["ci95"][1] - u1["ci95"][0]
+    w2 = u2["ci95"][1] - u2["ci95"][0] if u2.get("status") == "ok" else float("nan")
+    ar = out["doubling"].get("Ar", {})
+    lm = ph.doc["landmarks"]
+    rows.append((w1, u1["sd"], w2, u2.get("sd"), ar.get("status"), ar.get("half_length_mm"), ar.get("half_length_other_side_mm"),
+                 lm["Ar"].get("contours") or ("two" if lm["Ar"].get("pair_px") else None),
+                 lm["RP"].get("contours") or ("two" if lm["RP"].get("pair_px") else None), i,
+                 math.hypot(ph.psi_deg, ph.phi_deg)))
+rows.sort(key=lambda r: -r[0])
+w = np.array([r[0] for r in rows])
+print("n", len(rows), "N_S_Ar width median %.2f mean %.2f p90 %.2f p99 %.2f max %.2f" % (np.median(w), w.mean(), np.percentile(w, 90), np.percentile(w, 99), w.max()))
+w2 = np.array([r[2] for r in rows])
+print("Bjork width median %.2f mean %.2f p90 %.2f max %.2f" % (np.nanmedian(w2), np.nanmean(w2), np.nanpercentile(w2, 90), np.nanmax(w2)))
+for r in rows[:12]:
+    print(" ".join(str(round(x, 2)) if isinstance(x, float) else str(x) for x in r))

@@ -1,0 +1,11 @@
+import importlib.util, numpy as np, math
+from dentalceph.geometry import doubling as D
+spec = importlib.util.spec_from_file_location("rd", "/home/claude/dental_os/packages/dental-ceph/reference/ref_doubling.py")
+rd = importlib.util.module_from_spec(spec); spec.loader.exec_module(rd)
+u = np.array([0.1, -1.0]); u /= np.linalg.norm(u)
+v = np.array([-1.0, -0.6]); v /= np.linalg.norm(v)
+a, b, c = np.array([0.0, 0.0]), np.array([-3.0, -1.8]), np.array([20.0, -40.0])
+for alpha in (0.0, 10.0):
+    ours = D.analyse_pair(a, b, c, 50.0, 1440.0, (1, 1), {"possible": 3, "significant": 5}, alpha, orient=None, oblique=(u, v))
+    th = rd.pair(tuple(a), tuple(b), tuple(c), 50.0, 1440.0, (1.0, 1.0), alpha, ar_uv=(tuple(u), tuple(v)))
+    print(alpha, ours["rotation_deg"], th["psi_deg"], ours["inconsistent"], th["inconsistent"])

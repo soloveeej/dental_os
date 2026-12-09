@@ -1,0 +1,29 @@
+"""S1 after the fix: Ar near Ba — accepted draws keep angle(u, v) >= 20°, shifts bounded, intervals finite."""
+import sys
+sys.path.insert(0, "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/review_k")
+from common import *  # noqa
+rec = {}
+orig = B.Mixture.displacements
+def spy(self, rng, n, om, ps=None, samples=None):
+    out = orig(self, rng, n, om, ps, samples)
+    if "Ar" in out and samples is not None:
+        ar = self.points["Ar"]["ar"]
+        fa = samples["Ar"]; u = samples[ar["u_code"]] - fa; v = samples[ar["v_code"]] - fa
+        cosang = np.abs(np.einsum("ni,ni->n", u, v)) / np.linalg.norm(u, axis=1) / np.linalg.norm(v, axis=1)
+        ang = np.degrees(np.arccos(np.clip(cosang, 0, 1)))
+        rec.setdefault("ang", []).append(ang); rec.setdefault("len", []).append(np.linalg.norm(out["Ar"], axis=1))
+        rec.setdefault("rej", []).append(self.stats["Ar"]["reject"])
+    return out
+B.Mixture.displacements = spy
+for frac in (1.0, 0.25, 0.15, 0.08):
+    t = dict(TYP); t["Ba"] = TYP["Ar"] + frac * (TYP["Ba"] - TYP["Ar"])
+    rec.clear()
+    out = measure_case(single_ar_doc(t, 4.0), CFG, sigma_mm=0.5, samples=2000)
+    ang, ln, rj = (np.concatenate(rec[k]) for k in ("ang", "len", "rej"))
+    acc = ~rj
+    m = out["measurements"]["N_S_Ar"]
+    rd = out["uncertainty"]["rejected_draws"]["Ar"]
+    u_ = m["uncertainty"] or {}
+    print(f"|Ar-Ba|={np.linalg.norm(t['Ba']-t['Ar']):.1f} level={out['rotation']['level']} beyond={rd['beyond_limit_share']:.3f} ill={rd['ill_conditioned_share']:.3f}"
+          f" | accepted: angle<20 {np.mean(ang[acc] < 20):.3f}; |shift| med {np.median(ln[acc]):.1f} max {ln[acc].max():.1f} mm"
+          f" | N_S_Ar {m['value']} CI {np.round(u_.get('ci95'), 1) if u_.get('ci95') else u_}")

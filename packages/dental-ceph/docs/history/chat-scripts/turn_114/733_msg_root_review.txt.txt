@@ -1,0 +1,12 @@
+root: ceph reference_3d contract test holds origin, sign, scale and units
+
+Review of the dental-ceph batch 25.11 (No. 4): the contract test now
+computes the M6c origin from the U6/L6 midpoint, puts PMc on the x
+axis and checks |S-N| against the input pixels times the pixel
+spacing; a retroclined incisor gives the other sign, an image without
+a scale gives a block in relative units, and an uncertain apex hides
+only the measures that rest on it. All six mutations of the review
+are caught. Repository tests: 71 passed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

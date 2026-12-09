@@ -1,0 +1,122 @@
+"""Hand-written notes of docs/coverage.md for 0.4.0 — the numbers from the final JSON, the prose is mine."""
+import json
+import sys
+from pathlib import Path
+
+cov = json.load(open(sys.argv[1]))["results"]
+bias = json.load(open(sys.argv[2]))["results"]["1"]
+doc = Path(sys.argv[3])
+diag = json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}
+f = lambda x, nd=1: f"{x:.{nd}f}".replace(".", ",").replace("-", "−")
+pc = lambda v, k: cov[v]["per_measure"][k]["coverage"] * 100
+FOP = ["SN_FOP", "FH_FOP", "PP_FOP", "MP_FOP", "U1_FOP", "L1_FOP"]
+MID = ["SNA", "SNB", "ANB", "SN_PP", "N_S_Ar"]
+names = {"L1_APog": "L1 до A–Pog", "IMPA": "IMPA", "Jarabak_ratio": "S–Go / N–Me", "FMA": "FMA", "SN_FH": "SN–FH",
+         "S_Ar_Go": "S–Ar–Go", "N_S_Ar": "N–S–Ar", "Ar_Go_Me": "гоніальний кут", "Bjork_sum": "сума Björk",
+         "SN_GoGn": "SN–GoGn", "SN_PP": "SN–PP", "SN_FOP": "SN–FOP", "FH_FOP": "FH–FOP", "PP_FOP": "PP–FOP",
+         "MP_FOP": "MP–FOP", "U1_FOP": "U1 до FOP", "L1_FOP": "L1 до FOP", "Overjet": "overjet", "Wits": "Wits",
+         "SNA": "SNA", "SNB": "SNB", "ANB": "ANB"}
+
+
+def rng(v, ids):
+    xs = [pc(v, k) for k in ids]
+    return f"{f(min(xs))}–{f(max(xs))}"
+
+
+def outside(v):
+    return sorted((x["coverage"] * 100, k) for k, x in cov[v]["per_measure"].items() if not 0.93 <= x["coverage"] <= 0.97)
+
+
+def out_list(v):
+    o = outside(v)
+    return "жодного" if not o else ", ".join(f"{names.get(k, k)} {f(c)} %" for c, k in o)
+
+
+def reg(v, r, key="pooled"):
+    return cov[v]["by_regime"][r][key]
+
+
+def withheld(v):
+    rr = cov[v]["by_regime"]
+    w = sum(x["withheld"] for x in rr.values())
+    return w / (w + sum(x["intervals"] for x in rr.values()))
+
+
+pooled = lambda v: f(cov[v]["pooled"] * 100)
+bands = lambda v: f"{f(min(b['pooled'] for b in cov[v]['by_rotation'].values()) * 100)}–" \
+                  f"{f(max(b['pooled'] for b in cov[v]['by_rotation'].values()) * 100)}"
+bm = bias["per_measure"]
+bx = sorted(x["coverage"] * 100 for x in bm.values())
+b = lambda k, key: bm[k][key]
+z = lambda k: b(k, "mean_error") / b(k, "se_mean_error")
+v5max = max((x["coverage"] * 100, k) for k, x in cov["5"]["per_measure"].items())
+n_noreg = lambda v: reg(v, "без пар", "n_cases")
+notes = f"""<!-- notes:begin -->
+## Як читати (прогін 30.10, код 0.4.0)
+
+**Як вирішено (стовпець 1).** Усі виміри разом — {pooled('1')} %, у кожній смузі ротації {bands('1')} %; поза
+93–97 % — {len(outside('1'))} виміри: {out_list('1')}. IMPA — {f(pc('1', 'IMPA'))} %, L1 до A–Pog — {f(pc('1', 'L1_APog'))} %
+(у 0.3.0 обидва 92,6 %; генератор фантомів тепер витрачає випадкові числа ще й на «контури збігаються», тож фантоми
+інші — і тодішні 92,6 % виявилися розкидом вибірки; на 5000 фантомах зміщення немає, таблиця вище). Обидва
+відхилення стовпця 1 — від того, як задано асиметрію фантома: рівномірна величина 0–3 мм у будь-якому напрямку дає
+кожній структурі SD ≈ 1,2 мм по осі, а апріорні Sanders у модулі — зубам ≈ 0,9–1,0 мм (кути FOP трохи занизькі,
+{rng('1', FOP)} %) і Go та виростку 1,4–2,0 мм (гоніальний кут трохи зашироко). На фантомі з тими самими SD, що в
+модулі (стовпець 7), — {pooled('7')} %, поза метою {out_list('7')}; але це лише узгодженість моделі з генератором, не
+перевірка самих чисел Sanders (И2, тому `verify`).
+
+**И1 (б).** Колишній доданок (стовпець 2) робив зашироким усе, що не має двобічних точок: SNA, SNB, ANB, SN–PP,
+N–S–Ar — {rng('2', MID)} % (без доданка {rng('1', MID)} %), поза метою {len(outside('2'))} вимірів проти
+{len(outside('1'))}.
+
+**И2.** Без SD сусідів (стовпець 3): Wits {f(pc('3', 'Wits'))} % (з ними {f(pc('1', 'Wits'))} %), кути FOP {rng('3', FOP)} %
+({rng('1', FOP)} %). **Асиметрія невидимого боку** (И5, стовпець 4 — без неї): Wits {f(pc('4', 'Wits'))} %, кути FOP
+{rng('4', FOP)} % — потрібна. **Б6** (стовпець 5): {pooled('5')} % разом, {len(outside('5'))} вимірів понад 97 % (до
+{f(v5max[0])} %, {names.get(v5max[1], v5max[1])}). **И5, ваги** (стовпець 6 — рівні ваги розв'язків з Δχ² < 4):
+{pooled('6')} % проти {pooled('1')} % — на цих фантомах неоднозначних розв'язків мало, тож покриття майже не змінюється,
+але ваги ∝ exp(−Δχ²/2) правильні за ймовірністю.
+
+**Мало двох контурів (стовпці 8–10: два контури з імовірністю 0,15).** За рішеннями И4 (стовпець 8) — {pooled('8')} %
+разом: ≥ 2 пари — {f(reg('8', '≥ 2 пари') * 100)} %, одна пара — {f(reg('8', '1 пара') * 100)} % (колишні правила,
+стовпець 9, — {f(reg('9', '1 пара') * 100)} %), лише пара Ar — {f(reg('8', '1 пара Ar') * 100)} %
+({f(reg('9', '1 пара Ar') * 100)} %), без пар — {f(reg('8', 'без пар') * 100)} % серед вимірів з інтервалом
+({f(reg('9', 'без пар') * 100)} %). Ціна — {f(withheld('8') * 100)} % вимірів без інтервалу («ротацію не оцінено»).
+Без розрізнення «контури збігаються» (стовпець 10) фантомів без пар {f(reg('10', 'без пар', 'share') * 100)} % замість
+{f(reg('8', 'без пар', 'share') * 100)} %, без інтервалу — {f(withheld('10') * 100)} % вимірів, а кути з Ar і Go зашироко
+(до {f(max(pc('10', k) for k in ('S_Ar_Go', 'Ar_Go_Me')))} %): розрізнення справді рятує добре позиціоновані знімки.
+Кути з Ar і Go в стовпці 8 теж трохи зашироко (S–Ar–Go {f(pc('8', 'S_Ar_Go'))} %): з одним контуром їх тягне вгору
+та сама асиметрія Sanders (1,4–2,0 мм) проти 1,2 мм фантома.
+
+**Зміщення й ширина (И1; 5000 фантомів, таблиця вище).** Усі 42 виміри — {f(bx[0])}–{f(bx[-1])} %, разом
+{f(bias['pooled'] * 100)} %. IMPA: зміщення {f(b('IMPA', 'mean_error'), 3)} ± {f(b('IMPA', 'se_mean_error'), 3)}°
+({f(z('IMPA'))} SE), розкид похибок до SD інтервалу {f(b('IMPA', 'sd_error') / b('IMPA', 'rms_sd'), 2)}; L1 до A–Pog —
+{f(b('L1_APog', 'mean_error'), 3)} ± {f(b('L1_APog', 'se_mean_error'), 3)} мм ({f(z('L1_APog'))} SE),
+{f(b('L1_APog', 'sd_error') / b('L1_APog', 'rms_sd'), 2)} — ні зміщення, ні завузьких інтервалів. Зміщення понад 3 SE —
+у шести вимірах, але в частках SD інтервалу лише в двох помітне: відстань від верхівки U1 і L1 до вестибулярної
+пластинки, +{f(b('U1A_to_labial_cortex', 'mean_error'), 2)} і +{f(b('L1A_to_labial_cortex', 'mean_error'), 2)} мм
+({f(b('U1A_to_labial_cortex', 'mean_error') / b('U1A_to_labial_cortex', 'rms_sd'), 2)} і
+{f(b('L1A_to_labial_cortex', 'mean_error') / b('L1A_to_labial_cortex', 'rms_sd'), 2)} SD). Джерело — сама величина:
+відстань між двома зашумленими точками завжди додатна, тож коли справжня — 1–2 мм, шум у середньому її збільшує
+(≈ σ²/2d при σ розходження 0,7 мм); інтервал Монте-Карло зсунутий так само (центр на
++{f(b('U1A_to_labial_cortex', 'mean_center_offset'), 2)}…+{f(b('L1A_to_labial_cortex', 'mean_center_offset'), 2)} мм від
+значення), тож покриття {f(b('U1A_to_labial_cortex', 'coverage') * 100)} і {f(b('L1A_to_labial_cortex', 'coverage') * 100)} %.
+Решта зміщень ≤ {f(max(abs(b(k, 'mean_error') / b(k, 'rms_sd')) for k in ('Jarabak_ratio', 'N_S_Ar', 'Bjork_sum', 'SN_GoGn')), 2)} SD.
+Ширина: розкид похибок до SD інтервалу — 0,96–1,03 для всіх вимірів, крім тих, де є Ar з одним контуром: S–Ar–Go
+{f(b('S_Ar_Go', 'sd_error') / b('S_Ar_Go', 'rms_sd'), 2)}, N–S–Ar {f(b('N_S_Ar', 'sd_error') / b('N_S_Ar', 'rms_sd'), 2)},
+сума Björk {f(b('Bjork_sum', 'sd_error') / b('Bjork_sum', 'rms_sd'), 2)}. Причина — хвіст: у ≈ {diag.get('flag_pct', '1')} %
+фантомів (велика ротація, крутий контур основи, RP теж з одним контуром) серединна гілка частини вибірок (до вибраного
+справжнього RP) майже паралельна основі, і прямолінійна модель З4 зсуває Ar на десятки мм — інтервал N–S–Ar сягає
+{diag.get('max_w', '120')}° (решта фантомів — медіана {diag.get('med_w', '5,7')}°, найбільший {diag.get('max_w_ok', '30')}°); сума
+Björk від Ar не залежить лише доти, доки многокутник опуклий. Покриття від цього не страждає (інтервал лише ширший),
+але такий інтервал безглуздий — тепер позначка `ar_shift_unstable` (≥ 2,5 % вибірок під тим самим запобіжником 20°) і
+питання І2.
+
+**Межі перевірки.** Фантоми не моделюють, як змінюється ідентифікація контуру лікарем, коли голова повернута, і
+кореляцію похибок сусідніх точок; σ точок однакова й відома (0,5 мм); поріг «контури збігаються» (1 мм) — припущення
+фантома; асиметрія — рівномірна 0–3 мм (стовпець 7 — за Sanders). Стовпці з однаковими параметрами фантома — на тих
+самих фантомах, тож відхилення окремого виміру через вибірку однакове в них (SE ≈ 0,7 %). Фантоми синтетичні: на
+етапі 4 — те саме на синтетичних ТРГ з реальних КПКТ, повернутих на відомий кут.
+"""
+text = doc.read_text(encoding="utf-8")
+head = text[:text.index("<!-- notes:begin -->")] if "<!-- notes:begin -->" in text else text + "\n"
+doc.write_text(head + notes, encoding="utf-8")
+print("ok", len(notes))

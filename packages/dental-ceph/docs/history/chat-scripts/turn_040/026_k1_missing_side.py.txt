@@ -1,0 +1,27 @@
+"""How often does one side's ramus cross the base only beyond Ba (no Ar on that side) in the coverage phantoms?"""
+import sys, math
+import numpy as np
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+from dentalceph.config import load_config
+from dentalceph.validation import phantom
+cfg = load_config("/home/claude/dental-ceph/configs")
+N = int(sys.argv[1]) if len(sys.argv) > 1 else 3000
+rows = []
+for i in range(N):
+    rng = np.random.default_rng(i)
+    ph = phantom(cfg, rng)
+    cr = ph.ar_image["crossings"] if ph.ar_image else None
+    nmiss = None if cr is None else sum(x is None for x in cr)
+    c = ph.doc["landmarks"].get("Ar", {}).get("contours")
+    two = ph.doc["landmarks"].get("Ar", {}).get("pair_px") is not None
+    rows.append((abs(ph.psi_deg), nmiss, c, two))
+psi = np.array([r[0] for r in rows]); miss = np.array([r[1] for r in rows])
+single = np.array([r[2] == "single" for r in rows])
+print("N", N, "one side missing:", np.mean(miss == 1), "both missing:", np.mean(miss == 2))
+for lo, hi in ((0, 3), (3, 5), (5, 8)):
+    sel = (psi >= lo) & (psi < hi)
+    print(f"|psi| {lo}-{hi}: n={sel.sum()}  one missing {np.mean(miss[sel] == 1):.3f}  single Ar {np.mean(single[sel]):.3f}"
+          f"  single & one missing {np.mean((miss == 1)[sel] & single[sel]):.3f}")
+sel = psi >= 5
+print("group B (single Ar & |psi|>=5):", int((single & sel).sum()), "of", N, "; of them one side missing:",
+      int(((miss == 1) & single & sel).sum()))

@@ -1,0 +1,40 @@
+"""Mutations of the new code of the review fixes: each must make the tests fail."""
+import subprocess
+from pathlib import Path
+PKG = Path("/home/claude/dental_os/packages/dental-ceph")
+C, M, D = "src/dentalceph/config.py", "src/dentalceph/measure.py", "src/dentalceph/docs_gen.py"
+MUT = [
+ ("decided not checked", C, '    if not is_date(block.get("decided")):\n        out.append(f"{w} — лише з рішенням лікаря: decided', '    if False:\n        out.append(f"{w} — лише з рішенням лікаря: decided'),
+ ("decision not required", C, '    if did is None:\n        out.append(f"{w} — лише з рішенням лікаря: decision', '    if False:\n        out.append(f"{w} — лише з рішенням лікаря: decision'),
+ ("rule not named", C, '        elif not (covers(d.get("sets"), key) or covers(d.get("keys"), key)', '        elif False and not (covers(d.get("sets"), key) or covers(d.get("keys"), key)'),
+ ("value not required", C, '        elif needs_value and not covers(d.get("sets"), f"{RULES_FILE}:{needs_value}"):', '        elif False:'),
+ ("threshold confirmed by config", C, '    return zs.get("confirm_by_clinician", True) is False and not rule_decision_problems(', '    return zs.get("confirm_by_clinician", True) is False or not rule_decision_problems('),
+ ("class decided by config", C, '    return sc.get("enabled") is True and not rule_decision_problems(cfg, "sagittal_class", sc)', '    return bool(sc.get("enabled"))'),
+ ("z_status extra keys", C, '    out += [f"rules/interpretation.yaml: z_status — зайвий ключ {k!r}" for k in zs if k not in _Z_STATUS_KEYS]', '    pass'),
+ ("class extra keys", C, '    out += [f"rules/interpretation.yaml: sagittal_class — зайвий ключ {k!r}" for k in sc if k not in _CLASS_KEYS]', '    pass'),
+ ("z decision path off", C, '        out += rule_decision_problems(cfg, "z_status", zs, needs_value="z_status.normal_within")', '        pass'),
+ ("norm set numbers off", C, '        problems += check_sources(wf, top, cfg.decisions)', '        pass'),
+ ("number text off", C, '    return _is_num(v) or (isinstance(v, str) and NUMBER_TEXT_RE.fullmatch(v.strip()) is not None)', '    return _is_num(v)'),
+ ("dotted keys off", C, '        if "." in str(k):\n            yield key', '        if False:\n            yield key'),
+ ("dicts in lists off", C, '    if isinstance(v, dict):\n        return any(_holds_number(x) for x in v.values())', '    if isinstance(v, dict):\n        return False'),
+ ("explanation per number", C, '    out += [f"{where}: {key} — число без джерела" for key in bare]', '    out += [f"{where}: {key} — число без джерела: див. нижче" for key in bare]'),
+ ("sigma type crash", C, '    if not isinstance(sig, dict):                    # огляд P2-03, № 5', '    if False:                    # огляд P2-03, № 5'),
+ ("measure threshold by config", M, '    thr_confirmed = z_threshold_confirmed(cfg)', '    thr_confirmed = not zcfg.get("confirm_by_clinician", True)'),
+ ("measure class by config", M, '        elif name == "sagittal_class" and not class_rule_decided(cfg):', '        elif False:'),
+ ("docs PMID note off", D, '    pm = [f"PMID {r[\'pmid\']}" + ("" if r.get("where") else " — числа норми там не знайдено")', '    pm = [f"PMID {r[\'pmid\']}"'),
+]
+res = []
+for name, rel, old, new in MUT:
+    p = PKG / rel; src = p.read_text(encoding="utf-8")
+    if src.count(old) != 1:
+        res.append((name, "NOT APPLIED", src.count(old))); continue
+    p.write_text(src.replace(old, new), encoding="utf-8")
+    try:
+        r = subprocess.run(["/home/claude/dental_os/.venv/bin/python", "-m", "pytest", "tests/test_audit_17_11.py", "-k",
+                            "review_n or p2_03 or p2_11 or p2_09", "-x", "-q", "-p", "no:cacheprovider", "-o", "addopts="],
+                           cwd=PKG, capture_output=True, text=True, timeout=600)
+        res.append((name, "caught" if r.returncode != 0 else "NOT CAUGHT", (r.stdout.strip().splitlines() or [""])[-1]))
+    finally:
+        p.write_text(src, encoding="utf-8")
+for x in res:
+    print(*x, sep=" | ")

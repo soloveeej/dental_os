@@ -1,0 +1,39 @@
+import shutil, subprocess, sys, os
+from pathlib import Path
+SRC = Path("/home/claude/dental-ceph")
+W = Path("/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/mut/work")
+M = [
+ ("omega wrong sign", "src/dentalceph/bilateral.py", "om_img = (_rot(pr.alpha_deg) @ oms[pick].T).T", "om_img = (_rot(-pr.alpha_deg) @ oms[pick].T).T"),
+ ("unit_per_mm dropped", "src/dentalceph/bilateral.py", "dvec = self.unit_per_mm * 2.0 * h[:, None]", "dvec = 2.0 * h[:, None]"),
+ ("g not sampled", "src/dentalceph/bilateral.py", "g = rng.uniform(pr.g_spec[1], pr.g_spec[2], (n, 2))", "g = np.broadcast_to(pr.g_det, (n, 2)); rng.uniform(0, 1, (n, 2))"),
+ ("D not sampled", "src/dentalceph/bilateral.py", "else rng.uniform(pr.d_spec[1], pr.d_spec[2], n))", "else np.full(n, pr.d_det))"),
+ ("c not sampled", "src/dentalceph/bilateral.py", "if np.any(pr.center_cov):", "if False:"),
+ ("h not sampled", "src/dentalceph/bilateral.py", "h = np.maximum(mu + sd * rng.standard_normal(n), 1.0) if sd else np.full(n, mu)", "h = np.full(n, mu)"),
+ ("omega hyps not sampled", "src/dentalceph/bilateral.py", "pick = rng.choice(len(oms), size=n, p=wts / wts.sum()) if len(oms) > 1 else np.zeros(n, int)", "pick = np.zeros(n, int)"),
+ ("Ar x cos", "src/dentalceph/bilateral.py", "shift_head = (hs / t[0])[:, None] * t[None, :]", "shift_head = (hs * t[0])[:, None] * t[None, :]"),
+ ("c sigma ignored", "src/dentalceph/bilateral.py", "ccov = rot @ np.diag(np.asarray(cr[\"sigma_mm\"], float) ** 2) @ rot.T * unit_per_mm ** 2", "ccov = np.zeros((2, 2))"),
+ ("c sigma not rotated", "src/dentalceph/bilateral.py", "ccov = rot @ np.diag(np.asarray(cr[\"sigma_mm\"], float) ** 2) @ rot.T * unit_per_mm ** 2", "ccov = np.diag(np.asarray(cr[\"sigma_mm\"], float) ** 2) * unit_per_mm ** 2"),
+ ("geo sd removed", "src/dentalceph/bilateral.py", "sigma = np.sqrt(var_c + np.array([sh, sv], float) ** 2 + var_g)", "sigma = np.sqrt(var_c + np.array([sh, sv], float) ** 2)"),
+ ("contour removed", "src/dentalceph/bilateral.py", "sigma = np.sqrt(var_c + np.array([sh, sv], float) ** 2 + var_g)", "sigma = np.sqrt(np.array([sh, sv], float) ** 2 + var_g)"),
+ ("premolar sd not interp", "src/dentalceph/bilateral.py", "\"sd\": a[1] + pos * (b[1] - a[1])", "\"sd\": a[1]"),
+ ("tie -> first", "src/dentalceph/geometry/doubling.py", "b = int(np.flatnonzero(tie)[np.argmin(norms[tie])])", "b = int(np.argmin(obj))"),
+ ("no canonical", "src/dentalceph/geometry/doubling.py", "canon = np.array([canonical_sign(dd, gg) for dd, gg in zip(d_in, G)])", "canon = np.ones(len(d_in))"),
+ ("aspect off", "src/dentalceph/uncertainty.py", "samples = {c: np.stack([v[:, 0], v[:, 1] * a], axis=-1) for c, v in samples.items()}", "pass"),
+ ("mixture sign s fixed", "src/dentalceph/bilateral.py", "s = rng.choice((-1.0, 1.0), size=n)", "s = np.ones(n); rng.choice((-1.0, 1.0), size=n)"),
+ ("hp fallback off", "src/dentalceph/bilateral.py", "    if ok(\"S\", \"N\"):", "    if False:"),
+]
+res = []
+for name, f, old, new in M:
+    if W.exists(): shutil.rmtree(W)
+    shutil.copytree(SRC, W, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "*.egg-info"))
+    p = W / f
+    s = p.read_text(encoding="utf-8")
+    if old not in s:
+        res.append((name, "PATTERN NOT FOUND")); continue
+    p.write_text(s.replace(old, new, 1), encoding="utf-8")
+    env = dict(os.environ, PYTHONPATH=str(W / "src"))
+    r = subprocess.run([sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", "tests/test_review_zh.py",
+                        "tests/test_uncertainty.py", "tests/test_doubling.py", "tests/test_scale_zh.py", "tests/test_audit_30_10.py",
+                        "tests/test_review_findings.py"], cwd=W, env=env, capture_output=True, text=True, timeout=900)
+    res.append((name, "caught" if r.returncode != 0 else "MISSED"))
+for r_ in res: print(r_)

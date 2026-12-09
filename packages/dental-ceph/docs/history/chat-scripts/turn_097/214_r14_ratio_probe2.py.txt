@@ -1,0 +1,33 @@
+import copy
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.validation import phantom
+
+cfg = load_config()
+cfg_none = copy.deepcopy(cfg)
+cfg_none.geometry["ear_rods"]["aspect_disagreement_interval"] = "none"
+
+def ci(o):
+    return {k: m["uncertainty"]["ci95"] for k, m in o["measurements"].items()
+            if m.get("value") is not None and (m.get("uncertainty") or {}).get("status") == "ok"}
+
+for seed in (8, 9, 11, 12, 13, 14, 15):
+    a_true = 1.06
+    ph = phantom(cfg, np.random.default_rng(seed), ear_rods={"edge_sd_px": 0.05, "n_points": 12}, scale_class="none",
+                 pixel_spacing_mm=(0.1 * a_true, 0.1))
+    wrong, right = copy.deepcopy(ph.doc), copy.deepcopy(ph.doc)
+    wrong["image"].update(pixel_aspect_y_over_x=1.0, pixel_aspect_source="pixel_aspect_ratio_tag")
+    right["image"].update(pixel_aspect_y_over_x=a_true, pixel_aspect_source="pixel_aspect_ratio_tag")
+    ow = measure_case(wrong, cfg, sigma_mm=0.5, samples=800)
+    on = measure_case(wrong, cfg_none, sigma_mm=0.5, samples=800)
+    orr = measure_case(right, cfg, sigma_mm=0.5, samples=800)
+    cw, cn = ci(ow), ci(on)
+    mv, rest = [], []
+    for k in cn:
+        if k not in cw or cn[k][1] <= cn[k][0]:
+            continue
+        v_w, v_r = ow["measurements"][k]["value"], orr["measurements"][k]["value"]
+        r = (cw[k][1] - cw[k][0]) / (cn[k][1] - cn[k][0])
+        (mv if v_r is not None and abs(v_r - v_w) >= 0.1 * (cn[k][1] - cn[k][0]) else rest).append(r)
+    print(seed, "moved n", len(mv), "mean %.3f min %.3f" % (np.mean(mv), min(mv)), "| rest n", len(rest), "mean %.3f" % np.mean(rest))

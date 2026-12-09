@@ -1,0 +1,69 @@
+import math
+import numpy as np
+
+def v(p): return np.array(p, float)
+def ang(d): return math.degrees(math.atan2(d[1], d[0]))
+def norm180(a): return (a + 180) % 360 - 180
+def angle3(P, Q, R):
+    a, b = v(P) - v(Q), v(R) - v(Q)
+    return math.degrees(math.acos(np.dot(a, b) / np.linalg.norm(a) / np.linalg.norm(b)))
+def vec_angle(a, b):
+    return math.degrees(math.acos(np.dot(a, b) / np.linalg.norm(a) / np.linalg.norm(b)))
+def incl(P, Q): return ang(v(Q) - v(P))               # line P->Q
+def line_angle(L1, L2): return norm180(incl(*L1) - incl(*L2))
+def unit(P, Q): d = v(Q) - v(P); return d / np.linalg.norm(d)
+def nrm(P, Q): d = unit(P, Q); return np.array([-d[1], d[0]])   # +90 deg
+def sdist(X, P, Q): return float(np.dot(v(X) - v(P), nrm(P, Q)))
+def proj_dist(X, Y, P, Q): return float(np.dot(v(X) - v(Y), unit(P, Q)))
+def perp_dist(X, Y, P, Q): return float(np.dot(v(Y) - v(X), nrm(P, Q)))
+
+# synthetic "typical" adult tracing, mm, x forward, y up
+S = (0, 0); N = (70*math.cos(math.radians(7)), 70*math.sin(math.radians(7)))
+A = tuple(v(N) + 60*np.array([math.cos(math.radians(269)), math.sin(math.radians(269))]))
+B = tuple(v(N) + 100*np.array([math.cos(math.radians(267)), math.sin(math.radians(267))]))
+Po = (-12, -20); Or = (55, -20)
+Pog = (66, -104); Me = (60, -113); Gn = (64, -110)
+Go = tuple(v(Gn) - 75*np.array([math.cos(math.radians(-25)), math.sin(math.radians(-25))]))
+MT = tuple(v(Me) - 55*np.array([math.cos(math.radians(-25)), math.sin(math.radians(-25))]))
+Ar = tuple(35*np.array([math.cos(math.radians(-116)), math.sin(math.radians(-116))]))
+ANS = (76, -46); PNS = (25, -45)
+M6c = (36, -72); P4c = tuple(v(M6c) + 14*np.array([math.cos(math.radians(-8)), math.sin(math.radians(-8))]))
+U1T = (71, -76); u1 = np.array([math.cos(math.radians(290)), math.sin(math.radians(290))]); U1A = tuple(v(U1T) - 23.5*u1)
+U1L = (72.5, -72)
+uF = unit(M6c, P4c); nF = nrm(M6c, P4c)
+L1T = tuple(v(U1T) - 2.5*uF + 2.5*nF)
+l1 = np.array([math.cos(math.radians(65)), math.sin(math.radians(65))]); L1A = tuple(v(L1T) - 21*l1)
+L1L = tuple(v(L1T) + np.array([1.0, -3.0]))
+Prn = (104, -36); Pogs = (80, -110); Ls = (91, -66); Li = (88, -81); Sn = (88, -50); Cm = (95, -47.5); Gs = (82, 15)
+
+def tilt_down(Lp, Lq, top, bottom, crown_is_bottom):
+    """signed angle between line Lp->Lq (top->bottom) and tooth axis oriented top->bottom;
+    + = crown anterior relative to the line"""
+    a = norm180(ang(v(bottom) - v(top)) - ang(v(Lq) - v(Lp)))   # CCW = bottom end forward
+    return a if crown_is_bottom else -a
+
+r = {}
+r['SNA'] = angle3(S, N, A); r['SNB'] = angle3(S, N, B); r['ANB'] = r['SNA'] - r['SNB']
+r['Wits'] = proj_dist(A, B, M6c, P4c)
+r['SN-GoGn'] = line_angle((S, N), (Go, Gn)); r['FMA'] = line_angle((Po, Or), (MT, Me))
+r['SN-PP'] = line_angle((S, N), (PNS, ANS))
+r['N-S-Ar'] = angle3(N, S, Ar); r['S-Ar-Go'] = angle3(S, Ar, Go); r['Ar-Go-Me'] = angle3(Ar, Go, Me)
+r['Bjork sum'] = r['N-S-Ar'] + r['S-Ar-Go'] + r['Ar-Go-Me']
+r['S-Go/N-Me %'] = 100*np.linalg.norm(v(Go)-v(S))/np.linalg.norm(v(Me)-v(N))
+r['ANS-Me/N-Me %'] = 100*np.linalg.norm(v(Me)-v(ANS))/np.linalg.norm(v(Me)-v(N))
+r['U1-SN'] = vec_angle(v(S)-v(N), v(U1T)-v(U1A)); r['U1-PP'] = vec_angle(v(PNS)-v(ANS), v(U1T)-v(U1A))
+r['U1-NA deg'] = tilt_down(N, A, U1A, U1T, True); r['U1-NA mm'] = sdist(U1L, N, A)
+r['L1-NB deg'] = tilt_down(N, B, L1T, L1A, False); r['L1-NB mm'] = sdist(L1L, N, B)
+r['IMPA'] = vec_angle(v(MT)-v(Me), v(L1T)-v(L1A)); r['U1-L1'] = vec_angle(v(U1A)-v(U1T), v(L1A)-v(L1T))
+r['L1-APog'] = sdist(L1T, A, Pog)
+r['Overjet'] = proj_dist(U1T, L1T, M6c, P4c); r['Overbite'] = perp_dist(U1T, L1T, M6c, P4c)
+r['Li-E'] = sdist(Li, Prn, Pogs); r['Ls-E'] = sdist(Ls, Prn, Pogs)
+r['Nasolabial'] = angle3(Cm, Sn, Ls)
+conv = 180 - angle3(Gs, Sn, Pogs); conv *= 1 if sdist(Sn, Gs, Pogs) > 0 else -1; r['Convexity'] = conv
+r['SN-FOP'] = line_angle((S, N), (M6c, P4c)); r['FH-FOP'] = line_angle((Po, Or), (M6c, P4c))
+r['PP-FOP'] = line_angle((PNS, ANS), (M6c, P4c)); r['FOP-MP (Tweed)'] = line_angle((M6c, P4c), (MT, Me))
+r['MP-FOP as line_angle(MP,FOP)'] = line_angle((MT, Me), (M6c, P4c))
+r['U1-FOP'] = norm180(ang(v(U1T)-v(U1A)) - ang(-nF)); r['L1-FOP'] = norm180(ang(nF) - ang(v(L1T)-v(L1A)))
+for k, val in r.items(): print(f'{k:32s} {val:8.2f}')
+
+# mirror test: profile flipped left must give identical values after normalisation is applied in ingest

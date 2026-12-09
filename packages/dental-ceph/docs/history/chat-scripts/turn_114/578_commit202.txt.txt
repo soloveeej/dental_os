@@ -1,0 +1,31 @@
+ceph: audit 17.11 P2-02 - independent second implementation of the doubling and of the Ar shift; spec snapshot kept current
+
+The second implementation of 30.10 covered only the 42 measure formulas; the doubling, the rotation from one pair
+and the shift of a single contour of Ar - the riskiest logic - had one implementation, and reference/spec/ (30.10)
+had fallen five analyses and docs/primitives.md behind (the offset_deg branch was added outside it).
+
+- reference/spec/ is now a copy of the current configs/landmarks.yaml, configs/analyses/*.yaml and
+  docs/primitives.md; test_spec_snapshot_is_current requires byte equality (a stale or a missing file fails).
+  reference/test_ref_selfcheck.py: two statements about FOP_FH (the duplicate removed on 30.10) dropped, counts
+  updated (10 analyses and the report file mvp.yaml, 42 measures).
+- reference/spec/doubling.md - written from the decisions (B6, ZH1-ZH3, Z1, Z4, Y3, I2, K1, K4, L2, M1), not from
+  the code: frames and pixels, head horizontal, central ray, predicted doubling 2h(g*r)/D + 2h*omega, the two
+  possible midpoints of one contour, one pair and psi from it, the pair of Ar (oblique projection), the directions
+  of Ar with the fallbacks and the 20 degree rule, the shift of one contour of Ar (with RP, with a pair of RP, K4),
+  the RP midpoint, the Ba limit, the L2 and K1 weights, the deterministic side and the side names. My readings
+  where the decisions are silent: docs/assumptions.md, item 104.
+- reference/ref_doubling.py - a separate agent from that spec only (did not read src/, tests/, docs/, configs/),
+  standard library; 45 own cases (42 by hand) in reference/test_ref_doubling_selfcheck.py. No error in the spec;
+  19 readings listed in reference/README.md, three of them clarified in the spec wording.
+- tests/test_reference_doubling.py: the formulas on >= 10 000 random sets each (8 tests); their wiring - 160
+  phantom images through measure: 1129 single contours, 136 Ar with sides (K4 34, RP pair 36), 625 pairs (18 of
+  Ar), and 14 998 values of measures for every combination of sides (P1-01), recomputed by the two second
+  implementations together. No discrepancy.
+
+16 deliberate breaks of the main implementation: 15 caught, 1 equivalent (the side of RP tied to Ar under K4 - no
+measure rests on RP or tGo while B12 is open). The suspicion that psi of an Ar pair could come out negative was
+wrong: the module takes the absolute value of the whole quotient. Code unchanged (0.11.0.dev26).
+Tests: 1101 passed (55 new), repository tests 68 passed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

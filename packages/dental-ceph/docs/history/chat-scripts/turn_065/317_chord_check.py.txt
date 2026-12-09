@@ -1,0 +1,32 @@
+import sys, numpy as np
+sys.path.insert(0, '/home/claude/dental-ceph/src')
+from dentalceph.config import load_config
+from dentalceph import validation as V
+cfg = load_config('/home/claude/dental-ceph/configs')
+# regular crossings: distance from own projected Ar and from mid Ar (to see what is plausible)
+reg_own, reg_mid = [], []
+odd = []
+for seed in range(0, 1500):
+    ph = V.phantom(cfg, np.random.default_rng(seed), psi_min_deg=5.0, ar_single=True)
+    ai = ph.ar_image
+    special = set(ai.get("ramus_continued", [])) | set(ai.get("ar_snapped", []))
+    for k, cr in enumerate(ai["crossings"]):
+        if cr is None: continue
+        if k in special:
+            # the chord line through the side's projected RP? we only have the ramus polyline: its first point is RP
+            ram = ai["ramus"][k]
+            rp = ram[0]; arp = ai["proj_ar"][k]
+            d = (arp - rp) / np.linalg.norm(arp - rp)
+            line = np.stack([rp + t * d for t in np.linspace(0, 3 * np.linalg.norm(arp - rp), 900)])
+            c2 = V.first_crossing(line, ai["base"])
+            odd.append((seed, k, None if c2 is None else round(float(np.linalg.norm(c2 - arp)), 1),
+                        None if c2 is None else round(float(np.linalg.norm(c2 - ai["mid_ar"])), 1),
+                        round(float(np.linalg.norm(ai["proj_ar"][0] - ai["proj_ar"][1])), 1),
+                        None if c2 is None else round(float(np.linalg.norm(c2 - ai["base"][0])), 1)))
+        else:
+            reg_own.append(float(np.linalg.norm(cr - ai["proj_ar"][k])))
+            reg_mid.append(float(np.linalg.norm(cr - ai["mid_ar"])))
+print("regular own-Ar distance p50/p95/p99/max", np.percentile(reg_own, [50, 95, 99, 100]).round(1))
+print("regular mid-Ar distance p50/p95/p99/max", np.percentile(reg_mid, [50, 95, 99, 100]).round(1))
+print("seed, side, chord-crossing dist own Ar, dist mid Ar, doubling, dist to base front end")
+for o in odd: print(o)

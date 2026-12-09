@@ -1,0 +1,27 @@
+import math, numpy as np, sys
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph.measure import measure_case
+from dentalceph.geometry import primitives as P
+cfg = load_config("configs")
+i = int(sys.argv[1])
+rng = np.random.default_rng(1000 + i)
+ph = V.phantom(cfg, rng, sigma_mm=0.5)
+ai = ph.ar_image
+cr = ai["crossings"]
+print("psi phi", round(ph.psi_deg, 2), round(ph.phi_deg, 2), "g", np.round(ph.g, 2), "curv", round(ai["curvature"], 4), "bend", round(ai["bend"], 3))
+print("crossings", cr, "mid", (cr[0] + cr[1]) / 2 if all(x is not None for x in cr) else None)
+print("points_mm Ar", ph.points_mm["Ar"], "S", ph.points_mm["S"], "N", ph.points_mm["N"])
+out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=1000)
+lm = out["landmarks"]["Ar"]
+print("module Ar", lm.get("model_mm") or lm.get("point_mm") or {k: v for k, v in lm.items() if k in ("px", "position_mm", "mm")})
+print(out["rotation"]["status"], out["rotation"].get("psi_deg"), out["rotation"].get("phi_deg"), out["rotation"].get("pairs_used"))
+# truth anatomy: compute from phantom true2d? use measure truth
+print("truth N_S_Ar", ph.truth["N_S_Ar"], "value", out["measurements"]["N_S_Ar"]["value"])
+# compute N-S-Ar from image points: midpoint of crossings vs found
+def ang(n, s_, a):
+    return math.degrees(math.acos(np.dot(P.unit(n - s_), P.unit(a - s_))))
+S, N = ph.points_mm["S"], ph.points_mm["N"]
+if all(x is not None for x in cr):
+    print("N_S_Ar from noise-free crossing midpoint (image, noisy S/N):", ang(N, S, (cr[0] + cr[1]) / 2))
+print("N_S_Ar from image Ar:", ang(N, S, ph.points_mm["Ar"]))

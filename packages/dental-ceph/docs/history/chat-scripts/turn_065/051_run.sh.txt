@@ -1,0 +1,13 @@
+#!/bin/bash
+F=/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/check100
+copy=$F/copy; name=$1; shift
+mkdir -p $F/run && cd $F/run
+start=$(date +%s)
+PYTHONPATH=$copy/src python3 -c "
+import sys
+from dentalceph.cli import main
+sys.exit(main(['--config', '$copy/configs', 'coverage', '--n', '1000', '--seed', '0', '--samples', '1000',
+               '--workers', '2', '--prior-file', '$copy/configs/priors/ar_synthetic.yaml',
+               '--json', '$F/cov_$name.json', '--variants'] + sys.argv[1:]))
+" "$@" > $F/cov_$name.log 2>&1
+echo "exit $? seconds $(( $(date +%s) - start ))" >> $F/cov_$name.log

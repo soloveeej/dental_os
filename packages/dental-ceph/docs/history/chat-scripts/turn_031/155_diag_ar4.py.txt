@@ -1,0 +1,22 @@
+import sys
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph.measure import measure_case
+
+cfg = load_config("configs")
+fl, widths = [], []
+for i in range(int(sys.argv[1])):
+    seed = 1 * 1_000_003 + i
+    ph = V.phantom(cfg, np.random.default_rng(seed), sigma_mm=0.5, case_id=f"COV{seed % 10 ** 8:08d}")
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=1000)
+    u = out["measurements"]["N_S_Ar"]["uncertainty"] or {}
+    if u.get("status") == "ok":
+        w = u["ci95"][1] - u["ci95"][0]
+        widths.append((w, "ar_shift_unstable" in out["flags"]))
+    fl.append("ar_shift_unstable" in out["flags"])
+w = np.array([x[0] for x in widths]); f = np.array([x[1] for x in widths])
+print("flagged share", np.mean(fl), "n", len(fl))
+print("N_S_Ar width: flagged median %.1f max %.1f | not flagged median %.1f p99 %.1f max %.1f" % (
+    np.median(w[f]) if f.any() else float("nan"), w[f].max() if f.any() else float("nan"), np.median(w[~f]),
+    np.percentile(w[~f], 99), w[~f].max()))

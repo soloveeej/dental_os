@@ -1,0 +1,40 @@
+import re, json, ast
+from pathlib import Path
+PKG = Path("/home/claude/dental_os/packages/dental-ceph")
+IDS = ("А1 А2 А4 А6 Б1 Б2 Б6 Б9 Б10 В1 Ж1 Ж2 Ж3 Ж4 Ж5 З1 З2 З3 З4 З5 З6 З7 З8 И1 И2 И3 И4 И5 І1 І2 І3 І4 І5 "
+       "К1 К2 К3 К4 К5 Л1 Л2 Л3 Л4 Л5 Л6 М1 М2 М3 М4 Н1 Н2 Н3 Н4 Н5 Н6 О2 О3 П1 П2 Р2 Р3 Р13 Р14 Р15 Р17 Р18 "
+       "РЛ-1 РЛ-2 РЛ-3").split()
+L = "А-ЯҐЄІЇа-яґєії0-9"
+def pat(i):
+    return re.compile(rf"(?<![{L}\-]){re.escape(i)}(?![0-9{L}])")
+tests = {}
+for f in sorted((PKG / "tests").glob("test_*.py")):
+    src = f.read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
+            seg = ast.get_source_segment(src, node) or ""
+            # include the comment block right above the function
+            start = node.lineno - 1
+            lines = src.split("\n")
+            j = start - 1
+            pre = []
+            while j >= 0 and (lines[j].startswith("#") or lines[j].startswith("@")):
+                pre.append(lines[j]); j -= 1
+            tests[(f.name, node.name)] = "\n".join(pre) + "\n" + seg
+cfg = {}
+for f in sorted((PKG / "configs").rglob("*.yaml")):
+    cfg[str(f.relative_to(PKG / "configs"))] = f.read_text(encoding="utf-8").split("\n")
+out = {}
+for i in IDS:
+    p = pat(i)
+    t = [f"{a}::{b}" for (a, b), s in tests.items() if p.search(s)]
+    k = []
+    for name, lines in cfg.items():
+        for n, l in enumerate(lines, 1):
+            if "#" in l and p.search(l.split("#", 1)[1]):
+                k.append(f"{name}:{n}")
+    out[i] = {"tests": t, "config_lines": k}
+json.dump(out, open("/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/p209_map.json", "w"), ensure_ascii=False, indent=1)
+for i in IDS:
+    print(i, len(out[i]["tests"]), len(out[i]["config_lines"]))

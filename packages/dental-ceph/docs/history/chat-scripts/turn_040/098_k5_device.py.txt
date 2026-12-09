@@ -1,0 +1,40 @@
+"""К5: accumulate g of one device over many noisy images with the full likelihood (components) — as device-g does."""
+import sys
+sys.path.insert(0, "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/review_i")
+from common import *  # noqa
+from dentalceph import bilateral as B
+from dentalceph.geometry import doubling as D
+from dentalceph.geometry import primitives as P
+from dentalceph.phantoms import random_tracing
+
+G_TRUE = np.array([float(sys.argv[1]), float(sys.argv[2])]) if len(sys.argv) > 2 else np.array([1.0, 0.0])
+N = int(sys.argv[3]) if len(sys.argv) > 3 else 60
+CODES = sys.argv[4].split(",") if len(sys.argv) > 4 else ["Po", "Or", "Go", "U6"]
+rng = np.random.default_rng(11)
+ests, n_det, ranks = [], 0, []
+for i in range(N):
+    t = random_tracing(rng)
+    alpha = float(np.degrees(np.arctan2(*(t["Or"] - t["Po"])[::-1])))
+    tot, beta = rng.uniform(0, 6), rng.uniform(0, 2 * math.pi)
+    psi, phi = tot * math.cos(beta), tot * math.sin(beta)
+    asym = {}
+    for c in CODES:
+        sd, _ = B.asymmetry_sd(CFG, c, t, alpha)
+        if sd is not None:
+            asym[c] = P.rotate(np.array([rng.normal(0, sd[0]), rng.normal(0, sd[1])]), alpha)
+    pairs = bilateral_pairs(t, CFG.geometry, psi, phi, g=tuple(G_TRUE), codes=CODES, asymmetry_mm=asym)
+    pairs = {c: (a + rng.normal(0, 0.5, 2), b + rng.normal(0, 0.5, 2)) for c, (a, b) in pairs.items()}
+    single = {c: "single" for c, d in CFG.landmarks.items() if d.get("bilateral") and c not in pairs}
+    doc = tracing_to_input(t, pairs=pairs, contours=single, case_id=f"D{i:04d}")
+    out = measure_case(doc, CFG, sigma_mm=0.5, samples=500)
+    ge = out["rotation"].get("g_estimate") or {}
+    n_det += bool(ge.get("determined"))
+    if ge.get("components"):
+        ests.append(ge)
+        ranks.append(max(c["rank"] for c in ge["components"]))
+res = D.combine_g(ests, d_device_mm=1440.0, d_known=False, d_range_mm=[1355, 1524])
+print("true g", G_TRUE.tolist(), "codes", CODES, "images", N, "determined", n_det, "with likelihood", len(ests),
+      "ranks", {r: ranks.count(r) for r in set(ranks)})
+for k in ("value", "mean", "sd", "se_curvature", "ci95", "determined", "n_axis", "se_total", "value_range_d"):
+    v = res[k]
+    print(f"  {k}: {np.round(np.array(v, dtype=float), 3).tolist() if v is not None and not isinstance(v[0], bool) else v}")

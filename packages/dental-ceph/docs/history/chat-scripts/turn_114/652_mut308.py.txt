@@ -1,0 +1,24 @@
+import pathlib, subprocess
+PKG = pathlib.Path("/home/claude/dental_os/packages/dental-ceph")
+BI = PKG / "src/dentalceph/bilateral.py"
+MUTS = [
+    ("mixture_one_side", "            s = rng.choice((-1.0, 1.0), size=n)\n", "            s = np.ones(n)\n"),
+    ("no_asymmetry_premolars", '                if spec_.get("asym_sd") is not None:                                              # right − left\n',
+     '                if spec_.get("asym_sd") is not None and code_ not in ("UPM", "LPM"):\n'),
+    ("ar_does_not_slide", "            if ar is not None:                                       # З4: Ar slides along the cranial base\n",
+     "            if False:\n"),
+]
+orig = BI.read_text(encoding="utf-8")
+try:
+    for name, a, b in MUTS:
+        assert orig.count(a) == 1, name
+        BI.write_text(orig.replace(a, b), encoding="utf-8")
+        r = subprocess.run(["uv", "run", "pytest", "tests/test_coverage.py", "-q", "-p", "no:cacheprovider", "-o", "addopts=",
+                            "-k", "short", "--tb=line"], cwd=PKG, capture_output=True, text=True, timeout=900)
+        last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l][-1:]
+        why = [l for l in r.stdout.splitlines() if "AssertionError" in l or "assert" in l][:1]
+        print(name, ("CAUGHT " if r.returncode else "MISSED ") + " ".join(last), why, flush=True)
+        BI.write_text(orig, encoding="utf-8")
+finally:
+    BI.write_text(orig, encoding="utf-8")
+print("restored", BI.read_text(encoding="utf-8") == orig)

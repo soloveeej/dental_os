@@ -1,0 +1,28 @@
+import copy
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph import ear_rods as ER
+from dentalceph.measure import measure_case
+from dentalceph.validation import phantom
+cfg = load_config()
+def widths(o):
+    w = {}
+    for k, m in o["measurements"].items():
+        ci = (m.get("uncertainty") or {}).get("ci95")
+        if ci:
+            w[k] = ci[1] - ci[0]
+    return w
+for a_true in (1.03, 1.06):
+    ph = phantom(cfg, np.random.default_rng(8), ear_rods={"edge_sd_px": 0.05, "n_points": 12}, scale_class="none",
+                 pixel_spacing_mm=(0.1 * a_true, 0.1))
+    d = copy.deepcopy(ph.doc)
+    d["image"].update(pixel_aspect_y_over_x=1.0, pixel_aspect_source="pixel_aspect_ratio_tag")
+    o1 = measure_case(d, cfg, sigma_mm=0.5, samples=800)
+    old = ER.ASPECT_DISAGREE_REL
+    ER.ASPECT_DISAGREE_REL = 1.0
+    o2 = measure_case(d, cfg, sigma_mm=0.5, samples=800)
+    ER.ASPECT_DISAGREE_REL = old
+    w1, w2 = widths(o1), widths(o2)
+    r = sorted(w1[k] / w2[k] for k in w2 if k in w1 and w2[k] > 0)
+    print(a_true, "flag1", "ear_rod_aspect_disagrees" in o1["flags"], "flag2", "ear_rod_aspect_disagrees" in o2["flags"],
+          "n", len(r), "mean", round(float(np.mean(r)), 3), "min", round(r[0], 3), "max", round(r[-1], 3), ">1.05:", sum(x > 1.05 for x in r), "<0.97:", sum(x < 0.97 for x in r))

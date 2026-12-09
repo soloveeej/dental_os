@@ -1,0 +1,25 @@
+ceph: audit P1-03 - adult norms give no status to a patient under 18 or of unknown age (RL-1 a)
+
+The independent audit of dental-ceph (project notes, finding P1-03): the default set "classic" (adults) had no
+age bounds, and an entry without an age band matched any age - a patient of 9 got z and the status "normal"
+by the adult norms with no flag at all.
+
+- norms/classic.yaml 1.1: population_age_years [18, null] (the bound is the clinician's decision RL-1 a:
+  "the adult norm up to 18 without a status, with a flag"); an entry with its own age band is matched by that
+  band as before (Li_E)
+- norms.select carries the population with the choice, norms.compare gives no status outside it: the norm,
+  the deviation and z stay, status reference_only, reason norm_population_mismatch; norm.population at every
+  measure (age_years, patient: inside / outside / age_unknown); the case gets the flag and a message
+- the age not stated - the same with norm_population_age_unknown (the fix of the finding: "below the bound or
+  unknown"; my reading, verify), so a file without the age has no norm status until the age is given
+- check-config requires population_age_years for the default set (such a configuration does not load) and
+  checks its shape in any set; riedel1952_mixed states no age of its sample (verify)
+- the threshold of z goes to assumptions only when a status was derived from it
+- output schema 1.19 (norm.population, norm.reason described), 0.11.0.dev16; docs: audit_17_11, assumptions
+  90-91, README, measurements.md regenerated
+
+Tests: tests/test_audit_17_11.py (10 new, the acceptance criteria); nine status tests now state an adult's age;
+@@N103@@ passed (dental-ceph), 46 passed (repo).
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

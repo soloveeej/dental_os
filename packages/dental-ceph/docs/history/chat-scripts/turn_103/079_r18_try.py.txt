@@ -1,0 +1,36 @@
+import json, math, copy
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case, ruler_fit
+from dentalceph.phantoms import tracing_to_input, typical_tracing
+cfg = load_config("configs")
+typ = typical_tracing()
+def ticks(x0, y0, step, values, noise=0.0, rng=None):
+    out=[]
+    for k,v in enumerate(values):
+        p=[x0, y0+step*k]
+        if noise: p=[p[0]+rng.normal(0,noise), p[1]+rng.normal(0,noise)]
+        out.append({"px":p,"mm":float(v)})
+    return out
+def doc(scale, tk, acq=None):
+    d=tracing_to_input(typ); d["version"]="1.2"; d["scale"]=dict(scale)
+    if tk is not None: d["scale"]["ruler"]={"ticks":tk}
+    if acq: d["image"]["acquisition"]=acq
+    return d
+rng=np.random.default_rng(0)
+for name, tk, sc, acq in [
+    ("6 ticks noisy", ticks(30,40,100,[0,10,20,30,40,50],0.7,rng), {"method":"none"}, None),
+    ("3 ticks 20mm noisy", ticks(30,40,100,[0,10,20],0.7,rng), {"method":"none"}, None),
+    ("2 ticks", ticks(30,40,500,[0,50]), {"method":"none"}, None),
+    ("skipped tick", [{"px":[30,40],"mm":0},{"px":[30,140],"mm":10},{"px":[30,340],"mm":20},{"px":[30,440],"mm":30}], {"method":"none"}, None),
+    ("2 ticks film photo", ticks(30,40,500,[0,50]), {"method":"none"}, "film_photo"),
+    ("2 ticks + tags agree", ticks(30,40,500,[0,50]), {"method": "imager_spacing_magnification", "pixel_spacing_mm": [0.1, 0.1], "plane": "midsagittal","magnification": 1.1}, None),
+]:
+    o=measure_case(doc(sc,tk,acq), cfg, sigma_mm=0.5, samples=200)
+    s=o["scale"]; r=s.get("ruler") or {}
+    print("==",name, s["source_class"], s["class_rule"], s["status"], s["hidden_reason"], s.get("sigma_rel"), s.get("sigma_rel_source"))
+    print("   ruler:", r.get("used"), r.get("class"), r.get("class_reason"), r.get("check",{}).get("status"), r.get("check",{}).get("chi2"), [round(x,2) for x in r.get("residuals_mm",[])])
+    print("   flags:", [f for f in o["flags"] if "ruler" in f or "film" in f or "scale" in f])
+    for m in o["messages_uk"]:
+        if "інійк" in m or "плівк" in m: print("   msg:", m)
+    print("   assumptions:", [a["parameter"] for a in o["assumptions"] if "ruler" in a["parameter"] or "scale_sigma" in a["parameter"]])

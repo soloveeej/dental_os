@@ -1,0 +1,48 @@
+import sys
+sys.path.insert(0, "/home/claude/dental-ceph/tests")
+exec(open("/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/l/probe_tests.py").read().split("# 1. ESS")[0])
+from dentalceph.geometry import primitives as P
+# --- independent marked side
+for psi in (3.0, 4.0, 6.0):
+    allp = bilateral_pairs(T, keep.geometry, psi, 1.0, codes=["Po", "Or", "Co", "RP", "Ar"])
+    alpha = float(P.incl(T["Po"], T["Or"])); fwd = P.rotate(np.array([1.0, 0.0]), alpha)
+    for idx in (0, 1):
+        ar_c = np.asarray(allp["Ar"][idx], float); rp_c = np.asarray(allp["RP"][idx], float); rp_o = np.asarray(allp["RP"][1-idx], float)
+        pts = dict(T); pts["Ar"] = ar_c
+        pairs = {c: allp[c] for c in ("Po", "Or", "Co", "RP")}
+        single = {k: "single" for k, d in keep.landmarks.items() if d.get("bilateral") and k in pts and k not in pairs}
+        doc = tracing_to_input(pts, pairs=pairs, contours=single, projection_g=[1.0,1.0], source_to_midsagittal_mm=1440.0)
+        lab = "posterior" if float(rp_c @ fwd) < float(rp_o @ fwd) else "anterior"
+        doc["landmarks"]["Ar"]["contour_continues_into"] = {"point": "RP", "contour": lab}
+        out = measure_case(doc, keep, sigma_mm=0.5)
+        ar = out["doubling"]["Ar"]
+        est = np.asarray(ar["midpoint_estimate"]["mm"]) - np.asarray(out["landmarks"]["Ar"]["mm"])
+        true = T["Ar"] - ar_c
+        print("mark", psi, idx, lab, ar.get("side_source"), ar.get("visible_contour"), np.round(est, 3), np.round(true, 3),
+              {k: (v["probability"], v.get("marked")) for k, v in ar["sides"].items()}, round(ar.get("p_visible_posterior", -1), 3))
+# --- S1 pin
+psi = 4.5
+pts = near(0.8)
+allp = bilateral_pairs(pts, cfg.geometry, psi, 1.0, codes=["Po", "Or", "Co", "RP", "Ar"])
+e = P.unit(pts["Ba"] - pts["Ar"])
+a0, a1 = (np.asarray(x, float) for x in allp["Ar"])
+ip = 0 if float((a0 - a1) @ e) > 0 else 1
+shown = dict(pts); shown["Ar"] = np.asarray(allp["Ar"][ip], float); shown["RP"] = np.asarray(allp["RP"][ip], float)
+pairs = {c: allp[c] for c in ("Po", "Or", "Co")}
+single = {k: "single" for k, d in cfg.landmarks.items() if d.get("bilateral") and k in shown and k not in pairs}
+doc = tracing_to_input(shown, pairs=pairs, contours=single, projection_g=[1.0,1.0], source_to_midsagittal_mm=1440.0)
+truth = values(cfg, pts)
+rej = cfg_with(deterministic_side_weights="reject")
+for nm, c in (("model", cfg), ("reject", rej)):
+    out = measure_case(doc, c, sigma_mm=0.5)
+    ar = out["doubling"]["Ar"]
+    print("S1", nm, ar.get("visible_contour"), ar.get("side_source"), {m: round(out["measurements"][m]["value"] - truth[m], 2) for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")},
+          {m: out["measurements"][m]["uncertainty"]["ci95"] for m in ("S_Ar_Go",)}, truth["S_Ar_Go"])
+# --- class C structure
+doc = single_doc(keep, T, 4.0, extra=["RP"])
+doc["landmarks"]["Ar"]["contour_continues_into"] = {"point": "RP", "contour": "posterior"}
+doc["scale"].pop("imager_pixel_spacing_mm", None)
+out = measure_case(doc, keep, sigma_mm=0.5)
+ar = out["doubling"]["Ar"]
+print("C", out["scale"].get("source_class"), ar.get("status"), sorted(ar.keys()))
+print("C sides", ar.get("sides"))

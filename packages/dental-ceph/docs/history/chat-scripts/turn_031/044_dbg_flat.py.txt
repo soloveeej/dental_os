@@ -1,0 +1,17 @@
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import bilateral_pairs, tracing_to_input, typical_tracing
+
+cfg = load_config("configs")
+t = typical_tracing()
+for psi in (0.0, 6.0):
+    pairs = bilateral_pairs(t, cfg.geometry, psi)
+    doc = tracing_to_input(t, pairs=pairs, projection_g=[1.0, 1.0], source_to_midsagittal_mm=1440.0)
+    out = measure_case(doc, cfg, sigma_mm=0.3, samples=4000)
+    r = out["rotation"]
+    print(psi, sorted(pairs), r["mc_rotation"], r["psi_deg"], r["phi_deg"], r["asymmetry"], r["solutions"])
+    print("  flags", [f for f in out["flags"] if "asym" in f or "rot" in f or "interval" in f])
+    print("  mixture", out["uncertainty"]["single_contour_mixture"] and out["uncertainty"]["single_contour_mixture"]["points"])
+    for m in ("FMA", "Ar_Go_Me", "SN_FH", "SNA"):
+        print("  ", m, out["measurements"][m]["uncertainty"].get("sd"))

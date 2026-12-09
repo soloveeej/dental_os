@@ -1,0 +1,63 @@
+"""Second batch: mutants of the fixes after the review; apply one, run its tests (-x -q), restore — always."""
+import json, subprocess, sys
+from pathlib import Path
+
+ROOT = Path('/home/claude/dental_os')
+PKG = ROOT / 'packages/dental-ceph'
+M, PJ, C, CF, H, V = ('src/dentalceph/measure.py', 'src/dentalceph/prior_journal.py', 'src/dentalceph/cli.py',
+                      'src/dentalceph/config.py', 'src/dentalceph/templates/annotator.html', 'src/dentalceph/validation.py')
+T = 'packages/dental-ceph/tests/'
+ANN = [T + 'test_annotator.py']
+NOPAGE = [T + 'test_annotator.py', '-k', 'not page']
+PAGE = [T + 'test_annotator.py', '-k', 'page']
+JOUR = [T + 'test_decisions_o.py', '-k', 'r17 or m3 or n3 or t3']
+MUTS = [
+ ('py_unreadable_first', M, '    return (1, s)\n', '    return (-1, s)\n', NOPAGE),
+ ('py_microseconds', M, 'ms = int((frac or "0")[:3].ljust(3, "0"))', 'ms = int((frac or "0")[:6].ljust(6, "0")) / 1000.0', NOPAGE),
+ ('py_offset_any', M, 'off = (1 if tz[0] == "+" else -1) * (oh * 60 + om) if oh <= 23 and om <= 59 else None',
+  'off = (1 if tz[0] == "+" else -1) * (oh * 60 + om)', NOPAGE),
+ ('py_offset_sign', M, 'off = (1 if tz[0] == "+" else -1) * (oh * 60 + om) if oh <= 23 and om <= 59 else None',
+  'off = (-1 if tz[0] == "+" else 1) * (oh * 60 + om) if oh <= 23 and om <= 59 else None', NOPAGE),
+ ('js_unreadable_first', H, '  return [1, s];\n}', '  return [-1, s];\n}', PAGE),
+ ('js_offset_sign', H, "off = (m[8][0] === '+' ? 1 : -1) * (oh * 60 + om);", "off = (m[8][0] === '+' ? -1 : 1) * (oh * 60 + om);", PAGE),
+ ('js_no_roundtrip', H, '    let ok = dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d\n      && dt.getUTCHours() === h && dt.getUTCMinutes() === mi && dt.getUTCSeconds() === sec, off = 0;',
+  '    let ok = true, off = 0;', PAGE),
+ ('js_offset_any', H, '      ok = oh <= 23 && om <= 59;\n', '', PAGE),
+ ('js_ms_kept', H, "ms = Number(((m[7] || '0') + '00').slice(0, 3))", "ms = Number('0.' + (m[7] || '0')) * 1000", PAGE),
+ ('js_off_even_when_passed', H, "let off = e.map(x => status === 'failed' && Math.abs(x) / along > Math.sqrt(R.chi2_threshold[0]));",
+  "let off = e.map(x => Math.abs(x) / along > Math.sqrt(R.chi2_threshold[0]));", PAGE),
+ ('js_no_largest', H, "  if (status === 'failed' && !off.some(Boolean)) {", "  if (false) {", PAGE),
+ ('js_checkdoc_log', H, "  if (lg != null && (!Array.isArray(lg) || lg.some(e => !e || typeof e !== 'object' || Array.isArray(e)))) throw new Error('review.log: очікується список записів журналу');\n", '', PAGE),
+ ('pj_two_folders_ok', PJ, '    if len(folders) > 1:', '    if len(folders) > 2:', JOUR),
+ ('cli_no_time_warning', C, '    if timed:\n', '    if False:\n', JOUR),
+ ('m_no_time_flag', M, '        flags.append("review_log_time_dropped")\n', '', NOPAGE),
+ ('wc_list_doubling', M, '    ents = d_.values() if isinstance(d_, dict) else ()', '    ents = d_.values() if d_ else ()', JOUR),
+ ('vi_list_doc', M, '    if isinstance(doc, dict) and doc.get("version") == "1.2" and isinstance(log_, list) \\',
+  '    if doc.get("version") == "1.2" and isinstance(log_, list) \\', NOPAGE),
+ ('cfg_ruler_any', CF, '    if not isinstance(ru, dict):\n', '    if ru is None:\n', NOPAGE),
+ ('src_click_fit_swapped', M, '"ruler_click" if fit_t is None or ru_s["sigma_rel_click"] >= fit_t else',
+  '"ruler_click" if fit_t is None or ru_s["sigma_rel_click"] < fit_t else', NOPAGE),
+ ('msg_no_check_metadata', M, '                             if (scale.get("ruler") or {}).get("used") else "масштаб з одного джерела метаданих (клас B)")',
+  '                             if False else "масштаб з одного джерела метаданих (клас B)")', NOPAGE),
+ ('vc_missed_share_all', V, '        missed = [cls_a(f) for f, _ in fits if f["check"]["status"] != "failed"]',
+  '        missed = [cls_a(f) for f, _ in fits]', NOPAGE),
+ ('js_two_ticks_class_A', H, "(n >= R.class_a_min_ticks && sigma <= R.sigma_b ? 'A' : 'B')", "(sigma <= R.sigma_b ? 'A' : 'B')", PAGE),
+]
+res = []
+for name, rel, old, new, tests in MUTS:
+    path = PKG / rel
+    orig = path.read_bytes()
+    text = orig.decode('utf-8')
+    n = text.count(old)
+    if n != 1:
+        res.append((name, f'INVALID ({n}x)')); print(name, f'INVALID ({n}x)', flush=True); continue
+    try:
+        path.write_text(text.replace(old, new), encoding='utf-8')
+        r = subprocess.run([str(ROOT / '.venv/bin/python'), '-m', 'pytest', '-x', '-q', '-p', 'no:cacheprovider',
+                            '-o', 'addopts=', *tests], cwd=ROOT, capture_output=True, text=True, timeout=1500)
+        out = 'killed' if r.returncode != 0 else 'SURVIVED'
+    finally:
+        path.write_bytes(orig)
+    assert path.read_bytes() == orig
+    res.append((name, out)); print(name, out, flush=True)
+json.dump(res, open('/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/mut18/batch2.json', 'w'))

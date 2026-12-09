@@ -1,0 +1,5 @@
+cd /home/claude/dental_os/packages/dental-ceph
+( time uv run dentalceph ear-rods-check --n 200 --offset-sd-mm 0 --json $S/v2_off0.json > $S/v2_off0.txt ) 2> $S/v2_off0.err &
+( time uv run dentalceph ear-rods-check --n 200 --offset-sd-mm 5 --json $S/v2_off5.json > $S/v2_off5.txt ) 2> $S/v2_off5.err &
+wait
+echo done

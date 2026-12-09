@@ -1,0 +1,23 @@
+import pathlib, subprocess
+PKG = pathlib.Path("/home/claude/dental_os/packages/dental-ceph")
+F = PKG / "src/dentalceph/deid.py"
+MUTS = [
+    ("system_temp_again", '                tmp = Path(tempfile.mkdtemp(prefix=f"{ZIP_PREFIX}{os.getpid()}_", dir=zroot))\n',
+     '                tmp = Path(tempfile.mkdtemp(prefix=f"{ZIP_PREFIX}{os.getpid()}_"))\n'),
+    ("no_cleanup_at_start", '    clear_unzip_leftovers(ids_csv, log)                  # аудит 17.11, P3-06: оригінали перерваного запуску\n', ''),
+    ("removes_live_runs", '        if pid != os.getpid() and not _pid_alive(pid):\n', '        if pid != os.getpid():\n'),
+    ("root_left_behind", '        unzip_dir(ids_csv).rmdir()                       # порожня — прибрати; з чимось іншим — лишається\n',
+     '        pass\n'),
+]
+orig = F.read_text(encoding="utf-8")
+try:
+    for name, a, b in MUTS:
+        assert orig.count(a) == 1, name
+        F.write_text(orig.replace(a, b), encoding="utf-8")
+        r = subprocess.run(["uv", "run", "pytest", "tests/test_audit_17_11.py", "-q", "-p", "no:cacheprovider", "-o", "addopts=",
+                            "-k", "p3_06", "--tb=no"], cwd=PKG, capture_output=True, text=True)
+        last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l][-1:]
+        print(name, ("CAUGHT " if r.returncode else "MISSED ") + " ".join(last), flush=True)
+finally:
+    F.write_text(orig, encoding="utf-8")
+print("restored", F.read_text(encoding="utf-8") == orig)

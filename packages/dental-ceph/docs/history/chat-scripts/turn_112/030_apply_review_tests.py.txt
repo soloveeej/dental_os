@@ -1,0 +1,339 @@
+"""Tests of the review fixes and of the mutations no test caught."""
+from pathlib import Path
+
+ROOT = Path("/home/claude/dental_os/packages/dental-ceph")
+
+
+def rep(s, old, new, count=1):
+    assert s.count(old) == count, (old[:90], s.count(old))
+    return s.replace(old, new)
+
+
+p = ROOT / "tests/test_audit_17_11.py"
+s = p.read_text(encoding="utf-8")
+
+# ---- the comment parser: any case of the word, quoted and odd keys, list items (огляд, finding 5)
+s = rep(s, '''_MARK = re.compile(r"\\bverify\\b|\\bconfirm_by_clinician\\b")
+_KEY = re.compile(r"^(\\s*)([A-Za-z_][A-Za-z0-9_]*)\\s*:(?:\\s|$)")
+''', '''_MARK = re.compile(r"\\bverify\\b|\\bconfirm_by_clinician\\b", re.IGNORECASE)
+# a key: quoted, or plain (any characters but «:» and «#», not starting as a list item «- »)
+_KEY = re.compile(r"""^(\\s*)(?:"([^"]*)"|'([^']*)'|([^\\s#'"-][^:#]*?|-[^\\s#][^:#]*?))\\s*:(?:\\s|$)""")
+_ITEM = re.compile(r"^(\\s*)-(?:\\s|$)")
+''')
+s = rep(s, '''    a comment after the last key — None."""
+    out, stack, pending, last = [], [], [], None
+    for no, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            last = None
+            continue
+        m, c = _KEY.match(line), _comment(line)
+        if m is None:
+            if c is not None and not line[:c[0]].strip():                  # a comment line
+''', '''    a comment after the last key — None.  A list item speaks of its key (огляд: «- x  # verify» was not seen).
+    Where a comment speaks of something else than the key beside or under it, the check cannot tell: it reads the
+    layout, not the words."""
+    out, stack, pending, last = [], [], [], None
+    for no, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            last = None
+            continue
+        m, c = (None if _ITEM.match(line) else _KEY.match(line)), _comment(line)
+        it = _ITEM.match(line)
+        if it is not None:                                                  # a list item — of the key above it
+            while stack and stack[-1][0] > len(it.group(1)):
+                stack.pop()
+            path = ".".join(k_ for _, k_ in stack) or None
+            out += [(path, n_, t_.strip()) for n_, t_ in pending if _MARK.search(t_)]
+            pending, last = [], None
+            if c is not None:
+                if _MARK.search(c[1]):
+                    out.append((path, no, c[1].strip()))
+                last = (path, c[0])
+            continue
+        if m is None:
+            if c is not None and not line[:c[0]].strip():                  # a comment line
+''')
+s = rep(s, '''        ind = len(m.group(1))
+        while stack and stack[-1][0] >= ind:
+            stack.pop()
+        stack.append((ind, m.group(2)))
+        path = ".".join(k_ for _, k_ in stack)
+        out += [(path, n_, t_.strip()) for n_, t_ in pending if _MARK.search(t_)]
+''', '''        ind = len(m.group(1))
+        while stack and stack[-1][0] >= ind:
+            stack.pop()
+        stack.append((ind, next(g_ for g_ in m.groups()[1:] if g_ is not None)))
+        path = ".".join(k_ for _, k_ in stack)
+        out += [(path, n_, t_.strip()) for n_, t_ in pending if _MARK.search(t_)]
+''')
+
+# ---- the existing tests say why there is no range
+s = rep(s, '''    assert len(sc["values"]) == 2 and sc["range95"] is None
+''', '''    assert len(sc["values"]) == 2 and sc["range95"] is None and sc["range95_reason"] == "sigma_set"
+''')
+s = rep(s, '''    assert {"Po", "Or"} <= set(sc["points"]) and sc["values"] is None and sc["range95"] is None
+''', '''    assert {"Po", "Or"} <= set(sc["points"]) and sc["values"] is None and sc["range95"] is None
+    assert sc["range95_reason"] == "rotation_not_estimated"
+''')
+s = rep(s, '''    # a measure that does not rest on the point carries nothing
+    sna = out["measurements"]["SNA"]
+''', '''    assert sc["range95_reason"] is None
+    # огляд: said once per point on the case — the per-measure flags do not leak there with the measure's id
+    assert not [f_ for f_ in out["flags"] if f_.startswith("single_contour_side_") and f_.count(":") > 1]
+    # a measure that does not rest on the point carries nothing
+    sna = out["measurements"]["SNA"]
+''')
+
+s = s.rstrip("\\n") + \'\'\'
+
+
+# ---------------------------------------------------------------------------------------------------- огляд 18.11
+# Незалежний огляд п'яти виправлень (окремий агент, 52 навмисні поломки): виправлення його знахідок і тести на
+# поломки, яких не ловив жоден тест.
+
+def _no_scale(doc):
+    d = copy.deepcopy(doc)
+    d["scale"] = {"method": "none"}
+    return d
+
+
+def _assumed(out):
+    return {a_["parameter"] for a_ in out["assumptions"]}
+
+
+PROJ_8 = {"projection.source_to_midsagittal_mm.unknown_range", "projection.source_to_midsagittal_mm.deterministic",
+          "central_ray.offset_mm", "central_ray.sigma_mm"}
+
+
+def test_review_p2_04_projection_numbers_follow_what_the_doubling_used(cfg, rotated):
+    """Знахідка 1: без довіреного мм подвоєння рахується (ротація за грубим масштабом), а D і промінь Po + зсув у
+    assumptions не потрапляли; знахідка 7: ТРГ з КПКТ (g = 0) подвоєння не має — D і промінь не беруть участі;
+    смуга 1,08–1,16 — лише коли з нею справді звіряли; промінь з міток олив — не Po + зсув; ρ олив — лише коли
+    порівнювали дві мітки; допуск середини пари — лише з довіреним мм."""
+    doc, out = rotated
+    rough = _valid(measure_case(_no_scale(doc), cfg))
+    assert rough["rotation"]["status"] == "ok" and rough["rotation"]["scale"] == "rough"
+    assert PROJ_8 <= _assumed(rough) and "pair_midpoint_tolerance_mm" not in _assumed(rough)
+    cbct = copy.deepcopy(doc)
+    cbct["image"]["acquisition"] = "cbct_synthetic"
+    assert not PROJ_8 & _assumed(_valid(measure_case(cbct, cfg)))
+    # PixelSpacing equal to ImagerPixelSpacing, no M: class C before the band is ever looked at
+    eq = copy.deepcopy(doc)
+    eq["scale"]["imager_pixel_spacing_mm"] = list(eq["scale"]["pixel_spacing_mm"])
+    o_ = _valid(measure_case(eq, cfg))
+    assert o_["scale"]["source_class"] == "C" and "pixel_spacing_to_imager_ratio" not in _assumed(o_)
+    assert "pixel_spacing_to_imager_ratio" in _assumed(out)                      # 1.1 — compared with the band
+    # the ray from two ear-rod marks: no Po offset; ρ of the marks compared
+    from dentalceph.validation import phantom
+
+    two = measure_case(phantom(cfg, np.random.default_rng(7), ear_rods={}).doc, cfg)
+    assert two["ear_rods"]["rho"] is not None
+    assert "ear_rods.rho_min_sigma" in _assumed(two) and not {"central_ray.offset_mm", "central_ray.sigma_mm"} & _assumed(two)
+    one = measure_case(phantom(cfg, np.random.default_rng(7), ear_rods={"marks": 1}).doc, cfg)
+    assert one["ear_rods"]["rho"] is None and "ear_rods.rho_min_sigma" not in _assumed(one)
+
+
+def test_review_p2_04_the_side_values_and_the_range_say_what_they_rest_on(cfg, rotated):
+    """Знахідка 2: без σ точок значення боків і діапазон суміші рахуються з h таблиці, SD асиметрії й «контурів, не
+    названих», — а в assumptions цього не було (лише з --sigma-mm)."""
+    doc, _ = rotated
+    d = _no_scale(_one_contour(doc, "Go", 0))
+    out = _valid(measure_case(d, cfg))
+    sc = out["measurements"]["Ar_Go_Me"]["single_contour"]
+    assert sc["values"] is not None and sc["range95"] is not None and sc["range95_reason"] is None
+    got = _assumed(out)
+    assert {"half_width_prior_mm.Go", "half_width_prior_mm.MT", "asymmetry_sd_mm", "asymmetry_sd_like",
+            "contours"} <= got
+    assert "contours_not_stated" in out["flags"]
+    with_sigma = _assumed(measure_case(d, cfg, sigma_mm=0.5))
+    assert {"half_width_prior_mm.Go", "asymmetry_sd_mm", "contours"} <= with_sigma
+
+
+def test_review_p2_04_film_photo_and_the_reference_of_adolescents(cfg, typical):
+    """Фото плівки з власною похибкою відношення сторін бере в Монте-Карло її, а не 0,96–1,04; підліткові 15 років
+    грубий масштаб бере обидва еталони S–N (між 12 і 18 — лінійно)."""
+    doc = tracing_to_input(typical, sex="M", age_years=30)
+    film = _no_scale(doc)
+    film["image"].update(acquisition="film_photo", perspective_corrected=True, aspect_error_rel=0.02)
+    o_ = _valid(measure_case(film, cfg, sigma_mm=0.5, samples=600))
+    assert o_["uncertainty"]["aspect_ratio_range"] == pytest.approx([0.98, 1.02])
+    assert "aspect_ratio_unknown_range" not in _assumed(o_)
+    teen = _no_scale(doc)
+    teen["patient"]["age_years"] = 15
+    got = _assumed(measure_case(teen, cfg, sigma_mm=0.5, samples=600))
+    assert {"rough_scale_for_intervals.sn_reference.adult", "rough_scale_for_intervals.sn_reference.child"} <= got
+
+
+def _near_ba(typical, cfg, psi=4.0):
+    """Ar about 1 mm from Ba, rotation ψ 4° with pairs of Po, Or and Co only (as in the review)."""
+    from dentalceph.phantoms import bilateral_pairs
+
+    pts = dict(typical)
+    pts["Ba"] = typical["Ar"] + 0.08 * (typical["Ba"] - typical["Ar"])
+    pairs = bilateral_pairs(pts, cfg.geometry, psi, 1.0, codes=["Po", "Or", "Co"])
+    single = {c: "single" for c, d in cfg.landmarks.items() if d.get("bilateral") and c in pts and c not in pairs}
+    return tracing_to_input(pts, pairs=pairs, contours=single, projection_g=[1.0, 1.0],
+                            source_to_midsagittal_mm=1440.0, sex="M", age_years=30)
+
+
+def test_review_p1_01_a_side_the_model_excludes_is_not_listed(cfg, typical):
+    """Поломка P1-01d: бік Ar, який модель виключає (середина за Ba), не перелічується серед значень боків."""
+    out = _valid(measure_case(_near_ba(typical, cfg), cfg))
+    possible = out["doubling"]["Ar"]["sides_possible"]
+    assert len(possible) == 1
+    for mid in ("N_S_Ar", "S_Ar_Go"):
+        sc = out["measurements"][mid]["single_contour"]
+        assert {e_["sides"]["Ar"] for e_ in sc["values"]} == set(possible) and sc["side"]["Ar"] == "chosen"
+
+
+def test_review_p1_01_too_few_possible_draws_leave_no_range_but_say_why(cfg, typical, monkeypatch):
+    """Знахідка 3: у суміші без σ точок ефективна кількість вибірок для Ar лишилася меншою за min_samples — тоді
+    діапазону не мали всі виміри, без причини.  Тепер — лише виміри з Ar (причина в блоці), решта суміші
+    проганяється знову; виміри з Ar не приховано (нового правила для Ar немає)."""
+    import dentalceph.uncertainty as U
+
+    monkeypatch.setattr(U, "MAX_DRAW_ROUNDS", 1)
+    out = _valid(measure_case(_near_ba(typical, cfg), cfg, samples=600))
+    rng = out["uncertainty"]["single_contour_range"]
+    assert rng["too_few_possible_draws"] == ["Ar"] and "Ar" not in rng["points"]
+    for mid in ("N_S_Ar", "S_Ar_Go"):
+        m = out["measurements"][mid]
+        assert m["status"] == "ok" and m["value"] is not None
+        assert m["single_contour"]["range95"] is None
+        assert m["single_contour"]["range95_reason"] == "too_few_possible_draws"
+    for mid in ("FMA", "SN_GoGn"):
+        sc = out["measurements"][mid]["single_contour"]
+        assert "Ar" not in sc["points"] and sc["range95"] is not None and sc["range95_reason"] is None
+
+
+def test_review_p1_01_the_lone_pair_of_ar_gives_values_but_no_range(cfg, typical):
+    """Поломка P1-01g: лише пара Ar — ротацію для Монте-Карло не оцінено (И4 б), тож діапазону немає, з причиною;
+    значення боків — з ψ самої пари Ar (документоване прочитання)."""
+    from dentalceph.phantoms import bilateral_pairs
+
+    ar_pair = bilateral_pairs(typical, cfg.geometry, psi_deg=3.0, phi_deg=1.0, codes=["Ar"])
+    single = {c: "single" for c, d in cfg.landmarks.items() if d.get("bilateral") and c not in ar_pair}
+    out = _valid(measure_case(tracing_to_input(typical, pairs=ar_pair, contours=single, sex="M", age_years=30), cfg))
+    sc = out["measurements"]["FMA"]["single_contour"]
+    assert sc["values"] is not None and sc["range95"] is None and sc["range95_reason"] == "rotation_not_estimated"
+    assert "single_contour_range" not in out["uncertainty"]
+
+
+def test_review_p1_01_plus_is_the_visible_contour_minus_half_the_predicted_doubling(cfg, rotated):
+    """Поломка P1-01a: «+» у схемі — середина = видимий контур − половина передбаченого подвоєння
+    (doubling.<точка>.predicted_mm), «−» — плюс половина; значення боку — те саме, що вимір з точкою, поставленою туди."""
+    doc, _ = rotated
+    for which in (0, 1):
+        d = _one_contour(doc, "Go", which)
+        out = measure_case(d, cfg)
+        pred = np.asarray(out["doubling"]["Go"]["predicted_mm"], float)
+        seen = np.asarray(out["landmarks"]["Go"]["mm"], float)
+        frame, _ = frame_from_input(d, cfg)
+        for sign, mid_mm in (("+", seen - pred / 2.0), ("-", seen + pred / 2.0)):
+            moved = copy.deepcopy(d)
+            moved["landmarks"]["Go"]["px"] = [float(x) for x in frame.to_pixels(mid_mm)]
+            there = measure_case(moved, cfg)["measurements"]
+            for mid in ("Ar_Go_Me", "Jarabak_ratio"):
+                side = next(e_ for e_ in out["measurements"][mid]["single_contour"]["values"]
+                            if e_["sides"] == {"Go": sign})
+                assert side["value"] == pytest.approx(there[mid]["value"], abs=1e-6), (which, sign, mid)
+
+
+def test_review_p1_01_borderline_from_the_ends_of_the_range_for_a_range_norm(cfg, rotated):
+    """Поломки P1-01h і P1-01j: норма-діапазон (S–Go / N–Me, Jarabak 62–65 %) — значення й обидва боки в межах, а
+    кінець діапазону суміші — ні: статус «на межі» (кінці діапазону — моє доповнення, docs/assumptions.md 93)."""
+    doc, _ = rotated
+    m = _valid(measure_case(_one_contour(doc, "Go", 0), cfg))["measurements"]["Jarabak_ratio"]
+    lo, hi = m["norm"]["entry"]["range"]
+    sc = m["single_contour"]
+    assert lo <= m["value"] <= hi and all(lo <= e_["value"] <= hi for e_ in sc["values"])     # the preconditions
+    assert not (lo <= sc["range95"][0] and sc["range95"][1] <= hi)
+    assert m["norm"]["status"] == "borderline"
+
+
+def test_review_p1_02_a_contradicted_result_has_no_markers_no_gn_and_no_population_flag(cfg, typical):
+    """Знахідка 4 і поломки P1-02i, P1-03g: у результаті з точками проти вказаного боку — жодного маркера середини
+    Ar, перевірка Gn («опуклий бік» читається в перевернутій системі) не звітується, позначки норм для віку немає
+    (жодного виміру не показано); перше повідомлення каже, що ротацію й подвоєння не брати."""
+    from dentalceph.phantoms import bilateral_pairs
+
+    left = tracing_to_input(typical, pairs=bilateral_pairs(typical, cfg.geometry, psi_deg=7.0, phi_deg=1.0), sex="M",
+                            age_years=30, mirrored=True)
+    right = _one_contour(left, "Ar", 0)
+    right["image"]["profile"] = "right"                        # contradicted
+    good = copy.deepcopy(right)
+    good["image"]["profile"] = "left"
+    ok_ = _valid(measure_case(good, cfg))
+    assert any((s_ or {}).get("midpoint_px") for s_ in (ok_["doubling"]["Ar"].get("sides") or {}).values()) or \\
+        "single_contour_at_significant_rotation" in str(ok_["flags"]) or ok_["doubling"]["Ar"].get("status")
+    out = _valid(measure_case(right, cfg))
+    assert "profile_side_contradicted" in out["flags"]
+    assert not [s_ for s_ in (out["doubling"]["Ar"].get("sides") or {}).values() if (s_ or {}).get("midpoint_px")]
+    assert "midpoint_px" not in str(out["doubling"]["Ar"].get("midpoint_estimate") or {})
+    assert "gnathion_check_failed" not in out["flags"] and not [m_ for m_ in out["messages_uk"] if m_.startswith("Gn ")]
+    assert out["checks"]["gnathion"]["ok"] is None and out["checks"]["gnathion"]["reason"] == "profile_side_contradicted"
+    assert "ротацію й подвоєння пораховано в цій перевернутій системі" in out["messages_uk"][0]
+    right["patient"]["age_years"] = 9
+    kid = measure_case(right, cfg)
+    assert not [f_ for f_ in kid["flags"] if f_.startswith("norm_population")]
+
+
+def test_review_p1_02_markers_come_back_on_the_right_side(cfg, typical):
+    """До попереднього: на правильному боці маркери середини Ar є (тож їх відсутність вище — від суперечності)."""
+    from dentalceph.phantoms import bilateral_pairs
+
+    left = tracing_to_input(typical, pairs=bilateral_pairs(typical, cfg.geometry, psi_deg=3.0, phi_deg=1.0), sex="M",
+                            age_years=30, mirrored=True)
+    good = _one_contour(left, "Ar", 0)
+    out = _valid(measure_case(good, cfg))
+    assert [s_ for s_ in (out["doubling"]["Ar"].get("sides") or {}).values() if (s_ or {}).get("midpoint_px")]
+    bad = copy.deepcopy(good)
+    bad["image"]["profile"] = "right"
+    out2 = measure_case(bad, cfg)
+    assert "profile_side_contradicted" in out2["flags"]
+    assert not [s_ for s_ in (out2["doubling"]["Ar"].get("sides") or {}).values() if (s_ or {}).get("midpoint_px")]
+
+
+def test_review_p1_03_the_population_band_and_its_edges(config_copy):
+    """Поломки P1-03i, P1-03j: межа [12, 12] — не діапазон; [0, 12] — чинна (від народження)."""
+    from dentalceph.config import check_config, load_config
+
+    for band, bad in (([12.0, 12.0], True), ([0.0, 12.0], False), ([0.0, None], False), ([-1.0, 12.0], True)):
+        config_copy.edit("norms/riedel1952_mixed.yaml", lambda d, b=band: d.update(population_age_years=b))
+        probs = [p_ for p_ in check_config(load_config(config_copy.root, check=False)) if "population_age_years" in p_]
+        assert bool(probs) == bad, (band, probs)
+
+
+def test_review_p2_05_central_ray_off_the_image_and_the_order_of_the_points(cfg, typical):
+    """Знахідка 6: центральний промінь файлу (central_ray_px) поза кадром — так само відмова; поломка P2-05d: точки
+    в позначці — у порядку конфігурації, хоч би який порядок у файлі."""
+    doc = tracing_to_input(typical, age_years=30)
+    d = copy.deepcopy(doc)
+    d["central_ray_px"] = [-5.0, 10.0]
+    with pytest.raises(InputError, match=r"поза кадром.*central_ray_px \\(-5; 10\\).*центральний промінь файлу"):
+        validate_input(d)
+    d["central_ray_px"] = [100.0, 100.0]
+    validate_input(d)
+    d = copy.deepcopy(doc)
+    d["landmarks"]["B"]["px"] = list(d["landmarks"]["A"]["px"])
+    d["landmarks"] = {"B": d["landmarks"]["B"], **{k_: v_ for k_, v_ in d["landmarks"].items() if k_ != "B"}}
+    assert next(iter(d["landmarks"])) == "B"
+    assert "landmarks_same_position:A,B" in measure_case(d, cfg)["flags"]
+
+
+def test_review_p2_04_the_check_reads_list_items_and_odd_keys():
+    """Знахідка 5: «verify» з великої літери, у пункті списку, біля ключа в лапках, з дефісом чи цифрою — перевірка
+    їх бачить (у чинних конфігах таких немає, тож прогалина була прихована)."""
+    text = ("a:\\n"
+            "  - x          # Verify the source\\n"
+            '"b-c": 1       # verify\\n'
+            "'d e': 2       # verify\\n"
+            "f-1: 3         # verify\\n"
+            "2g: 4          # VERIFY\\n"
+            "unconfirmed:\\n"
+            "  a: verify\\n")
+    assert [p_ for p_, _, _ in unmarked(text)] == ["b-c", "d e", "f-1", "2g"]
+    assert [p_ for p_, _, _ in config_marks(text)][:1] == ["a"]           # the list item speaks of its key
+\'\'\'
+p.write_text(s + "\\n", encoding="utf-8")
+print("ok")

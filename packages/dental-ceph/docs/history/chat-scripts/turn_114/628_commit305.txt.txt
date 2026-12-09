@@ -1,0 +1,17 @@
+ceph: audit 17.11 P3-05 - the dry run of import counts its plan; an old prior file is a message, not a traceback
+
+X7: dentalceph import --dry-run listed the images with "[plan]" lines and then summed up "Plan: 0" (and, when there
+was something, said the copies were waiting in ceph_pending/, though a dry run writes nothing). X14: dentalceph
+coverage --prior-file with a prior file of the old version ended in a Python traceback.
+
+Now the dry run counts what the real run would import and the manifest rows it would restore ("Plan - import: N;
+already imported ...; manifest rows to restore ..."), without the message about the copies; coverage with a prior
+file that does not load (ValueError of the loader) prints "[error] the prior from data could not be read: ..." with
+what to do (ar-prior-fit) and returns 2.
+
+Tests: test_p3_05_* (2) - a dry run before the import, after it and with the manifest gone; an old prior file.
+4 deliberate breaks (plan not counted, restore not counted, the copies message in a dry run, the traceback again):
+all caught (the second after the case without the manifest was added). 0.11.0.dev28. Tests: 1106 passed (2 new).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

@@ -1,0 +1,14 @@
+
+def rot(p):
+    d = json.load(open(p)); r = d["ray"].get("rotation")
+    if not r:
+        return
+    def f(x, k="mean"):
+        return "—" if x is None else f"{x[k]:.3f} (p95 {x['p95']:.3f}, n {x['n']})"
+    print(f"  rotation n {r['n']}, levels differ {r['levels_differ']}")
+    for nm in ("psi", "phi"):
+        e = r[f"{nm}_abs_error_deg"]
+        print(f"    {nm}: |err| marks {f(e['ear_rods'])} | po {f(e['po_offset'])} | apart {f(r[nm + '_apart_deg'])} | per mm {f(r[nm + '_apart_deg_per_mm'], 'median')}")
+
+for p in sys.argv[1:]:
+    print("--", p.split("/")[-1]); rot(p)

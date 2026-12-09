@@ -1,0 +1,20 @@
+import json, sys
+for p in sys.argv[1:]:
+    d = json.load(open(p)); r = d["ray"]; e = r.get("ear_rods") or {}; po = r.get("po_offset") or {}
+    st = d["settings"]
+    print(f"== {p.split('/')[-1]}: shape={st['shape']} npts={st['n_points']} off={st['offset_sd_mm']} tilt={st.get('tilt_sd_deg')} sigma={st['sigma_mm']}")
+    print(f"  used {r['used']}/{r['n']} sources {r.get('sources')}")
+    if e:
+        print(f"  marks: err RMS {e['error_rms_mm']:.3f} med {e['error_median_mm']:.3f} gw {e['g_weighted_error_rms_mm']:.3f} ell95 {e['ellipse95_coverage']:.3f} meas {e['measurements']['coverage']*100:.2f}% (n {e['measurements']['n_measurements']})")
+        for k, v in sorted(e.get("per_axis", {}).items()):
+            print(f"    axis {k}: n {v['n']} err {v['error_rms_mm']:.3f} cov {v['interval95_coverage']*100:.1f}%")
+        for k, v in sorted(e.get("by_axes", {}).items()):
+            print(f"    pair {k}: n {v['n']} err {v['error_rms_mm']:.3f} ell {v['ellipse95_coverage']*100:.1f}%")
+    if po:
+        print(f"  po+off: err RMS {po['error_rms_mm']:.3f} med {po['error_median_mm']:.3f} gw(marks used) {po.get('g_weighted_error_rms_mm_where_marks_used')} ell95 {po['ellipse95_coverage']:.3f} meas {po['measurements']['coverage']*100:.2f}% (n {po['measurements']['n_measurements']})")
+    a = d.get("aspect")
+    if a:
+        b = a["balls"]; sq = a["square"]
+        print(f"  aspect: used {a['used']}/{a['n']} balls err {b['error_rms_rel']*100 if b.get('error_rms_rel') is not None else None} cov95 {b.get('coverage95')} meas {b['measurements']['coverage']*100:.2f}% | square err {sq['error_rms_rel']*100:.2f} meas {sq['measurements']['coverage']*100:.2f}%")
+    if d.get("tags"):
+        print("  tags:", json.dumps(d["tags"])[:400])

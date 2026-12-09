@@ -1,0 +1,83 @@
+Independent code review of dental-ceph 0.10.0 (decisions О2–О3). You did not write this code; review it cold.
+
+## What the module is
+`dental-ceph` (CLI `dentalceph`) analyses a lateral cephalogram from a file of landmark points (pixels): measurements,
+norms, a Monte-Carlo of the landmark uncertainty and of the doubling of bilateral structures (two contours of the
+left/right side, or one contour with the side unknown). A dentist uses it for decision support; every number is shown
+to him and he can correct it. Ukrainian user-facing text, English identifiers.
+
+The relevant part here: Ar (articulare) seen with ONE contour. The module must decide which of the two contours
+(posterior / anterior) is visible; the true mid-sagittal Ar is the found contour shifted along the cranial base by
+half the predicted doubling. Since 0.8.0–0.9.0 a prior of the position of the mid-sagittal Ar fitted on annotated
+data (CL-Detection 2023) chooses the side (the most probable side by the likelihood × the prior); the other side's
+values are shown when P(other side) ≥ 2.5 % (rule Н5). There is no real data yet: a synthetic prior fitted on the
+module's own phantom anatomy (configs/priors/ar_synthetic.yaml) is used in tests and coverage — mechanics only.
+An annotator's mark (Л6: `contour_continues_into` on Ar — "the contour of Ar runs into the posterior / anterior
+contour of RP or Go") fixes the side directly. A safeguard hides Ar with one contour at a significant estimated
+rotation ψ (≥ 5°); a mark lifts it (М4).
+
+## The clinician's decisions implemented in 0.10.0 (summary of his text)
+- О2 (в) now: when the side was chosen by the anatomical prior, ALWAYS show the other side's values too, with the
+  note «бік вибрало анатомічне апріорне, на ваших пацієнтах ще не перевірене»; when the side was determined by the
+  geometry (the other side impossible) or by the Л6 mark — as before. Reason: the 2.5 % rule holds only if the side
+  probability is calibrated also under a wrong prior, and on a +1 SD ×1.5 shifted generator one value without a flag
+  was wrong in 9.9 % of cases; the CL-Detection prior is mostly from Taiwan/China patients.
+- О2 (а) — a background journal, automatic, no extra work for the clinician, no personal data: for every image with a
+  known side (now the Л6 mark; from stage 3 also a detector-traced contour, whose error makes the measured wrong
+  share an upper bound) the module records what the prior would have chosen without the mark and with what
+  probability. Count separately the «confident» cases — those where without the mark the other side's values would
+  not have been shown. N = 100 confident cases; 6 or more wrong → the prior does not fit the patients (at a true 2.5 %
+  a false alarm in 4 % of series; 10 % detected with probability 94 %, 5 % with 38 %). ≤ 5 of 100 → switch to rule
+  Н5 (one value when P(other) < 2.5 %); ≥ 6 → (б): widen the prior so that the wrong share among the confident in the
+  journal becomes ≤ 2.5 %, and keep checking. (б) without the journal — no (an invented factor).
+- О3 (а): keep the ψ safeguard. The doctor's hypothesis for the bias far from Ba: the module treats base and ramus as
+  straight on a long shift while the phantom contours are curved — check with straight contours. One standard for
+  marked and unmarked cases: the mark fixes only the side, not the shift length; check the same subgroup «found Ar
+  far from Ba» among the marked at |ψ| 5–8°; if it also shows ≈ +2.6°, then either the safeguard for the marked too
+  until stage 2, or (б) for all with a note. (в) full Bayes — no.
+  Implemented: a switch `ar_shift.mark_lifts_safeguard` (true = М4 as before, the default until the doctor decides;
+  false = the safeguard for the marked too), check variants 56–57 (straight contours), 61–64 (decomposition and
+  groups by the ESTIMATED ψ), groups of the marked by the share of draws they would have had without the mark.
+- Also: the phantom's ramus contour that stops below the base without reaching it is continued straight up to its
+  crossing (before, such cases were wrongly counted as «far side beyond Ba»).
+
+## Where
+- The code under review (your own copy — work only here, do not touch anything else):
+  REVIEW_COPY
+- The previous version 0.9.0, for diffing: OLD_COPY  (`diff -ru OLD_COPY/src REVIEW_COPY/src`)
+- Changed: src/dentalceph/measure.py (`_prior_check`: the shadow run without the mark; the other-side decision after
+  the Monte-Carlo — О2 в; the message; `_p_uk`), prior_journal.py (new), bilateral.py (the safeguard with
+  `mark_lifts_safeguard`), validation.py (`_below_base`, `_continue_polyline` in the phantom; `ar_h_at_mean`; the
+  journal and `side_display` stats; groups ar_marked_share_*, psi_est_ge_5*), cli.py (variants 56–64,
+  `prior-journal`), config.py, configs/geometry.yaml (ar_shift: other_side_with_prior, mark_lifts_safeguard,
+  prior_check), schema/ceph.schema.json (1.9), tests/test_decisions_o.py (new), tests/test_config.py.
+- Run tests: `cd REVIEW_COPY && python -m pytest -q -p no:cacheprovider` (≈ 8 min on 2 cores); a file is faster.
+- Coverage experiments: `python -m dentalceph.cli --config configs coverage --n 200 --samples 1000 --workers 2
+  --prior-file configs/priors/ar_synthetic.yaml --variants 33 58 --json out.json` (variants in cli.COVERAGE_VARIANTS).
+  The machine has 2 cores, and another long job may be running: keep experiments small (n ≤ 300).
+
+## What to look for (real defects, not style)
+1. О2 (в): which cases count as «the prior chose» (both sides possible at the point estimates; side_source
+   likelihood_prior) vs the geometry (the other side impossible) vs the mark; the k1 fallback; the flags
+   (ar_side_prior_not_validated, ar_side_ambiguous), `other_side_shown` / `side_ambiguous`, the values
+   `value_if_other_side`, and the ONE message — consistent in every combination (P(other) below / above 2.5 %, the
+   Monte-Carlo hidden Ar, no Monte-Carlo, class C scale without mm, the uniform prior path unchanged).
+2. О2 (а): the shadow run — is it really what the module would have reported without the mark (same inputs, the
+   safeguard lifted only for that run, no recursion, no side effects on the main output: flags, messages, seed,
+   assumptions), are `confident` / `prior_chose` / `shown_without_mark` / `agrees` right in every case (marked side
+   dropped for a conflict with Ba, mark not applicable, Ar hidden in the shadow, names posterior/anterior vs plus/minus,
+   class C), its cost; prior_journal.summarize (the first 100 confident, the early «failed», ordering, duplicates),
+   read_records, the CLI command, the binomial numbers.
+3. О3: `mark_lifts_safeguard` false — the marked Ar hidden exactly where the unmarked would be, flags/messages, the
+   journal then (no record), M4 conflict path; the new coverage groups (by the shadow's share for marked; by the
+   estimated ψ) — computed from the right quantities.
+4. The phantom change: `_below_base` / `_continue_polyline` — can it create a crossing for a ramus that truly passes
+   behind Ba, or miss an artifact; consistency with the rest of the phantom (RP, the truth of Ar).
+5. Anything reported (flags, assumptions, schema) that appears when the thing did not take part, or not when it did;
+   tests that do not test what they claim; regressions elsewhere.
+
+## Method and output
+Verify every finding with code — a failing test, a script or a small coverage run in your copy — and say how. Rank by
+severity (serious / medium / minor) with file:line, the concrete scenario, the evidence and a suggested fix. Then list
+briefly what you checked and found correct. Keep the report focused; no rewrites of the code. No real patient data
+exists or may be used.

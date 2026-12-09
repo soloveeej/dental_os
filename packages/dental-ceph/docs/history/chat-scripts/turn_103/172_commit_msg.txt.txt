@@ -1,0 +1,31 @@
+ceph: R17 and R18 - no time in the de-identified folder; the ruler's ticks checked, its class by sigma
+
+R17 (a), decided 13.11, and the dates found elsewhere:
+- prior_check (journal O2 a) keeps a record number, not the date and UTC time: record_no = 1 + the largest
+  number among the outputs of the folder (write_case), first_record_no = the first place of a case measured
+  again under the same prior; prior-journal orders by them
+- format 1.2: every journal entry has seq and no at (schema); measure refuses a 1.2 file with at and says to
+  re-save it in the annotator
+- the annotator numbers old 1.0 / 1.1 entries by their time and drops it (offsets to UTC, naive as UTC, ties in
+  file order); measure does the same in its output (log_without_time) - it copied the journal with its times
+- file modification times: a note (a shared folder packed for transfer gets a fixed time)
+
+R18, decided 13.11:
+- ruler_fit: u = alpha + beta * mm along the ruler (the clicks carry the error), each tick's residual; from three
+  ticks a chi2 check (n - 2 dof, level 0.999, click sigma 1 px - uncertainty.yaml ruler:, verify; quantiles in
+  stats.py, no SciPy); failed - the ruler is not used (scale_ruler_rejected), the scale is the tags' one
+- sigma never 0: from the residuals widened to Student's t (n - 2), not below the click's; two ticks - the click's
+- class A: three ticks or more, the check passed and sigma <= sigma of class B; otherwise class B with
+  sigma = max(own, sigma_B); with agreeing tags class A by two sources; a film photo takes mm only from class A
+- annotator: residual of each tick, the check and the class previewed with the module's numbers, asks for all
+  major ticks (three at least), warns when saving two ticks or a failed check
+- ruler-check: phantoms - skipped tick caught 100 %, false rejections 0.1 % at the right click sigma (2-64 % at
+  1.5-2 px), neighbouring-mm click 86-100 % at 0.1 mm/px, 34-56 % at 0.2 mm/px
+- output schema 1.17, uncertainty.yaml 1.4, 0.11.0.dev14; docs: annotator, stage2 (R16 answer pending, new R19),
+  assumptions 83-87, README
+
+@@REVIEW@@
+Tests: @@TOTAL@@ passed (dental-ceph), @@ROOT@@ passed (repo).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

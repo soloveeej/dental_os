@@ -1,0 +1,39 @@
+"""О3: in the «found Ar far from Ba» subgroup — is the shift along the base too short (the module's length from the
+rotation alone), and does the error grow with the found Ar's distance from Ba?"""
+import json, sys, tempfile
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+import numpy as np
+sys.path.insert(0, sys.argv[3])
+from dentalceph.cli import COVERAGE_VARIANTS, _variant_cfg
+from dentalceph.validation import phantom, run_one
+from dentalceph.measure import measure_case
+
+vid, tmpdir = sys.argv[1], sys.argv[2]
+label, edits, gen = COVERAGE_VARIANTS[vid]
+ed = list(edits) + [("geometry.yaml", ["ar_shift", "midpoint_prior_file"], "priors/_coverage_prior.yaml")]
+cfg = _variant_cfg(Path(sys.argv[3]).parent / "configs", ed, Path(tempfile.mkdtemp(dir=tmpdir)),
+                   {"priors/_coverage_prior.yaml": str(Path(sys.argv[3]).parent / "configs/priors/ar_synthetic.yaml")})
+
+def one(i):
+    ph = phantom(cfg, np.random.default_rng(i), sigma_mm=0.5, case_id=f"COV{i:08d}", **gen)
+    r = run_one((cfg, i, 0.5, 1000, gen))
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=1000)
+    a = out["doubling"].get("Ar") or {}
+    ai = ph.ar_image
+    if ai is None or a.get("midpoint_shift_mm") is None:
+        return None
+    vis = np.asarray(ph.points_mm["Ar"], float)
+    ba = np.asarray(ai["base"][-1], float)
+    e = (ba - vis) / np.linalg.norm(ba - vis)
+    est = np.asarray(a["midpoint_shift_mm"], float)
+    true = np.asarray(ai["mid_ar"], float) - vis
+    return {"i": i, "groups": r["groups"], "L": float(np.linalg.norm(ba - vis)), "est_along": float(est @ e),
+            "true_along": float(true @ e), "est_len": float(np.linalg.norm(est)), "true_len": float(np.linalg.norm(true)),
+            "err": float(r["stats"]["S_Ar_Go"][0]) if "S_Ar_Go" in r["stats"] else None,
+            "vis": a.get("visible_contour"), "psi_est": r.get("psi_est")}
+
+with ProcessPoolExecutor(2) as ex:
+    rows = [x for x in ex.map(one, range(int(sys.argv[4])), chunksize=8) if x is not None]
+json.dump(rows, open(f"{tmpdir}/shift_{vid}.json", "w"))
+print(len(rows))

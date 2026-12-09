@@ -1,0 +1,28 @@
+import math, sys, numpy as np
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph.analyses import evaluate
+from dentalceph.geometry.constructs import build_computed
+from dentalceph.geometry import primitives as P
+cfg = load_config("configs")
+n = int(sys.argv[1]); curved = sys.argv[2] == "1"
+errs = {"left": [], "right": [], "mid": [], "truth_img": []}
+for i in range(n):
+    rng = np.random.default_rng(i)
+    ph = V.phantom(cfg, rng, sigma_mm=0.0, asym_max_mm=3.0, p_two=1.0, curved_ar=curved)
+    ai = ph.ar_image
+    if ai is None or any(x is None for x in ai["crossings"]):
+        continue
+    pts = dict(ph.points_mm)          # noise-free image points; pairs → midpoints
+    t2 = ph.true_points
+    def sag(ar):
+        q = dict(pts); q["Ar"] = ar
+        return float(evaluate(cfg, build_computed(q, cfg.computed), ["S_Ar_Go"])["S_Ar_Go"].value)
+    truth = ph.truth["S_Ar_Go"]
+    L, R = ai["crossings"]
+    errs["left"].append(sag(L) - truth); errs["right"].append(sag(R) - truth); errs["mid"].append(sag((L + R) / 2) - truth)
+for k, v in errs.items():
+    if v:
+        v = np.array(v); print(k, len(v), "mean %.3f ± %.3f" % (v.mean(), v.std(ddof=1) / math.sqrt(len(v))))
+lr = (np.array(errs["left"]) + np.array(errs["right"])) / 2
+print("mean of (left+right)/2: %.3f" % lr.mean())

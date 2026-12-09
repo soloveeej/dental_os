@@ -1,0 +1,34 @@
+import math, sys, collections, numpy as np
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph.measure import measure_case
+cfg = load_config("configs")
+n = int(sys.argv[1])
+rows = []
+for i in range(n):
+    rng = np.random.default_rng(i)
+    ph = V.phantom(cfg, rng, sigma_mm=0.5, p_two=0.0)            # every bilateral structure: one contour (or coincide)
+    lm = ph.doc["landmarks"]
+    if "Ar" not in lm or lm["Ar"].get("contours") != "single":
+        continue
+    cr = ph.ar_image["crossings"]
+    if any(x is None for x in cr):
+        continue
+    mid = (cr[0] + cr[1]) / 2
+    ba = ph.true_points["Ba"]
+    # which crossing was shown: the nearer one to the found point
+    found = ph.points_mm["Ar"]
+    k = int(np.argmin([np.linalg.norm(found - x) for x in cr]))
+    toward = float(np.dot(cr[k] - mid, ba - mid)) > 0
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=300)
+    m = out["measurements"]["S_Ar_Go"]
+    rows.append({"toward": toward, "hidden": m["value"] is None, "err": None if m["value"] is None else m["value"] - ph.truth["S_Ar_Go"],
+                 "share": out["doubling"]["Ar"].get("beyond_limit_share"), "rot": out["rotation"]["status"],
+                 "sep": float(np.linalg.norm(cr[0] - cr[1]))})
+by = collections.defaultdict(list)
+for r in rows:
+    by[("toward" if r["toward"] else "away", "hidden" if r["hidden"] else "shown")].append(r)
+for k, v in sorted(by.items()):
+    e = [r["err"] for r in v if r["err"] is not None]
+    sep = np.mean([r["sep"] for r in v])
+    print(k, len(v), "sep %.1f" % sep, ("err %.2f ± %.2f" % (np.mean(e), np.std(e, ddof=1) / math.sqrt(len(e)))) if len(e) > 1 else "")

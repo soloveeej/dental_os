@@ -1,0 +1,15 @@
+import json, sys
+r = json.load(open(sys.argv[1]))
+pc = lambda v, k: round(r[v]["per_measure"][k]["coverage"] * 100, 1)
+fop = ["SN_FOP", "FH_FOP", "PP_FOP", "MP_FOP", "U1_FOP", "L1_FOP"]
+mid = ["SNA", "SNB", "ANB", "SN_PP", "Convexity"]
+for v in r:
+    pm = r[v]["per_measure"]
+    vals = [x["coverage"] for x in pm.values()]
+    out = sorted((round(x["coverage"]*100, 1), k) for k, x in pm.items() if not 0.93 <= x["coverage"] <= 0.97)
+    print(f"[{v}] pooled {r[v]['pooled']*100:.1f} bands", {b: round(x['pooled']*100, 1) for b, x in r[v]['by_rotation'].items()},
+          f"range {min(vals)*100:.1f}-{max(vals)*100:.1f} outside {len(out)}")
+    print("   Wits", pc(v, "Wits"), "FOP", min(pc(v, k) for k in fop), "-", max(pc(v, k) for k in fop),
+          "Jarabak", pc(v, "Jarabak_ratio"), "LAFH", pc(v, "LAFH_ratio"), "mid", [pc(v, k) for k in mid],
+          "S_Ar_Go", pc(v, "S_Ar_Go"), "N_S_Ar", pc(v, "N_S_Ar"), "Ar_Go_Me", pc(v, "Ar_Go_Me"), "FMA", pc(v, "FMA"), "IMPA", pc(v, "IMPA"))
+    print("   outside:", out)

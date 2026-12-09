@@ -1,0 +1,13 @@
+#!/bin/bash
+# usage: run_chunk.sh NAME VARIANTS...
+F=/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/final080
+name=$1; shift
+cd $F
+PYTHONPATH=$F/dental-ceph/src python3 -c "
+import sys
+from dentalceph.cli import main
+sys.exit(main(['--config', '$F/dental-ceph/configs', 'coverage', '--n', '1000', '--samples', '1000', '--workers', '2',
+               '--prior-file', '$F/dental-ceph/configs/priors/ar_synthetic.yaml',
+               '--json', '$F/cov_$name.json', '--variants'] + sys.argv[1:]))
+" "$@" > $F/cov_$name.log 2>&1
+echo "exit $?" >> $F/cov_$name.log

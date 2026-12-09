@@ -1,0 +1,26 @@
+import os, subprocess, sys, pathlib
+root = pathlib.Path(".")
+muts = {
+ "M4 Ar not last in mixture": ("src/dentalceph/bilateral.py", "        for code in sorted(self.points, key=lambda c_: (self.points[c_].get(\"ar\") is not None, c_)):", "        for code in sorted(self.points):"),
+ "M5 no min angle for Ar pair": ("src/dentalceph/bilateral.py", "    if math.degrees(math.acos(min(1.0, abs(float(np.dot(u, v)))))) < float(ars.get(\"min_angle_deg\", 20.0)):\n        return None, \"ar_ramus_and_base_nearly_parallel\"", "    if False:\n        return None, \"ar_ramus_and_base_nearly_parallel\""),
+ "M9 residual back-rotation dropped": ("src/dentalceph/geometry/doubling.py", "        \"residual_head_mm\": {p[\"code\"]: [float(x) for x in F[i].T @ (r[b][i] * canon[i])]", "        \"residual_head_mm\": {p[\"code\"]: [float(x) for x in (r[b][i] * canon[i])]"),
+ "M10 rp shift not used": ("src/dentalceph/bilateral.py", "                        rp = rp + out[ar[\"rp_code\"]]                 # the sampled true RP of a single contour", "                        rp = rp"),
+ "R1 1-D Ar dropped (clip again)": ("src/dentalceph/bilateral.py", "                              math.sqrt(across) if across > 1e-12 else math.inf])", "                              math.sqrt(max(across, 1e-12))])"),
+ "R3 h not in single-pair cov": ("src/dentalceph/geometry/doubling.py", "    fixed_h_cov = tau <= 0.0 ", "    fixed_h_cov = fixed_h "),
+ "R4 best instead of smallest": ("src/dentalceph/geometry/doubling.py", "    rep = min((k for k in plaus if norms[k] <= nmin + 1e-12), key=lambda k: (float(obj[k]), k))", "    rep = b"),
+ "R6 fit_one_of ignored": ("src/dentalceph/bilateral.py", "    for group in g.get(\"fit_one_of\") or []:", "    for group in []:"),
+ "R8 seed from raw order": ("src/dentalceph/measure.py", "    seed = int(hashlib.sha256((_seed_json(doc) + cfg.hash).encode()).hexdigest()[:12], 16)", "    seed = int(hashlib.sha256((canonical_json(doc) + cfg.hash).encode()).hexdigest()[:12], 16)"),
+ "R9 cov_px not 4x": ("src/dentalceph/bilateral.py", "(4.0 if code in supplied_cov else 2.0)", "2.0"),
+ "R2 unmodelled ignored": ("src/dentalceph/measure.py", "            elif unmod:", "            elif False:"),
+}
+for name, (f, a, b) in muts.items():
+    p = root / f
+    orig = p.read_text()
+    if a not in orig:
+        print(name, "PATTERN NOT FOUND"); continue
+    p.write_text(orig.replace(a, b, 1))
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_ar_base.py", "tests/test_review_z.py", "tests/test_doubling.py"],
+                       capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(root.resolve() / "src")})
+    p.write_text(orig)
+    fails = [l.split("::")[-1][:60] for l in r.stdout.splitlines() if l.startswith("FAILED")]
+    print(f"{name}: {'CAUGHT' if r.returncode else 'NOT caught'}", fails[:2])

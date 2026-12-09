@@ -1,0 +1,27 @@
+import copy, sys
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case, frame_from_input
+from dentalceph.phantoms import typical_tracing, tracing_to_input, bilateral_pairs
+cfg = load_config()
+T = typical_tracing()
+def one(doc, code, which):
+    d = copy.deepcopy(doc); e = d["landmarks"][code]; e["px"] = e.pop("pair_px")[which]; e["contours"] = "single"; return d
+doc = tracing_to_input(T, pairs=bilateral_pairs(T, cfg.geometry, psi_deg=3.0, phi_deg=1.0), sex="M", age_years=30)
+for code, mids in (("Go", ("Ar_Go_Me", "Jarabak_ratio")), ("Po", ("FMA",))):
+    for which in (0, 1):
+        d = one(doc, code, which)
+        o = measure_case(d, cfg)
+        pred = np.asarray(o["doubling"][code]["predicted_mm"], float)
+        vis = np.asarray(o["landmarks"][code]["mm"], float)
+        frame, _ = frame_from_input(d, cfg)
+        for sg, mid_mm in (("+", vis - pred / 2), ("-", vis + pred / 2)):
+            m2 = copy.deepcopy(d); m2["landmarks"][code]["px"] = [float(x) for x in frame.to_pixels(mid_mm)]
+            o2 = measure_case(m2, cfg)
+            for mid in mids:
+                sc = o["measurements"][mid]["single_contour"]
+                own = [e["value"] for e in sc["values"] if e["sides"].get(code) == sg and all(v == "+" for k, v in e["sides"].items() if k != code)]
+                print(code, which, sg, mid, "block:", [round(x, 4) for x in own], "moved:", round(o2["measurements"][mid]["value"], 4), sc["points"])
+    m = o["measurements"]
+d = one(doc, "Go", 0); o = measure_case(d, cfg)
+m = o["measurements"]["Jarabak_ratio"]; print("Jarabak:", m["value"], m["unit"], m["single_contour"]["values"], m["single_contour"]["range95"], m["norm"].get("status"), m["norm"].get("entry"))

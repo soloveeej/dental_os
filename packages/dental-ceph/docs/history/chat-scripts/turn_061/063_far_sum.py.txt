@@ -1,0 +1,23 @@
+import json, math, sys
+d = sys.argv[1]
+for v in sys.argv[2].split(","):
+    try:
+        rows = json.load(open(f"{d}/far_{v}.json"))
+    except FileNotFoundError:
+        print(v, "—"); continue
+    for kind in (None, "anterior_seen", "posterior_seen"):
+        rs = [r for r in rows if kind is None or r["kind"] == kind]
+        if not rs:
+            continue
+        line = (f"{v} {kind or 'all'}: n={len(rs)} hidden={sum(bool(r['hidden']) for r in rs)} amb={sum(bool(r['amb']) for r in rs)}"
+                f" chosen={sum(r['det'] in ('posterior', 'anterior') for r in rs)} wrong={sum(r['ok'] is False for r in rs)} |")
+        for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me"):
+            e = [r["err"][m] for r in rs if m in r["err"]]
+            c = [r["cov"][m] for r in rs if r["cov"].get(m) is not None]
+            if len(e) > 1:
+                mu = sum(e) / len(e); sd = math.sqrt(sum((x - mu) ** 2 for x in e) / (len(e) - 1))
+                line += f" {m} {mu:+.2f}±{sd / math.sqrt(len(e)):.2f} rms {math.sqrt(sum(x * x for x in e) / len(e)):.1f} cov {100 * sum(c) / max(len(c), 1):.1f}% n{len(e)};"
+        print(line)
+    ds = sorted(round(r["dist_ba"], 1) for r in rows if r["kind"] == "posterior_seen")
+    da = sorted(round(r["dist_ba"], 1) for r in rows if r["kind"] == "anterior_seen")
+    print("   dist found Ar–Ba: posterior_seen", ds, "| anterior_seen median", da[len(da) // 2] if da else None, "range", (da[0], da[-1]) if da else None)

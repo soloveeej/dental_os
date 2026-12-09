@@ -1,0 +1,55 @@
+"""0.10.1 rerun: the details for the notes — journal (58–60) with the uncertain marks, marks, Ar shown, Ar angles by
+group, and the binomial power of the clinician's rule at the observed share."""
+import json
+from math import comb
+
+F = "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad"
+old = json.load(open(f"{F}/full0100/merged.json"))["results"]
+new = json.load(open(f"{F}/full0101/cov_P.json"))["results"]
+AR = ["N_S_Ar", "S_Ar_Go", "Ar_Go_Me"]
+
+
+def p_fail(p, n=100, k=6):
+    return sum(comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(k, n + 1))
+
+
+f = lambda x, d=3: "—" if x is None else f"{x:.{d}f}"
+for vid in new:
+    o, n = old[vid], new[vid]
+    print(f"===== {vid}  pooled {o['pooled']:.4f} -> {n['pooled']:.4f}")
+    print("  marks", o.get("marks"), "\n     ->", n.get("marks"))
+    for name, r in (("old", o), ("new", n)):
+        j = r.get("prior_journal")
+        if not j:
+            continue
+        sh = j["confident_wrong"] / j["confident"] if j["confident"] else None
+        print(f"  journal {name}: records {j['records']} shown_wo {j['shown_without_mark']} prior_chose "
+              f"{j['prior_chose']} ({j['prior_chose_wrong']}) confident {j['confident']} ({j['confident_wrong']}; "
+              f"{f(sh)}) rule {j['rule']} uncertain {j.get('uncertain_marks')} hidden_with_mark "
+              f"{j.get('hidden_with_mark')} P(fail | share) {f(p_fail(sh) if sh is not None else None)}")
+        extra = {k: v for k, v in j.items() if k not in ("records", "shown_without_mark", "prior_chose",
+                                                          "prior_chose_wrong", "confident", "confident_wrong", "rule",
+                                                          "uncertain_marks", "hidden_with_mark",
+                                                          "operating_characteristics")}
+        if extra:
+            print("    extra", json.dumps(extra, ensure_ascii=False)[:600])
+    so, sn = o["per_measure"], n["per_measure"]
+    for mid in AR:
+        a, b = so.get(mid) or {}, sn.get(mid) or {}
+        print(f"  {mid}: n {a.get('n')} -> {b.get('n')}; cov {f(a.get('coverage'))} -> {f(b.get('coverage'))}; bias "
+              f"{f(a.get('mean_error'))} ± {f(a.get('se_mean_error'))} -> {f(b.get('mean_error'))} ± "
+              f"{f(b.get('se_mean_error'))}; rms {f(a.get('rms_error'))} -> {f(b.get('rms_error'))}")
+    out_of = [m for m, d in sn.items() if d.get("coverage") is not None and not (0.93 <= d["coverage"] <= 0.97)]
+    print("  outside 93–97 %:", out_of, [round(sn[m]["coverage"], 3) for m in out_of])
+    go, gn = o.get("by_group") or {}, n.get("by_group") or {}
+    for g in sorted(set(go) | set(gn)):
+        a, b = go.get(g) or {}, gn.get(g) or {}
+        if a.get("n_cases") != b.get("n_cases") or a.get("ar_hidden") != b.get("ar_hidden") or g.startswith("ar_marked"):
+            print(f"  group {g}: cases {a.get('n_cases')} -> {b.get('n_cases')}, hidden {a.get('ar_hidden')} -> "
+                  f"{b.get('ar_hidden')}, pooled {f(a.get('pooled'))} -> {f(b.get('pooled'))}")
+            for mid in AR:
+                pa, pb = (a.get("per_measure") or {}).get(mid) or {}, (b.get("per_measure") or {}).get(mid) or {}
+                if pa or pb:
+                    print(f"      {mid}: n {pa.get('n')} -> {pb.get('n')}; cov {f(pa.get('coverage'))} -> "
+                          f"{f(pb.get('coverage'))}; bias {f(pa.get('mean_error'))} ± {f(pa.get('se_mean_error'))} -> "
+                          f"{f(pb.get('mean_error'))} ± {f(pb.get('se_mean_error'))}")

@@ -1,0 +1,42 @@
+import math, sys
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph import bilateral as B
+from dentalceph import uncertainty as U
+from dentalceph.measure import measure_case
+
+cfg = load_config("configs")
+i = int(sys.argv[1])
+seed = 1 * 1_000_003 + i
+rng = np.random.default_rng(seed)
+ph = V.phantom(cfg, rng, sigma_mm=0.5, case_id=f"COV{seed % 10 ** 8:08d}")
+cap = {}
+orig_disp = B.Mixture.displacements
+def spy(self, rng, n, omega_head, ps=None):
+    out = orig_disp(self, rng, n, omega_head, ps)
+    cap["om"] = omega_head.copy(); cap["out"] = {k: v.copy() for k, v in out.items()}; cap["ps"] = ps
+    cap["mix"] = self
+    return out
+B.Mixture.displacements = spy
+orig_shift = B.ar_crossing_shift
+def spy2(half, found, v, side, rp=None, u=None):
+    r = orig_shift(half, found, v, side, rp=rp, u=u)
+    if np.ndim(half) == 2:
+        a = np.asarray(rp, float) - np.asarray(found, float) if rp is not None else None
+        cap["ar"] = (np.asarray(half).copy(), np.asarray(side).copy(), None if a is None else a.copy(), np.asarray(v))
+    return r
+B.ar_crossing_shift = spy2
+out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=1000)
+sh = cap["out"]["Ar"]; L = np.linalg.norm(sh, axis=1)
+print("Ar shift |.| percentiles", np.round(np.percentile(L, [50, 90, 97.5, 99, 100]), 1))
+half, side, a, v = cap["ar"]
+den = (v[0] * a[:, 1] - v[1] * a[:, 0]) - side * (half[:, 0] * v[1] - half[:, 1] * v[0])
+num = half[:, 0] * a[:, 1] - half[:, 1] * a[:, 0]
+k = np.argsort(-L)[:6]
+psi = np.degrees(np.arcsin(np.clip(cap["om"][:, 0], -1, 1))); phi = np.degrees(np.arcsin(np.clip(cap["om"][:, 1], -1, 1)))
+for j in k:
+    print("draw", j, "|shift|", round(L[j], 1), "den", round(den[j], 2), "num", round(num[j], 1), "half", np.round(half[j], 1), "a", np.round(a[j], 1), "psi", round(psi[j], 1), "phi", round(phi[j], 1))
+print("den percentiles", np.round(np.percentile(np.abs(den), [0, 1, 2.5, 10, 50]), 2))
+print("psi pct", np.round(np.percentile(np.abs(psi), [50, 97.5, 100]), 1), "phi pct", np.round(np.percentile(np.abs(phi), [50, 97.5, 100]), 1))
+print("alternatives", out["rotation"]["alternatives"])

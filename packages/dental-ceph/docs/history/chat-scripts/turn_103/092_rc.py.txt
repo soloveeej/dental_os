@@ -1,0 +1,12 @@
+import time, json, sys
+from dentalceph.config import load_config
+from dentalceph.validation import ruler_check
+cfg = load_config("configs")
+t=time.time()
+sp=float(sys.argv[1]) if len(sys.argv)>1 else 0.1
+res = ruler_check(cfg, n=int(sys.argv[2]) if len(sys.argv)>2 else 2000, spacing_mm=sp)
+print("time", round(time.time()-t,1))
+keys=["ticks","span_mm","click_sd_px","false_rejection","coverage_raw","coverage_t","coverage_used","class_a","sigma_rel_median","skipped_caught","skipped_missed_err_max","skipped_missed_class_a","neighbour_caught","neighbour_missed_err_max"]
+print(" | ".join(keys))
+for r in res["rows"]:
+    print(" | ".join(("%.4g"%r[k] if isinstance(r.get(k),float) else str(r.get(k))) for k in keys))

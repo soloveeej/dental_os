@@ -1,0 +1,38 @@
+"""Far-side group (one side's ramus has no crossing with the base): split by which contour is truly visible
+(the true shift toward Ba — the anterior contour seen, the far side behind Ba; away from Ba — the posterior seen,
+the anterior side's ramus ends below the base in the phantom), with the errors of the deterministic values."""
+import json, sys, tempfile
+from pathlib import Path
+import numpy as np
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+from dentalceph.cli import COVERAGE_VARIANTS, _variant_cfg
+from dentalceph.validation import phantom, run_one
+
+vid, tmpdir, samples = sys.argv[1], sys.argv[2], int(sys.argv[3])
+label, edits, gen = COVERAGE_VARIANTS[vid]
+tmp = Path(tempfile.mkdtemp(dir=tmpdir))
+extra = {}
+if any(e[1][-1] == "midpoint_prior" for e in edits) or "ar_prior_gen" in gen:
+    extra = {"priors/ar_synthetic.yaml": "/home/claude/dental-ceph/configs/priors/ar_synthetic.yaml"}
+cfg = _variant_cfg(Path("/home/claude/dental-ceph/configs"), edits, tmp, extra)
+rows = []
+for i in range(1000):
+    ph = phantom(cfg, np.random.default_rng(i), sigma_mm=0.5, case_id=f"COV{i:08d}", **gen)
+    ai = ph.ar_image
+    if ai is None or sum(x is None for x in ai["crossings"]) != 1:
+        continue
+    res = run_one((cfg, i, 0.5, samples, gen))
+    if "far_side_beyond_ba" not in res["groups"]:
+        continue
+    mid = np.asarray(ai["mid_ar"], float)
+    vis = np.asarray(ph.points_mm["Ar"], float)
+    ba = np.asarray(ai["base"][-1], float)
+    along = float((mid - vis) @ ((ba - vis) / np.linalg.norm(ba - vis)))
+    rows.append({"i": i, "kind": "anterior_seen" if along > 0 else "posterior_seen", "along": along,
+                 "dist_ba": float(np.linalg.norm(ba - vis)), "hidden": res["ar_hidden"], "amb": res["ambiguous"],
+                 "det": res["ar_side"]["det"], "ok": res["ar_side"]["det_correct"],
+                 "err": {m: res["stats"][m]["error"] if isinstance(res["stats"].get(m), dict) else res["stats"].get(m)
+                         for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me") if m in res["stats"]},
+                 "cov": {m: res["covered"].get(m) for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")}})
+json.dump(rows, open(f"{tmpdir}/far_{vid}.json", "w"), default=float)
+print(vid, len(rows))

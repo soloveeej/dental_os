@@ -1,0 +1,11 @@
+import json, math, copy
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case, ruler_fit
+from dentalceph.phantoms import tracing_to_input
+import yaml
+from pathlib import Path
+cfg = load_config()
+# typical tracing from tests' conftest
+import sys; sys.path.insert(0, 'tests')
+import conftest

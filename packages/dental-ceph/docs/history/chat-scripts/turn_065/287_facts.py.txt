@@ -1,0 +1,59 @@
+"""Fact sheet for the hand-written notes of docs/coverage.md (0.10.0): the numbers each statement needs."""
+import json, sys
+AR = ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")
+res = {}
+for f in sys.argv[1].split(","):
+    res.update(json.load(open(f))["results"])
+def pc(x): return f"{100*x:.1f}"
+def pm(r, m):
+    x = r["per_measure"].get(m)
+    return f"{pc(x['coverage'])}% {x['mean_error']:+.2f}±{x['se_mean_error']:.2f} rms {x['rms_error']:.1f} n{x['n']}" if x else "—"
+def grp(r, g):
+    gd = (r.get("by_group") or {}).get(g) or {}
+    if not gd.get("n_cases"):
+        return None
+    sd = gd.get("side") or {}
+    s = f"n={gd['n_cases']} hid={gd['ar_hidden']} amb={gd.get('ambiguous')} wrong={sd.get('side_wrong')}/{sd.get('side_chosen')} |"
+    for m in AR:
+        x = (gd.get("per_measure") or {}).get(m)
+        if x:
+            s += f" {m} {pc(x['coverage'])}% {x['mean_error']:+.2f}±{x['se_mean_error']:.2f} rms {x['rms_error']:.1f};"
+    return s
+want = sys.argv[2].split(",") if len(sys.argv) > 2 else sorted(res, key=lambda k: int(k))
+for v in want:
+    if v not in res:
+        continue
+    r = res[v]
+    out_ = [m for m, x in r["per_measure"].items() if not (0.93 <= x["coverage"] <= 0.97)]
+    print(f"== {v} n={r['n']} pooled {pc(r['pooled'])} bands " + " / ".join(pc(b['pooled']) for b in r['by_rotation'].values())
+          + f" | outside 93–97: " + ", ".join(f"{m} {pc(r['per_measure'][m]['coverage'])}" for m in out_))
+    print("   SNB", pm(r, "SNB"), "| Björk", pm(r, "Bjork_sum") if "Bjork_sum" in r["per_measure"] else "")
+    for m in AR:
+        print("  ", m, pm(r, m))
+    for g in ("ar_single", "ar_single_share_le_5", "old_rule_hidden", "ar_marked", "ar_marked_share_le_5",
+              "ar_marked_share_gt_5", "far_side_beyond_ba", "ar_near_ba", "ar_single_psi_ge_5", "psi_est_ge_5",
+              "psi_est_ge_5_share_le_5", "psi_est_ge_5_share_gt_5", "ar_single_phi_ge_5_psi_lt_5", "ar_single_co_pair",
+              "ar_single_no_co_pair"):
+        s = grp(r, g)
+        if s:
+            print(f"   [{g}] {s}")
+    for k in ("marks", "ambiguous", "side_display", "prior_journal"):
+        if r.get(k) is not None:
+            val = r[k]
+            if k == "prior_journal":
+                val = {k_: val[k_] for k_ in ("records", "shown_without_mark", "prior_chose", "prior_chose_wrong",
+                                              "confident", "confident_wrong", "rule")}
+            print(f"   {k}: {json.dumps(val, ensure_ascii=False)}")
+    sc = (r.get("side_calibration") or {}).get("rule")
+    if sc:
+        print("   calib:", " | ".join(f"{b['lo']:.3g}-{b['hi']:.3g}: n{b['n']} P{b['mean_p']:.3f} T{b['share_true']:.2f}" for b in sc if b["n"]))
+    zs = r.get("z_sensitivity")
+    if zs and (zs.get("S_Ar_Go") or {}).get("all", {}).get("n_true_outside"):
+        for tag in ("all", "single"):
+            d = zs["S_Ar_Go"].get(tag) or {}
+            if d.get("sensitivity") is not None:
+                print(f"   zsens S_Ar_Go {tag}: sens {pc(d['sensitivity'])} fa {pc(d['false_alarm'] or 0)} n_out {d['n_true_outside']}")
+    for k in ("pull_single",):
+        p_ = r.get(k) or {}
+        if "S_Ar_Go" in p_:
+            print(f"   {k} S_Ar_Go mean {p_['S_Ar_Go']['mean']:+.2f}±{p_['S_Ar_Go']['se']:.2f}")

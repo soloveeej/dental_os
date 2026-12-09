@@ -1,0 +1,64 @@
+"""О2 (а) check outside the package: the journal sees only the cases whose mark is used. On the phantoms of 58–60 the
+confident wrong share in the journal is about half that of the unmarked 33–35. Why — the marks not used at a small
+rotation (side uncertain), or the pair of RP every marked case has? Each phantom twice: as generated (marked) and with
+the mark stripped (the same doc otherwise, so with the RP pair) — the unmarked side choice, its probability and
+whether it is right, split by what the marked run did with the mark."""
+import sys, json, pathlib, tempfile, multiprocessing as mp, numpy as np
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+from dentalceph import cli as C, validation as V
+SP = pathlib.Path("/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad")
+root = pathlib.Path("/home/claude/dental-ceph/configs")
+_c = {}
+def cfg_of(vid):
+    if vid not in _c:
+        label, edits, kw = C.COVERAGE_VARIANTS[vid]
+        ed = list(edits) + [("geometry.yaml", ["ar_shift", "midpoint_prior_file"], "priors/_coverage_prior.yaml")]
+        _c[vid] = (C._variant_cfg(root, ed, pathlib.Path(tempfile.mkdtemp(dir=SP)),
+                                  extra={"priors/_coverage_prior.yaml": root / "priors/ar_synthetic.yaml"}), kw)
+    return _c[vid]
+_orig = V.phantom
+def _stripped(*a, **k):
+    ph = _orig(*a, **k)
+    for d in ph.doc["landmarks"].values():
+        d.pop("contour_continues_into", None)
+    ph.mark = None
+    return ph
+def one(args):
+    vid, i = args
+    cfg, kw = cfg_of(vid)
+    V.phantom = _orig
+    rm = V.run_one((cfg, i, 0.5, 1000, kw))
+    if rm.get("mark") is None:
+        return None
+    flags = rm["mark"]["flags"]
+    V.phantom = _stripped
+    try:
+        ru = V.run_one((cfg, i, 0.5, 1000, kw))
+    finally:
+        V.phantom = _orig
+    sc = ru.get("side_calib")
+    return {"i": i, "flags": flags, "journal": rm.get("journal"), "psi": None,
+            "unmarked": None if sc is None else {"p": sc[0], "ok": sc[1], "src": sc[2]},
+            "src": (ru.get("ar_side") or {}).get("source"), "hidden": ru.get("ar_hidden")}
+if __name__ == "__main__":
+    vids = sys.argv[1].split(","); n = int(sys.argv[2])
+    for vid in vids:
+        with mp.Pool(2) as pool:
+            rows = [r for r in pool.map(one, [(vid, i) for i in range(n)], chunksize=8) if r]
+        json.dump(rows, open(SP / f"journal_decomp_{vid}.json", "w"))
+        def stat(sel, tag):
+            c = [r for r in sel if r["unmarked"] and r["src"] == "likelihood_prior" and r["unmarked"]["p"] >= 0.975]
+            w = sum(1 for r in c if not r["unmarked"]["ok"])
+            print(f"  {tag}: marked {len(sel)}, unmarked confident (prior chose, P ≥ 0.975) {len(c)}, wrong {w}"
+                  f" ({100.0 * w / max(len(c), 1):.1f} %)")
+        unc = [r for r in rows if "contour_continues_into_side_uncertain" in r["flags"]]
+        na = [r for r in rows if "contour_continues_into_not_applicable" in r["flags"]]
+        used = [r for r in rows if r not in unc and r not in na]
+        print(vid, len(rows), "marked phantoms")
+        stat(rows, "all marked")
+        stat(used, "mark used (journal)")
+        stat(unc, "mark not used: side uncertain")
+        stat(na, "mark not applicable (RP contours too close)")
+        j = [r["journal"] for r in used if r.get("journal")]
+        print("  journal records", len(j), "confident", sum(1 for x in j if x.get("confident")),
+              "wrong", sum(1 for x in j if x.get("confident") and x.get("agrees") is False))

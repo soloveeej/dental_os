@@ -1,0 +1,46 @@
+import math, sys, pickle, numpy as np
+from dentalceph.config import load_config
+from dentalceph import bilateral as B
+from dentalceph.geometry import doubling as D, primitives as P
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import bilateral_pairs, random_tracing, tracing_to_input
+cfg = load_config("configs")
+g_true = (float(sys.argv[1]), float(sys.argv[2])); N = int(sys.argv[3]); noisy = sys.argv[4] == "1"
+rng = np.random.default_rng(11)
+comps_all = []
+truth_rank = []
+for i in range(N):
+    t = random_tracing(rng)
+    alpha = float(P.incl(t["Po"], t["Or"]))
+    tot, beta = rng.uniform(0, 6), rng.uniform(0, 2 * math.pi)
+    codes = ["Po", "Or", "Go", "U6"]
+    asym = {}
+    for c in codes:
+        sd, _ = B.asymmetry_sd(cfg, c, t, alpha)
+        asym[c] = P.rotate(rng.normal(0, 1, 2) * sd if noisy else np.zeros(2), alpha)
+    pairs = bilateral_pairs(t, cfg.geometry, tot * math.cos(beta), tot * math.sin(beta), g=g_true, codes=codes, asymmetry_mm=asym)
+    if noisy:
+        pairs = {c: (a + rng.normal(0, 0.5, 2), b + rng.normal(0, 0.5, 2)) for c, (a, b) in pairs.items()}
+    out = measure_case(tracing_to_input(t, pairs=pairs, case_id=f"D{i:04d}"), cfg)
+    ge = out["rotation"].get("g_estimate") or {}
+    comps_all.append(ge.get("components"))
+pickle.dump(comps_all, open(sys.argv[5], "wb"))
+x = np.linspace(-0.5, 1.5, 201)
+GX, GY = np.meshgrid(x, x, indexing="ij")
+P2 = np.stack([GX.ravel(), GY.ravel()], 1)
+ll = np.zeros(len(P2))
+for comps in comps_all:
+    terms = []
+    for c in comps:
+        mu = np.array(c["value"]); C = np.array(c["cov"], float)
+        Ci = np.linalg.inv(C); dlt = P2 - mu
+        terms.append(math.log(c["weight"]) - 0.5 * np.linalg.slogdet(C)[1] - 0.5 * np.einsum("mi,ij,mj->m", dlt, Ci, dlt))
+    T = np.stack(terms); top = T.max(0)
+    ll += top + np.log(np.exp(T - top).sum(0))
+i = int(np.argmax(ll)); print("2-D mode", P2[i])
+# per-component diagnostics: weight of the component nearest the truth
+w_true = []
+for comps in comps_all:
+    dists = [np.linalg.norm(np.array(c["value"]) - np.array(g_true)) / max(np.sqrt(np.trace(np.array(c["cov"]))), 1e-9) for c in comps]
+    j = int(np.argmin(dists)); w_true.append(comps[j]["weight"])
+print("weight of the component nearest the truth: median %.2f, mean %.2f, n comps median %d" % (np.median(w_true), np.mean(w_true), np.median([len(c) for c in comps_all])))

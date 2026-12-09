@@ -1,0 +1,61 @@
+# Службові виміри без норм — для перевірок і правил меж.
+analysis: service
+name_uk: Службові виміри
+version: "1.0"
+measurements:
+  Interlabial_gap:
+    name_uk: Міжгубна щілина Sts–Sti
+    group: service
+    unit: mm
+    kind: dist
+    points: [Sts, Sti]
+  U_alveolus_width:
+    name_uk: Ширина альвеоли на рівні верхівки U1
+    group: service
+    unit: mm
+    kind: dist
+    points: [UAL, UAP]
+  U1A_to_labial_cortex:
+    name_uk: Від верхівки U1 до вестибулярної пластинки
+    group: service
+    unit: mm
+    kind: dist
+    points: [U1A, UAL]
+  U1A_to_palatal_cortex:
+    name_uk: Від верхівки U1 до піднебінної пластинки
+    group: service
+    unit: mm
+    kind: dist
+    points: [U1A, UAP]
+  L_symphysis_width:
+    name_uk: Ширина симфізу на рівні верхівки L1
+    group: service
+    unit: mm
+    kind: dist
+    points: [LAL, LAI]
+  L1A_to_labial_cortex:
+    name_uk: Від верхівки L1 до вестибулярної пластинки
+    group: service
+    unit: mm
+    kind: dist
+    points: [L1A, LAL]
+  L1A_to_lingual_cortex:
+    name_uk: Від верхівки L1 до язикової пластинки
+    group: service
+    unit: mm
+    kind: dist
+    points: [L1A, LAI]
+  SN_FH:
+    name_uk: SN–FH (допоміжний, без норми)
+    group: service
+    unit: deg
+    kind: line_angle
+    lines: [[S, N], [Po, Or]]
+    sign_uk: + FH спадає вперед відносно SN
+  FOP_FH:
+    name_uk: FOP–FH (допоміжний, без норми)
+    group: service
+    unit: deg
+    kind: line_angle
+    lines: [[Po, Or], [M6c, PMc]]
+    sign_uk: + FOP спадає вперед відносно FH

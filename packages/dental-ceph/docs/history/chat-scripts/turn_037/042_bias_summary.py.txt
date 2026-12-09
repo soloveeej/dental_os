@@ -1,0 +1,24 @@
+"""Summary of the 5000-phantom bias run: coverage range, significant biases, width calibration."""
+import json
+import sys
+
+d = json.load(open(sys.argv[1]))
+r = d["results"]["1"]
+pm = r["per_measure"]
+print("n", r["n"], "pooled", round(r["pooled"] * 100, 2), "meta", d["meta"])
+covs = sorted((v["coverage"], k, v["n"]) for k, v in pm.items())
+print("coverage range", round(covs[0][0] * 100, 1), covs[0][1], "...", round(covs[-1][0] * 100, 1), covs[-1][1])
+print("outside 93-97:", [(k, round(c * 100, 1), n) for c, k, n in covs if not 0.93 <= c <= 0.97])
+print("outside 94-96:", [(k, round(c * 100, 1), n) for c, k, n in covs if not 0.94 <= c <= 0.96])
+print()
+print(f"{'measure':24s} {'n':>5s} {'cov%':>6s} {'bias':>8s} {'se':>6s} {'t':>6s} {'bias/sd':>7s} {'sd_err':>7s} {'rms_sd':>7s} {'ratio':>6s}")
+for k, v in pm.items():
+    t = v["mean_error"] / v["se_mean_error"] if v["se_mean_error"] else float("nan")
+    ratio = v["sd_error"] / v["rms_sd"] if v["rms_sd"] else float("nan")
+    mark = " *" if abs(t) > 3 else ""
+    print(f"{k:24s} {v['n']:5d} {v['coverage']*100:6.1f} {v['mean_error']:8.3f} {v['se_mean_error']:6.3f} {t:6.1f} "
+          f"{v['mean_error']/v['sd_error']:7.3f} {v['sd_error']:7.3f} {v['rms_sd']:7.3f} {ratio:6.2f}{mark}")
+print()
+print("by_rotation", {k: round(v.get("pooled", float('nan')) * 100, 1) if isinstance(v, dict) and "pooled" in v else v
+                      for k, v in r["by_rotation"].items()})
+print("by_regime", json.dumps(r["by_regime"], ensure_ascii=False)[:600])

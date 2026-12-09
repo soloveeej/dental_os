@@ -1,0 +1,162 @@
+"""Step 3 after the review: the phantom-check numbers of the fixed code (v2/) replace those of the first run (check_*.json)
+in docs/devices.md (section regenerated), README.md, docs/stage2.md and docs/assumptions.md."""
+import json, sys, textwrap
+S = "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/s3"
+ROOT = "/home/claude/dental_os/packages/dental-ceph/"
+GS = ("0.3,0.8", "1.0,1.0", "0.0,1.0")
+
+
+def c(x, nd=1):
+    return f"{x:.{nd}f}".replace(".", ",").replace("-", "−")
+
+
+def pct(x, nd=1):
+    return c(100 * x, nd)
+
+
+def gtxt(g, nd=1):
+    return "(" + "; ".join(c(v, nd) for v in g) + ")"
+
+
+def ci(ci95):
+    return " × ".join(f"{c(lo, 2)}–{c(hi, 2)}" for lo, hi in ci95)
+
+
+def rng(xs, f=pct, nd=0):
+    lo, hi = min(xs), max(xs)
+    return f(lo, nd) if f(lo, nd) == f(hi, nd) else f"{f(lo, nd)}–{f(hi, nd)}"
+
+
+def lst(xs, f=pct, nd=0):
+    return " / ".join(f(x, nd) for x in xs)
+
+
+def texts(R):
+    cov_wo = [r["same"]["without"]["coverage"] for r in R]
+    cov_w = [r["same"]["with"]["coverage"] for r in R]
+    narrow = [1 - r["same"]["with"]["psi_range_width_deg"] / r["same"]["without"]["psi_range_width_deg"] for r in R]
+    better = [1 - r["same"]["with"]["psi_abs_error_deg"] / r["same"]["without"]["psi_abs_error_deg"] for r in R]
+    fa = [r["same"]["conflicts"] / r["n_test"] for r in R]
+    det = [r["other"]["conflicts"] / r["n_other"] for r in R]
+    worse = [r["other"]["with"]["psi_abs_error_deg"] / r["other"]["without"]["psi_abs_error_deg"] - 1 for r in R]
+    ocov_wo = [r["other"]["without"]["coverage"] for r in R]
+    ocov_w = [r["other"]["with"]["coverage"] for r in R]
+    bf_same = [r["same"]["log10_bayes_factor"]["share_below_minus_1"] for r in R]
+    bf_other = [r["other"]["log10_bayes_factor"]["share_below_minus_1"] for r in R]
+    det_txt = rng(det, pct, 1)
+    out = {
+        "readme": (f"На фантомах (30 знімків апарата, 100 нових): покриття 95 % інтервалів без апріорного "
+                   f"{rng(cov_wo, pct, 1)} %, з ним {rng(cov_w, pct, 1)} %, діапазон |ψ| правдоподібних розв'язків вужчий на "
+                   f"{rng(narrow)} %, хибних конфліктів {rng(fa)} %; файл чужого апарата з тим самим ключем покриття не псує, "
+                   f"але похибка |ψ| більша на {rng(worse)} %, а конфлікт помічає лише {det_txt} % таких знімків — тож від "
+                   f"чужого файлу захищає ключ апарата (Р11)."),
+        "stage": (f"покриття 95 % інтервалів те саме ({lst(cov_wo, pct, 1)} % без апріорного, {lst(cov_w, pct, 1)} % з ним; g "
+                  f"апарата {' / '.join(gtxt(r['g']) for r in R)}), діапазон |ψ| правдоподібних розв'язків вужчий на "
+                  f"{rng(narrow)} %, похибка |ψ| менша на {rng(better)} %, хибних конфліктів {lst(fa)} %; файл чужого апарата "
+                  f"з тим самим ключем покриття не псує ({lst(ocov_wo, pct, 1)} % без нього, {lst(ocov_w, pct, 1)} % з ним), але "
+                  f"похибка |ψ| більша на {lst(worse)} %, а конфлікт помічає {lst(det, pct, 1)} % таких знімків (log10 BF < −1 — "
+                  f"{lst(bf_other)} % чужих, {lst(bf_same)} % своїх). Відтворює `dentalceph device-prior-check --g …`."),
+        "fa": f"{rng(fa)} %", "det": f"{det_txt} %", "bf_other": rng(bf_other, pct, 1) + " %",
+        "bf_same": f"{rng(bf_same)} %", "psi_worse": f"+{max(round(100 * x) for x in worse)} %",
+    }
+    rows1, rows2 = [], []
+    for r in R:
+        s, o = r["same"], r["other"]
+        bf, bo = s["log10_bayes_factor"], o["log10_bayes_factor"]
+        rows1.append(f"| {gtxt(r['g'])} | {gtxt(r['device']['mode'], 2)}; {ci(r['device']['ci95'])} | "
+                     f"{pct(s['without']['coverage'])} / {pct(s['with']['coverage'])} | "
+                     f"{c(s['without']['psi_abs_error_deg'], 2)} / {c(s['with']['psi_abs_error_deg'], 2)} | "
+                     f"{c(s['without']['psi_range_width_deg'], 2)} / {c(s['with']['psi_range_width_deg'], 2)} | "
+                     f"{s['prior_used']} / {s['conflicts']} | {c(bf['median'], 2)}; {pct(bf['share_below_minus_1'], 0)} % |")
+        rows2.append(f"| {gtxt(r['g'])} → {gtxt(o['g'])} | {o['conflicts']} | "
+                     f"{pct(o['without']['coverage'])} / {pct(o['with']['coverage'])} | "
+                     f"{c(o['without']['psi_abs_error_deg'], 2)} / {c(o['with']['psi_abs_error_deg'], 2)} | "
+                     f"{c(o['without']['psi_range_width_deg'], 2)} / {c(o['with']['psi_range_width_deg'], 2)} | "
+                     f"{c(bo['median'], 2)}; {pct(bo['share_below_minus_1'], 0)} % |")
+    r0 = R[0]
+    out["section"] = f"""## Перевірка на фантомах (08.11, 0.11.0.dev6)
+
+`dentalceph device-prior-check --g <g_x,g_y>` (`validation.device_prior_check`; ≈ 3–5 хв на одне g): апарат —
+{r0['n_device']} фантомів з тим самим g і D = {c(r0['d_mm'], 0)} мм (D відоме), пари контурів з імовірністю 0,8 → файл
+апарата; потім {r0['n_test']} нових фантомів того самого апарата (пари з імовірністю 0,5) без апріорного й з ним; і
+{r0['n_other']} фантомів іншого апарата (g дзеркально, для (1; 1) — (0; 1)) з тим самим файлом і тим самим ключем — ніби
+перевірку ключа обійшли. {r0['samples']} вибірок Монте-Карло, σ точок {c(r0['sigma_mm'], 1)} мм. Покриття — частка 95 %
+інтервалів усіх вимірів, що містять істину (З1). «Діапазон |ψ|» — розкид правдоподібних розв'язків детермінованої
+підгонки (Δχ² < 4), за ним рівень ротації — не інтервал. log10 BF — фактор Байєса апарата проти рівномірного
+(`rotation.g_prior.log10_bayes_factor`). Код — з виправленнями огляду кроку 3.
+
+Свій апарат ({r0['n_test']} нових знімків):
+
+| g апарата | g за {r0['n_device']} знімками: мода; 95 % | покриття, % без / з | похибка \\|ψ\\|, ° без / з | діапазон \\|ψ\\|, ° без / з | апріорне взято / конфлікт | log10 BF: медіана; < −1 |
+|---|---|---|---|---|---|---|
+""" + "\n".join(rows1) + f"""
+
+Файл чужого апарата з тим самим ключем ({r0['n_other']} знімків):
+
+| g файлу → g знімків | конфлікт | покриття, % без / з | похибка \\|ψ\\|, ° без / з | діапазон \\|ψ\\|, ° без / з | log10 BF: медіана; < −1 |
+|---|---|---|---|---|---|
+""" + "\n".join(rows2) + f"""
+
+* Свій апарат: покриття те саме ({lst(cov_wo, pct, 1)} % без апріорного, {lst(cov_w, pct, 1)} % з ним), діапазон |ψ|
+  правдоподібних розв'язків вужчий на {rng(narrow)} %, похибка |ψ| менша на {rng(better)} %. Хибних конфліктів
+  {lst(fa)} % — більше там, де g апарата біля краю коробки й знімки інформативніші: власна 95 % область не містить
+  істини в ≈ 5 % знімків, і тоді вона може не торкатися вузької області апарата.
+* Чужий файл з тим самим ключем: покриття інтервалів вимірів не гірше ({lst(ocov_wo, pct, 1)} % без, {lst(ocov_w, pct, 1)} %
+  з ним), але похибка |ψ| більша на {lst(worse)} %, а конфлікт помічає лише {lst(det, pct, 1)} % таких знімків: на
+  типовому знімку (половина двобічних структур з двома контурами) g визначено надто грубо, щоб розрізнити апарати.
+  Фактор Байєса розрізняє не краще: log10 BF < −1 — у {lst(bf_other)} % чужих і {lst(bf_same)} % своїх. Тож від чужого
+  файлу захищає ключ апарата, а перевірка конфлікту — запасна (питання Р11).
+"""
+    return out
+
+
+def load(dirname):
+    return [json.load(open(f"{dirname}/check_{g}.json")) for g in GS]
+
+
+old, new = texts(load(S)), texts(load(f"{S}/v2"))
+# devices.md: the section is regenerated
+p = ROOT + "docs/devices.md"
+t = open(p, encoding="utf-8").read()
+t = t[:t.index("## Перевірка на фантомах")] + new["section"]
+open(p, "w", encoding="utf-8").write(t)
+# README: the step 3 paragraph, re-wrapped
+p = ROOT + "README.md"
+t = open(p, encoding="utf-8").read()
+a = t.index("Крок 3 — профілі апаратів і апріорне g апарата (`devices.py`,")
+b = t.index("\n\n", a)
+para = " ".join(t[a:b].split())
+assert old["readme"] in para
+t = t[:a] + textwrap.fill(para.replace(old["readme"], new["readme"]), 118, break_on_hyphens=False) + t[b:]
+open(p, "w", encoding="utf-8").write(t)
+# stage2: the phantom bullet and Р11
+p = ROOT + "docs/stage2.md"
+t = open(p, encoding="utf-8").read()
+a = t.index("   - **Перевірка на фантомах** (`docs/devices.md`;")
+b = t.index("\n   - **ID**", a)
+para = " ".join(t[a:b].split())
+assert old["stage"] in para
+para = para.replace(old["stage"], new["stage"])
+t = t[:a] + textwrap.fill(para, 118, subsequent_indent="     ", break_on_hyphens=False).replace("- **", "   - **", 1) + t[b:]
+a = t.index("- **Р11.")
+b = t.index("(Зараз — а.)", a) + len("(Зараз — а.)")
+r11 = " ".join(t[a:b].split())
+for k in ("fa", "det", "bf_other", "bf_same", "psi_worse"):
+    pass
+r11 = r11.replace(f"хибних конфліктів {old['fa']}", f"хибних конфліктів {new['fa']}")
+r11 = r11.replace(f"помічено лише в {old['det']} знімків", f"помічено лише в {new['det']} знімків")
+r11 = r11.replace(f"{old['bf_same']} на своєму апараті, {old['bf_other']} на чужому",
+                  f"{new['bf_same']} на своєму апараті, {new['bf_other']} на чужому")
+r11 = r11.replace(f"(до {old['psi_worse']})", f"(до {new['psi_worse']})")
+for k in ("fa", "det", "bf_other", "psi_worse"):
+    assert new[k] in r11, (k, new[k], r11)
+t = t[:a] + textwrap.fill(r11, 118, subsequent_indent="  ", break_on_hyphens=False) + t[b:]
+open(p, "w", encoding="utf-8").write(t)
+# assumptions 66
+p = ROOT + "docs/assumptions.md"
+t = open(p, encoding="utf-8").read()
+assert t.count("хибних конфліктів @@FA2@@,") == 1 and t.count(f"файл чужого апарата помічено в {old['det']} знімків") == 1
+t = t.replace("хибних конфліктів @@FA2@@,", f"хибних конфліктів {new['fa']},")
+t = t.replace(f"файл чужого апарата помічено в {old['det']} знімків", f"файл чужого апарата помічено в {new['det']} знімків")
+open(p, "w", encoding="utf-8").write(t)
+print(new["readme"]); print(new["stage"]); print(new["fa"], new["det"], new["bf_other"], new["psi_worse"])

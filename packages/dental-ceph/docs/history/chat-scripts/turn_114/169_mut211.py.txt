@@ -1,0 +1,27 @@
+import subprocess
+from pathlib import Path
+PKG = Path("/home/claude/dental_os/packages/dental-ceph")
+C = "src/dentalceph/config.py"
+MUTANTS = [
+    ("sigma source off", C, '            and not (isinstance(sig.get("source"), str) and sig["source"].strip()):', "            and False:"),
+    ("sigma blank source ok", C, '            and not (isinstance(sig.get("source"), str) and sig["source"].strip()):', '            and not isinstance(sig.get("source"), str):'),
+    ("sigma key check off", C, '        if k not in ("default", "per_landmark", "source"):', "        if False:"),
+    ("decided off", C, '        if not (isinstance(sc.get("decided"), str) and DATE_RE.match(sc["decided"])):', "        if False:"),
+    ("decided any string", C, '        if not (isinstance(sc.get("decided"), str) and DATE_RE.match(sc["decided"])):', '        if not isinstance(sc.get("decided"), str):'),
+    ("decision registry off", C, '        if did is not None and did not in (cfg.decisions or {}):', "        if False:"),
+    ("enabled bool off", C, '    if not isinstance(sc.get("enabled", False), bool):', "    if False:"),
+]
+for name, rel, old, new in MUTANTS:
+    f = PKG / rel
+    src = f.read_text(encoding="utf-8")
+    if src.count(old) != 1:
+        print(f"{name}: anchor {src.count(old)} — skipped"); continue
+    f.write_text(src.replace(old, new), encoding="utf-8")
+    try:
+        r = subprocess.run(["uv", "run", "pytest", "packages/dental-ceph/tests/test_audit_17_11.py", "-k", "p2_11",
+                            "-p", "no:cacheprovider", "-o", "addopts=", "-q"], cwd="/home/claude/dental_os",
+                           capture_output=True, text=True, timeout=600)
+        tail = [l_ for l_ in r.stdout.splitlines() if " passed" in l_ or " failed" in l_]
+        print(f"{name}: {'CAUGHT' if r.returncode else 'NOT CAUGHT'} — {tail[-1] if tail else r.stdout[-200:]}", flush=True)
+    finally:
+        f.write_text(src, encoding="utf-8")

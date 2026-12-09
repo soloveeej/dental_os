@@ -1,0 +1,45 @@
+"""Breaks of the review fixes in deid.py, filetime.py, cli.py, config.py: the audit tests must catch each."""
+import pathlib, subprocess
+PKG = pathlib.Path("/home/claude/dental_os/packages/dental-ceph")
+DE, FT, CL, CO = (PKG / "src/dentalceph" / n for n in ("deid.py", "filetime.py", "cli.py", "config.py"))
+MUTS = [
+    ("cleans_link_root", DE, "    if fcntl is None or not root.is_dir() or root.is_symlink():\n", "    if fcntl is None or not root.is_dir():\n"),
+    ("by_name_not_lock", DE, "                or not lock.is_file():\n            continue\n", "                and False:\n            continue\n"),
+    ("held_lock_removed", DE, "            except OSError:                            # тримає живий запуск (чи замків тут немає) — лишити\n                continue\n",
+     "            except OSError:                            # тримає живий запуск (чи замків тут немає) — лишити\n                pass\n"),
+    ("no_lock_taken", DE, "    if fcntl is not None:\n        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    return tmp, fd\n", "    return tmp, fd\n"),
+    ("dry_run_no_clean", DE, "    clear_unzip_leftovers(ids_csv, log)                  # аудит 17.11, P3-06: оригінали перерваного запуску\n",
+     "    if not dry_run:\n        clear_unzip_leftovers(ids_csv, log)\n"),
+    ("made_dirs_order", DE, "    for d in [unzip_dir(ids_csv)] + made_dirs[::-1]:", "    for d in [unzip_dir(ids_csv)] + made_dirs:"),
+    ("no_retry", DE, "            if attempt == 2:\n                raise\n", "            raise\n"),
+    ("link_root_allowed", DE, "    if zroot.is_symlink():\n        raise DeidError(\"unzip_dir_is_link\"", "    if False:\n        raise DeidError(\"unzip_dir_is_link\""),
+    ("unzip_next_to_link", DE, "    return real_path(ids_csv).parent / UNZIP_DIR\n", "    return Path(ids_csv).parent / UNZIP_DIR\n"),
+    ("src_inside_allowed", DE, "        if _is_inside(p_, zroot):\n", "        if False:\n"),
+    ("vanished_silent", DE, "            if case.kind == \"zip\" and not root.is_dir():\n", "            if False:\n"),
+    ("dry_dup_counted", DE, "        if f.sha256 in st.planned:", "        if False:"),
+    ("dry_unreadable_planned", DE, "        o_ = read_image(f.path)                          # не прочитано — помилка, як у справжньому запуску (№ 15)\n",
+     "        try:\n            o_ = read_image(f.path)\n        except ImageReadError:\n            return \"imported\", None, anon\n"),
+    ("constant_time_again", FT, "    return float(FIXED_MTIME) if prev is None else max(float(prev) + 1.0, float(FIXED_MTIME))\n",
+     "    return float(FIXED_MTIME)\n"),
+    ("atime_not_aligned", FT, "                _set(e.path, m)\n", "                pass\n"),
+    ("utime_error_raises", FT, "    except OSError as e:                         # тека іншого власника, мережевий диск: не зупиняти запис (№ 14)\n",
+     "    except OSError as e:                         # тека іншого власника, мережевий диск: не зупиняти запис (№ 14)\n        raise\n"),
+    ("redact_fail_no_fix", DE, "        FT.align_access(Path(dst), pending_dir(ids_csv))\n        fix_times(*(p_ for p_ in (Path(dst), pending_dir(ids_csv)) if p_.is_dir()))\n", "        pass\n"),
+    ("prior_errors_narrow", CL, "                except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as e:\n", "                except ValueError as e:\n"),
+    ("register_str_entry", CO, "        elif not isinstance(decisions[did], dict):\n", "        elif False:\n"),
+]
+orig = {p: p.read_text(encoding="utf-8") for p in (DE, FT, CL, CO)}
+try:
+    for name, path, a, b in MUTS:
+        if orig[path].count(a) != 1:
+            print(name, "PATTERN", orig[path].count(a)); continue
+        path.write_text(orig[path].replace(a, b), encoding="utf-8")
+        r = subprocess.run(["uv", "run", "pytest", "tests/test_audit_17_11.py", "-q", "-p", "no:cacheprovider", "-o", "addopts=",
+                            "-k", "p3_05 or p3_06 or p3_07 or review_b", "--tb=no", "-x"], cwd=PKG, capture_output=True, text=True)
+        last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l][-1:]
+        print(name, ("CAUGHT " if r.returncode else "MISSED ") + " ".join(last), flush=True)
+        path.write_text(orig[path], encoding="utf-8")
+finally:
+    for p_, s in orig.items():
+        p_.write_text(s, encoding="utf-8")
+print("restored", all(p_.read_text(encoding="utf-8") == s for p_, s in orig.items()))

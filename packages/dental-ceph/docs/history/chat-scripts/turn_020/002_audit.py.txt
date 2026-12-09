@@ -1,0 +1,42 @@
+import json, sys, collections
+P = '/root/.claude/projects/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5.jsonl'
+rows = [json.loads(l) for l in open(P, encoding='utf-8')]
+mode = sys.argv[1]
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    out = []
+    for c in content:
+        if c.get('type') == 'text':
+            out.append(c['text'])
+    return '\n'.join(out)
+if mode == 'users':
+    for r in rows:
+        if r.get('type') == 'user' and not r.get('isSidechain') and not r.get('isMeta'):
+            msg = r.get('message', {})
+            content = msg.get('content')
+            if isinstance(content, list) and any(c.get('type') == 'tool_result' for c in content):
+                continue
+            t = text_of(content)
+            if not t.strip():
+                continue
+            print('=====', r.get('timestamp'), r.get('uuid'), 'len', len(t))
+            print(t[:int(sys.argv[2]) if len(sys.argv) > 2 else 400].replace('\n', ' ⏎ '))
+elif mode == 'tools':
+    names = collections.Counter()
+    for r in rows:
+        if r.get('type') == 'assistant' and not r.get('isSidechain'):
+            for c in r['message'].get('content', []):
+                if c.get('type') == 'tool_use':
+                    names[c['name']] += 1
+    for k, v in names.most_common():
+        print(v, k)
+elif mode == 'calls':
+    want = set(sys.argv[2].split(','))
+    for r in rows:
+        if r.get('type') == 'assistant' and not r.get('isSidechain'):
+            for c in r['message'].get('content', []):
+                if c.get('type') == 'tool_use' and c['name'] in want:
+                    inp = json.dumps(c['input'], ensure_ascii=False)
+                    print('-----', r.get('timestamp'), c['name'], c['id'])
+                    print(inp[:int(sys.argv[3]) if len(sys.argv) > 3 else 500])

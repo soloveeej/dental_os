@@ -1,0 +1,50 @@
+"""Deliberate breaks of the main implementation: the comparison test (tests/test_reference_doubling.py) must fail."""
+import pathlib, subprocess, sys
+PKG = pathlib.Path("/home/claude/dental_os/packages/dental-ceph")
+DBL = PKG / "src/dentalceph/geometry/doubling.py"
+BIL = PKG / "src/dentalceph/bilateral.py"
+MUTS = [
+    ("omega_rotated_backward", DBL, "    return geo + to_image(2.0 * np.asarray(h_mm, float)[..., None] * np.asarray(omega_head, float), alpha_deg)",
+     "    return geo + to_image(2.0 * np.asarray(h_mm, float)[..., None] * np.asarray(omega_head, float), -alpha_deg)"),
+    ("g_axes_swapped", DBL, "    return 2.0 * np.asarray(h_mm, float)[..., None] * (np.asarray(g, float) * r) / np.asarray(d_mm, float)[..., None]",
+     "    return 2.0 * np.asarray(h_mm, float)[..., None] * (np.asarray(g, float)[..., ::-1] * r) / np.asarray(d_mm, float)[..., None]"),
+    ("pair_r_from_first_contour", DBL, "    r = mid - center\n    d_obs = b - a\n", "    r = a - center\n    d_obs = b - a\n"),
+    ("pair_psi_uses_vertical", DBL, "        sin_psi = abs(float(res_head[0])) / (2.0 * h_mm)", "        sin_psi = abs(float(res_head[1])) / (2.0 * h_mm)"),
+    ("oblique_den_sign", DBL, "    den = float(v[0] * u[1] - v[1] * u[0])\n    return np.outer(v, [u[1], -u[0]]) / den",
+     "    den = float(v[0] * u[1] - v[1] * u[0])\n    return np.outer(v, [u[1], -u[0]]) / abs(den)"),
+    ("ar_shift_sign", BIL, "    return -side[..., None] * t[..., None] * v", "    return side[..., None] * t[..., None] * v"),
+    ("ar_rp_mid_side", BIL, "        a = np.asarray(rp_mid, float) - np.asarray(found, float) + side[..., None] * half",
+     "        a = np.asarray(rp_mid, float) - np.asarray(found, float) - side[..., None] * half"),
+    ("weight_q_not_halved", BIL, "    return np.where(t > L, 0.0, np.where(2.0 * t > L, 1.0, 0.5 * float(q)))",
+     "    return np.where(t > L, 0.0, np.where(2.0 * t > L, 1.0, float(q)))"),
+    ("second_ar_not_doubled", BIL, "    sh = 2.0 * np.asarray(shift, float)\n    if e is None:", "    sh = 1.0 * np.asarray(shift, float)\n    if e is None:"),
+    ("k4_wrong_way", BIL, "                u_ = P.unit(pts[rp_code] + 2.0 * sd_ * half_rp - found_)",
+     "                u_ = P.unit(pts[rp_code] - 2.0 * sd_ * half_rp - found_)"),
+    ("single_r_from_midpoint_guess", BIL, "                dvec = D.predicted(h[\"mu\"], found - center, proj.d_det, g_om, om, proj.alpha_deg)",
+     "                dvec = D.predicted(h[\"mu\"], found - center, proj.d_det, proj.g_det, om, proj.alpha_deg)"),
+    ("vertical_assumed_wrong", BIL, "        u, u_src = head @ np.array([0.0, 1.0]), \"vertical_assumed\"",
+     "        u, u_src = head @ np.array([0.0, -1.0]), \"vertical_assumed\""),
+    ("hp_plus_7", BIL, "        return float(P.incl(pts[\"S\"], pts[\"N\"])) - float(cfg.geometry.get(\"hp_from_sn_deg\", 7.0)), \"HP_SN_minus_7\"",
+     "        return float(P.incl(pts[\"S\"], pts[\"N\"])) + float(cfg.geometry.get(\"hp_from_sn_deg\", 7.0)), \"HP_SN_minus_7\""),
+    ("side_names_swapped", BIL, "        nm_ = [(\"posterior\" if (float(sh_ @ lim_[\"e\"]) < 0.0 if lim_ is not None else float(sh_ @ fwd_) > 0.0)",
+     "        nm_ = [(\"posterior\" if (float(sh_ @ lim_[\"e\"]) > 0.0 if lim_ is not None else float(sh_ @ fwd_) > 0.0)"),
+]
+orig = {p: p.read_text(encoding="utf-8") for p in (DBL, BIL)}
+results = []
+try:
+    for name, path, a, b in MUTS:
+        src = orig[path]
+        if src.count(a) != 1:
+            results.append((name, f"PATTERN x{src.count(a)}"))
+            continue
+        path.write_text(src.replace(a, b), encoding="utf-8")
+        r = subprocess.run(["uv", "run", "pytest", "tests/test_reference_doubling.py", "-q", "-p", "no:cacheprovider", "-o",
+                            "addopts=", "-x", "--tb=no"], cwd=PKG, capture_output=True, text=True, timeout=900)
+        last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l or "error" in l][-1:]
+        results.append((name, ("CAUGHT " if r.returncode else "MISSED ") + " ".join(last)))
+        path.write_text(src, encoding="utf-8")
+        print(results[-1], flush=True)
+finally:
+    for p, s in orig.items():
+        p.write_text(s, encoding="utf-8")
+print("restored", all(p.read_text(encoding="utf-8") == s for p, s in orig.items()))

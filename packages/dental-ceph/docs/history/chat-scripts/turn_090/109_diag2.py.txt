@@ -1,0 +1,20 @@
+import math
+import numpy as np
+from dentalceph import ear_rods as ER
+
+rng = np.random.default_rng(3)
+for a, b in ((28.0, 28.0), (33.0, 33.0), (40.0, 30.0)):
+    da, db, za, zb, zr = [], [], [], [], []
+    for _ in range(4000):
+        marks = []
+        for (aa, bb) in ((a, b), (a * 1.15, b * 1.15)):
+            t0 = rng.uniform(0, 2 * math.pi)
+            ang = t0 + np.arange(8) * 2 * math.pi / 8 + rng.uniform(-0.2, 0.2, 8)
+            pts = np.column_stack([500 + aa * np.cos(ang), 400 + bb * np.sin(ang)]) + rng.normal(0, 0.7, (8, 2))
+            marks.append({"outline_px": pts.tolist()})
+        er = ER.analyse({"ear_rods": {"shape": "ball", "marks": marks}, "image": {}, "scale": {}})
+        near = [m for m in er["marks"] if m["role"] == "near"][0]
+        da.append(near["diameter_px"][0] / 2 - a)
+        db.append(near["diameter_px"][1] / 2 - b)
+        zr.append((er["rho"][0] - 1.15) / er["rho_sd"][0])
+    print(a, b, "bias a %.3f b %.3f px" % (np.mean(da), np.mean(db)), "rho z mean %.3f sd %.3f cov %.3f" % (np.mean(zr), np.std(zr), np.mean(np.abs(zr) < 1.96)))

@@ -1,0 +1,31 @@
+"""Re-run the reviewer's surviving mutants on the fixed code: apply one, run its tests (-x -q), restore — always."""
+import importlib.util, json, subprocess, sys
+from pathlib import Path
+
+MUT = Path('/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/review18/mut')
+ROOT = Path('/home/claude/dental_os')
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, MUT / file)
+    m = importlib.util.module_from_spec(spec); sys.path.insert(0, str(MUT)); spec.loader.exec_module(m); return m
+m1 = load('mutants', 'mutants.py'); m2 = load('mutants2', 'mutants2.py')
+allm = {x[0]: x for x in list(m1.MUTANTS) + list(getattr(m2, 'MUTANTS2', []))}
+names = sys.argv[1:]
+res = []
+for nm in names:
+    name, rel, old, new, tests = allm[nm][:5]
+    path = ROOT / m1.PKG / rel
+    orig = path.read_bytes()
+    text = orig.decode('utf-8')
+    n = text.count(old)
+    if n != 1:
+        res.append((nm, f'INVALID ({n}x)')); print(nm, f'INVALID ({n}x)', flush=True); continue
+    try:
+        path.write_text(text.replace(old, new), encoding='utf-8')
+        r = subprocess.run([str(ROOT / '.venv/bin/python'), '-m', 'pytest', '-x', '-q', '-p', 'no:cacheprovider', '-o', 'addopts=', *tests],
+                           cwd=ROOT, capture_output=True, text=True, timeout=1500)
+        out = 'killed' if r.returncode != 0 else 'SURVIVED'
+    finally:
+        path.write_bytes(orig)
+    assert path.read_bytes() == orig
+    res.append((nm, out)); print(nm, out, flush=True)
+json.dump(res, open(MUT.parent.parent / 'mut18' / 'rerun.json', 'w'))

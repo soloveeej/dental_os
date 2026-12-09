@@ -1,0 +1,28 @@
+import math, sys, numpy as np
+from dentalceph.config import load_config
+from dentalceph import bilateral as B
+from dentalceph.geometry import doubling as D, primitives as P
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import bilateral_pairs, random_tracing, tracing_to_input
+cfg = load_config("configs")
+g_true = (float(sys.argv[1]), float(sys.argv[2])); N = int(sys.argv[3]); noisy = sys.argv[4] == "1"
+rng = np.random.default_rng(11)
+ests = []
+for i in range(N):
+    t = random_tracing(rng)
+    alpha = float(P.incl(t["Po"], t["Or"]))
+    tot, beta = rng.uniform(0, 6), rng.uniform(0, 2 * math.pi)
+    codes = ["Po", "Or", "Go", "U6"]
+    asym = {}
+    for c in codes:
+        sd, _ = B.asymmetry_sd(cfg, c, t, alpha)
+        asym[c] = P.rotate(rng.normal(0, 1, 2) * sd if noisy else np.zeros(2), alpha)
+    pairs = bilateral_pairs(t, cfg.geometry, tot * math.cos(beta), tot * math.sin(beta), g=g_true, codes=codes, asymmetry_mm=asym)
+    if noisy:
+        pairs = {c: (a + rng.normal(0, 0.5, 2), b + rng.normal(0, 0.5, 2)) for c, (a, b) in pairs.items()}
+    out = measure_case(tracing_to_input(t, pairs=pairs, case_id=f"D{i:04d}"), cfg)
+    ge = out["rotation"].get("g_estimate") or {}
+    ests.append({"components": ge["components"]} if ge.get("components") else ge.get("unconstrained"))
+res = D.combine_g(ests)
+print("truth", g_true, "noisy", noisy, "->", {k: res[k] for k in ("value", "unclipped", "se", "n", "method")})
+print("images without estimate:", sum(e is None for e in ests))

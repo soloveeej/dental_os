@@ -1,0 +1,28 @@
+import sys
+sys.path.insert(0, "tests")
+import numpy as np
+from dentalceph.config import load_config
+from conftest import CONFIGS
+import test_device_prior as T
+from dentalceph.measure import measure_case
+cfg = load_config(CONFIGS)
+# test 1: one pair, same device
+ph = T._ph(cfg, 11, (0.3, 0.8), p_two=0.0)
+lm = ph.doc["landmarks"]
+lm["Go"]["pair_px"] = lm["Go"].get("pair_px") or [lm["Go"]["px"], [lm["Go"]["px"][0] + 25.0, lm["Go"]["px"][1] + 4.0]]
+lm["Go"].pop("contours", None)
+o = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=600, device_g=T._sharp_device((0.3, 0.8)))
+gp = o["rotation"]["g_prior"]
+print("one pair same:", gp.get("log10_bayes_factor"), gp.get("own_region95_share"), gp.get("conflict"))
+dev = T._sharp_device((0.05, 0.05), se=0.005)
+for seed in range(40, 60):
+    ph = T._ph(cfg, seed, (0.9, 0.9), p_two=1.0)
+    o = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=600, device_g=dev)
+    gp = o["rotation"].get("g_prior") or {}
+    print(seed, "conflict", gp.get("conflict"), "bf", gp.get("log10_bayes_factor"), "own", gp.get("own_region95_share"))
+    if gp.get("conflict"):
+        break
+flat = T._ph(cfg, 7, (0.9, 0.9), p_two=0.0)
+o2 = measure_case(flat.doc, cfg, sigma_mm=0.5, samples=600, device_g=dev)
+gp = o2["rotation"].get("g_prior") or {}
+print("flat:", gp.get("log10_bayes_factor"), gp.get("own_region95_share"), gp.get("conflict"), gp.get("used"))

@@ -1,0 +1,59 @@
+"""О3 diagnostic (outside the package): in the |ψ| 5–8° group without the safeguard, is the bias of S–Ar–Go when the
+found Ar lies far from Ba the length of the shift? Per phantom: the module's half shift (half_length_mm of the chosen
+side) against the true one (the noise-free mid-sagittal Ar to the noise-free crossing of the visible side), the error
+of S–Ar–Go, the share of draws with the second Ar beyond Ba (the split of the notes; marked: the shadow's)."""
+import sys, json, tempfile, pathlib, multiprocessing as mp, numpy as np
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+from dentalceph import cli as C, validation as V
+from dentalceph.measure import measure_case
+SP = pathlib.Path("/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad")
+root = pathlib.Path("/home/claude/dental-ceph/configs")
+_cfgs = {}
+def cfg_of(vid):
+    if vid not in _cfgs:
+        label, edits, kw = C.COVERAGE_VARIANTS[vid]
+        td = pathlib.Path(tempfile.mkdtemp(dir=SP))
+        ed = list(edits) + [("geometry.yaml", ["ar_shift", "midpoint_prior_file"], "priors/_coverage_prior.yaml")]
+        _cfgs[vid] = (C._variant_cfg(root, ed, td, extra={"priors/_coverage_prior.yaml": root / "priors/ar_synthetic.yaml"}), kw)
+    return _cfgs[vid]
+def one(args):
+    vid, i, samples = args
+    cfg, kw = cfg_of(vid)
+    ph = V.phantom(cfg, np.random.default_rng(i), sigma_mm=0.5, case_id=f"COV{i:08d}", **kw)
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=samples)
+    ar = out["doubling"].get("Ar")
+    if not isinstance(ar, dict) or ph.ar_image is None:
+        return None
+    crs = ph.ar_image["crossings"]
+    vis = [k for k, c in enumerate(crs) if c is not None]
+    if len(vis) != 1 or ar.get("half_length_mm") is None:
+        return None
+    true_half = float(np.linalg.norm(np.asarray(ph.ar_image["mid_ar"]) - np.asarray(crs[vis[0]])))
+    share = ((out["uncertainty"].get("weighted_draws") or {}).get("Ar") or {}).get("beyond_limit_share")
+    pc = ar.get("prior_check")
+    if pc:
+        share = (pc.get("without_mark") or {}).get("beyond_limit_share")
+    m = out["measurements"]["S_Ar_Go"]
+    err = None if m["value"] is None or ph.truth.get("S_Ar_Go") is None else float(m["value"] - ph.truth["S_Ar_Go"])
+    n_ = out["measurements"]["N_S_Ar"]
+    err_n = None if n_["value"] is None else float(n_["value"] - ph.truth["N_S_Ar"])
+    return {"i": i, "est_half": float(ar["half_length_mm"]), "true_half": true_half, "share": share, "err": err,
+            "err_nsar": err_n, "psi_true": ph.psi_deg, "psi_est": out["rotation"].get("psi_deg"),
+            "side_source": ar.get("side_source"), "marked": bool(ar.get("side_marked"))}
+if __name__ == "__main__":
+    vids = sys.argv[1].split(","); n = int(sys.argv[2]); samples = int(sys.argv[3])
+    for vid in vids:
+        with mp.Pool(2) as pool:
+            rows = [r for r in pool.map(one, [(vid, i, samples) for i in range(n)], chunksize=8) if r]
+        json.dump(rows, open(SP / f"diag_shift_{vid}.json", "w"))
+        def summ(sel, tag):
+            if not sel: print(f"  {tag}: none"); return
+            d = np.array([r["est_half"] - r["true_half"] for r in sel]); e = np.array([r["err"] for r in sel])
+            se = lambda x: x.std(ddof=1) / np.sqrt(len(x)) if len(x) > 1 else float("nan")
+            sl = np.polyfit(d, e, 1)[0] if len(sel) > 2 else float("nan")
+            print(f"  {tag}: n={len(sel)} half-shift error {d.mean():+.2f}±{se(d):.2f} mm, S–Ar–Go {e.mean():+.2f}±{se(e):.2f}°, slope {sl:+.2f}°/mm")
+        ok = [r for r in rows if r["err"] is not None and r["share"] is not None]
+        print(vid, len(rows), "rows")
+        summ([r for r in ok if r["share"] <= 0.05], "far (≤5%)")
+        summ([r for r in ok if r["share"] > 0.05], "near (>5%)")
+        summ(ok, "all")

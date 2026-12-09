@@ -1,0 +1,57 @@
+"""Mutations on a scratch copy of the current code (pristine restored after each)."""
+import json, os, re, shutil, subprocess, sys
+M = os.path.dirname(os.path.abspath(__file__))
+PKG, PRI = f"{M}/pkg", f"{M}/pristine"
+S = "src/dentalceph/"
+MUT = [
+    ("M1", S + "ear_rods.py", "c[k] = pn + d_ / v_", "c[k] = pn - d_ / v_", "similarity centre: wrong sign"),
+    ("M2", S + "ear_rods.py", "jac[k, k] += r_ / v_", "jac[k, k] += 1.0 / v_", "Jacobian dc/dp_near wrong"),
+    ("M3", S + "ear_rods.py", "jac[k] += -d_ / v_ ** 2 * jr_[k]", "pass", "rho term of the Jacobian dropped"),
+    ("M4", S + "ear_rods.py", "jac[k] *= sd_f / sd_lin", "pass", "Fieller widening dropped"),
+    ("M5", S + "ear_rods.py", "if r_ > 1.0 and r_ - 1.0 > k_rho * rho_sd[k]:", "if r_ > 1.0:", "rho gate removed"),
+    ("M6", S + "ear_rods.py", "elif abs(pf - pn) <= Z975 * math.sqrt(s_d[k, k]):", "elif True:", "middle without the coincidence test"),
+    ("M7", S + "ear_rods.py", "i_far = i1 if size[i1] > size[i2] else i2", "i_far = i1 if size[i1] < size[i2] else i2", "near/far swapped"),
+    ("M8", S + "ear_rods.py", "infl = (t975(dof) / Z975) ** 2", "infl = 1.0", "no Student-t inflation"),
+    ("M9", S + "ear_rods.py", "s2 = sum(fits[i][\"ss\"] for i in good) / dof", "s2 = sum(fits[i][\"ss\"] for i in good) / (dof + 6)", "pooled variance biased low"),
+    ("M10", S + "ear_rods.py", "ln_r.append(math.log(a / b))", "ln_r.append(math.log(b / a))", "aspect inverted"),
+    ("M11", S + "ear_rods.py", "- 2.0 * cv[2, 3] / (a * b))", "+ 2.0 * cv[2, 3] / (a * b))", "aspect variance: covariance sign"),
+    ("M12", S + "ear_rods.py", "math.sqrt(max(sum(var), 0.0)) / m)", "math.sqrt(max(sum(var), 0.0)) / math.sqrt(m))", "aspect SD /sqrt(m)"),
+    ("M13", S + "ear_rods.py", "(len(usable) == 1 and equal_g)", "(len(usable) == 1)", "one ball without equal g"),
+    ("M14", S + "ear_rods.py", "\"rotated\": t_rot is not None and abs(t_rot) > t975(n - 5)}", "\"rotated\": False}", "rotation test disabled"),
+    ("M15", S + "ear_rods.py", "jac = np.diag([-sx if frame.mirrored else sx, -sy])", "jac = np.diag([sx, sy]) * 10.0", "model_cov wrong"),
+    ("M16", S + "bilateral.py", "if er is not None and er.get(\"central_ray_px\") is not None:", "if er is not None and er.get(\"central_ray_px\") is not None and doc.get(\"central_ray_px\") is None:", "input ray wins"),
+    ("M17", S + "bilateral.py", "ccov = ER.model_cov(frame, er[\"central_ray_cov_px\"])", "ccov = np.zeros((2, 2))", "ray without covariance in MC"),
+    ("M18", S + "measure.py", "if abs(rel) > ER.ASPECT_DISAGREE_REL and abs(rel) > ER.Z975 * sd:", "if abs(rel) > ER.ASPECT_DISAGREE_REL or abs(rel) > ER.Z975 * sd:", "tag check and->or"),
+    ("M19", S + "measure.py", "e = ER.Z975 * float(aspect_sd)", "e = float(aspect_sd)", "film 1 sigma"),
+    ("M20", S + "uncertainty.py", "elif aspect_sd_rel:", "elif False:", "MC ignores ball sigma"),
+    ("M21", S + "measure.py", "        elif in_aspect is not None:\n", "        elif in_aspect is not None and er_aspect is None:\n", "A1: balls before the tag"),
+    ("M23", S + "measure.py", "if aspect_known and n_ in (", "if (not aspect_known) and n_ in (", "flag suppression inverted"),
+    ("M24", S + "ear_rods.py", "    dof = n - 4\n", "    dof = n - 2\n", "dof off by 2"),
+    ("N1", S + "measure.py", "elif er_aspect is not None and not film_own:", "elif er_aspect is not None:", "S1 reverted"),
+    ("N2", S + "measure.py", "if in_aspect is not None and in_src == \"ear_rod_ellipse\" and er is not None:", "if False:", "M3 reverted"),
+    ("N3", S + "ear_rods.py", "elif r_ < 1.0 and 1.0 - r_ > k_rho * rho_sd[k]:", "elif False:", "inconsistent sizes rule removed"),
+    ("N4", S + "ear_rods.py", "    if not converged:\n        return {\"ok\": False, \"reason\": \"fit_not_converged\", \"n\": n}", "    pass", "convergence check removed"),
+    ("N5", S + "measure.py", "None: \"запасного променя теж немає (Po немає чи вона невпевнена)\"", "None: \"узято робочий Po + зсув (Ж2)\"", "fallback message wrong"),
+    ("N6", S + "cli.py", "            or args.samples < 1 or args.sigma_mm <= 0):", "            ):", "CLI validation removed"),
+    ("N7", S + "schema/landmarks.schema.json", "\"type\": [\"object\", \"null\"],\n      \"additionalProperties\": false,\n      \"required\": [\n        \"marks\"", "\"type\": \"object\",\n      \"additionalProperties\": false,\n      \"required\": [\n        \"marks\"", "null not allowed"),
+    ("N8", S + "measure.py", "        if er_aspect is not None and not from_balls and (not assumed or film_own):", "        if er_aspect is not None and not from_balls and not assumed:", "film own e: no check"),
+]
+which = sys.argv[1:] or [m[0] for m in MUT]
+res = {}
+for mid, f, old, new, what in MUT:
+    if mid not in which:
+        continue
+    src = open(f"{PRI}/{f}", encoding="utf-8").read()
+    cnt = src.count(old)
+    if cnt != 1:
+        print(mid, "PATTERN COUNT", cnt, flush=True)
+        continue
+    open(f"{PKG}/{f}", "w", encoding="utf-8").write(src.replace(old, new))
+    p = subprocess.run(["uv", "run", "--no-sync", "python", "-m", "pytest", f"{PKG}/tests/test_ear_rods.py", "-p", "no:cacheprovider",
+                        "-o", "addopts=", "-q", "-rf"], cwd="/home/claude/dental_os", capture_output=True, text=True,
+                       env={**os.environ, "PYTHONPATH": f"{PKG}/src"})
+    failed = sorted(set(re.findall(r"FAILED \S+::(\w+)", p.stdout)))
+    shutil.copy(f"{PRI}/{f}", f"{PKG}/{f}")
+    res[mid] = {"what": what, "killed_by": failed}
+    print(mid, what, "|", failed or "SURVIVED", flush=True)
+json.dump(res, open(f"{M}/mutations.json", "w"), ensure_ascii=False, indent=1)

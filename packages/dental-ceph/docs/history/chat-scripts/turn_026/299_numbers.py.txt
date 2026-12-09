@@ -1,0 +1,21 @@
+"""Key numbers of the final coverage run as a dict (for README, the state doc and the plan)."""
+import json
+import sys
+
+r = json.load(open(sys.argv[1]))
+f = lambda x: f"{x:.1f}".replace(".", ",")
+pc = lambda v, k: r[v]["per_measure"][k]["coverage"] * 100
+FOP = ["SN_FOP", "FH_FOP", "PP_FOP", "MP_FOP", "U1_FOP", "L1_FOP"]
+MID = ["SNA", "SNB", "ANB", "SN_PP", "Convexity"]
+out = {}
+for v in r:
+    xs = [x["coverage"] * 100 for x in r[v]["per_measure"].values()]
+    b = [x["pooled"] * 100 for x in r[v]["by_rotation"].values()]
+    o = sorted((x["coverage"] * 100, k) for k, x in r[v]["per_measure"].items() if not 0.93 <= x["coverage"] <= 0.97)
+    out[v] = {"pooled": f(r[v]["pooled"] * 100), "bands": f"{f(min(b))}–{f(max(b))}", "range": f"{f(min(xs))}–{f(max(xs))}",
+              "n_out": len(o), "out": [(k, f(c)) for c, k in o], "wits": f(pc(v, "Wits")),
+              "fop": f"{f(min(pc(v, k) for k in FOP))}–{f(max(pc(v, k) for k in FOP))}",
+              "mid": f"{f(min(pc(v, k) for k in MID))}–{f(max(pc(v, k) for k in MID))}",
+              "jarabak": f(pc(v, "Jarabak_ratio")), "fma": f(pc(v, "FMA")), "impa": f(pc(v, "IMPA")),
+              "nsar": f(pc(v, "N_S_Ar")), "max": max((x["coverage"] * 100, k) for k, x in r[v]["per_measure"].items())}
+json.dump(out, sys.stdout, ensure_ascii=False, indent=1)

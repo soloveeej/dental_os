@@ -1,0 +1,17 @@
+ceph: audit 17.11 P3-08 - the short coverage test also bounds the measures with Ar and with FOP
+
+The regression test of coverage (tests/test_coverage.py, 100 phantoms) held only the pooled coverage, 92-98.5 %.
+The same run now holds two groups more - the measures with Ar (N-S-Ar, S-Ar-Go, Ar-Go-Me) and with the functional
+occlusal plane (SN-, FH-, PP-, MP-, U1-, L1-FOP, Wits) - each within the 99.9 % binomial band of 95 % for the number
+of its intervals (Ar 282: 90.7-99.3 %; FOP 700: 92.3-97.7 %). The intervals of one phantom are not independent, so
+the band guides a regression with the fixed seed; it is not a statistical test. 25.11.2026: Ar 97.2 %, FOP 96.3 %.
+
+Deliberate regressions: premolars drawn on one side only - FOP 91.3 % with the pooled figure still in range: only
+the new bound catches it; one side for every single contour - the pooled bound already catches it (89.6 %). Not
+caught on 100 phantoms: Ar on one side only (single-contour Ar is a minority of the phantoms), no asymmetry of the
+premolars (FOP 96.3 -> 94.7 %), Ar not sliding along the base (97.2 -> 96.8 %) - smaller than 100 phantoms show;
+the second implementation (P2-02) and the full coverage run (P2-01) hold those. Code unchanged (0.11.0.dev29).
+Tests: 1107 passed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

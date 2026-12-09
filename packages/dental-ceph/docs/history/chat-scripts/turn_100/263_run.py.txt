@@ -1,0 +1,72 @@
+"""Mutation check of the review fixes: each mutation is applied to the working tree, the annotator tests run (-x),
+and the file is restored from a backup — whatever happens."""
+import shutil, subprocess, sys, json
+from pathlib import Path
+
+PKG = Path('/home/claude/dental_os/packages/dental-ceph')
+H = PKG / 'src/dentalceph/templates/annotator.html'
+M = PKG / 'src/dentalceph/measure.py'
+U = PKG / 'src/dentalceph/uncertainty.py'
+D = PKG / 'src/dentalceph/device_aspect.py'
+A = PKG / 'src/dentalceph/annotator.py'
+MUTS = [
+ ("H-click-near-selects", H, "if (S.tab === 'point' && sel && h.code !== sel && (d.shift || awaitingPlacement(sel))) placeHere(sel, d.start);", "if (false) placeHere(sel, d.start);"),
+ ("H-plain-click-moves", H, "if (awaitingPlacement(S.sel) || ev.shiftKey) placeHere(S.sel, p);", "if (true) placeHere(S.sel, p);"),
+ ("H-fresh-entry-off", H, "const ne = old ? e : freshEntry(e);", "const ne = e || {};"),
+ ("H-fresh-pair-off", H, "const ne = Object.assign(oldPx ? e : freshEntry(e), {px: mid(pair[0], pair[1]), pair_px: pair});", "const ne = Object.assign(e || {}, {px: mid(pair[0], pair[1]), pair_px: pair});"),
+ ("H-markMoved-keeps-cov", H, "  delete e.cov_px; delete e.confidence;\n", "\n"),
+ ("H-confirm-all-null", H, "logAct('confirm_all', c);", "logAct('confirm_all', null);"),
+ ("H-confirm-all-uncertain", H, "const todo = placedCodes().filter(c => !entry(c).confirmed && entry(c).status !== 'uncertain');", "const todo = placedCodes().filter(c => !entry(c).confirmed);"),
+ ("H-certain-not-logged", H, "      logAct('mark_certain', code);\n", "\n"),
+ ("H-certain-keeps-confirm", H, "      unconfirm(e);\n      logAct('mark_certain', code);", "      logAct('mark_certain', code);"),
+ ("H-stale-px-only", H, "  if (S.resultBase === null) return S.resultMoved;\n  const now = calcState();", "  if (true) return S.resultMoved;\n  const now = calcState();"),
+ ("H-regions-not-checked", H, "      const rs = checkRegions(regions);", "      const rs = regions.regions;"),
+ ("H-regions-unescaped", H, "<td>${esc(r[0])}, ${esc(r[1])} – ${esc(r[2])}, ${esc(r[3])}</td>", "<td>${r[0]}, ${r[1]} – ${r[2]}, ${r[3]}</td>"),
+ ("H-normRect-round", H, "return [Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1)];", "return [Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1)];"),
+ ("H-tick-limit", H, "  if (S.ruler.length > 64) errors.push", "  if (S.ruler.length > 640) errors.push"),
+ ("H-no-commit-typing", H, "  commitTyping();\n  const {doc, errors} = buildDoc();", "  const {doc, errors} = buildDoc();"),
+ ("H-select-keeps-focus", H, "document.addEventListener('change', ev => { if (ev.target && ev.target.tagName === 'SELECT' && ev.target.blur) ev.target.blur(); });", ""),
+ ("H-keys-during-drag", H, "  if (S.drag || S.rect || S.pan) {                       // a drag in progress: Esc cancels it, every other key waits", "  if (false) {"),
+ ("H-undo-no-ui", H, "  if (o.ui) { S.sel = o.ui.sel; S.contour = o.ui.contour; S.ear.active = o.ui.ear; }", ""),
+ ("H-nextSeq-len", H, "  return Math.max(m, S.log.length) + 1;", "  return S.log.length + 1;"),
+ ("H-v2-accepted", H, "if (!['1.0', '1.1', '1.2'].includes(String(d.version)))", "if (!['1.0', '1.1', '1.2', '2.0'].includes(String(d.version)))"),
+ ("H-px-from-pair-off", H, "    if (e.px == null && e.pair_px) e.px = mid(e.pair_px[0], e.pair_px[1]);", ""),
+ ("H-ear-min-off-by-one", H, "if (m.pts.length < CFG.ear_rods.min_points) errors.push", "if (m.pts.length < CFG.ear_rods.min_points - 3) errors.push"),
+ ("H-empty-tick-ok", H, "if (S.ruler.some(t => !isFinite(Number(t.mm)) || t.mm === '' || t.mm === null)) errors.push", "if (false) errors.push"),
+ ("H-js-sigma-n1", H, "const sig = n >= 3 ? Math.sqrt(rss / (n - 2) / suu) / s : null;", "const sig = n >= 3 ? Math.sqrt(rss / (n - 1) / suu) / s : null;"),
+ ("H-tagAspect-no-r14", H, "    a *= corr.value; src += ', з поправкою профілю апарата (Р14)';", "    src += '';"),
+ ("H-review-uncertain-counted", H, "const conf = pl.filter(c => S.doc.landmarks[c].confirmed && S.doc.landmarks[c].status !== 'uncertain');", "const conf = pl.filter(c => S.doc.landmarks[c].confirmed);"),
+ ("H-l6-dropped-on-delete", H, "    delete S.doc.landmarks[code];\n    delete S.partial[code];\n  });", "    delete S.doc.landmarks[code];\n    delete S.partial[code];\n    if (entry('Ar')) delete entry('Ar').contour_continues_into;\n  });"),
+ ("M-direction-sign", M, "* (1.0 if coef[1] > 0 else -1.0)", "* 1.0"),
+ ("M-disagree-class-A", M, '            info["source_class"], info["class_rule"], info["sources_agreeing"] = "C", "sources_disagree", 1\n', ''),
+ ("M-agree-count-2", M, 'info["sources_agreeing"] = max(2, int(sc.get("sources_agreeing") or 1) + 1)', 'info["sources_agreeing"] = 2'),
+ ("M-no-axis", M, 'aspect_axis=aspect_axis, omega=bil["omega"]', 'aspect_axis=None, omega=bil["omega"]', 2),
+ ("M-msg-no-m", M, '"кроку пікселя" if scale.get("ruler") is not None else', '"кроку пікселя" if False else'),
+ ("U-axis-swapped", U, "    fx = 1.0 / np.sqrt(dx * dx + (a * dy) ** 2)\n    fy = a * fx", "    fy = 1.0 / np.sqrt(dx * dx + (a * dy) ** 2)\n    fx = a * fy"),
+ ("D-ruler-excluded", D, 'measured_on_image = sc.get("method") == "manual" or (sc.get("method") == "ruler" and sc.get("ruler") is None)', 'measured_on_image = sc.get("method") in ("manual", "ruler")'),
+ ("A-out-no-suffix", A, 'if out.is_dir() or out.suffix.lower() not in (".html", ".htm"):', 'if out.is_dir():'),
+]
+only = set(sys.argv[1:])
+res = {}
+for mut in MUTS:
+    name, path, old, new = mut[:4]
+    n = mut[4] if len(mut) > 4 else 1
+    if only and name not in only:
+        continue
+    orig = path.read_text()
+    if orig.count(old) != n:
+        res[name] = f"NOT APPLIED (count {orig.count(old)})"
+        continue
+    bak = path.with_suffix(path.suffix + '.bak_mut')
+    shutil.copy2(path, bak)
+    try:
+        path.write_text(orig.replace(old, new))
+        r = subprocess.run(['uv', 'run', 'pytest', 'tests/test_annotator.py', '-p', 'no:cacheprovider', '-o', 'addopts=', '-q', '-x'],
+                           cwd=PKG, capture_output=True, text=True, timeout=900)
+        tail = [l for l in r.stdout.splitlines() if l.startswith('FAILED') or ' passed' in l or ' failed' in l]
+        res[name] = ('CAUGHT ' if r.returncode != 0 else 'SURVIVED ') + ' | '.join(tail[-2:])
+    finally:
+        shutil.copy2(bak, path)
+        bak.unlink()
+    print(name, res[name], flush=True)
+Path('/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/mut/results.json').write_text(json.dumps(res, ensure_ascii=False, indent=1))

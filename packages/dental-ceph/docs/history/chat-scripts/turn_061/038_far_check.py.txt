@@ -1,0 +1,44 @@
+"""Far-side group of variant 18 (uniform, К1, no safeguard, |ψ| 5–8°, one contour of Ar): for the cases where К1
+chose a side — the true naming, the side taken, and the distances of the two candidates' midpoints to the true mid Ar."""
+import sys, tempfile
+from pathlib import Path
+import numpy as np
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+from dentalceph.cli import COVERAGE_VARIANTS, _variant_cfg
+from dentalceph.validation import phantom
+from dentalceph.measure import measure_case
+
+vid = sys.argv[1]
+label, edits, gen = COVERAGE_VARIANTS[vid]
+tmp = Path(tempfile.mkdtemp(dir=sys.argv[2]))
+extra = {}
+if any(e[1][-1] == "midpoint_prior" for e in edits) or "ar_prior_gen" in gen:
+    extra = {"priors/ar_synthetic.yaml": "/home/claude/dental-ceph/configs/priors/ar_synthetic.yaml"}
+cfg = _variant_cfg(Path("/home/claude/dental-ceph/configs"), edits, tmp, extra)
+n = int(sys.argv[3]) if len(sys.argv) > 3 else 1000
+for i in range(n):
+    rng = np.random.default_rng(i)
+    ph = phantom(cfg, rng, sigma_mm=0.5, case_id=f"COV{i:08d}", **gen)
+    ai = ph.ar_image
+    if ai is None:
+        continue
+    cr = ai["crossings"]
+    single = (ph.doc["landmarks"].get("Ar") or {}).get("contours") not in ("coincident",) and "pair_px" not in (ph.doc["landmarks"].get("Ar") or {})
+    if not (single and sum(x is None for x in cr) == 1):
+        continue
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=60)
+    a = out["doubling"].get("Ar") or {}
+    det = a.get("visible_contour")
+    st = (out["measurements"].get("N_S_Ar") or {}).get("status")
+    sides = a.get("sides") or {}
+    mid = np.asarray(ai["mid_ar"], float)
+    vis = np.asarray(ph.points_mm["Ar"], float)
+    sh_true = mid - vis
+    ds = {k: round(float(np.linalg.norm(np.asarray(e["midpoint_shift"], float) - sh_true)), 2)
+          for k, e in sides.items() if e.get("midpoint_shift") is not None}
+    ba = np.asarray(ai["base"][-1], float)
+    e_ba = (ba - vis) / np.linalg.norm(ba - vis)
+    print(i, "det", det, "status", st, "|shift_true|", round(float(np.linalg.norm(sh_true)), 2),
+          "along Ba", round(float(sh_true @ e_ba), 2), "dist vis-Ba", round(float(np.linalg.norm(ba - vis)), 2),
+          "cand dist", ds, "cand along", {k: round(float(np.asarray(e['midpoint_shift'], float) @ e_ba), 2) for k, e in sides.items() if e.get('midpoint_shift') is not None},
+          "src", a.get("side_source"))

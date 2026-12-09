@@ -1,0 +1,71 @@
+import pathlib
+root = pathlib.Path("/home/claude/dental_os/packages/dental-ceph")
+# --- code
+p = root / "src/dentalceph/deid.py"; t = p.read_text(encoding="utf-8")
+old = '''    fd = os.open(tmp / UNZIP_LOCK, os.O_CREAT | os.O_WRONLY, 0o600)
+    if fcntl is not None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    return tmp, fd
+'''
+new = '''    new = tmp / (UNZIP_LOCK + ".new")
+    fd = os.open(new, os.O_CREAT | os.O_WRONLY, 0o600)
+    try:
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # під своєю назвою замок з'являється лише вже взятим: запуск, що прибирає залишки, не застане його вільним
+        # між створенням і flock; тека, яку лишив запуск, не встигнувши взяти замок, порожня — її ніхто не прибирає
+        os.replace(new, tmp / UNZIP_LOCK)
+    except BaseException:
+        os.close(fd)
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return tmp, fd
+'''
+assert t.count(old) == 1
+t = t.replace(old, new)
+old_doc = '''    Своєю тека вважається лише з цим замком, а не за назвою (№ 1).  Повертає (тека, дескриптор замка)."""'''
+new_doc = '''    Своєю тека вважається лише з цим замком, а не за назвою (№ 1); файл замка дістає свою назву, коли його вже взято.
+    Повертає (тека, дескриптор замка)."""'''
+assert t.count(old_doc) == 1
+t = t.replace(old_doc, new_doc)
+p.write_text(t, encoding="utf-8")
+# --- test
+q = root / "tests/test_audit_17_11.py"; s = q.read_text(encoding="utf-8")
+anchor = '''    monkeypatch.setattr(D, "_safe_extract", extract_then_another_run_clears)
+    s = D.import_images(src, tmp_path / "dst", ids, log=lambda *_: None)
+    assert removed == [0] and (s["imported"], s["errors"]) == (1, 0)
+'''
+test = '''
+
+def test_review_b08_the_lock_gets_its_name_only_once_it_is_held(tmp_path, monkeypatch):
+    """Огляд 25.11, № 8 (checking the fix): another run clears leftovers between the moment this run creates its lock
+    file and the moment it takes ``flock`` — the file has no lock name yet, so the folder of this run stays."""
+    import os
+    import shutil
+
+    from dentalceph import deid as D
+
+    if D.fcntl is None:
+        pytest.skip("flock — POSIX only")
+    ids = tmp_path / "clinic" / "ids.csv"
+    ids.parent.mkdir()
+    real, removed = D.fcntl.flock, []
+
+    def another_run_clears_first(fd, op):
+        if not removed:
+            removed.append(None)
+            removed[0] = D.clear_unzip_leftovers(ids, log=lambda *_: None)
+        return real(fd, op)
+
+    monkeypatch.setattr(D.fcntl, "flock", another_run_clears_first)
+    tmp, fd = D._new_unzip_folder(ids, [])
+    try:
+        assert removed == [0] and tmp.is_dir() and [p.name for p in tmp.iterdir()] == [D.UNZIP_LOCK]
+    finally:
+        os.close(fd)
+        shutil.rmtree(tmp.parent)
+'''
+assert s.count(anchor) == 1
+s = s.replace(anchor, anchor + test)
+q.write_text(s, encoding="utf-8")
+print("patched")

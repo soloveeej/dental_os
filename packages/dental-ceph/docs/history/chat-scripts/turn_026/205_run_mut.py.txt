@@ -1,0 +1,25 @@
+import subprocess, sys, shutil, pathlib
+root = pathlib.Path(".")
+muts = {
+ "M1 oblique_map sign": ("src/dentalceph/geometry/doubling.py", "    den = float(v[0] * u[1] - v[1] * u[0])", "    den = -float(v[0] * u[1] - v[1] * u[0])"),
+ "M2 Bw ignored for omega": ("src/dentalceph/geometry/doubling.py", "                X[:, :, :, c] = A[..., None] * Bw[None, :, :, j]", "                X[:, :, j, c] = A"),
+ "M3 crossing sign": ("src/dentalceph/bilateral.py", "        t = _cross(half, a) / (_cross(v, a) - side * _cross(half, v))", "        t = _cross(half, a) / (_cross(v, a) + side * _cross(half, v))"),
+ "M4 Ar not last in mixture": ("src/dentalceph/bilateral.py", "        for code in sorted(self.points, key=lambda c_: (self.points[c_].get(\"ar\") is not None, c_)):", "        for code in sorted(self.points):"),
+ "M5 no min angle for Ar pair": ("src/dentalceph/bilateral.py", "    if math.degrees(math.acos(min(1.0, abs(float(np.dot(u, v)))))) < float(ars.get(\"min_angle_deg\", 20.0)):\n        return None, \"ar_ramus_and_base_nearly_parallel\"", "    if False:\n        return None, \"ar_ramus_and_base_nearly_parallel\""),
+ "M6 like ignored": ("src/dentalceph/bilateral.py", "        if (sh is None or sv is None) and like.get(code):", "        if False:"),
+ "M7 Ar pair sigma w/o asym": ("src/dentalceph/bilateral.py", "            cov_o = Fr @ cov_c @ Fr.T + Bo @ cov_m @ Bo.T", "            cov_o = Fr @ cov_c @ Fr.T"),
+ "M8 phantom Ar as point": ("src/dentalceph/validation.py", "        if code == ar_code and ar_crossing:", "        if False:"),
+ "M9 residual back-rotation dropped": ("src/dentalceph/geometry/doubling.py", "        \"residual_head_mm\": {p[\"code\"]: [float(x) for x in F[i].T @ (r[b][i] * canon[i])]", "        \"residual_head_mm\": {p[\"code\"]: [float(x) for x in (r[b][i] * canon[i])]"),
+ "M10 rp shift not used": ("src/dentalceph/bilateral.py", "                        rp = rp + out[ar[\"rp_code\"]]                 # the sampled true RP of a single contour", "                        rp = rp"),
+}
+for name, (f, a, b) in muts.items():
+    p = root / f
+    orig = p.read_text()
+    if a not in orig:
+        print(name, "PATTERN NOT FOUND"); continue
+    p.write_text(orig.replace(a, b, 1))
+    r = subprocess.run([sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", "tests"], capture_output=True, text=True,
+                       env={**__import__("os").environ, "PYTHONPATH": str(root.resolve() / "src")})
+    p.write_text(orig)
+    last = [l for l in r.stdout.splitlines() if "FAILED" in l or "passed" in l or "failed" in l][-1:] 
+    print(f"{name}: {'CAUGHT' if r.returncode else 'NOT caught'}", last)

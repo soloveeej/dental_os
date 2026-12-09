@@ -1,0 +1,20 @@
+import pathlib, subprocess
+PKG = pathlib.Path("/home/claude/dental_os/packages/dental-ceph")
+BI = PKG / "src/dentalceph/bilateral.py"
+MUTS = [
+    ("no_asymmetry_premolars", '                if spec_.get("asym_sd") is not None:                                              # right − left\n',
+     '                if spec_.get("asym_sd") is not None and code_ not in ("UPM", "LPM"):\n'),
+    ("ar_does_not_slide", "            if ar is not None:                                       # З4: Ar slides along the cranial base\n",
+     "            if False:\n"),
+]
+orig = BI.read_text(encoding="utf-8")
+try:
+    for name, a, b in MUTS:
+        BI.write_text(orig.replace(a, b), encoding="utf-8")
+        r = subprocess.run(["uv", "run", "python", "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/p202/cov308.py"],
+                           cwd=PKG, capture_output=True, text=True, timeout=900)
+        print(name, [l[:230] for l in r.stdout.splitlines() if l.startswith(("Ar", "FOP", "time"))], flush=True)
+        BI.write_text(orig, encoding="utf-8")
+finally:
+    BI.write_text(orig, encoding="utf-8")
+print("restored", BI.read_text(encoding="utf-8") == orig)

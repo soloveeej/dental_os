@@ -1,0 +1,70 @@
+"""Л5 simulation: one device (fixed g, D known), N_dev phantoms → device file; N_test phantoms measured with and
+without the device prior; coverage of the 95 % intervals, |ψ| error, conflict rate; a wrong device file too."""
+import json, math, sys, time
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.validation import phantom, _covered
+from dentalceph.measure import measure_case
+from dentalceph.geometry.doubling import combine_g
+from dentalceph import device_prior as DP
+
+cfg = load_config()
+G = tuple(float(x) for x in sys.argv[1].split(",")) if len(sys.argv) > 1 else (0.3, 0.8)
+N_DEV, N_TEST, SAMPLES = int(sys.argv[2]) if len(sys.argv) > 2 else 20, int(sys.argv[3]) if len(sys.argv) > 3 else 20, 400
+D_MM = 1500.0
+KEY = "0123456789abcdef"
+
+def make(seed, p_two, cid):
+    rng = np.random.default_rng(seed)
+    ph = phantom(cfg, rng, case_id=cid, p_two=p_two, device_g=G, device_d_mm=D_MM, d_in_input=True)
+    ph.doc.update(version="1.1", study="ceph")
+    ph.doc["image"]["device_key"] = KEY
+    ph.doc["image"]["sha256"] = f"{seed:064x}"
+    return ph
+
+t0 = time.time()
+dev_outs = []
+for i in range(N_DEV):
+    ph = make(1000 + i, 0.8, f"DEV{i:05d}")
+    dev_outs.append(measure_case(ph.doc, cfg, samples=SAMPLES))
+ests = [o["rotation"]["g_estimate"] for o in dev_outs if (o["rotation"].get("g_estimate") or {}).get("components")]
+res = combine_g(ests, d_device_mm=D_MM, d_known=True)
+dev = DP.build(dev_outs, D_MM, True, res)
+dev["_sha256"] = "x" * 64
+print(f"device: true g {G}; device-g mode {res['value']} ci95 {res['ci95']} n {res['n']} ({time.time()-t0:.0f}s)")
+
+def stats(outs, phs):
+    cov, n, perr, unc = 0, 0, [], []
+    for o, ph in zip(outs, phs):
+        for mid, m in o["measurements"].items():
+            tr = ph.truth.get(mid)
+            ci = (m.get("uncertainty") or {}).get("ci95") if isinstance(m.get("uncertainty"), dict) else m.get("ci95")
+            if m.get("value") is None or tr is None or ci is None:
+                continue
+            n += 1
+            cov += int(ci[0] - 1e-9 <= tr <= ci[1] + 1e-9)
+        r = o["rotation"]
+        if r.get("psi_deg") is not None:
+            perr.append(abs(r["psi_deg"] - abs(ph.psi_deg)))
+            if r.get("psi_range_deg"):
+                unc.append(r["psi_range_deg"][1] - r["psi_range_deg"][0])
+    return cov / max(n, 1), n, (float(np.mean(perr)) if perr else None), (float(np.mean(unc)) if unc else None)
+
+phs = [make(5000 + i, 0.5, f"TST{i:05d}") for i in range(N_TEST)]
+t1 = time.time()
+base = [measure_case(ph.doc, cfg, samples=SAMPLES) for ph in phs]
+withp = [measure_case(ph.doc, cfg, samples=SAMPLES, device_g=dev) for ph in phs]
+print("without prior: cov %.3f (n %d), |psi err| %s, psi range %s" % stats(base, phs))
+print("with prior:    cov %.3f (n %d), |psi err| %s, psi range %s" % stats(withp, phs))
+used = sum(1 for o in withp if (o["rotation"].get("g_prior") or {}).get("used"))
+confl = sum(1 for o in withp if (o["rotation"].get("g_prior") or {}).get("conflict"))
+print(f"prior used {used}/{N_TEST}, conflicts {confl} ({time.time()-t1:.0f}s)")
+# wrong device: the file of another device (g swapped)
+G2 = (1.0 - G[0], 1.0 - G[1])
+wrong = []
+for i in range(min(N_DEV, 12)):
+    rng = np.random.default_rng(9000 + i)
+    ph = phantom(cfg, rng, case_id=f"WRG{i:05d}", p_two=0.8, device_g=G2, device_d_mm=D_MM, d_in_input=True)
+    ph.doc.update(version="1.1", study="ceph"); ph.doc["image"]["device_key"] = KEY; ph.doc["image"]["sha256"] = f"{9000+i:064x}"
+    wrong.append(measure_case(ph.doc, cfg, samples=SAMPLES, device_g=dev))
+print("other device's images with this file: conflicts", sum(1 for o in wrong if (o["rotation"].get("g_prior") or {}).get("conflict")), "of", len(wrong))

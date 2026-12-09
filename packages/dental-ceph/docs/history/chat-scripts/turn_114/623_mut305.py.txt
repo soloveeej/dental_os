@@ -1,0 +1,26 @@
+import pathlib, subprocess
+PKG = pathlib.Path("/home/claude/dental_os/packages/dental-ceph")
+DE, CL = PKG / "src/dentalceph/deid.py", PKG / "src/dentalceph/cli.py"
+MUTS = [
+    ("plan_not_counted", DE, '        return "imported", None, anon                      # аудит 17.11, P3-05: «План: N» — те, що було б імпортовано\n',
+     '        return None\n'),
+    ("restore_plan_not_counted", DE, '                return "restored", None, prev["anon_id"]       # аудит 17.11, P3-05: план теж рахується\n',
+     '                return None\n'),
+    ("copies_message_in_dry_run", CL, '    if s["imported"] and not args.dry_run:\n', '    if s["imported"]:\n'),
+    ("traceback_again", CL, '                try:\n                    meta["prior"] = _prior_meta(prior_src)\n                except ValueError as e:',
+     '                try:\n                    meta["prior"] = _prior_meta(prior_src)\n                except KeyError as e:'),
+]
+orig = {p: p.read_text(encoding="utf-8") for p in (DE, CL)}
+try:
+    for name, path, a, b in MUTS:
+        assert orig[path].count(a) == 1, name
+        path.write_text(orig[path].replace(a, b), encoding="utf-8")
+        r = subprocess.run(["uv", "run", "pytest", "tests/test_audit_17_11.py", "-q", "-p", "no:cacheprovider", "-o", "addopts=",
+                            "-k", "p3_05", "--tb=no"], cwd=PKG, capture_output=True, text=True)
+        last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l][-1:]
+        print(name, ("CAUGHT " if r.returncode else "MISSED ") + " ".join(last), flush=True)
+        path.write_text(orig[path], encoding="utf-8")
+finally:
+    for p, s in orig.items():
+        p.write_text(s, encoding="utf-8")
+print("restored", all(p.read_text(encoding="utf-8") == s for p, s in orig.items()))

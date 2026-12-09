@@ -1,0 +1,29 @@
+import numpy as np, sys
+from dentalceph.config import load_config
+from dentalceph.geometry import doubling as D
+from dentalceph.phantoms import bilateral_pairs, tracing_to_input, typical_tracing
+from dentalceph.measure import measure_case
+cfg = load_config("configs")
+t = typical_tracing()
+orig = D.fit_rotation
+cap = {}
+def spy(*a, **k):
+    r = orig(*a, **k); cap["r"] = r; cap["a"] = a; return r
+D.fit_rotation = spy
+codes = sys.argv[1].split(",")
+pairs = bilateral_pairs(t, cfg.geometry, 4.0, 2.0, codes=codes, g=(1.0, 1.0))
+doc = tracing_to_input(t, pairs=pairs, source_to_midsagittal_mm=1440.0)
+out = measure_case(doc, cfg)
+r = cap.get("r")
+if r is None:
+    print("no fit", out["rotation"].get("status"), out["rotation"].get("reason")); raise SystemExit
+print("pairs", [p["code"] for p in cap["a"][0]], "oblique", [p.get("oblique") is not None for p in cap["a"][0]])
+for sl in r["solutions"]:
+    reg = np.array(sl["region"])
+    print("sol psi/phi", np.round(np.degrees(np.arcsin(sl["omega"])), 3), "g", np.round(sl["g"], 3), "w", round(sl["weight"], 3),
+          "Δ", round(sl["delta_chi2"], 3), "plaus", sl["plausible"], "region g", np.round(reg[:, 2:], 3).tolist())
+print("psi", round(r["psi_deg"], 3), np.round(r["psi_range_deg"], 3), "phi", r["phi_deg"] and round(r["phi_deg"], 3), r["phi_range_deg"] and np.round(r["phi_range_deg"], 3))
+print("g", r["g"])
+rot = out["rotation"]
+print("rotation", rot.get("method"), rot.get("mc_rotation"), rot.get("level"), rot.get("probabilities"))
+print("g_est", rot.get("g_estimate"))

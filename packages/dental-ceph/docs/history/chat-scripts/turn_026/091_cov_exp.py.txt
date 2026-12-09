@@ -1,0 +1,36 @@
+import json, sys, tempfile
+from pathlib import Path
+from dentalceph.config import load_config
+from dentalceph import validation as V
+from dentalceph.cli import _variant_cfg
+
+cfg = load_config()
+asym = cfg.geometry["asymmetry_sd_mm"]
+nb = {"UPM": "U6", "LPM": "L6", "RP": "Go", "MT": "Go"}
+vert = dict(asym["vertical"]); hor = dict(asym["horizontal"])
+for k, src in nb.items():
+    vert[k] = vert[src]; hor[k] = hor[src]
+E = [("geometry.yaml", ["asymmetry_sd_mm", "vertical"], vert), ("geometry.yaml", ["asymmetry_sd_mm", "horizontal"], hor)]
+NOPE = [("geometry.yaml", ["projection_error_deg"], {"bands": [[80.0, 0.0]], "no_z_above_deg": 85.0})]
+runs = {
+    "E_spec": (E, {}),
+    "A_sanders": ([], {"asym_model": "sanders"}),
+    "E_sanders": (E, {"asym_model": "sanders"}),
+    "E_sanders_noPE": (E + NOPE, {"asym_model": "sanders"}),
+    "E_spec_noPE": (E + NOPE, {}),
+}
+sel = sys.argv[1:] or list(runs)
+out = {}
+for name in sel:
+    edits, kw = runs[name]
+    with tempfile.TemporaryDirectory() as td:
+        c = _variant_cfg(Path(cfg.root), edits, Path(td)) if edits else cfg
+        r = V.coverage(c, n=600, seed=0, samples=1000, workers=2, **kw)
+    out[name] = r
+    keys = ['N_S_Ar','S_Ar_Go','SNA','SNB','ANB','FMA','SN_GoGn','SN_FH','Wits','SN_FOP','FH_FOP','MP_FOP','PP_FOP','convexity_soft']
+    pm = r['per_measure']
+    lo = sorted(((v['coverage'], k) for k, v in pm.items()))
+    print(name, 'pooled %.3f' % r['pooled'], 'bands', {b: round(x['pooled'], 3) for b, x in r['by_rotation'].items()})
+    print('  lowest', [(k, round(c, 3)) for c, k in lo[:6]])
+    print('  highest', [(k, round(c, 3)) for c, k in lo[-6:]])
+json.dump(out, open('/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/cov_exp.json', 'w'))

@@ -1,0 +1,20 @@
+import sys, json
+from pathlib import Path
+import numpy as np
+from dentalceph.deid import redact, read_manifest
+from dentalceph.imageio import read_image
+W = Path("w"); dst = W / "dst"
+man = read_manifest(dst)
+names = sorted({f"{r['anon_id']}_{r['tag']}" for r in man.values()})
+print(names)
+d0 = names[0]
+r = redact(dst, d0, regions_doc={"format": "dentalceph-redaction", "version": "1.0", "case_id": d0.split("_")[0],
+                                  "study": d0.split("_")[1], "regions": [[0, 0, 10, 5], [40, 30, 50, 40]]}, by="IS")
+img = read_image(dst / f"{d0}.dcm")
+print(img.display[0:5, 0:10].min(), img.display[0:5, 0:10].max(), img.display.min())
+redact(dst, names[2], no_text=True, by="IS")
+for p in sorted(dst.rglob("*")): print(p)
+print(open(dst / "manifest_ceph.csv").read())
+stub = json.loads((dst / f"{d0}_landmarks.json").read_text())
+import hashlib
+print(stub["image"]["sha256"] == hashlib.sha256((dst / f"{d0}.dcm").read_bytes()).hexdigest())

@@ -1,0 +1,17 @@
+analysis: legan_burstone
+name_uk: Legan & Burstone (MVP-частина)
+version: "1.0"
+measurements:
+  Nasolabial:
+    name_uk: Носогубний кут Cm–Sn–Ls
+    group: soft_tissue
+    unit: deg
+    kind: angle3
+    points: [Cm, Sn, Ls]
+  Convexity:
+    name_uk: Опуклість G'–Sn–Pog'
+    group: soft_tissue
+    unit: deg
+    kind: signed_supplement
+    points: [G_s, Sn, Pog_s]
+    sign_uk: + опукле (Sn попереду лінії G'–Pog'), − увігнуте

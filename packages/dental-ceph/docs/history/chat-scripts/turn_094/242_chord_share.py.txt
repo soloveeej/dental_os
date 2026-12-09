@@ -1,0 +1,32 @@
+"""The scenario of test_short_chord_takes_the_prior_direction_in_the_draws with several Monte-Carlo seeds (the seed
+comes from the file and the config hash): the share of draws the 20° rule rejects, chord-only vs combined."""
+import pathlib, sys, tempfile
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-ceph/tests")
+from test_decisions_l import _near, _single_ar_doc
+from test_decisions_m import _cfg_prior
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import typical_tracing
+
+base = pathlib.Path(sys.argv[1])
+base.mkdir(parents=True, exist_ok=True)
+
+
+class F:
+    def mktemp(self, name, numbered=True):
+        return pathlib.Path(tempfile.mkdtemp(dir=base))
+
+
+cfg_p = _cfg_prior(F())
+cfg_c = _cfg_prior(F(), base_direction_with_prior="chord")
+pts = _near(typical_tracing(), 0.14)
+doc = _single_ar_doc(cfg_p, pts, 3.5)
+for k in range(10):
+    d = dict(doc)
+    if k:
+        d["case_id"] = f"SEED{k:04d}"
+    sh = {}
+    for name, c_ in (("combined", cfg_p), ("chord", cfg_c)):
+        out = measure_case(d, c_, sigma_mm=0.5)
+        wd = (out["uncertainty"].get("weighted_draws") or {}).get("Ar") or {}
+        sh[name] = wd.get("ill_conditioned_share")
+    print(k, d.get("case_id"), sh)

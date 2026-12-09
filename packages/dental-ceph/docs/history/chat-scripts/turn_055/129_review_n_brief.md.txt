@@ -1,0 +1,72 @@
+Independent code review of dental-ceph 0.9.0 (decisions Н2–Н6). You did not write this code; review it cold.
+
+## What the module is
+`dental-ceph` (CLI `dentalceph`) analyses a lateral cephalogram from a file of landmark points (pixels): measurements,
+norms, a Monte-Carlo of the landmark uncertainty and of the doubling of bilateral structures (two contours of the
+left/right side, or one contour with the side unknown). A dentist uses it for decision support; every number is shown
+to him and he can correct it. Ukrainian user-facing text, English identifiers.
+
+The relevant part here: Ar (articulare) seen with ONE contour. The module must decide which of the two contours
+(posterior / anterior) is visible; the true mid-sagittal Ar is the found contour shifted along the cranial base by
+half the predicted doubling (bilateral.ar_crossing_shift, single_ar_weight; the likelihood of one contour Л2).
+0.8.0 added a prior of the position of the mid-sagittal Ar fitted on annotated data (CL-Detection 2023), used only for
+the choice of the side (applies_to: side). There is no real data yet: a synthetic prior fitted on the module's own
+phantom anatomy (configs/priors/ar_synthetic.yaml) is used for tests and coverage — mechanics only.
+
+## The clinician's decisions implemented in 0.9.0 (verbatim summary)
+- Н6: replace the density N(r)/r by a two-dimensional normal of Ar relative to Ba and S (with predictors); the 1/r
+  factor meant a uniform direction around Ba and favoured the candidate nearer Ba by r₂/r₁. Choose predictors on the
+  data: cross-validation by held-out log density, also leave-one-device-out (3 devices), candidates: none; angle
+  N–S–Ba; angle + |S–N|/|S–Ba|; take the simplest within 1 SE of the best; predictors only from midline points. Check
+  the numbering also by the direction of the Co shift from Ar: Co is above and a little in front of Ar, Po above and
+  behind (the meatus lies behind the condyle) — the horizontal sign differs, so Po must not pass as Co. Regression on
+  Co instead of a product of densities — right. Investigate why the full Bayes gave 83–90 %.
+- Н3 (в): with the data prior combine two base directions weighted by precision: the chord Ar → Ba (SD ≈ √2·σ/L)
+  and the prior direction from Ba to the mid Ar (from the 2-D prior). Short chord → the prior dominates; no
+  threshold; the 20° rule should then reject fewer draws. (а) until data; (б) (a hiding threshold) — no.
+- Н4: with the data prior return the model (most probable side) with a flag «бік вибрало апріорне»; pull toward the
+  norm acts only through the side choice; check sensitivity: share of |z| > 2 found at Ar ±2 SD, model vs К1.
+- Н5: p = 0.975: if P(other side) ≤ 2.5 % the other side lies outside the 95 % interval, one value is fine; else show
+  both sides' values and the flag «бік Ar неоднозначний». General rule with Н4: side = most probable by the model
+  with the prior, the other side's values whenever P(other) ≥ 2.5 %; if К1 is kept, the same rule acts where К1 does
+  not choose. Only with a data prior and after a calibration check (bins of P, share of the true side ≈ P; also with
+  a wrong prior). With the uniform prior — no.
+- Н2: remove the ψ safeguard if confirmed on the data prior (|ψ| 5–8° without the safeguard: coverage in target and
+  insignificant bias; separately the group «far side beyond Ba»; also with a shifted and wider generator). Keep the
+  safeguard as a fallback; where the prior does not apply (ar_prior_unavailable: no S, N or Ba or uncertain) —
+  everything as now: uniform prior, К1 and the safeguard.
+
+## Where
+- The code under review (your own copy — work only here, do not touch anything else):
+  REVIEW_COPY
+- The previous version 0.8.0, for diffing: OLD_COPY  (`diff -ru OLD_COPY/src REVIEW_COPY/src`)
+- Changed: src/dentalceph/ar_prior.py (rewritten), bilateral.py (combine_base_direction, _ar_directions,
+  Mixture.displacements, the safeguard, the side rule with the prior), measure.py (the other-side decision after the
+  Monte-Carlo, messages, assumptions), config.py, configs/geometry.yaml (ar_shift: side_rule_with_prior,
+  other_side_min_probability, base_direction_with_prior, safeguard_with_prior), validation.py (phantom generator from
+  the 2-D prior; side calibration and z-sensitivity stats), cli.py (coverage variants 32–55, ar-prior-fit output),
+  schema/ceph.schema.json, tests/test_decisions_m.py (updated), tests/test_decisions_n.py (new).
+- Run tests: `cd REVIEW_COPY && python -m pytest -q` (≈ 7 min; add `-p no:cacheprovider`); a single file is faster.
+- Coverage experiments: `python -m dentalceph.cli --config configs coverage --n 200 --samples 1000 --workers 2
+  --prior-file configs/priors/ar_synthetic.yaml --variants 33 42 --json out.json` (variants in cli.COVERAGE_VARIANTS).
+
+## What to look for (real defects, not style)
+1. The math of the 2-D prior: density per unit image area (Jacobian ÷|S–Ba|²), the Co model, the angular SD of the
+   prior direction, the generator (shift_sd / width / at_sd) consistent with the density the module uses; the CV
+   folds, the 1-SE rule, the leave-one-device-out grouping (devices by pixel spacing), the Co direction check.
+2. Н3 (в): the combination of angles (wrap-around), the precision weights, the per-draw perturbation of the prior
+   direction (does each draw come from the right posterior?), the 20° rule now judging the combined direction, the
+   deterministic and the Monte-Carlo paths using the same quantities, behaviour without σ.
+3. Н4/Н5: the side rule (most_probable; k1 with the fallback), which probability decides the other-side flag (the
+   Monte-Carlo's when it ran, else the point estimates), consistency of value / value_if_other_side / flags /
+   messages / side_probability, the case where the Monte-Carlo's most probable side differs from the deterministic
+   one, marked sides (Л6) untouched, the uniform prior path unchanged from 0.8.0 (М1 behaviour).
+4. Н2: the lift conditions (only where the prior takes part), flags/messages/assumptions only when it acts.
+5. Anything reported (flags, assumptions, schema) that appears when the thing did not take part, or not when it did;
+   tests that do not test what they claim; regressions elsewhere.
+
+## Method and output
+Verify every finding with code — a failing test, a script or a coverage run in your copy — and say how. Rank by
+severity (serious / medium / minor) with file:line, the concrete scenario, the evidence and a suggested fix. Then
+list briefly what you checked and found correct. Keep the report focused; no rewrites of the code. No real patient
+data exists or may be used.

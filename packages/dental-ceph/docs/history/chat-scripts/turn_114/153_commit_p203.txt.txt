@@ -1,0 +1,31 @@
+ceph: audit 17.11 P2-03 - check-config requires a source for every number without verify
+
+Every number of geometry.yaml and uncertainty.yaml (a number or a list of numbers, outside
+version, unconfirmed and sources) is now either unconfirmed or has a source in the new
+sources block, for its key or a key above it: a decision of the doctor with an id from the
+new register configs/decisions.yaml (13 decisions with date and what they say about the
+numbers: TZ-7, A1, B1, B6, Zh2, Z1, Z3, Z5, Z7, Y1, L4, N5, O2, written in Cyrillic as in
+the plan) or an article with a PMID or a DOI and the place in it. An article named with
+where: null does not count. check-config and load_config refuse a number without either,
+an unknown decision, a malformed id, PMID, DOI or date, and a sources key that does not
+exist (config.check_sources, numeric_keys, _check_ref, _check_decisions).
+
+Norms: a norm without verify needs ref (an article with its place, or a decision); a
+reference-only norm without a source (no_z) is unchanged. SNA, ANB, SN-GoGn and Wits are
+now verify: their source page is not known ("Jacobson 1976", PMID 1066054, is the article on
+Wits; its abstract has none of these norms), and the Wits SD 2.0 mm is not in the abstract
+of Jacobson 1975 (PMID 1054214, which gives the means). z and statuses are unchanged; this is
+the recommended option (a) of decision RL-7, which waits for the doctor.
+
+The checked articles are recorded with PMID and DOI: Sanders 2014 (asymmetry SDs, tables 3
+and 4), Pancherz and Gokbuget 1996 (ear-rod offset), Jacobson 1975 (Wits means); Yoon 2001
+is named at D. docs/measurements.md shows the PMIDs beside the norm. Point sigmas written
+into uncertainty.yaml are now an unconfirmed entry, listed in assumptions when they took
+part (sigma source config).
+
+geometry.yaml 1.15, uncertainty.yaml 1.6, norms/classic.yaml 1.2, package 0.11.0.dev22;
+output schema unchanged (1.21). Tests: test_p2_03_* (23 new); 14 deliberate breaks of the
+check are all caught. Full package suite: 950 passed; root tests: 47 passed; guard: clean.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

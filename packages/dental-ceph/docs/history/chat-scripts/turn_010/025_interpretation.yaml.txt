@@ -1,0 +1,24 @@
+# Правила інтерпретації. Клінічні пороги затверджує лікар; поки число не затверджене, правило
+# не формулює висновку (лише показує показники). [X] з плану = null тут.
+version: "1.0"
+z_status:
+  normal_within: 2.0          # |z| ≤ 2 — норма. Тимчасово: з прикладу лікаря у В1 (5 % хибних позначок)
+  confirm_by_clinician: true  # питання В5
+  borderline: ci95_crosses_boundary
+sagittal_class:
+  enabled: false              # Г1: структуру й числа затверджує лікар
+  uses: [ANB, Wits]
+  class_I:   {all: {ANB: normal, Wits: normal}}
+  class_II:  {all: {ANB: high, Wits: high}}
+  class_III: {all: {ANB: low, Wits: low}}
+  otherwise: conflict
+  conflict_helpers: [SN_FH, FOP_FH]
+vertical_type:
+  enabled: false
+  uses: [SN_GoGn, FMA, Jarabak_ratio, LAFH_ratio]
+  hyperdivergent: {at_least: null, of: high}
+  hypodivergent: {at_least: null, of: low}
+incisors:
+  enabled: false
+  U1: [U1_SN, U1_PP, U1_NA_deg, U1_NA_mm]
+  L1: [IMPA, L1_NB_deg, L1_NB_mm, L1_APog]

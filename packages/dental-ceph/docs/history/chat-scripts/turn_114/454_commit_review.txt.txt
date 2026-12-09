@@ -1,0 +1,32 @@
+ceph: audit 17.11 - review of P2-08, P2-03, P2-11 fixed (14 findings with tests; 52 of 53 mutations caught)
+
+The independent review (docs/reviews/audit_17_11_p2_08_p2_03_p2_11.md): no serious findings, 3 medium, 13 minor;
+of its 53 deliberate breaks the tests caught 33. No. 2 and no. 7 were closed by the register of P2-09; here the rest:
+
+- no. 1: the article of Pancherz and Gokbuget does not hold the ear-rod offset 2.3 / -10.3 mm - where: null, the
+  explanation in note_uk; without the unconfirmed entry the number has no source.
+- no. 3: the z threshold is "confirmed" (confirm_by_clinician: false) only with a date and a decision of the
+  register that set z_status.normal_within (the question is open, so it stays confirm_by_clinician); measure with
+  a configuration loaded without its check does not confirm it either.
+- no. 4, no. 11: dates are real days (a YAML date without quotes too); the class rule needs a decision in force
+  that names the rule; extra keys of sagittal_class and z_status are errors; measure does not evaluate a class
+  rule switched on without its decision.
+- no. 5: sigma_mm as a number, per_landmark or decisions as a list - a message, not a traceback.
+- no. 6: the numbers of a norm set outside its norms need a mark or a source: the age of the population rests on
+  RL-1, the assumed magnification is verify (norms/classic.yaml 1.3).
+- no. 10: numbers written as text, in mappings inside nested lists, under a nested key "version" are seen; a key
+  with a dot outside unconfirmed/sources is an error; true/false are switches, not numbers.
+- no. 13, no. 14: PMID must be a positive integer; the explanation for a number without a source comes once; an
+  article where the norm was not found is named so in docs/measurements.md.
+- no. 8, no. 9, no. 12, no. 15: comments and docs follow the sources (the ear-rod offset changes with growth; the
+  canine SD of Sanders 2014 checked against the full text, tables 3 and 4); why the technical constants of the code
+  (10 px, 20 files) carry no unconfirmed entry.
+- no. 16: tests for every break the tests missed.
+
+The 53 breaks of the reviewer, rerun on the fixed code: 52 caught, 1 equivalent (point sigma of the configuration
+always runs the Monte-Carlo); 18 breaks of the new code: all caught.
+Tests: 1046 passed (47 new: 46 test_review_n*, one case of test_p2_11), repository tests 61 passed.
+geometry.yaml 1.17, norms/classic.yaml 1.3, 0.11.0.dev26.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

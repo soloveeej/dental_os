@@ -1,0 +1,23 @@
+root: ceph audit 17.11 P2-06 - contract test of the reference_3d block for the 3D planner
+
+The planner (dental-plan) does not exist yet, so nothing read the reference_3d block, and P1-02 showed it could
+carry a mirrored frame with status ok. tests/test_ceph_reference_3d_contract.py now holds what the planner will
+rely on, from the outside: dental-ceph is run with its own commands (dentalceph phantom -> measure) and only the
+written ceph/<ID>_ceph.json is read.
+
+- frame: origin M6c, x along the functional occlusal plane forward (M6c -> PMc), y perpendicular up, mm of the
+  mid-sagittal plane (incisal tips, premolars, Pog, Me, N in front of M6c; S and Po behind; N, S, Po, Or and the
+  U1 apex above the plane, Me, Pog and the L1 apex below);
+- incisor axes: unit vectors from the tip to the apex (U1 up and back, L1 down and back), equal to the direction
+  between the block's own points and agreeing with the angles U1-FOP and L1-FOP (size, and sign: + crown forward);
+- the same phantom with the profile facing left, or with the image turned by +-8 degrees, gives the same block;
+- points against the stated profile side: hidden_profile_side with no frame; an uncertain FOP point (U6):
+  hidden_uncertain_landmark.
+
+The contract is written in docs/architecture.md (Cephalogram). 5 deliberate breaks of the block (normal down, axis
+from the apex, x backward, no profile-side check, origin at PMc): all caught. half_width_mm, a reader of
+<ID>_ct.json and axis_ceph stay stage 4. dental-ceph code unchanged (0.11.0.dev26); its docs/audit_17_11.md and
+README record the finding. Repository tests: 68 passed (7 new); dental-ceph tests that read its docs: 196 passed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

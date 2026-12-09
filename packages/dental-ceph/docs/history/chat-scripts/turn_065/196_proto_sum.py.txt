@@ -1,0 +1,18 @@
+import json, sys, math
+import numpy as np
+rows = json.load(open(sys.argv[1]))
+m = [x for x in rows if not x.get("dropped") and x.get("pm")]
+print("marked rows", len(m), "dropped(already)", sum(1 for x in rows if x.get("dropped")), "no pm", sum(1 for x in rows if not x.get("dropped") and not x.get("pm")))
+def pother(x): return 1.0 / (1.0 + math.exp(min(abs(x["pm"]["llr"]), 700)))
+bins = [0, 0.001, 0.01, 0.025, 0.1, 0.3, 0.5001]
+for lo, hi in zip(bins[:-1], bins[1:]):
+    s = [x for x in m if lo <= pother(x) < hi]
+    if not s: continue
+    w = sum(1 for x in s if x["ok"] is False)
+    sign_dis = sum(1 for x in s if np.sign(x["pm"]["llr"]) != x["pm"]["eucl_sign"])
+    print(f"P(other) [{lo:.3f},{hi:.3f}): n={len(s)} wrong={w} ({100*w/len(s):.1f}%) mean P={np.mean([pother(x) for x in s]):.3f} sign_disagree={sign_dis} |psi| med {np.median([abs(x['psi']) for x in s]):.1f}")
+keep = [x for x in m if pother(x) < 0.025]
+print("kept (P<2.5%)", len(keep), "wrong", sum(1 for x in keep if x["ok"] is False), "; dropped", len(m) - len(keep), "of which wrong", sum(1 for x in m if pother(x) >= 0.025 and x["ok"] is False))
+conf = [x for x in m if (x.get("journal") or {}).get("confident")]
+print("journal confident", len(conf), "not agrees", sum(1 for x in conf if not x["journal"]["agrees"]),
+      "-> after drop:", sum(1 for x in conf if pother(x) < 0.025), "not agrees", sum(1 for x in conf if pother(x) < 0.025 and not x["journal"]["agrees"]))

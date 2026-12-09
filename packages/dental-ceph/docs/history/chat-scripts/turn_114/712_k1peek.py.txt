@@ -1,0 +1,21 @@
+import json, numpy as np
+from dentalceph.config import load_config
+from dentalceph.phantoms import typical_tracing, tracing_to_input, bilateral_pairs
+from dentalceph.measure import measure_case
+cfg = load_config("/home/claude/dental_os/packages/dental-ceph/configs")
+print("q key:", {k: v for k, v in (cfg.geometry.get("ar_shift") or {}).items() if "q" in k.lower()})
+found = {}
+for f in (0.15, 0.2, 0.25, 0.3, 0.4):
+    for psi in (2.0, 3.0, 4.0, -3.0):
+        pts = typical_tracing()
+        pts["Ba"] = pts["Ar"] + f * (np.asarray(pts["Ba"]) - np.asarray(pts["Ar"]))
+        pairs = bilateral_pairs(pts, cfg.geometry, psi_deg=psi, phi_deg=0.5)
+        doc = tracing_to_input(pts, sex="M", age_years=30, pairs={c: pairs[c] for c in ("Go", "Po", "Or", "Co")}, contours={"Ar": "single", "RP": "single"})
+        out = measure_case(doc, cfg)
+        e = out["doubling"]["Ar"]
+        key = (e.get("status"), e.get("side_source"), e.get("reason"))
+        if key not in found:
+            found[key] = (f, psi, {k: e.get(k) for k in ("visible_contour", "midpoint_shift_mm", "sides_possible", "side_source", "status", "reason")},
+                          {n: (s["side"], s["second_ar_beyond_limit"], s["weight"]) for n, s in (e.get("sides") or {}).items()})
+for k, v in found.items():
+    print(k, json.dumps(v, ensure_ascii=False, default=str)[:400])

@@ -1,0 +1,28 @@
+import json, sys, tempfile, math
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+import numpy as np
+src = sys.argv[3]
+sys.path.insert(0, src)
+from dentalceph.cli import COVERAGE_VARIANTS, _variant_cfg
+from dentalceph.validation import phantom, run_one
+from dentalceph.measure import measure_case
+vid, tmpdir, n0, n1 = sys.argv[1], sys.argv[2], int(sys.argv[4]), int(sys.argv[5])
+label, edits, gen = COVERAGE_VARIANTS[vid]
+ed = list(edits) + [("geometry.yaml", ["ar_shift", "midpoint_prior_file"], "priors/_coverage_prior.yaml")]
+cfg = _variant_cfg(Path(src).parent / "configs", ed, Path(tempfile.mkdtemp(dir=tmpdir)),
+                   {"priors/_coverage_prior.yaml": str(Path(src).parent / "configs/priors/ar_synthetic.yaml")})
+def one(i):
+    ph = phantom(cfg, np.random.default_rng(i), sigma_mm=0.5, case_id=f"COV{i:08d}", **gen)
+    if ph.mark is None:
+        return None
+    r = run_one((cfg, i, 0.5, 1000, gen))
+    if (r.get("ar_side") or {}).get("source") != "marked":
+        return {"i": i, "dropped": True}
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=None)
+    pm = (out["doubling"].get("Ar") or {}).get("proto_mark")
+    return {"i": i, "ok": r["ar_side"]["det_correct"], "names_eq": r["ar_side"]["true"] == r["ar_side"]["det"],
+            "pm": pm, "psi": float(ph.psi_deg), "journal": r.get("journal")}
+with ProcessPoolExecutor(2) as ex:
+    rows = [x for x in ex.map(one, range(n0, n1), chunksize=4) if x is not None]
+json.dump(rows, open(f"{tmpdir}/proto_{vid}_{n0}_{n1}.json", "w"))

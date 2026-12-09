@@ -1,0 +1,51 @@
+"""М4.1 diagnostic: in the group «|ψ| 5–8°, side marked correctly», where does the remaining bias of the Ar angles come
+from — the long shift along the curved base, or the direction Ar → Ba from two close points?  Per phantom: the shift
+length of the deterministic output, |found Ar − Ba|, the curvature of the base, the errors; and the same phantoms
+with the true (noise-free) Ba direction is not available to the module — so we compare by bins."""
+import sys, math, json
+import numpy as np
+sys.path.insert(0, "/home/claude/dental-ceph/src")
+from dentalceph.config import load_config
+from dentalceph.validation import phantom, _error
+from dentalceph.measure import measure_case
+
+cfg = load_config("/home/claude/dental-ceph/configs")
+kw = {"psi_min_deg": 5.0, "ar_single": True, "mark_side": True}
+rows = []
+N = int(sys.argv[1]) if len(sys.argv) > 1 else 1000
+for i in range(N):
+    seed = 0 * 1_000_003 + i
+    rng = np.random.default_rng(seed)
+    ph = phantom(cfg, rng, sigma_mm=0.5, case_id=f"COV{seed % 10 ** 8:08d}", **kw)
+    if ph.mark is None or "Ar" not in ph.points_mm or "Ba" not in ph.points_mm:
+        continue
+    L = float(np.linalg.norm(ph.points_mm["Ba"] - ph.points_mm["Ar"]))
+    if L >= 4.0 and i % 4:          # all near-Ba ones, a quarter of the rest
+        continue
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=400)
+    ar = out["doubling"].get("Ar") or {}
+    if ar.get("side_source") != "marked":
+        continue
+    e = {m: _error(out["measurements"][m]["value"], ph.truth[m], "angle3") for m in ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")
+         if out["measurements"][m]["value"] is not None}
+    # the true midpoint vs the module's (det) midpoint, in mm along the true base direction at Ar
+    true_mid = ph.true_points["Ar"]
+    sh = np.asarray(ar.get("midpoint_shift_mm") or [0, 0], float)
+    rows.append({"L": L, "shift": float(np.linalg.norm(sh)), "curv": float(ph.ar_image["curvature"]),
+                 "bend": float(ph.ar_image["bend"]), "psi": ph.psi_deg, **e})
+json.dump(rows, open(sys.argv[2] if len(sys.argv) > 2 else "/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/m/diag31.json", "w"))
+R = rows
+def stat(sel, key):
+    v = np.array([r[key] for r in sel if key in r])
+    return f"{v.mean():+.2f}±{v.std(ddof=1)/math.sqrt(len(v)):.2f} (n {len(v)})" if len(v) > 1 else "—"
+for lo, hi in ((0, 1.5), (1.5, 2.5), (2.5, 4.0), (4.0, 99)):
+    sel = [r for r in R if lo <= r["L"] < hi]
+    print(f"L {lo}-{hi}: n {len(sel)}, shift {np.mean([r['shift'] for r in sel]) if sel else 0:.1f} mm;",
+          "N_S_Ar", stat(sel, "N_S_Ar"), "S_Ar_Go", stat(sel, "S_Ar_Go"))
+for lo, hi in ((0, 5), (5, 7), (7, 9), (9, 99)):
+    sel = [r for r in R if lo <= r["shift"] < hi]
+    print(f"shift {lo}-{hi}: n {len(sel)}, L {np.mean([r['L'] for r in sel]) if sel else 0:.1f};",
+          "N_S_Ar", stat(sel, "N_S_Ar"), "S_Ar_Go", stat(sel, "S_Ar_Go"))
+for sgn in (-1, 1):
+    sel = [r for r in R if np.sign(r["curv"]) == sgn and r["L"] < 2.5]
+    print(f"near Ba, curvature sign {sgn}: n {len(sel)}", "N_S_Ar", stat(sel, "N_S_Ar"), "S_Ar_Go", stat(sel, "S_Ar_Go"))

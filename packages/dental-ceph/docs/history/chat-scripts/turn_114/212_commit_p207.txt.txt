@@ -1,0 +1,25 @@
+ceph: audit 17.11 P2-07 - hazard register docs/risks.md
+
+The package had no register of hazards, no statement of intended use and no word on
+consents or a DPIA, while stage 2 builds the pipeline for the clinic's images.
+
+docs/risks.md: the intended use and limits as recorded in the decisions (decision support,
+personal non-commercial use, rules and planner limits off, review optional and RL-8 open,
+development without clinic images (A2), clinic images not before the lawyer's answers
+Yu-1, Yu-2 and decision RL-4, the platform recorded as a research tool); 18 hazards H1-H18
+(profile side, scale, pixel aspect, one contour, rotation, norms of another population and
+unchecked norms, uncertain points, a wrong landmark file, patient identifiers, the wrong
+patient's ID, an unreviewed result, numbers and point sigmas without a source, film photos,
+the ear-rod ray, formulas, synthetic-only checks), each with the possible consequence, the
+measure in code and decisions, the tests and what stays open; what is needed before the
+first real image. Severity, probability and the software safety class are not assessed:
+they are for the regulatory consultant (RG-1, RG-2). The ids are stable so that the
+platform's hazards.csv can refer to them as ceph:H1.
+
+Test: test_p2_07_every_test_the_register_names_exists - each named test exists exactly once
+(package or root), each hazard with a measure has a test, the numbering has no gaps, the
+five hazards the audit named are in. 4 deliberate breaks of the register are caught.
+Package 0.11.0.dev24. Full package suite: 964 passed; root tests: 61 passed; guard: clean.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

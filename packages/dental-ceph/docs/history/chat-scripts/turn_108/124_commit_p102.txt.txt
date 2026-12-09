@@ -1,0 +1,27 @@
+ceph: audit P1-02 - no default side of the profile: a file without it is refused (RL-3 a)
+
+The independent audit of dental-ceph (project notes, finding P1-02): image.profile was optional and a file
+without it was measured as a right profile - a mirrored tracing gave 42 measures "ok", 17 of them with the
+opposite sign, and a flipped FOP frame for the 3D planner with status ok; no test saw the default change.
+
+- measure.profile_side is the only place the side is read: no image.profile - InputError (the clinician's
+  decision RL-3 a: refusal), exit code 2 in measure and in sensitivity --landmarks; nothing takes a default.
+  The landmarks schema still allows the field to be absent (the stub of import for an image without Patient
+  Orientation), the annotator does not save such a file
+- points that contradict the stated side: of the lines that always run forward (expected_directions.forward)
+  more than half of those checked and two at least are reversed ("3 of 5" of the audit; for an incomplete
+  tracing - my reading, verify) - flag profile_side_contradicted, the first message of the result, every
+  measure hidden_profile_side (all of them, not only the signed ones: the central ray offset, the Ar-Ba
+  direction and the side of Ar live in the same flipped frame - my reading, verify), reference_3d
+  hidden_profile_side with no frame, points or incisor axes, no Monte-Carlo, no calculated markers
+- output schema 1.18: orientation.profile_in_file (required), orientation.profile_side_check,
+  checks.line_directions.forward_checked / forward_reversed; the rule goes to assumptions when a forward
+  line is reversed; the annotator's result tab says that the points contradict the side
+- 0.11.0.dev15; docs: docs/audit_17_11.md (new), README, annotator, assumptions 88-89, stage2 (step 6
+  postponed by the clinician until the audit findings are closed)
+
+Tests: tests/test_audit_17_11.py (14, the acceptance criteria of the finding) and steps in the browser test;
+873 passed (dental-ceph), 46 passed (repo).
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

@@ -1,0 +1,19 @@
+ceph: audit 17.11 P3-07 - the files the module writes into de-identified folders carry one fixed time
+
+The copies had the time of the import - usually the day of the patient's visit - as their modification time, and
+docs/annotator.md only asked whoever packs the folder to fix it.
+
+dentalceph/filetime.py: FIXED_MTIME (946684800 s, the start of 2000 UTC; a technical constant: not 1970, as zip
+keeps no time before 1980) and fix_times. The files the module writes into ceph_pending/ and the shared folder -
+copy, view, landmark template (import), the landmark file redact updates, the manifest, the result of measure
+(write_case) - and these folders themselves get it; redact moves files with os.replace, which keeps their time, and
+fixes ceph_pending/ at the end (also when a landmark file with points is kept). Files the browser saves (the
+annotator) keep their save time - the note in docs/annotator.md says so. The clinic's tables keep their own time:
+they never leave the clinic. docs/risks.md H10: measure and test.
+
+Test: test_p3_07_* - after import, after redact and after write_case every file and folder has the fixed time.
+5 deliberate breaks: 4 caught; the fifth (the moved files) was a redundant line - os.replace keeps the time - and
+is gone. 0.11.0.dev29. Tests: 1107 passed (1 new).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWZ4ow6a8dPcMX3sysz

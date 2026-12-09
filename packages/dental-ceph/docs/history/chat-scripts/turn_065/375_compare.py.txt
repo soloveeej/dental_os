@@ -1,0 +1,18 @@
+"""0.9.0 (final090/cov9.json) vs 0.10.0 (given JSONs): what changed per variant."""
+import json, sys
+old = json.load(open(sys.argv[1]))["results"]
+new = {}
+for f in sys.argv[2].split(","):
+    new.update(json.load(open(f))["results"])
+AR = ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")
+def g(r, grp, key="n_cases"):
+    return ((r.get("by_group") or {}).get(grp) or {}).get(key)
+for v in sorted(set(old) & set(new), key=int):
+    o, n = old[v], new[v]
+    diffs = []
+    for m in AR + ("SNB",):
+        a, b = o["per_measure"].get(m), n["per_measure"].get(m)
+        if a and b:
+            diffs.append(f"{m} {100*a['coverage']:.1f}→{100*b['coverage']:.1f} ({a['mean_error']:+.2f}→{b['mean_error']:+.2f}; n {a['n']}→{b['n']})")
+    print(f"{v}: pooled {100*o['pooled']:.1f}→{100*n['pooled']:.1f} | far {g(o,'far_side_beyond_ba')}→{g(n,'far_side_beyond_ba')} | single {g(o,'ar_single')}→{g(n,'ar_single')} hid {g(o,'ar_single','ar_hidden')}→{g(n,'ar_single','ar_hidden')}")
+    print("    " + "; ".join(diffs))

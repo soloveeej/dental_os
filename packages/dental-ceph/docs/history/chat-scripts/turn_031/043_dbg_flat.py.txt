@@ -1,0 +1,7 @@
+import sys, json
+sys.path.insert(0, "tests")
+import numpy as np
+from dentalceph.config import load_config
+from dentalceph.measure import measure_case
+from dentalceph.phantoms import bilateral_pairs, tracing_to_input
+from conftest import _typical_points if False else None
