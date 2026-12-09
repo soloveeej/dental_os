@@ -68,8 +68,11 @@ curl -sSL -o "$W/models/face_detection_yunet_2023mar.onnx" \
 `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`. Вона використана для разового підрахунку, у продукт
 не входить і в git не лежить.
 
-Порядок і команди (як запускались; один виклик через зв'язок обмежений ≈ 3 хвилинами, тому довгі скрипти мають
-`--budget` і продовжують з кешу — запускати, доки не надрукують `DONE`):
+Порядок і команди (один виклик через зв'язок обмежений ≈ 3 хвилинами, тому довгі скрипти мають `--budget` і
+продовжують з кешу — запускати, доки не надрукують `DONE`). **Тека для списків — нова.** 31.10 і 05.11 скрипти
+писали в `$ARCHIVE/_Q4_перевірка_архіву` і `$CARDS/_Q4_перевірка_карток`; тепер там списки з позначками лікаря,
+і запуск туди їх зітре. Тому нижче `NEW` і `NEWC` — нові теки з датою в назві. До кожної команди додавати
+`2> ім'я.err`: повідомлення про помилку цитує шлях до файла пацієнта й не має потрапити на екран.
 
 ```bash
 cd "$W"
@@ -78,17 +81,18 @@ python3 structure.py "$PHOTOS" "$ARCHIVE";  python3 keywords.py "$ARCHIVE"
 python3 exif_census.py "$PHOTOS" "$ARCHIVE" > census.json
 python3 flow.py "$PHOTOS" "$ARCHIVE";  python3 extra.py "$PHOTOS" "$ARCHIVE"
 # 2. Види знімків у теках фото (31.10; після дозволу лікаря відкривати знімки)
-OUT="$ARCHIVE/_Q4_перевірка_архіву"
-PYTHONPATH=$W/cv4 python3 q4_views.py "$PHOTOS" "$ARCHIVE" --out "$OUT" --cascades "$W/cascades" --budget 120 --procs 4
-PYTHONPATH=$W/cv4 python3 q4_views.py "$PHOTOS" "$ARCHIVE" --out "$OUT" --labels-only > views2.out
-PYTHONPATH=$W/cv4 python3 q4_faces.py --model "$W/models/face_detection_yunet_2023mar.onnx" --out "$OUT" --budget 140 --procs 4
-PYTHONPATH=$W/cv4 python3 q4_faces.py --model "$W/models/face_detection_yunet_2023mar.onnx" --out "$OUT" --labels-only > faces2.out
+NEW="$ARCHIVE/_Q4_перевірка_архіву_<дата>"; mkdir -p "$NEW"       # не чинна тека зі списками лікаря
+PYTHONPATH=$W/cv4 python3 q4_views.py "$PHOTOS" "$ARCHIVE" --out "$NEW" --cascades "$W/cascades" --budget 120 --procs 4
+PYTHONPATH=$W/cv4 python3 q4_views.py "$PHOTOS" "$ARCHIVE" --out "$NEW" --labels-only > views2.out
+PYTHONPATH=$W/cv4 python3 q4_faces.py --model "$W/models/face_detection_yunet_2023mar.onnx" --out "$NEW" --budget 140 --procs 4
+PYTHONPATH=$W/cv4 python3 q4_faces.py --model "$W/models/face_detection_yunet_2023mar.onnx" --out "$NEW" --labels-only > faces2.out
 # 3. Картки Word (05.11)
 PYTHONPATH=$W/pylib:$W python3 cards_census.py "$CARDS" --work "$W" --budget 140 --procs 4 --sessions q4_sessions.json > cards.out
 PYTHONPATH=$W/cv4:$W/pylib:$W python3 cards_views.py "$CARDS" --work "$W" \
     --model "$W/models/face_detection_yunet_2023mar.onnx" --budget 140 --procs 4 > cviews.out
 # 4. Список для тесту й валідації (05.11): порядок фіксується ДО пошуку сканів
-PYTHONPATH=$W/cv4:$W/pylib:$W python3 cards_split.py "$CARDS" "$CARDS/_Q4_перевірка_карток" q4_sessions.json
+NEWC="$CARDS/_Q4_перевірка_карток_<дата>"; mkdir -p "$NEWC"       # не чинна тека зі списком, яким іде лікар
+PYTHONPATH=$W/cv4:$W/pylib:$W python3 cards_split.py "$CARDS" "$NEWC" q4_sessions.json > cards_split.out
 ```
 
 Підсумкові виходи цих прогонів — `docs/evidence/archive-census-2026-11/`. Тексти для лікаря, які лежать поруч зі

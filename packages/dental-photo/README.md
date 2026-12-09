@@ -23,7 +23,7 @@
 
 10.12.2026 — три скіли модуля в корені репозиторію (`skills/dental-os-photo`, `skills/dental-os-photo-spec`,
 `skills/dental-os-clinic-archive`); що з їхніх команд запущено, а що ні — `docs/evidence/skill-commands-run-2026-12-10.md`;
-перевірка скілів агентом без контексту чату — `docs/evidence/skills-fresh-agent-check-2026-12-10.md`. Код пакета
+дві перевірки скілів агентами без контексту чату — `docs/evidence/skills-fresh-agent-check-2026-12-10.md`. Код пакета
 й далі не мінявся.
 
 0.3.0 — контракти з рештою репозиторію (аудит P2-01…P2-04; запити платформи ЗК-10…ЗК-12):
