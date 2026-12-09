@@ -46,6 +46,7 @@ uv run pytest packages/dental-tmj-mri/tests
 | Скіл | Для чого |
 | --- | --- |
 | `skills/dental-os-tmj-mri` | робота з модулем МРТ СНЩС (`packages/dental-tmj-mri`) |
+| `skills/dental-os-ceph` | робота з модулем аналізу бокової ТРГ (`packages/dental-ceph`) |
 | `skills/dental-os-seg` | робота з модулем сегментації сканів (`packages/dental-seg`) |
 | `skills/dental-os-pod-run` | запуск пода dental-seg: пропозиція з годинами, архів коду, розбір архіву, що повернувся |
 | `skills/dental-os-audit-fix` | закриття знахідок незалежного аудиту модуля |

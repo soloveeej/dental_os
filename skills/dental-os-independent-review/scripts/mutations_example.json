@@ -1,0 +1,10 @@
+[
+ {"name": "constant_time_again",
+  "file": "packages/dental-ceph/src/dentalceph/filetime.py",
+  "old": "    return float(FIXED_MTIME) if prev is None else max(float(prev) + 1.0, float(FIXED_MTIME))\n",
+  "new": "    return float(FIXED_MTIME)\n"},
+ {"name": "atime_not_aligned",
+  "file": "packages/dental-ceph/src/dentalceph/filetime.py",
+  "old": "                _set(e.path, m)\n",
+  "new": "                pass\n"}
+]
