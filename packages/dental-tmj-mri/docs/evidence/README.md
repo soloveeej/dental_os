@@ -17,6 +17,7 @@ them. The texts are as they were found; only what the list below names was left 
 | `session-2026-12-09/skill-check-2026-12-10.md` | The skills read twice by an agent that had only their folders: what it found, what was changed, the commands run with the corrected scripts, what was not run | The end of the same rescue, 2026-12-10 | `docs/gates/audit-2026-11-18.md`, the last section |
 | `session-2026-12-09/skill-check-round-1.prompt.txt`, `skill-check-round-1.report.md`, `skill-check-round-2.prompt.txt`, `skill-check-round-2.report.md` | The prompt given to each of the two agents and the report it handed back, as the session's records held them | the same | `skill-check-2026-12-10.md` |
 | `session-2026-12-09/skill-commands-run-2026-12-10.txt` | The light commands of the corrected skills with their exit codes | the same | `skill-check-2026-12-10.md` |
+| `session-2026-12-09/decisions-vs-history-2026-12-10.txt` | The user's eight decision messages of 2026-11-05 (evening) … 2026-11-10, read from the chat history on 2026-12-10, compared with their copies in `docs/inputs/`: six identical; two had the same words in another layout and were restored | the same | `docs/gates/audit-2026-11-18.md`, the last section; the headers of `docs/inputs/decisions-2026-11-05b.md` and `decisions-2026-11-08d.md` |
 | `session-2026-12-09/patch-archive-vs-main.txt` | The last patch archive compared with the commits on `main` | the same | `docs/gates/audit-2026-11-18.md`, step 1 |
 
 ## What is not here, and why

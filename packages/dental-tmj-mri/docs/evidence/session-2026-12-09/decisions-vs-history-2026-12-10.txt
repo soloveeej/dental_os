@@ -1,0 +1,28 @@
+# The user's eight decision messages of 2026-11-05 (evening) ... 2026-11-10, as the chat history holds them,
+# compared with their copies in docs/inputs/ (skills/dental-os-handover/scripts/compare_copies.py).
+# They could not be read on 2026-12-09 (the hourly limit of the history tool); read on 2026-12-10.
+# <turns> stands for the folder of the stored turns in the session's scratch folder.
+
+## Before the two copies were restored
+DIFFERENT  027-H.txt  vs  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-05b.md: 4 block(s); first at line 2
+identical  030-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-06.md
+identical  032-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08.md
+identical  035-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08b.md
+identical  037-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08c.md
+DIFFERENT  039-H.txt  vs  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08d.md: 1 block(s); first at line 1
+identical  042-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-09.md
+identical  044-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-10.md
+[exit 1]
+
+## After
+identical  027-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-05b.md
+identical  030-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-06.md
+identical  032-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08.md
+identical  035-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08b.md
+identical  037-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08c.md
+identical  039-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08d.md
+identical  042-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-09.md
+identical  044-H.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-11-10.md
+[exit 0]
+
+The three short messages (turns 46, 51, 65) read: "роби далі", "ок, рухайся далі", "продовжуй".
