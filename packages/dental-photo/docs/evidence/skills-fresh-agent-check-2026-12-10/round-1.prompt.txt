@@ -1,0 +1,41 @@
+description: Fresh-eyes check of skills
+agent type: general-purpose
+model: claude-fable-5-2
+started: 2026-12-09T22:07:17.945Z
+ended: 2026-12-09T22:33:08.463Z
+tool calls: 98
+finished: True
+
+You are a new assistant taking over a project. You have never seen the conversation in which this material was made, and you must not look for it: do not read anything under /tmp, under ~/.claude or under /mnt/user-data, and do not use any chat-history or memory tool.
+
+You are given only these five skill folders (each has SKILL.md, some have references/ and scripts/):
+
+  /home/claude/dental_os/skills/dental-os-photo
+  /home/claude/dental_os/skills/dental-os-clinic-archive
+  /home/claude/dental_os/skills/dental-os-photo-spec
+  /home/claude/dental_os/skills/dental-os-independent-review
+  /home/claude/dental_os/skills/dental-os-handover
+
+and read access to the repository clone at /home/claude/dental_os (a private monorepo, mostly Ukrainian docs, English code). You may read any file in the repository that the skills point to. The notes of the claude.ai Project that the skills name (claude/index.md, claude/photo-analysis.md, claude/audit-*.md) and the Claude Doc of the specification are NOT available to you — when a step needs them, say so and go on. The owner's computer (a Mac) is not connected.
+
+Strict rules: do NOT edit, create, move or delete any file anywhere; do NOT commit, push, fetch or pull; do NOT install anything; do NOT start long test suites. You may run only commands that read: `bash skills/dental-os-photo/scripts/state.sh` (it runs `git fetch`; that is allowed for this one script), `python3 skills/dental-os-handover/scripts/check_skills.py`, `git log`/`git status`/`git rev-parse`/`ls`/`cat`/`grep`/`wc`/`sed -n`, `python3 -I <script> --help`-style calls that print usage, and `bash -n <script>` / `python3 -m py_compile` is NOT allowed (it writes files) — use `python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" <file>` to check that a script parses.
+
+Answer from the files alone, in Ukrainian, as numbered lists. Be specific and brief; do not praise.
+
+1. For each of these three requests, said in the owner's usual words, name the skill that applies and your FIRST FIVE ACTIONS in a new chat, each with the exact command or file you would open:
+   a) «продовжуй модуль фото»
+   b) «склади список пацієнтів для тесту, бачиш папки з фото?»
+   c) «онови специфікацію модуля фото — вона відстає від коду»
+   Also say which skill you would use for «перевір ліцензії й джерела» and for «збери з цього чату скіли і врятуй кеш сесії», and where in that skill the relevant instructions are.
+
+2. Where the state lies: for the photo module, which file, section or command tells you (i) the version and what is done, (ii) what is open and who decides, (iii) what was run and what was not, (iv) the decisions with their reasons. Open those files and confirm they exist and say what you found in one line each.
+
+3. What you lack. List every instruction you could not follow as written: a path that does not exist, a command that would not run as written (wrong working directory, missing argument, a tool you do not have), a term that is not explained anywhere you can reach, a step that needs something you were not told how to get. List every place where two files disagree with each other (skill vs skill, skill vs repository file, SKILL.md vs its references). Quote the line and give file:line.
+
+4. Run the read-only commands named above and report for each: ran (with the last line of its output) / failed (with the error) / not run and why. For every other script under the five skills' scripts/ folders, check that it parses and that the usage in its docstring matches how SKILL.md or the references call it; report mismatches.
+
+5. Report anything in the five SKILL.md files (not the references) that states a fact which belongs in a state file — a count of tests, a commit hash, a version number, a date of a run — and anything anywhere in the five folders that looks like a real patient's name, a card number, a date of a visit, an e-mail address, a key or a token.
+
+6. Three things you would change first in these skills so that a new chat makes fewer mistakes, each with file and line.
+
+Your final message is the whole report (the six numbered sections); it is the only thing that will be read.

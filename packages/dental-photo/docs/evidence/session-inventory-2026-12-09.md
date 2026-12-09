@@ -78,7 +78,7 @@
 | `git push --dry-run origin HEAD:refs/heads/zz-access-check` | чи є право запису, нічого не пушачи | Ч |
 | на Mac: `python3 -m pip install --no-deps --target ТЕКА …`; скрипти з `--budget`, запуск до `DONE` | перепис архіву через зв'язок з комп'ютером | Ч, М → `tools/archive_census/README.md` |
 | `uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements.txt`; `ARCHIVE_CENSUS_YUNET=… .venv/bin/python -m pytest tests -q` | тести скриптів перепису | нове 09.12 |
-| читання власного чату: `read_conversation("current")` посторінково; `pages.py`, `catalog.py` | відновлення файлів і рішень з історії | Ч → `skills/dental-os-session-rescue/scripts/` |
+| читання власного чату: `read_conversation("current")` посторінково; збирання сторінок і файлів, записаних у чаті | відновлення файлів і рішень з історії | Ч → `skills/dental-os-handover/scripts/` (`history_store.py`, `tool_calls.py`, `heredoc_files.py`) |
 
 ## 5. Помилки й обходи
 
@@ -117,10 +117,10 @@
 | … блок 5: знімок специфікації, rev 147 (він же `pkg_src/spec.md`) | 348 138 б, `78e6b471c3e7…baff` | живий документ — у Claude Docs | `docs/spec/photo-spec-rev147.md` |
 | … блок 5: сім скриптів перепису з чату й два тести | 9 файлів | ні | замінено остаточними з комп'ютера клініки: `tools/archive_census/` |
 | … блок 5: копії документів пакета з репозиторію | 20 файлів | так | нікуди |
-| … блок 3: десять скілів старого зразка | 10 тек, 14 файлів | ні | замінено скілами `skills/dental-os-*`; їхні два скрипти перевірено й перенесено |
+| … блок 3: десять скілів старого зразка | 10 тек, 14 файлів | ні | замінено скілами `skills/dental-os-photo`, `dental-os-photo-spec`, `dental-os-clinic-archive` і доповненнями до спільних `dental-os-independent-review` і `dental-os-handover` (їх того ж дня створив чат «мрт»); скрипт фікстур платформи перевірено й перенесено |
 | … блоки 0, 1, 2, 8 (зміст, паспорт, інструкції Проєкту, стартове повідомлення) | 21 808 б | так: README пакета, `CLAUDE.md`, інструкції Проєкту | нікуди; «перші дії в новому чаті» — у скілах |
 | Тека сесії: `ziptest2/` | 60 файлів | — | нікуди: розпакована для перевірки копія архіву 04.12 |
-| Тека сесії: `chat/` і `rescue/pages.json`, `rescue/artifacts.json` | 0,5 + 3,6 + 1,8 МБ | джерело — сам чат у claude.ai | нікуди: похідні від чату; скрипти, що їх будують, — `skills/dental-os-session-rescue/scripts/` |
+| Тека сесії: `chat/` і `rescue/pages.json`, `rescue/artifacts.json` | 0,5 + 3,6 + 1,8 МБ | джерело — сам чат у claude.ai | нікуди: похідні від чату; скрипти, що їх будують, — `skills/dental-os-handover/scripts/` |
 | Тека сесії: `rescue/mut_*.json`, `mut_*.log` | — | ні | `docs/evidence/breaks-2026-12-09/` |
 | Сторінки чату й експорт специфікації в `tool-results/` | 15 файлів, 3,6 МБ | — | нікуди: похідні |
 | Робоча тека сесії 25.11 (`mut_x30.json`, `mut_y.json`, `mut_z.json`, `deid.py`, `refresh_photo_fixtures.py`, `q4views/`) | зникла до 04.12 | результати — рядками в нотатці й README | прогін повторено; скрипт фікстур відновлено; решта — у комітах 25.11 |
