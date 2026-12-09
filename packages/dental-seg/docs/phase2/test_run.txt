@@ -316,3 +316,30 @@ Python 3.13, 2 CPU cores, torch 2.15.0 on CPU; the three models restored from th
   - `skills/dental-os-independent-review` had been written the same hour by another module's chat: it stays, with
     dental-seg's experience added to it, and the verbatim review tasks moved to docs/history/review-prompts.md.
   Not a defect: the scripts were not on origin/main yet when the agent looked (they were being committed).
+
+The skills read a second time, by a new agent that had only a fixed copy of the skills' folders and ran nothing
+(the prompt of skills/dental-os-handover/references/checker-prompt.md; 10.12.2026): 0 blockers, 19 major, 49 minor.
+Every major was fixed; each script was then run through the case it had been wrong in:
+- seg_tests.sh ended with exit 0 and its marker also when a suite failed - it now names the suites that did not
+  pass and exits 1 (tried: one suite, an unknown suite, a failing suite simulated by a stand-in for uv);
+- break_and_test.sh had no run before the breakage, so an error or an all-skipped run read as a verdict - it now
+  runs the tests on the unbroken copy first and answers "nothing can be concluded" (exit 2) when they do not pass
+  or none ran (tried: caught, not caught, all skipped without torch, a test file that is not there, PY=uv, a
+  relative PY);
+- pod_results_check.py took every error line before the last step for an earlier attempt - only the script's own
+  stop line counts now, a failed optional part is a warning of its own; another commit or code sha256 than expected
+  and a forbidden file kind give exit 1; a models archive with its sums beside it is recognised (tried on the 13
+  archives at hand, a prefixed attachment, a browser's second copy, an optional failure in a made-up log);
+- review_packet.sh spoke of one reviewer in the developer's tree, against the shared skill's private clones - its
+  closing lines now say what the clones need; changed files are counted from the merge base; a wrong head is refused;
+- the texts: all of dental-seg's first steps apply to a pod archive and to an audit; the user is told at once whether
+  the archive is whole and whether the pod can stop; what to do when a run used other code than the archive in
+  force; what is compared in a results archive and where the pod's own registry records lie; work goes on without
+  weights; the note's file must lie in the session's working directory; checks are repeated when a rebase brings
+  others' commits; a schema change is a contract change and is not pushed with a red repository suite; a finding's
+  commit id is reported after the push; how dental-seg differs from the shared review skill
+  (skills/dental-os-seg/references/review.md); the general shape of a history rewrite, marked as not run.
+Minor remarks fixed where cheap (paths' convention, tools named, the rules section points to the numbered rules
+instead of restating them, state kept out of SKILL.md, stamps and samples refreshed). Left as they are: the
+package's own checks stay on `-m "not slow"`; `uv run` syncs the uv environment, as the root rules' commands do.
+A third reading after these fixes was not run.
