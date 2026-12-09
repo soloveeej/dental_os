@@ -137,7 +137,7 @@ python3 "$D/скрипти/names_check.py" "$D/candidates.csv"; echo "exit $?"
 ```text
 …/cards.out: lines 1, with a path 0, with a name-like pair 0, distinct words 39 (Cyrillic 0, once-only 39) -> counts only, as far as this check sees
 …/views2.out: lines 276, with a path 0, with a name-like pair 0, distinct words 57 (Cyrillic 0, once-only 45) -> counts only, as far as this check sees
-…/candidates.csv: lines 94, with a path 0, with a name-like pair 46, distinct words … -> LOOKS LIKE NAMES - do not copy
+…/candidates.csv: lines 94, with a path 0, with a name-like pair 46, distinct words 166 (Cyrillic 157, once-only 130) -> LOOKS LIKE NAMES - do not copy
 exit 1
 ```
 

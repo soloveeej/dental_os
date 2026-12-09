@@ -188,15 +188,17 @@ dental-photo/failed.json 71f7e1d5786f -> 5c560e02c32e
 ## Сторож приватності, коміт, пуш (з кореня)
 
 ```bash
-python3 scripts/guard_private_files.py $(git status --porcelain --untracked-files=all | awk '{print $2}')
+(git diff --name-only -z --diff-filter=d HEAD; git ls-files --others --exclude-standard -z) \
+    | xargs -0 python3 scripts/guard_private_files.py
 echo "guard exit $?"            # 0 і порожній вивід — усе дозволено; інакше рядок на кожен файл
 git add <названі файли й теки> && git commit -F /шлях/поза/клоном/повідомлення.txt
 git fetch origin && git rebase origin/main
 git push origin HEAD:main && git fetch origin && git log --oneline -1 origin/main
 ```
 
-Назви файлів не латиницею `git status --porcelain` бере в лапки з кодами — сторожу такі передавати окремо
-(`git -c core.quotepath=off status …`) або тримати назви файлів у репозиторії латиницею.
+Перша команда бере все змінене проти останнього коміту й усе нове, з будь-якими назвами файлів (роздільник —
+нульовий байт). Перед пушем те саме для вже закомічених файлів:
+`git diff --name-only -z --diff-filter=d origin/main HEAD | xargs -0 python3 scripts/guard_private_files.py`.
 
 ## Команди модуля для роботи з даними (у пакеті)
 
