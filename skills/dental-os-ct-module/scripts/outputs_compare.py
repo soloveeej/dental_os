@@ -1,0 +1,77 @@
+"""Compare two sets of dental-ct outputs (phantom_outputs.sh): the same phantom analysed with the code of two trees.
+
+    python3 outputs_compare.py <before> <after>                  one line per JSON: same / DIFFERS + its top keys
+    python3 outputs_compare.py <before> <after> --by-key         for each differing JSON: how many leaves differ,
+                                                                 counted by the last key of their path
+    python3 outputs_compare.py <before> <after> --show 20        ... and the first 20 differing leaves of each
+
+What names the configuration itself is left out: provenance.parameters and the hashes in provenance.configs; so is
+the event id of a confirmation (…/confirmed_by/event), which every run makes anew.
+A refactor that must change no result: exit status 0 means every JSON is the same.
+A change that must change results: read --by-key and check that ONLY the expected keys differ.
+Generate both sets in the same environment: the fusion's numbers differ in the 4th decimal between environments
+(seen 09.12.2026: the committed platform fixtures against a fresh run of the same code).
+"""
+import collections
+import json
+import sys
+from pathlib import Path
+
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+if len(args) < 2:
+    sys.exit(__doc__)
+A, B = Path(args[0]), Path(args[1])
+BY_KEY = "--by-key" in sys.argv or "--show" in sys.argv
+SHOW = int(sys.argv[sys.argv.index("--show") + 1]) if "--show" in sys.argv else 0
+
+
+def leaves(x, path=()):
+    if isinstance(x, dict):
+        if isinstance(x.get("provenance"), dict):
+            x = {**x, "provenance": {k: v for k, v in x["provenance"].items() if k not in ("parameters", "configs")}}
+        for k, v in x.items():
+            yield from leaves(v, path + (str(k),))
+    elif isinstance(x, list) and x and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in x):
+        yield path, tuple(x)
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            yield from leaves(v, path + (f"[{i}]",))
+    elif path[-2:] == ("confirmed_by", "event"):
+        return                                   # the event id of a confirmation is made anew by every run
+    else:
+        yield path, x
+
+
+files_a = {p.relative_to(A) for p in A.rglob("*.json")}
+files_b = {p.relative_to(B) for p in B.rglob("*.json")}
+bad = 0
+for rel in sorted(files_a | files_b):
+    if rel.name == "fixtures.json":
+        continue
+    if rel not in files_b:
+        print(f"only in the first   {rel}")
+        bad += 1
+        continue
+    if rel not in files_a:
+        print(f"only in the second  {rel}")
+        bad += 1
+        continue
+    a = dict(leaves(json.loads((A / rel).read_text(encoding="utf-8"))))
+    b = dict(leaves(json.loads((B / rel).read_text(encoding="utf-8"))))
+    diff = sorted(p for p in set(a) | set(b) if a.get(p) != b.get(p))
+    if not diff:
+        print(f"same                {rel}")
+        continue
+    bad += 1
+    top = collections.Counter(p[0] for p in diff)
+    if not BY_KEY:
+        print(f"DIFFERS             {rel}   top keys: {', '.join(sorted(top))}")
+        continue
+    by = collections.Counter(next((k for k in reversed(p) if not k.startswith("[") and not k.isdigit()), "?")
+                             for p in diff)
+    print(f"DIFFERS             {rel}   {len(diff)} of {len(set(a) | set(b))} leaves; by key: {dict(by.most_common(12))}; "
+          f"top: {dict(top)}")
+    for p in diff[:SHOW]:
+        print(f"      {'/'.join(p)[:100]}: {a.get(p, '<absent>')!r} -> {b.get(p, '<absent>')!r}"[:260])
+print(f"files that differ or are missing: {bad}")
+sys.exit(1 if bad else 0)

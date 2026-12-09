@@ -48,6 +48,8 @@ uv run pytest packages/dental-tmj-mri/tests
 | `skills/dental-os-tmj-mri` | робота з модулем МРТ СНЩС (`packages/dental-tmj-mri`) |
 | `skills/dental-os-ceph` | робота з модулем аналізу бокової ТРГ (`packages/dental-ceph`) |
 | `skills/dental-os-seg` | робота з модулем сегментації сканів (`packages/dental-seg`) |
+| `skills/dental-os-ct-module` | робота з модулем КПКТ (`packages/dental-ct`): зміна, перевірки, виходи фантома, стан |
+| `skills/dental-os-stage-gate` | етап через гейт: гілка WIP, мутанти автора, незалежний огляд, повторні перевірки, посадка в `main` |
 | `skills/dental-os-pod-run` | запуск пода dental-seg: пропозиція з годинами, архів коду, розбір архіву, що повернувся |
 | `skills/dental-os-audit-fix` | закриття знахідок незалежного аудиту модуля |
 | `skills/dental-os-photo` | робота з модулем аналізу фото (`packages/dental-photo`): зміна, знахідки аудиту, контракт з платформою |
@@ -62,3 +64,4 @@ uv run pytest packages/dental-tmj-mri/tests
 скрипти розбираються) тримає `tests/test_seg_skills.py`: він читає скіли, але не запускає їх.
 Ті самі правила для трьох скілів модуля фото (і ще два: сім розділів у `SKILL.md`, кожен довідник і скрипт названо
 в `SKILL.md`) тримає `tests/test_photo_skills.py`.
+Для двох скілів dental-ct правила dental-seg і ці два тримає `tests/test_ct_skills.py`.
