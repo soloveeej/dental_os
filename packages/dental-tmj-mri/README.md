@@ -284,7 +284,9 @@ src/tmjmri/
   cli.py
 docs/           assumptions, clinical definitions, data licences and requests, label mapping,
                 literature check, risk analysis, plan, adr/, gates/ (gate records),
-                inputs/ (verbatim prompt and answers)
+                inputs/ (verbatim prompt and answers), open-questions.uk.md (what waits
+                for the clinician, in Ukrainian), evidence/ (what the records cite and
+                was kept only in chats: its README.md)
 tests/
 ```
 

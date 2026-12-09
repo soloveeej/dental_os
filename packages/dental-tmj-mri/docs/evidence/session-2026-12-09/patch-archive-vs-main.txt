@@ -1,0 +1,24 @@
+Check of 2026-12-09: is the last patch archive of the development chat the code on main?
+
+archive: tmj-patches-2026-11-13b.zip, 1113779 bytes,
+         sha256 cc35d68d79bca419b5a497981bf937e17d197cfcaba6f154fd161fd18b48da74 (12 patches)
+commits: 948070a^..a566fd5 on main (12 commits, applied on 2026-11-17)
+
+git patch-id --stable of each patch against `git show` of its commit:
+ 1 same 948070a  Stage 1: decisions of 2026-11-06 (ADR-0013)
+ 2 same 39e612e  Stage 1: decisions of 2026-11-08 (ADR-0014)
+ 3 same 9e627b3  Stage 1: decisions of 2026-11-08, evening (ADR-0015)
+ 4 same a17b13a  Stage 1: decisions of 2026-11-08, 22:05 (ADR-0016)
+ 5 same 844219e  Stage 1: decisions of 2026-11-08, 23:19 (ADR-0017)
+ 6 same e26e786  Stage 1: decisions of 2026-11-09 (ADR-0018)
+ 7 same 3597505  Stage 1: decisions of 2026-11-10 (ADR-0019)
+ 8 same 19f9004  Stage R: report generator and glossary (ADR-0020)
+ 9 same 409f9d6  Stage R: decisions of 2026-11-12 (ADR-0021)
+10 same ac04e23  Stage R: review page and audit log (ADR-0022)
+11 DIFF 6b02c75  Stage R: key images (ADR-0023) - the patch that carries the four PNG files
+12 same a566fd5  Stage R: key images from enhanced MR images (ADR-0024)
+
+tree of packages/dental-tmj-mri at a566fd5: 9167c3940ad3c70e0daa7b2f5b1d8f6bb081c1c7
+- the tree the auditor recorded for the twelve patches applied (docs/evidence/audit-2026-11-18/README.md).
+So the content of the archive is on main; the id of patch 11 differs only in how the binary files are written.
+The eleven older archives and the two stage archives are earlier states of the same series.

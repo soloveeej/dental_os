@@ -1,0 +1,34 @@
+# Evidence that lived only in chats
+
+What a gate record, an audit step or a review of this package cites, and what until 2026-12-09
+was kept only in the development chat, in the audit chat or in the session's cache. Nothing here
+is code of the module: no test imports or runs these files, and `package_sha256` does not cover
+them. The texts are as they were found; only what the list below names was left out.
+
+| Path | What it is | Where it came from | Cited by |
+|---|---|---|---|
+| `audit-2026-11-18/` | The auditor's evidence: `README.md` (Ukrainian), 17 scripts of his experiments and deliberate breaks, the journals of his four runs (65 breaks: 60 caught, 5 not) | The archive `audit-evidence-dental-tmj-mri-2026-11-18.zip` (36 730 bytes, sha256 `f0c76ed41498c89a6a4c3effab4d42701fb5c5a5b044cbf2545fbc58beb48313`), attached to the audit chat and to the development chat on 2026-11-18 | `docs/gates/audit-2026-11-18.md`; the project notes `claude/audit-dental-tmj-mri-2026-11-18*.md`; the entries `P01` … `H66` of `tests/mutation/safeguards.py` |
+| `review-prompts/` | The prompts given to the agents that reviewed the code or checked sources: the three reviews of stage 0 and stage 1 (03, 05, 06, 07), the brief and the eight prompts of the review of 2026-11-18 (08 … 16; 13 … 16 restarted a reviewer that had stopped at a rate limit), three source checks (01, 02, 04) | The inputs of the tool calls in the history of the development chat, read on 2026-12-09 | `docs/gates/stage-0.md`, `docs/gates/stage-1.md`, `docs/gates/review-2026-11-18.md`, `docs/literature-check-2026-10-30.md`, `docs/data-licenses.md` |
+| `project-note-2026-11-25.uk.md` | The project note `claude/tmj-mri.md` as it stood from 2026-11-25 to 2026-12-09 (Ukrainian, 57 619 characters): the state of every stage, the steps of the audit, the readings of the decisions, the open questions. The note in the project was shortened on 2026-12-09 and points here | The project «Dental diagnostic and treatment planning OS» | — (history; the gate records are the state) |
+| `session-2026-12-09/inventory.uk.md` | What the development chat and its session held on 2026-12-09, whether it was already kept, and where it went (Ukrainian) | The rescue of that day | this file |
+| `session-2026-12-09/cache-files.sha256.txt` | Every file of the session's cache: sha256, size, path | the same | the inventory |
+| `session-2026-12-09/inputs-vs-attachments.txt` | The user's four attachments compared with their copies in `docs/inputs/`: identical | the same | `docs/inputs/` (the header of each copy calls it verbatim) |
+| `session-2026-12-09/skill-commands-run.txt` | Every command the skills of `skills/dental-os-*` name, run on 2026-12-09, with its exit code and the end of its output (the first `find` of the handover skill, which ended with 1 on unreadable folders, was replaced by the form after it) | the same | `skills/dental-os-tmj-mri/references/commands.md` |
+| `session-2026-12-09/patch-archive-vs-main.txt` | The last patch archive compared with the commits on `main` | the same | `docs/gates/audit-2026-11-18.md`, step 1 |
+
+## What is not here, and why
+
+- **Two scripts of the auditor's evidence**, `scripts/exp_phi_make.py` and
+  `scripts/exp_phi_nested.py` (2 979 and 2 591 bytes). They build synthetic studies with planted
+  identifiers; the names and dates they plant are made up, but they do not follow the repository's
+  rule for synthetic values (a word prefix and the years 2090-2099, root `CLAUDE.md`, rule 4). They
+  stay in the archive, which the user holds. `exp_quarantine.py`, which follows the rule, is here.
+- **The reports of the reviewers.** The history of a chat keeps what a tool was asked, not what
+  it answered. Their findings are in the gate records: `docs/gates/review-2026-11-18.md` one by
+  one, `docs/gates/stage-1.md` for the reviews of 2026-11-01 and 2026-11-05.
+- **The thirteen problems of the second review of 2026-11-01, one by one.** They were a tool
+  result and were written down only as five problems «and smaller ones»; the search of 2026-12-09
+  through the whole history found no other record.
+- **The archives of the development chat** (`dental-tmj-mri-stage0.zip`, `-stage1.zip`, eleven
+  `tmj-patches-*.zip`): their content is on `main` (`session-2026-12-09/patch-archive-vs-main.txt`),
+  and no archive enters git (`docs/architecture.md`, Data and weights).

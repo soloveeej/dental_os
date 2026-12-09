@@ -1,0 +1,250 @@
+$ git fetch -q origin main && git merge -q --ff-only origin/main; git log --oneline -1 | cut -c1-80
+a2b0697 case: record lens 7's breakage run - 103 of 103 caught
+[exit 0]
+
+$ bash skills/dental-os-tmj-mri/scripts/state.sh
+== repository
+HEAD          a2b0697 2026-12-07 case: record lens 7's breakage run - 103 of 103 caught
+origin/main   a2b0697 2026-12-07 (as last fetched: run git fetch origin main)
+ahead/behind  0 ahead, 0 behind origin/main
+working tree  4 changed or untracked files; stash: 0
+last commit of the package: 5bf9c96 2026-11-25 tmj: audit of 2026-11-18, section 10 - the second review of 01.11 one by one, the safeguards no break
+
+== versions (from the files)
+package       0.24.1
+rules         rules_version: 0.6.0 ; approval: status: approved_with_provisional_items
+clinical_input 0.2.0
+data_card     0.3.0
+dataset_manifest 0.1.0
+model_card    0.3.0
+series_inventory 0.3.0
+tmj_findings  0.12.0
+tmj_flags     0.5.0
+tmj_review    0.1.0
+glossary      glossary_version: 0.3.0; proposed terms: 43
+definitions   v2.11
+newest ADR    0024-key-images-enhanced-mr.md
+assumptions   last number: 42
+
+== mutation set (journal of the last recorded run)
+summary: caught: 610;date_utc: 2026-11-25;error: 0;last_command: run.py --jobs 2;not_caught: 0;of: 611;open: 1
+open break: 'P12'
+
+== records to read (newest change first)
+2026-11-25 packages/dental-tmj-mri/docs/plan.md
+2026-11-25 packages/dental-tmj-mri/docs/gates/stage-R.md
+2026-11-25 packages/dental-tmj-mri/docs/gates/stage-1.md
+2026-11-25 packages/dental-tmj-mri/docs/gates/review-2026-11-18.md
+2026-11-25 packages/dental-tmj-mri/docs/gates/audit-2026-11-18.md
+2026-11-17 packages/dental-tmj-mri/docs/gates/stage-0.md
+ packages/dental-tmj-mri/docs/open-questions.uk.md
+
+Project note: claude/tmj-mri.md (read it with the Projects tool); questions for the clinician: packages/dental-tmj-mri/docs/open-questions.uk.md
+[exit 0]
+
+$ python3 skills/dental-os-tmj-mri/scripts/weak_catches.py
+journal: /home/claude/dental_os/packages/dental-tmj-mri/tests/mutation/journal.jsonl
+breaks: 611; caught first by a broad test: 8 (candidates: read what each protects); not caught: 1
+  broad C24        test_the_committed_examples_are_the_generated_ones
+        protects: translation category below the apex
+  broad A52        test_the_committed_examples_are_the_generated_ones
+        protects: an unconfirmed side is a review reason
+  broad H66        test_the_committed_examples_are_the_generated_ones
+        protects: H8: a disc that does not move (stuck) is detected
+  broad adr20-17   test_the_glossary_names_every_reason_code_the_code_can_produce
+        protects: composite: parameter names as they are
+  broad adr20-18   test_the_glossary_names_every_reason_code_the_code_can_produce
+        protects: composite: quality reasons
+  broad adr22-43   test_the_glossary_names_every_word_of_the_review_and_proposes_only_them
+        protects: draft: items without a decision
+  broad adr22-48   test_the_glossary_names_every_word_of_the_review_and_proposes_only_them
+        protects: banner: the terms the page shows
+  broad adr22-52   test_the_committed_examples_are_the_generated_ones
+        protects: page: the data cannot close its element
+  open  P12        protects: the OCR of an import reads more than the first slice of a volume
+[exit 0]
+
+$ ls -la ~ /mnt/user-data /mnt/user-data/outputs /mnt/user-data/uploads /mnt/user-data/attachments/* 2>&1 | head -80
+drwxr-xr-x 23 root root   4096 Dec  4 23:26 ..
+drwx------  2 root root   4096 Dec  4 23:26 .aws
+-rw-r--r--  1 root root   3207 Jan  2  1980 .bashrc
+-rw-r--r--  1 root root     55 Dec  4 23:26 .boto
+drwxr-xr-x  3 root root   4096 Jan  2  1980 .bun
+drwxr-xr-x  8 root root   4096 Dec  9 23:15 .cache
+drwxr-xr-x  3 root root   4096 Jan  2  1980 .cargo
+drwxr-xr-x  2 root root   4096 Dec  9 22:47 .ccr
+drwxr-xr-x 14 root root   4096 Dec  9 22:47 .claude
+-rw-------  1 root root 182812 Dec  9 22:47 .claude.json
+drwxr-xr-x  5 root root   4096 Jan  2  1980 .config
+-rw-r--r--  1 root root    398 Jan  2  1980 .gitconfig
+[exit 0]
+
+$ find / -maxdepth 5 -name .git -not -path '/proc/*' 2>/dev/null
+/root/.cache/pre-commit/repo5ts4ejpt/.git
+/root/.cache/uv/sdists-v9/.git
+/home/claude/dental_os/.git
+[exit 1]
+
+$ df -h ~ | tail -1
+/dev/vda        252G   14G   59G  19% /
+[exit 0]
+
+$ git status --short --ignored | head -30; git stash list; git branch -vv | cut -c1-90
+!! packages/dental-seg/src/alignerseg/__pycache__/
+!! packages/dental-seg/src/dental_seg.egg-info/
+!! packages/dental-seg/src/dentalseg/__pycache__/
+!! packages/dental-seg/src/dentalseg/schemas/__pycache__/
+!! packages/dental-tmj-mri/src/dental_tmj_mri.egg-info/
+!! packages/dental-tmj-mri/src/tmjmri/__pycache__/
+!! packages/dental-tmj-mri/src/tmjmri/datasets/__pycache__/
+!! packages/dental-tmj-mri/src/tmjmri/deid/__pycache__/
+!! packages/dental-tmj-mri/src/tmjmri/ingest/__pycache__/
+!! packages/dental-tmj-mri/src/tmjmri/localize/__pycache__/
+!! packages/dental-tmj-mri/src/tmjmri/report/__pycache__/
+* main a2b0697 [origin/main] case: record lens 7's breakage run - 103 of 103 caught
+[exit 0]
+
+$ git log --oneline origin/main..HEAD; git ls-remote origin refs/heads/main
+a2b069792fedad3e6ab5f5ba48c51277c12b1eb3	refs/heads/main
+[exit 0]
+
+$ git push --dry-run origin main
+Everything up-to-date
+[exit 0]
+
+$ python3 -I skills/dental-os-handover/scripts/cache_inventory.py /mnt/user-data/outputs /mnt/user-data/uploads /mnt/user-data/attachments <scratch>/rescue/../history > <scratch>/rescue/t/cache-files.tsv; wc -l < <scratch>/rescue/t/cache-files.tsv
+69
+[exit 0]
+
+$ python3 -I skills/dental-os-handover/scripts/history_store.py <scratch>/rescue/t/turns
+ 70 A     132 chars    0 tool calls  [transcript]
+ 71 H       9 chars    0 tool calls  [transcript]
+ 72 A  188317 chars  259 tool calls  [file]
+ 73 A       0 chars    0 tool calls  [transcript]
+ 74 A     192 chars    0 tool calls  [transcript]
+ 75 A     178 chars    0 tool calls  [transcript]
+[exit 0]
+
+$ python3 -I skills/dental-os-handover/scripts/prose_digest.py <scratch>/rescue/t/turns 3 5 8 | cut -c1-800 | wc -l
+139
+[exit 0]
+
+$ python3 -I skills/dental-os-handover/scripts/tool_calls.py <scratch>/rescue/t/turns count
+     1  Skill
+     1  mcp__claude_ai__recent_chats
+     1  mcp__Claude_Docs__update
+     1  mcp__claude-code-remote__register_repo_root
+     1  mcp__claude_ai__current_time
+[exit 0]
+
+$ python3 -I skills/dental-os-handover/scripts/tool_calls.py <scratch>/rescue/t/turns agents
+turn   3 | general-purpose  | model -       |   4196 chars | Verify TMJ literature facts
+turn   3 | general-purpose  | model -       |   2271 chars | Verify dataset licences
+turn   5 | general-purpose  | model -       |   3414 chars | Independent compliance review of stage 0
+turn   8 | general-purpose  | model -       |   1925 chars | Extract Shaefer 2012 method details
+turn  15 | general-purpose  | model -       |   2828 chars | Review stage-1 import code
+turn  19 | general-purpose  | model -       |   5830 chars | Review 2026-11-01 decision changes
+turn  24 | general-purpose  | model -       |   4102 chars | Independent review of 05.11 changes
+turn  60 | general-purpose  | model -       |   2351 chars | Review ADR-0012…0015
+turn  60 | general-purpose  | model -       |   2652 chars | Review ADR-0016…0019
+turn  60 | general-purpose  | model -       |   3306 chars | Review ADR-0020…0022
+turn  60 | general-purpose  | model -       |   3508 chars | Review ADR-0023…0024
+turn  61 | general-purpose  | model opus    |   2030 chars | Review ADR-0012…0015 (resume)
+turn  61 | general-purpose  | model opus    |   2113 chars | Review ADR-0016…0019 (resume)
+turn  61 | general-purpose  | model opus    |   2246 chars | Review ADR-0020…0022 (resume)
+turn  61 | general-purpose  | model opus    |   2425 chars | Review ADR-0023…0024 (resume)
+[exit 0]
+
+$ python3 -I skills/dental-os-handover/scripts/compare_copies.py <scratch>/rescue/t/pairs.tsv | sed 's#/home/claude/dental_os/##'
+identical  e048cf25-attachment.txt  ==  packages/dental-tmj-mri/docs/inputs/prompt-v1.md
+identical  43d6c224-attachment.txt  ==  packages/dental-tmj-mri/docs/inputs/answers-2026-10-29.md
+identical  0b99cd68-attachment.txt  ==  packages/dental-tmj-mri/docs/inputs/decisions-2026-10-31.md
+identical  1d279aa3-attachment.txt  ==  packages/dental-tmj-mri/docs/inputs/answers-2026-11-03.md
+[exit 0]
+
+$ git log --oneline --stat 5bf9c96..HEAD -- packages/dental-tmj-mri | head -60
+[exit 0]
+
+$ bash skills/dental-os-independent-review/scripts/prepare_review.sh <scratch>/rescue/t/review-check A B C D
+reviewer A: <scratch>/rescue/t/review-check/A  (clone at a2b0697, work/ for its scripts and REVIEW.md)
+reviewer B: <scratch>/rescue/t/review-check/B  (clone at a2b0697, work/ for its scripts and REVIEW.md)
+reviewer C: <scratch>/rescue/t/review-check/C  (clone at a2b0697, work/ for its scripts and REVIEW.md)
+reviewer D: <scratch>/rescue/t/review-check/D  (clone at a2b0697, work/ for its scripts and REVIEW.md)
+
+commit under review: a2b0697
+write the brief to:  <scratch>/rescue/t/review-check/BRIEF.md   (references/brief-template.md)
+python for the reviewers: /home/claude/dental_os/.venv/bin/python  with  PYTHONPATH=<clone>/packages/<package>/src:<clone>/packages/<package>/tests
+[exit 0]
+
+$ pwd; ls -la . ~ /mnt/user-data /mnt/user-data/outputs /mnt/user-data/uploads /mnt/user-data/attachments/* 2>&1 | head -80
+-rw-r--r-- 1 claude ubuntu 1092847 Nov 13 00:29 tmj-patches-2026-11-13.zip
+-rw-r--r-- 1 claude ubuntu 1113779 Nov 13 12:45 tmj-patches-2026-11-13b.zip
+
+/mnt/user-data/uploads:
+total 92
+drwxr-xr-x 2 root root  4096 Dec  9 22:47 .
+[exit 0]
+
+$ find / -maxdepth 5 -name .git -not -path '/proc/*' 2>/dev/null; true
+/root/.cache/pre-commit/repo5ts4ejpt/.git
+/root/.cache/uv/sdists-v9/.git
+/home/claude/dental_os/.git
+[exit 0]
+
+$ df -h . | tail -1
+/dev/vda        252G   14G   59G  20% /
+[exit 0]
+
+$ bash skills/dental-os-tmj-mri/scripts/checks.sh env
+Python 3.11.18
+dcm2niix: v1.0.20261029
+tesseract: /usr/local/bin/tesseract
+node: /opt/node22/bin/node
+playwright: importable
+[exit 0]
+
+$ bash skills/dental-os-tmj-mri/scripts/checks.sh tests
+656 passed in 159.29s (0:02:39)
+[exit 0]
+
+$ bash skills/dental-os-tmj-mri/scripts/checks.sh root
+SKIPPED [1] tests/test_seg_photo_contract.py:128: dental-photo has no environment (CLAUDE.md rule 9)
+126 passed, 1 skipped in 300.06s (0:05:00)
+[exit 0]
+
+$ bash skills/dental-os-tmj-mri/scripts/checks.sh gate
+sha256: 2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b
+Resolved 150 packages in 7ms
+privacy guard on the package: exit 0
+[exit 0]
+
+$ bash skills/dental-os-tmj-mri/scripts/checks.sh guard
+privacy guard on 50 files: exit 0
+[exit 0]
+
+$ bash skills/dental-os-tmj-mri/scripts/checks.sh only P11 --journal <a copy of the journal>
+  baseline  the suite passes on the untouched copy  [141 s]
+    caught  P11       review1 #2: the salt is a random secret, not recomputable  [2 s]
+caught 610 of 611 (open 1, not caught 0, errors 0, not run 0)
+[exit 0]
+
+$ bash skills/dental-os-tmj-mri/scripts/checks.sh stale --journal <a copy of the journal>
+nothing to run: caught 610 of 611, open 1
+[exit 0]
+
+$ uv run --no-sync python packages/dental-tmj-mri/tests/mutation/run.py --jobs 2 --journal <a journal outside the repository>
+(the command of `checks.sh mutation`, with the journal outside the repository so that the recorded one stays as it is)
+caught 610 of 611 (open 1, not caught 0, errors 0, not run 0)
+[exit 0]
+
+$ uv run --no-sync pre-commit install
+pre-commit installed at .git/hooks/pre-commit
+[exit 0]
+
+$ python3 skills/dental-os-tmj-mri/scripts/note_edit.py <note> <pairs.json>
+1 replacement(s) written to <note> (12 characters)
+[exit 0]
+
+$ python3 skills/dental-os-handover/scripts/pack_skill.py skills/dental-os-tmj-mri <out>
+<out>/dental-os-tmj-mri.skill (35772 bytes): 10 files, SKILL.md 151 lines
+[exit 0]
