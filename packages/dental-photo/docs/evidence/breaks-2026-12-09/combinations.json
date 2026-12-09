@@ -1,0 +1,38 @@
+{
+ "results": [
+  {
+   "ids": [
+    "V6",
+    "V6b"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_failed_reviews_change_nothing_and_history_is_kept",
+   "seconds": 57,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "K1",
+    "V8"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_k1_pipeline_reports_an_invalid_result",
+   "seconds": 4,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "J3",
+    "J4",
+    "J5"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_j3_usable_input_with_a_calibration_that_is_not_ok",
+   "seconds": 5,
+   "expected": "caught",
+   "ok": true
+  }
+ ]
+}

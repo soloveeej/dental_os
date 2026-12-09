@@ -15,6 +15,12 @@
 Рівень за аудитом 17.11.2026 — R2: код із тестами на синтетиці, на реальних знімках не запускався. Пакет у
 `dental_os` з 17.11 (імпорт 0.1.0 — коміт `1dd6801`). Повторного аудиту ще не було (на 0.2.0 — `b6312f8`).
 
+09.12.2026 код, тести, конфіги й контракт не змінювались (дерево пакета було те саме, що на `799975a`). Додано:
+`tools/archive_census/` — скрипти перепису архіву клініки з тестами; `docs/knowledge-base.md`, `docs/open-questions.md`,
+`docs/lessons.md`, `docs/history/`, `docs/spec/`; `docs/evidence/` — зокрема перший прогін **усього** переліку поломок
+на цьому дереві: 150 зі 152 спіймано, дві надлишкові — як записано в переліку, три комбінації спіймано
+(`docs/evidence/breaks-2026-12-09/`).
+
 0.3.0 — контракти з рештою репозиторію (аудит P2-01…P2-04; запити платформи ЗК-10…ЗК-12):
 
 | Знахідка | Що зроблено |
@@ -44,12 +50,16 @@ P1-14 (перелік поломок), P2-13, P2-15, P3-07, P3-08, P3-11, P3-12 
 - P2-08 (клас `reliable` у `parameter_catalog.yaml` присвоєно параметрам до валідації) — разом із воротами 11;
 - P2-14 (скан через API) — вирішити разом із платформою, яка сама кладе скан у теку кейсу.
 
-Деталі й список рішень — нотатка Проєкту `claude/photo-analysis.md`.
+Деталі: рішення з причинами — `docs/knowledge-base.md`; відкриті питання за тим, хто вирішує, — `docs/open-questions.md`;
+уроки — `docs/lessons.md`; бриф і слова лікаря дослівно — `docs/history/`. Нотатка Проєкту `claude/photo-analysis.md` —
+короткий покажчик. Як працювати з пакетом у новому чаті — скіл `skills/dental-os-photo/` у корені репозиторію.
 
 Перевірка: `.venv/bin/python -m pytest` (усі тести), `.venv/bin/photoanalysis check-config`,
-`.venv/bin/python tests/mutations/run.py` (кожна поломка з переліку має ловитися тестами; ≈ 1,5 год на 2 CPU), у
+`.venv/bin/python tests/mutations/run.py` (кожна поломка з переліку має ловитися тестами; увесь перелік — близько
+години на 2 CPU; з чистої копії — `skills/dental-os-photo/scripts/breaks_clean_run.sh` у корені репозиторію), у
 корені — `uv run pytest tests/test_anchor_contract.py tests/test_seg_photo_contract.py tests/test_case_contracts.py`.
-Прогін 25.11.2026 на 0.3.0 (Python 3.13) — у нотатці Проєкту й повідомленні коміту.
+Прогін 25.11.2026 на 0.3.0 (Python 3.13) — у нотатці Проєкту й повідомленні коміту; його журнали не збереглись.
+Повторні прогони й усі журнали відтоді — `docs/evidence/` (README теки каже, що запускалось, а що ні).
 
 ## Що вже працює (етап 1)
 
@@ -170,7 +180,10 @@ src/photoanalysis/                код (core, ingest, analyzers, calibration, 
                                   pipeline, api, storage, audit, stl, evaluation, models)
 evaluation/gates.yaml             пороги прийняття 11.2
 tests/                            contract, unit, integration, api, stl, evaluation
-docs/                             ADR, експорт STL, ліцензії, протокол даних, інструкція анотатора
+docs/                             ADR, експорт STL, ліцензії, протокол даних, інструкція анотатора; база знань,
+                                  відкриті питання, уроки; history/ (бриф, слова лікаря), evidence/ (журнали
+                                  прогонів), spec/ (знімок специфікації)
+tools/archive_census/             скрипти перепису архіву клініки й тести до них (не частина photoanalysis)
 requirements/, docker/            закріплені версії, шаблони образів
 ```
 

@@ -1,0 +1,24 @@
+# tools/archive_census tests, 09.12.2026
+# environment: Python 3.12.3, opencv-python-headless 4.12.0 | pillow 13.0.0 | numpy 2.2.6 | olefile 0.47 | python-docx 1.2.0 | pytest 9.2.0, LibreOffice 24.2.7.2 420(Build:2)
+# model: face_detection_yunet_2023mar.onnx sha256 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4
+# command: ARCHIVE_CENSUS_YUNET=<model> python -m pytest tests -v -p no:cacheprovider
+============================= test session starts ==============================
+configfile: pyproject.toml
+collected 6 items
+
+tests/test_cards_census.py .                                             [ 16%]
+tests/test_cards_views.py .                                              [ 33%]
+tests/test_docx_census.py .                                              [ 50%]
+tests/test_exif_scripts.py .                                             [ 66%]
+tests/test_q4_faces.py .                                                 [ 83%]
+tests/test_q4_views.py .                                                 [100%]
+
+============================== 6 passed in 22.48s ==============================
+
+# the same tests in the photo package's own environment (no python-docx, OpenCV 5 without Haar cascades): skipped, not passed
+# command: packages/dental-photo/.venv/bin/python -m pytest tests -q -rs -p no:cacheprovider   (ARCHIVE_CENSUS_YUNET unset)
+.ss                                                                      [100%]
+=========================== short test summary info ============================
+SKIPPED [2] tests/test_cards_census.py:12: could not import 'docx': No module named 'docx'
+SKIPPED [1] tests/test_docx_census.py:13: could not import 'docx': No module named 'docx'
+SKIPPED [2] tests/census_env.py:45: no Haar cascades (OpenCV 5 wheels do not ship them): set ARCHIVE_CENSUS_CASCADES

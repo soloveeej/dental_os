@@ -1,0 +1,102 @@
+{"id": "A3", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_calibration.py::test_q5_conditions_fail_the_calibration[kw2-treatment_between]"}
+{"id": "A4", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_calibration.py::test_q5_asymmetric_change_is_caught_by_the_per_tooth_scales"}
+{"id": "A5", "status": "caught", "ok": true, "detail": "1 passed, 1 deselected, 1 warning, 1 error in 5.08s"}
+{"id": "B1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_core_geometry_mirror_units.py::test_mm_rule - Failed: ..."}
+{"id": "B2", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_core_geometry_mirror_units.py::test_mm_rule - Failed: ..."}
+{"id": "B3", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_core_geometry_mirror_units.py::test_mm_rule - Failed: ..."}
+{"id": "T5", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_core_geometry_mirror_units.py::test_mm_rule - Attribut..."}
+{"id": "C1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_qc_parity_protocol.py::test_parity_doctor_wins_and_prior_alone_never_decides"}
+{"id": "C2", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_review_fixes.py::test_account_prior_never_decides_a_coupled_pair"}
+{"id": "C3", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_c3_parity_needs_posterior_0_98[0.95-undetermined]"}
+{"id": "D1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_k1_pipeline_reports_an_invalid_result"}
+{"id": "D2", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_norms_planner_report.py::test_flags_need_a_verified_norm_in_the_same_unit"}
+{"id": "E1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_norms_planner_report.py::test_planner_blocking_reasons"}
+{"id": "E2", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_norms_planner_report.py::test_planner_blocking_reasons"}
+{"id": "E3", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_norms_planner_report.py::test_planner_blocking_reasons"}
+{"id": "E4", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_e4_incisor_display_target_respects_the_pitch_limit[5.1-True]"}
+{"id": "E5", "status": "caught", "ok": true, "detail": "1 passed, 1 deselected, 1 warning, 1 error in 5.80s"}
+{"id": "E6", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_norms_planner_report.py::test_planner_blocking_reasons"}
+{"id": "T1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_k1_pipeline_reports_an_invalid_result"}
+{"id": "F1", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_full_flow_review_and_audit - AssertionErro..."}
+{"id": "F2", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api_role_table.py::test_role_by_operation[correctImage]"}
+{"id": "F3", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_full_flow_review_and_audit - AssertionErro..."}
+{"id": "F4", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api_role_table.py::test_f4_the_uploaded_file_name_is_kept_nowhere"}
+{"id": "F5", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api_role_table.py::test_role_by_operation[getPlannerInputs]"}
+{"id": "P1", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_full_flow_review_and_audit - assert (200 =..."}
+{"id": "P2", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_deletion_cascades - AssertionError: assert..."}
+{"id": "P3", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api_role_table.py::test_role_by_operation[getAnalysis]"}
+{"id": "P4", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api_role_table.py::test_role_by_operation[createCase]"}
+{"id": "P5", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_does_not_lift_what_typing_cannot_resolve"}
+{"id": "P6", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_approved_with_changes_needs_a_change_and_the_record_names_the_reviewer"}
+{"id": "P7", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_approved_with_changes_needs_a_change_and_the_record_names_the_reviewer"}
+{"id": "V4b", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_parity_correction_after_placing_points_keeps_the_sign"}
+{"id": "V5", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_idempotency_is_scoped_and_bound_to_the_request"}
+{"id": "V6", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_failed_reviews_change_nothing_and_history_is_kept"}
+{"id": "V6b", "status": "NOT CAUGHT", "ok": true, "detail": "455 passed, 1 deselected, 2 warnings in 113.61s (0:01:53)"}
+{"id": "V7", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_case_holds_no_personal_identifiers - asser..."}
+{"id": "V8", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api_role_table.py::test_v8_an_invalid_result_is_never_stored"}
+{"id": "G1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_frontal.py::test_ground_truth_is_recovered - assert -1..."}
+{"id": "G2", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_frontal.py::test_ground_truth_is_recovered - assert -1..."}
+{"id": "G3", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_frontal.py::test_undetermined_parity_blocks_side_dependent_values_only"}
+{"id": "T3", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_k1_pipeline_reports_an_invalid_result"}
+{"id": "V1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_review_fixes.py::test_estimated_zenith_under_the_lip_is_not_a_visible_crown"}
+{"id": "V2", "status": "NOT CAUGHT", "ok": true, "detail": "455 passed, 1 deselected, 2 warnings in 98.69s (0:01:38)"}
+{"id": "H1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_v4c_flip_from_evidence_mirrors_the_points"}
+{"id": "H2", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_v4c_flip_from_evidence_mirrors_the_points"}
+{"id": "I1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_ingest.py::test_gps_and_serials_never_reach_the_master"}
+{"id": "J1", "status": "caught", "ok": true, "detail": "FAILED tests/contract/test_schema_contract.py::test_parity_decision_below_threshold_is_rejected"}
+{"id": "J2", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_j2_parity_on_the_uploader_prior_alone"}
+{"id": "J3", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_j3_usable_input_with_a_calibration_that_is_not_ok"}
+{"id": "J4", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_j4_indicative_value_as_target_or_constraint"}
+{"id": "J5", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_j5_target_from_an_unverified_norm"}
+{"id": "J6", "status": "caught", "ok": true, "detail": "FAILED tests/contract/test_schema_contract.py::test_side_dependent_input_needs_determined_parity"}
+{"id": "J7", "status": "caught", "ok": true, "detail": "FAILED tests/contract/test_schema_contract.py::test_planner_input_must_match_its_parameter"}
+{"id": "K1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_k1_pipeline_reports_an_invalid_result"}
+{"id": "V4", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_parity_correction_after_placing_points_keeps_the_sign"}
+{"id": "V4c", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_v4c_flip_from_evidence_mirrors_the_points"}
+{"id": "T2", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_calibration.py::test_l1b_transfer_and_pose_rule - Asse..."}
+{"id": "L1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_norms_planner_report.py::test_planner_blocking_reasons"}
+{"id": "L2", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_config.py::test_config_loads_and_validates - Assertion..."}
+{"id": "L3", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_l4_norm_limits_are_the_recorded_ones"}
+{"id": "L4", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_l4_norm_limits_are_the_recorded_ones"}
+{"id": "M1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_m1_removed_line_breaks_the_chain"}
+{"id": "Q1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_storage_audit.py::test_audit_chain_detects_edits - ass..."}
+{"id": "N1", "status": "caught", "ok": true, "detail": "FAILED tests/evaluation/test_eval_io.py::test_split_disjoint_across_tables - ..."}
+{"id": "N2", "status": "caught", "ok": true, "detail": "FAILED tests/evaluation/test_eval_manifest.py::test_verify_detects_a_changed_file"}
+{"id": "O1", "status": "caught", "ok": true, "detail": "FAILED tests/stl/test_seg2.py::test_the_labels_must_be_of_this_mesh_and_of_known_codes"}
+{"id": "O2", "status": "caught", "ok": true, "detail": "FAILED tests/stl/test_stl_frame.py::test_mirrored_mesh_fails_the_side_check_without_flipping"}
+{"id": "O3", "status": "caught", "ok": true, "detail": "FAILED tests/integration/test_scan_side_check.py::test_a_mirrored_scan_gives_no_widths_no_crowns_and_no_midline"}
+{"id": "O4", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_o4_midline_cross_check_needs_verified_occlusion"}
+{"id": "O5", "status": "caught", "ok": true, "detail": "FAILED tests/stl/test_stl_teeth.py::test_rotated_incisor_projected_width_shrinks_with_cos[10.0]"}
+{"id": "R1", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_norms_planner_report.py::test_summary_wording_hedges_and_names_its_source"}
+{"id": "R2", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_norms_planner_report.py::test_summary_wording_hedges_and_names_its_source"}
+{"id": "R3", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_norms_planner_report.py::test_summary_wording_hedges_and_names_its_source"}
+{"id": "X01", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_failed_reviews_change_nothing_and_history_is_kept"}
+{"id": "X02", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_contract_refuses_a_text_with_the_wrong_side"}
+{"id": "X03", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_needs_its_unit_and_a_plausible_number[1000000000.0-deg-OVERRIDE_OUT_OF_RANGE]"}
+{"id": "X04", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_needs_its_unit_and_a_plausible_number[-2.0-None-OVERRIDE_UNIT_REQUIRED]"}
+{"id": "X05", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_needs_its_unit_and_a_plausible_number[-2.0-mm-OVERRIDE_UNIT_MISMATCH]"}
+{"id": "X06", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_api.py::test_failed_reviews_change_nothing_and_history_is_kept"}
+{"id": "X07", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_is_what_the_text_and_block_3_say[uk-\\u043b\\u0456\\u0432\\u0438\\u0439 \\u0431\\u0456\\u043a \\u043f\\u0"}
+{"id": "X08", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_a_rejected_result_gives_block_3_nothing_usable"}
+{"id": "X09", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_planner_inputs_carry_the_contradictions_about_them"}
+{"id": "X10", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_is_not_carried_into_another_unit"}
+{"id": "X11", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_a_view_named_by_the_assistant_is_recorded_as_such_until_the_doctor_confirms"}
+{"id": "X12", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_a_view_named_by_the_assistant_is_recorded_as_such_until_the_doctor_confirms"}
+{"id": "X13", "status": "caught", "ok": true, "detail": "FAILED tests/integration/test_scan_side_check.py::test_a_mirrored_scan_gives_no_widths_no_crowns_and_no_midline"}
+{"id": "X14", "status": "caught", "ok": true, "detail": "FAILED tests/integration/test_scan_side_check.py::test_case_with_a_mirrored_scan_warns_and_reports_no_millimetres[True]"}
+{"id": "X15", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_contract_refuses_a_text_that_kept_the_old_number"}
+{"id": "X16", "status": "caught", "ok": true, "detail": "FAILED tests/api/test_review_typed_values.py::test_contract_typed_value_belongs_to_its_override"}
+{"id": "X17", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_config.py::test_a_typed_value_needs_its_range_and_a_field_must_be_a_name"}
+{"id": "X18", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_config.py::test_a_typed_value_needs_its_range_and_a_field_must_be_a_name"}
+{"id": "X19", "status": "caught", "ok": true, "detail": "FAILED tests/evaluation/test_eval_gates.py::test_costly_error_rule_counts_cases_not_rows[15-False]"}
+{"id": "X20", "status": "caught", "ok": true, "detail": "FAILED tests/evaluation/test_eval_gates.py::test_costly_error_rule_counts_cases_not_rows[15-False]"}
+{"id": "X21", "status": "caught", "ok": true, "detail": "FAILED tests/evaluation/test_eval_gates.py::test_mirrored_copies_must_mirror_the_decision"}
+{"id": "X22", "status": "caught", "ok": true, "detail": "FAILED tests/evaluation/test_eval_gates.py::test_costly_error_rule_counts_cases_not_rows[15-False]"}
+{"id": "X23", "status": "caught", "ok": true, "detail": "FAILED tests/integration/test_scan_side_check.py::test_cli_names_no_file_of_the_case"}
+{"id": "X24", "status": "caught", "ok": true, "detail": "FAILED tests/integration/test_scan_side_check.py::test_cli_names_no_file_of_the_case"}
+{"id": "X25", "status": "caught", "ok": true, "detail": "FAILED tests/contract/test_schema_contract.py::test_q5_l1_ok_only_within_its_condition[q50-41 days apart]"}
+{"id": "X26", "status": "caught", "ok": true, "detail": "FAILED tests/contract/test_schema_contract.py::test_q5_no_l1_on_an_image_with_a_date_gap_and_no_ok_without_its_record"}
+{"id": "X28", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_overlay_names_the_patients_sides_on_frontal_views[uk-\\u041f-\\u041b]"}
+{"id": "X29", "status": "caught", "ok": true, "detail": "FAILED tests/unit/test_audit_breaks.py::test_no_side_marks_without_a_known_parity"}
+SUMMARY {"total": 101, "caught": 99, "not_caught": 2, "redundant_as_expected": 2, "failed_expectations": []}

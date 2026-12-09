@@ -1,0 +1,275 @@
+[
+ {
+  "label": "photos",
+  "totals": {
+   "images": 298,
+   "dslr_mirrorless": 123,
+   "with_gps": 123,
+   "no_exif_camera": 175,
+   "no_date": 175
+  },
+  "top_folders": 18,
+  "units_with_images": 18,
+  "units_with_mesh": 0,
+  "units_with_mesh_and_images": 0,
+  "sessions_dated": 12,
+  "sessions_by_size": {
+   "1-4": 0,
+   "5-8": 0,
+   "9-15": 11,
+   "16-30": 1,
+   ">30": 0
+  },
+  "units_by_number_of_sessions_ge9": {
+   "1": 12,
+   "0": 6
+  },
+  "units_with_2plus_full_sessions": 0,
+  "span_days_first_to_last_full_session": {
+   "<90": 0,
+   "90-365": 0,
+   ">365": 0
+  },
+  "unit_main_device": {
+   "dslr_mirrorless": 9,
+   "no_exif_camera": 9
+  },
+  "images_per_unit": {
+   "n": 18,
+   "median": 18,
+   "max": 44
+  },
+  "by_top_folder": {
+   "#1": {
+    "units": 1,
+    "images": 4,
+    "units_with_session_ge9": 0
+   },
+   "#2": {
+    "units": 1,
+    "images": 2,
+    "units_with_session_ge9": 0
+   },
+   "#3": {
+    "units": 1,
+    "images": 44,
+    "units_with_session_ge9": 1
+   },
+   "#4": {
+    "units": 1,
+    "images": 18,
+    "units_with_session_ge9": 1
+   },
+   "#5": {
+    "units": 1,
+    "images": 18,
+    "units_with_session_ge9": 1
+   },
+   "#6": {
+    "units": 1,
+    "images": 18,
+    "units_with_session_ge9": 0
+   },
+   "#7": {
+    "units": 1,
+    "images": 18,
+    "units_with_session_ge9": 1
+   },
+   "#8": {
+    "units": 1,
+    "images": 9,
+    "units_with_session_ge9": 1
+   },
+   "#9": {
+    "units": 1,
+    "images": 18,
+    "units_with_session_ge9": 0
+   },
+   "#10": {
+    "units": 1,
+    "images": 18,
+    "units_with_session_ge9": 0
+   },
+   "#11": {
+    "units": 1,
+    "images": 9,
+    "units_with_session_ge9": 1
+   },
+   "#12": {
+    "units": 1,
+    "images": 9,
+    "units_with_session_ge9": 1
+   },
+   "#13": {
+    "units": 1,
+    "images": 9,
+    "units_with_session_ge9": 1
+   },
+   "#14": {
+    "units": 1,
+    "images": 22,
+    "units_with_session_ge9": 1
+   },
+   "#15": {
+    "units": 1,
+    "images": 16,
+    "units_with_session_ge9": 0
+   },
+   "#16": {
+    "units": 1,
+    "images": 18,
+    "units_with_session_ge9": 1
+   },
+   "#17": {
+    "units": 1,
+    "images": 18,
+    "units_with_session_ge9": 1
+   },
+   "#18": {
+    "units": 1,
+    "images": 30,
+    "units_with_session_ge9": 1
+   }
+  },
+  "camera_models": [
+   [
+    "NIKON CORPORATION NIKON D3100",
+    123
+   ]
+  ],
+  "focal35_mm": {
+   "n": 123,
+   "median": 157.0,
+   "share_ge_85": 1.0
+  },
+  "resolution": {
+   "2-8 MP": 164,
+   "<2 MP": 131,
+   "8-20 MP": 3
+  },
+  "photos_by_year": {
+   "2026": 123
+  }
+ },
+ {
+  "label": "5.2",
+  "totals": {
+   "images": 5275,
+   "dslr_mirrorless": 5150,
+   "with_gps": 5062,
+   "no_exif_camera": 97,
+   "no_date": 91,
+   "mesh": 49,
+   "raw_nef": 42,
+   "smartphone": 28
+  },
+  "top_folders": 5,
+  "units_with_images": 193,
+  "units_with_mesh": 10,
+  "units_with_mesh_and_images": 10,
+  "sessions_dated": 899,
+  "sessions_by_size": {
+   "1-4": 469,
+   "5-8": 252,
+   "9-15": 130,
+   "16-30": 42,
+   ">30": 6
+  },
+  "units_by_number_of_sessions_ge9": {
+   "0": 112,
+   "1": 51,
+   "2": 18,
+   "3": 5,
+   "4": 7
+  },
+  "units_with_2plus_full_sessions": 30,
+  "span_days_first_to_last_full_session": {
+   "<90": 14,
+   "90-365": 11,
+   ">365": 5
+  },
+  "unit_main_device": {
+   "dslr_mirrorless": 191,
+   "smartphone": 1,
+   "no_exif_camera": 1
+  },
+  "images_per_unit": {
+   "n": 193,
+   "median": 14,
+   "max": 1067
+  },
+  "by_top_folder": {
+   "#1": {
+    "units": 1,
+    "images": 10,
+    "units_with_session_ge9": 0
+   },
+   "#2": {
+    "units": 2,
+    "images": 376,
+    "units_with_session_ge9": 1
+   },
+   "#3": {
+    "units": 1,
+    "images": 2,
+    "units_with_session_ge9": 0
+   },
+   "#4": {
+    "units": 132,
+    "images": 2739,
+    "units_with_session_ge9": 60
+   },
+   "#5": {
+    "units": 57,
+    "images": 2148,
+    "units_with_session_ge9": 20
+   }
+  },
+  "camera_models": [
+   [
+    "NIKON CORPORATION NIKON D750",
+    4992
+   ],
+   [
+    "NIKON CORPORATION NIKON D3200",
+    140
+   ],
+   [
+    "Apple iPhone 7 Plus",
+    28
+   ],
+   [
+    "SONY NEX-5N",
+    14
+   ],
+   [
+    "NIKON CORPORATION NIKON D3100",
+    4
+   ]
+  ],
+  "focal35_mm": {
+   "n": 5164,
+   "median": 105.0,
+   "share_ge_85": 0.99
+  },
+  "resolution": {
+   "8-20 MP": 4902,
+   ">=20 MP": 224,
+   "<2 MP": 107,
+   "2-8 MP": 42
+  },
+  "photos_by_year": {
+   "2014": 1,
+   "2017": 5,
+   "2018": 40,
+   "2019": 337,
+   "2020": 334,
+   "2021": 358,
+   "2022": 349,
+   "2023": 704,
+   "2024": 1218,
+   "2025": 1192,
+   "2026": 646
+  }
+ }
+]

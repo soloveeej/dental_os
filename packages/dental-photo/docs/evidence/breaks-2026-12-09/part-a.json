@@ -1,0 +1,521 @@
+{
+ "summary": {
+  "total": 51,
+  "caught": 51,
+  "not_caught": 0,
+  "redundant_as_expected": 0,
+  "failed_expectations": []
+ },
+ "results": [
+  {
+   "ids": [
+    "A1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_calibration.py::test_q5_conditions_fail_the_calibration[kw0-photo_date_gap]",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "A2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_calibration.py::test_q5_conditions_fail_the_calibration[kw1-photo_date_unknown]",
+   "seconds": 9,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_review_fixes.py::test_q5_unknown_date_still_checks_treatment",
+   "seconds": 14,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "T4"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_t4_fields_that_counted_from_the_first_scan_are_refused[old0]",
+   "seconds": 8,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X27"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/integration/test_scan_side_check.py::test_numbers_written_for_a_mirrored_scan_are_not_used_either",
+   "seconds": 69,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X30"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_what_dental_seg_withheld_is_not_used[kw0-refused: primary_permanent_ambiguous]",
+   "seconds": 31,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X31"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_what_dental_seg_withheld_is_not_used[kw1-deferred: orientation_uncertain]",
+   "seconds": 37,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X32"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_what_dental_seg_withheld_is_not_used[kw2-units: not determined]",
+   "seconds": 37,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X33"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_the_labels_must_be_of_this_mesh_and_of_known_codes",
+   "seconds": 37,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X34"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_the_labels_must_be_of_this_mesh_and_of_known_codes",
+   "seconds": 42,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X35"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_the_labels_must_be_of_this_mesh_and_of_known_codes",
+   "seconds": 40,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X36"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_a_document_with_objects_regions_and_a_supernumerary_tooth_is_read",
+   "seconds": 23,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X37"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_an_object_over_the_gingival_margin_drops_that_crown_height",
+   "seconds": 29,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X38"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_an_object_over_the_gingival_margin_drops_that_crown_height",
+   "seconds": 32,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X39"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_an_object_over_the_gingival_margin_drops_that_crown_height",
+   "seconds": 41,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X40"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_what_dental_seg_withheld_is_not_used[kw0-refused: primary_permanent_ambiguous]",
+   "seconds": 37,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X41"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/integration/test_scan_side_check.py::test_a_scan_dental_seg_withheld_is_not_used_and_said_so[True]",
+   "seconds": 60,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X42"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_scan_mirror.py::test_widths_that_agree_only_when_swapped_are_said_so",
+   "seconds": 17,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X43"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_scan_mirror.py::test_mirror_fits[1.0--0.05-False] - as...",
+   "seconds": 17,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X44"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_scan_mirror.py::test_a_scan_mirrored_before_segmentation_is_seen_on_the_midline[True]",
+   "seconds": 19,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X45"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_scan_mirror.py::test_incisor_widths_that_agree_only_when_swapped_reach_the_result",
+   "seconds": 21,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X46"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_scan_mirror.py::test_a_scan_mirrored_before_segmentation_is_seen_on_the_midline[True]",
+   "seconds": 22,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X47"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_scan_mirror.py::test_side_dependent_inputs_keep_only_a_parity_a_person_confirmed",
+   "seconds": 20,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X48"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_qc_parity_protocol.py::test_scan_evidence_counts_only_with_a_scan_side_known_from_elsewhere[stl_match]",
+   "seconds": 15,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y01"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_a_jpeg_keeps_its_image_data_and_loses_its_metadata",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y02"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_a_jpeg_keeps_its_image_data_and_loses_its_metadata",
+   "seconds": 12,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y03"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_a_jpeg_keeps_its_image_data_and_loses_its_metadata",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y04"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_a_copy_that_does_not_read_back_as_the_original_is_refused",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y05"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_days_count_from_the_patients_anchor_and_the_id_follows_the_case",
+   "seconds": 12,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y06"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_days_count_from_the_patients_anchor_and_the_id_follows_the_case",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y07"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_an_anchor_set_meanwhile_is_adopted_and_a_race_stops_the_run",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y08"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_an_anchor_set_meanwhile_is_adopted_and_a_race_stops_the_run",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y09"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_one_run_at_a_time - Failed: DID NOT RAIS...",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y10"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_days_count_from_the_patients_anchor_and_the_id_follows_the_case",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y11"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_a_case_with_two_ids_is_not_imported - as...",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y12"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_days_count_from_the_patients_anchor_and_the_id_follows_the_case",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y13"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_the_clinics_tables_and_the_originals_stay_out_of_the_share_folder[ids_in_share]",
+   "seconds": 12,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y14"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_deid.py::test_the_manifest_gives_the_case_file_its_days",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y15"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_calibration.py::test_q5_a_scan_without_its_day_needs_the_doctors_confirmation",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y16"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/contract/test_schema_contract.py::test_q5_l1_ok_only_within_its_condition[q53-undated photo or scan]",
+   "seconds": 24,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Y17"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_j3_usable_input_with_a_calibration_that_is_not_ok",
+   "seconds": 6,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z01"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api_role_table.py::test_a_case_id_that_is_not_a_pseudonym_is_refused[Ivanenko_P]",
+   "seconds": 75,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z02"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_storage_audit.py::test_the_head_catches_an_end_cut_off_and_a_head_rewritten_without_the_key",
+   "seconds": 19,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z03"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_storage_audit.py::test_the_head_catches_an_end_cut_off_and_a_head_rewritten_without_the_key",
+   "seconds": 20,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z04"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_storage_audit.py::test_the_head_catches_an_end_cut_off_and_a_head_rewritten_without_the_key",
+   "seconds": 19,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z05"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_storage_audit.py::test_the_head_catches_an_end_cut_off_and_a_head_rewritten_without_the_key",
+   "seconds": 23,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z06"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api_days_and_log.py::test_the_access_log_and_its_head",
+   "seconds": 71,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z07"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/evaluation/test_leak_check.py::test_the_same_photo_under_another_name_and_form_is_found",
+   "seconds": 45,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z08"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/evaluation/test_leak_check.py::test_the_same_photo_under_another_name_and_form_is_found",
+   "seconds": 42,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z09"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/evaluation/test_leak_check.py::test_the_same_photo_under_another_name_and_form_is_found",
+   "seconds": 41,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z10"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_config.py::test_check_config_finds_a_key_no_code_reads",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  }
+ ]
+}

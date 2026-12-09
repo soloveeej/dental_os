@@ -1,0 +1,1021 @@
+{
+ "summary": {
+  "total": 101,
+  "caught": 99,
+  "not_caught": 2,
+  "redundant_as_expected": 2,
+  "failed_expectations": []
+ },
+ "results": [
+  {
+   "ids": [
+    "A3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_calibration.py::test_q5_conditions_fail_the_calibration[kw2-treatment_between]",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "A4"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_calibration.py::test_q5_asymmetric_change_is_caught_by_the_per_tooth_scales",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "A5"
+   ],
+   "status": "caught",
+   "detail": "1 passed, 1 deselected, 1 warning, 1 error in 5.08s",
+   "seconds": 6,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "B1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_core_geometry_mirror_units.py::test_mm_rule - Failed: ...",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "B2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_core_geometry_mirror_units.py::test_mm_rule - Failed: ...",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "B3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_core_geometry_mirror_units.py::test_mm_rule - Failed: ...",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "T5"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_core_geometry_mirror_units.py::test_mm_rule - Attribut...",
+   "seconds": 10,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "C1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_qc_parity_protocol.py::test_parity_doctor_wins_and_prior_alone_never_decides",
+   "seconds": 13,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "C2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_review_fixes.py::test_account_prior_never_decides_a_coupled_pair",
+   "seconds": 13,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "C3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_c3_parity_needs_posterior_0_98[0.95-undetermined]",
+   "seconds": 6,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "D1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_k1_pipeline_reports_an_invalid_result",
+   "seconds": 5,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "D2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_norms_planner_report.py::test_flags_need_a_verified_norm_in_the_same_unit",
+   "seconds": 13,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "E1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_norms_planner_report.py::test_planner_blocking_reasons",
+   "seconds": 15,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "E2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_norms_planner_report.py::test_planner_blocking_reasons",
+   "seconds": 15,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "E3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_norms_planner_report.py::test_planner_blocking_reasons",
+   "seconds": 14,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "E4"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_e4_incisor_display_target_respects_the_pitch_limit[5.1-True]",
+   "seconds": 7,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "E5"
+   ],
+   "status": "caught",
+   "detail": "1 passed, 1 deselected, 1 warning, 1 error in 5.80s",
+   "seconds": 7,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "E6"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_norms_planner_report.py::test_planner_blocking_reasons",
+   "seconds": 14,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "T1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_k1_pipeline_reports_an_invalid_result",
+   "seconds": 6,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "F1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_full_flow_review_and_audit - AssertionErro...",
+   "seconds": 58,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "F2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api_role_table.py::test_role_by_operation[correctImage]",
+   "seconds": 71,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "F3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_full_flow_review_and_audit - AssertionErro...",
+   "seconds": 110,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "F4"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api_role_table.py::test_f4_the_uploaded_file_name_is_kept_nowhere",
+   "seconds": 129,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "F5"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api_role_table.py::test_role_by_operation[getPlannerInputs]",
+   "seconds": 117,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "P1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_full_flow_review_and_audit - assert (200 =...",
+   "seconds": 99,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "P2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_deletion_cascades - AssertionError: assert...",
+   "seconds": 125,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "P3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api_role_table.py::test_role_by_operation[getAnalysis]",
+   "seconds": 136,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "P4"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api_role_table.py::test_role_by_operation[createCase]",
+   "seconds": 129,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "P5"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_does_not_lift_what_typing_cannot_resolve",
+   "seconds": 180,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "P6"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_approved_with_changes_needs_a_change_and_the_record_names_the_reviewer",
+   "seconds": 131,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "P7"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_approved_with_changes_needs_a_change_and_the_record_names_the_reviewer",
+   "seconds": 92,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V4b"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_parity_correction_after_placing_points_keeps_the_sign",
+   "seconds": 73,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V5"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_idempotency_is_scoped_and_bound_to_the_request",
+   "seconds": 104,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V6"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_failed_reviews_change_nothing_and_history_is_kept",
+   "seconds": 104,
+   "expected": "not caught (redundant)",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V6b"
+   ],
+   "status": "NOT CAUGHT",
+   "detail": "455 passed, 1 deselected, 2 warnings in 113.61s (0:01:53)",
+   "seconds": 115,
+   "expected": "not caught (redundant)",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V7"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_case_holds_no_personal_identifiers - asser...",
+   "seconds": 55,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V8"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api_role_table.py::test_v8_an_invalid_result_is_never_stored",
+   "seconds": 76,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "G1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_frontal.py::test_ground_truth_is_recovered - assert -1...",
+   "seconds": 12,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "G2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_frontal.py::test_ground_truth_is_recovered - assert -1...",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "G3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_frontal.py::test_undetermined_parity_blocks_side_dependent_values_only",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "T3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_k1_pipeline_reports_an_invalid_result",
+   "seconds": 4,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_review_fixes.py::test_estimated_zenith_under_the_lip_is_not_a_visible_crown",
+   "seconds": 14,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V2"
+   ],
+   "status": "NOT CAUGHT",
+   "detail": "455 passed, 1 deselected, 2 warnings in 98.69s (0:01:38)",
+   "seconds": 100,
+   "expected": "not caught (redundant)",
+   "ok": true
+  },
+  {
+   "ids": [
+    "H1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_v4c_flip_from_evidence_mirrors_the_points",
+   "seconds": 5,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "H2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_v4c_flip_from_evidence_mirrors_the_points",
+   "seconds": 5,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "I1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_ingest.py::test_gps_and_serials_never_reach_the_master",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "J1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/contract/test_schema_contract.py::test_parity_decision_below_threshold_is_rejected",
+   "seconds": 18,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "J2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_j2_parity_on_the_uploader_prior_alone",
+   "seconds": 4,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "J3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_j3_usable_input_with_a_calibration_that_is_not_ok",
+   "seconds": 4,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "J4"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_j4_indicative_value_as_target_or_constraint",
+   "seconds": 5,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "J5"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_j5_target_from_an_unverified_norm",
+   "seconds": 5,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "J6"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/contract/test_schema_contract.py::test_side_dependent_input_needs_determined_parity",
+   "seconds": 19,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "J7"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/contract/test_schema_contract.py::test_planner_input_must_match_its_parameter",
+   "seconds": 19,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "K1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_k1_pipeline_reports_an_invalid_result",
+   "seconds": 4,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V4"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_parity_correction_after_placing_points_keeps_the_sign",
+   "seconds": 55,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "V4c"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_v4c_flip_from_evidence_mirrors_the_points",
+   "seconds": 5,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "T2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_calibration.py::test_l1b_transfer_and_pose_rule - Asse...",
+   "seconds": 8,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "L1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_norms_planner_report.py::test_planner_blocking_reasons",
+   "seconds": 11,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "L2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_config.py::test_config_loads_and_validates - Assertion...",
+   "seconds": 8,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "L3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_l4_norm_limits_are_the_recorded_ones",
+   "seconds": 5,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "L4"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_l4_norm_limits_are_the_recorded_ones",
+   "seconds": 6,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "M1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_m1_removed_line_breaks_the_chain",
+   "seconds": 6,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Q1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_storage_audit.py::test_audit_chain_detects_edits - ass...",
+   "seconds": 19,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "N1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/evaluation/test_eval_io.py::test_split_disjoint_across_tables - ...",
+   "seconds": 40,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "N2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/evaluation/test_eval_manifest.py::test_verify_detects_a_changed_file",
+   "seconds": 41,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "O1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_the_labels_must_be_of_this_mesh_and_of_known_codes",
+   "seconds": 21,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "O2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_stl_frame.py::test_mirrored_mesh_fails_the_side_check_without_flipping",
+   "seconds": 26,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "O3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/integration/test_scan_side_check.py::test_a_mirrored_scan_gives_no_widths_no_crowns_and_no_midline",
+   "seconds": 46,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "O4"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_o4_midline_cross_check_needs_verified_occlusion",
+   "seconds": 5,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "O5"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_stl_teeth.py::test_rotated_incisor_projected_width_shrinks_with_cos[10.0]",
+   "seconds": 33,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "R1"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_norms_planner_report.py::test_summary_wording_hedges_and_names_its_source",
+   "seconds": 12,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "R2"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_norms_planner_report.py::test_summary_wording_hedges_and_names_its_source",
+   "seconds": 12,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "R3"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_norms_planner_report.py::test_summary_wording_hedges_and_names_its_source",
+   "seconds": 12,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X01"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_failed_reviews_change_nothing_and_history_is_kept",
+   "seconds": 60,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X02"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_contract_refuses_a_text_with_the_wrong_side",
+   "seconds": 98,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X03"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_needs_its_unit_and_a_plausible_number[1000000000.0-deg-OVERRIDE_OUT_OF_RANGE]",
+   "seconds": 80,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X04"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_needs_its_unit_and_a_plausible_number[-2.0-None-OVERRIDE_UNIT_REQUIRED]",
+   "seconds": 84,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X05"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_needs_its_unit_and_a_plausible_number[-2.0-mm-OVERRIDE_UNIT_MISMATCH]",
+   "seconds": 94,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X06"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api.py::test_failed_reviews_change_nothing_and_history_is_kept",
+   "seconds": 75,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X07"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_is_what_the_text_and_block_3_say[uk-\\u043b\\u0456\\u0432\\u0438\\u0439 \\u0431\\u0456\\u043a \\u043f\\u0",
+   "seconds": 81,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X08"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_a_rejected_result_gives_block_3_nothing_usable",
+   "seconds": 91,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X09"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_planner_inputs_carry_the_contradictions_about_them",
+   "seconds": 92,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X10"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_a_typed_value_is_not_carried_into_another_unit",
+   "seconds": 95,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X11"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_a_view_named_by_the_assistant_is_recorded_as_such_until_the_doctor_confirms",
+   "seconds": 104,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X12"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_a_view_named_by_the_assistant_is_recorded_as_such_until_the_doctor_confirms",
+   "seconds": 105,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X13"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/integration/test_scan_side_check.py::test_a_mirrored_scan_gives_no_widths_no_crowns_and_no_midline",
+   "seconds": 47,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X14"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/integration/test_scan_side_check.py::test_case_with_a_mirrored_scan_warns_and_reports_no_millimetres[True]",
+   "seconds": 49,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X15"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_contract_refuses_a_text_that_kept_the_old_number",
+   "seconds": 93,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X16"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_review_typed_values.py::test_contract_typed_value_belongs_to_its_override",
+   "seconds": 98,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X17"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_config.py::test_a_typed_value_needs_its_range_and_a_field_must_be_a_name",
+   "seconds": 9,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X18"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_config.py::test_a_typed_value_needs_its_range_and_a_field_must_be_a_name",
+   "seconds": 9,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X19"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/evaluation/test_eval_gates.py::test_costly_error_rule_counts_cases_not_rows[15-False]",
+   "seconds": 38,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X20"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/evaluation/test_eval_gates.py::test_costly_error_rule_counts_cases_not_rows[15-False]",
+   "seconds": 36,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X21"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/evaluation/test_eval_gates.py::test_mirrored_copies_must_mirror_the_decision",
+   "seconds": 37,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X22"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/evaluation/test_eval_gates.py::test_costly_error_rule_counts_cases_not_rows[15-False]",
+   "seconds": 37,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X23"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/integration/test_scan_side_check.py::test_cli_names_no_file_of_the_case",
+   "seconds": 48,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X24"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/integration/test_scan_side_check.py::test_cli_names_no_file_of_the_case",
+   "seconds": 49,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X25"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/contract/test_schema_contract.py::test_q5_l1_ok_only_within_its_condition[q50-41 days apart]",
+   "seconds": 21,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X26"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/contract/test_schema_contract.py::test_q5_no_l1_on_an_image_with_a_date_gap_and_no_ok_without_its_record",
+   "seconds": 22,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X28"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_overlay_names_the_patients_sides_on_frontal_views[uk-\\u041f-\\u041b]",
+   "seconds": 8,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X29"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/unit/test_audit_breaks.py::test_no_side_marks_without_a_known_parity",
+   "seconds": 7,
+   "expected": "caught",
+   "ok": true
+  }
+ ]
+}

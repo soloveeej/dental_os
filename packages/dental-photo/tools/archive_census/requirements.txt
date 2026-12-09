@@ -1,0 +1,8 @@
+# The census tools and their tests. The clinic's computer ran Python 3.10 with these versions (31.10-05.11.2026).
+pillow>=10
+numpy>=1.26
+opencv-python-headless==4.12.0.88   # Haar cascades and their XML files (OpenCV 5 wheels have neither) and FaceDetectorYN
+olefile==0.47                       # legacy .doc (Word 97-2003) cards
+# tests only
+python-docx>=1.1                    # builds the synthetic .docx cards
+pytest>=8
