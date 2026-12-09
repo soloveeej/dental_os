@@ -471,3 +471,16 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
      how to work; the state stays in this file.
    - A new session has no weights: `models/*.pt` come back from the owner's archives by sha256
      (`skills/dental-os-seg/scripts/restore_models.py`).
+   - `docs/history/` keeps what was in the chat only: `chat-inventory-2026-12-09_uk.md` - what the chat and its
+     session held on 9.12.2026 and where each thing lives now (the attachments with their sha256, the user's typed
+     answers word for word, the Phase 1 gate answers behind G-19…G-24 among them, what was already in the repository
+     and what moved into it); `project-note-2026-11-25_uk.md` - the long project note as it stood before it was
+     shortened; `review-prompts.md` - the five review tasks of Phases 0 and 1. Files that hold patient identifiers
+     (the audit report and the audit task as attached, the old code archive, the chat's own history) are named in
+     the inventory and were copied nowhere.
+   - The independent-review skill is the repository's shared one (another module's chat wrote it the same day);
+     dental-seg's experience was added to it, and the three skills of this package are held by the repository's
+     `tests/test_seg_skills.py`.
+   - The new builder's archive was tried end to end: built at 9f96fc4, extracted, the run 2-5 script on synthetic
+     data from it - all 12 steps, exit 0 (`docs/phase2/test_run.txt`). It is a trial archive; the one to run stays
+     the archive of 18.11 named in item 1.

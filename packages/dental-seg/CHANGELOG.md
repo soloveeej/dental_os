@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0.dev0 — the development chat's history folder; the new builder's archive tried end to end (9–10.12.2026)
+
+- **`docs/history/chat-inventory-2026-12-09_uk.md`:** what the development chat and its session held on 9.12.2026
+  and where each thing lives now - the cache, the attachments with size and sha256, decisions, the user's typed
+  answers word for word (the wording of the Phase 1 gate answers behind G-19…G-24 was in the chat only), numbers
+  with their source, commands, errors, open questions, and what was not kept and why. Files with patient
+  identifiers are named, not copied.
+- **`docs/history/project-note-2026-11-25_uk.md`:** the long project note `claude/dental-seg.md` word for word as
+  it stood until 9.12.2026; the note itself is now short and points here and to `docs/STATUS.md`.
+- **`docs/history/review-prompts.md`:** the five tasks given to independent reviewers in Phases 0 and 1, word for
+  word, with what each review found.
+- **`docs/phase2/analysis_scripts/tools/build_pod_zip_old.py`:** the pod archive builder as it ran from 10.11.2026,
+  kept as evidence of how the archives of runs 2-4 and 2-5 were made; `scripts/build_pod_archive.py` supersedes it.
+- **Tried:** an archive built by `scripts/build_pod_archive.py` at 9f96fc4, extracted, and the run 2-5 script on
+  synthetic data from it: 12 steps, exit 0, the privacy scan clean (`docs/phase2/test_run.txt`).
+- Documents only: no change to the product, the schema, the tests or the pod scripts.
+
 ## 0.2.0.dev0 — the pod archive builder and the chat's analysis scripts in the repository (D-92; 9.12.2026)
 
 - **`scripts/build_pod_archive.py`** builds `dental-seg-runpod-<commit>.zip` and its `SHA256SUMS` file from a commit

@@ -50,6 +50,7 @@ again" - recovered and compiled only.
 | `audit/p2_11_probe.py` | probes the dental-ct phantom's scan crowns before the fusion test of P2-11 (D-87) | none | not run again |
 | `phase1/scale_probe.py` | the real model on synthetic arches at the true and wrong scales (Phase 1, units) | none; needs `models/teeth3ds_v1.pt` | not run again |
 | `tools/notorch_pytest.py` | runs pytest with torch hidden - the monorepo's default environment from one that has torch | pytest's arguments | not run again |
+| `tools/build_pod_zip_old.py` | the pod archive builder as it ran from 10.11.2026 (`build_pod_zip.py` in the session's scratch folder): `git archive` of the package at a commit, `COMMIT`, the models against sha256 values typed on the command line. Kept as evidence of how the archives of runs 2-4 and 2-5 were made; its zip entries carry the build's time, so a rebuild has another sha256. **Superseded by `scripts/build_pod_archive.py` (D-92) - use that one** | repository, commit, output zip, `models/<name>.pt=<sha256>` ... | not run again |
 
 ## Not recovered
 
@@ -59,4 +60,5 @@ again" - recovered and compiled only.
 - The history-rewrite tools of 13.11.2026 (audit P0-01): they held the identifiers they removed and are never
   stored.
 - Commit messages, the builders of the project note and the edit scripts whose whole effect is in git.
-- `build_pod_zip.py`, the pod archive builder of 10.11.2026: it became `scripts/build_pod_archive.py` (D-92).
+- Two one-off wrappers of the scratch folder: one started the run 2-1 trial with the old container's paths, the
+  other appended the run 2-4 entry to `../test_run.txt`. Their whole effect is in git.

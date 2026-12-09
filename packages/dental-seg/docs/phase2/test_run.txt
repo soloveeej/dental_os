@@ -279,3 +279,40 @@ models teeth3ds_v1, main_v1 and cand_b restored from the owner's archives, sha25
   passes on them; run again on results_phase2_run4.zip (sha256 as registered): verify_tab.py, fragments.py,
   oracle.py, ec01.py - the numbers of run4_results_uk.md (see the folder's README). The others: not run again.
 - The 12 archives of the registry's `archives:` that the owner attached again: each sha256 equals the registered one.
+
+The new builder's archive tried end to end, and the checks of the night of 9 to 10.12.2026 (the same machine: Linux,
+Python 3.13, 2 CPU cores, torch 2.15.0 on CPU; the three models restored from the owner's archives):
+  python3 packages/dental-seg/scripts/build_pod_archive.py --commit 9f96fc4 --out <tmp> --model teeth3ds_v1.pt --model main_v1.pt
+  python3 -I -m zipfile -e <tmp>/dental-seg-runpod-9f96fc4.zip <tmp2>;  then from <tmp2>/dental-seg:
+  SMOKE=1 WORKSPACE=<tmp3> PYTHONPATH=$PWD/src bash scripts/runpod_phase2_run5.sh _pipeline
+- The archive: "337 tracked files byte-identical to it, COMMIT, 2 model file(s); 340 files in all", code sha256
+  e18d2df87585b5bb, "privacy guard: passed on 338 files"; built twice, identical bytes. A trial archive, sent to no
+  pod: the archive of 18.11 (fd2188b) stays the one to run.
+- The run: exit 0, all 12 steps in 15 min; env.txt shows code commit 9f96fc4 and code sha256 e18d2df87585b5bb;
+  step 2's self-tests 610 passed, 3 skipped, 3 deselected (the three registry tests skip in an archive); the privacy
+  scan 0 errors, 0 warnings; the results archive holds 211 files, as on 12.11 and 18.11, and
+  `sha256sum -c SHA256SUMS_phase2_run5.txt` says OK.
+- The four checks through skills/dental-os-seg/scripts/seg_tests.sh at 9f96fc4: without torch 573 passed, 36 skipped,
+  1 deselected; with torch and the three models 613 passed, 3 deselected; build_docs.py "all checks passed"; schema
+  self-test 5 valid examples passed, 45 invalid caught. The package's code and tests are unchanged since 9f96fc4:
+  only documents were added after. Repository (uv run pytest tests) on the tree that was committed: 144 passed,
+  1 skipped (18 of them the new tests/test_seg_skills.py); build_docs.py and the schema self-test again: the same.
+- The product's commands on two synthetic scans (alignerseg synth --patients 1 --seed 7; mechanics only, K-37):
+  dentalseg predict with its defaults wrote both documents (device cpu), 11 s; with --second-route models/cand_b.pt
+  one more review flag on each scan; with --dentition-list naming one scan mixed that scan was refused
+  (primary_permanent_ambiguous) and logged in refusals.csv; dentalseg privacy-scan with a synthetic deny table:
+  0 errors, exit 0, and with a note that names a value of the table planted beside a document: 1 error, exit 2.
+  dentalseg clinic-test: not run (it needs the collect output with the doctor's review, on the clinic Mac).
+- The skills of this package (skills/dental-os-seg, dental-os-pod-run, dental-os-audit-fix) read by a separate agent
+  that had only their folders and a read-only clone: 11 remarks. Confirmed and fixed:
+  - the results checker matched a SHA256SUMS file by the archive's name on disk, so a correct archive attached to
+    the chat (its name gets a prefix) read as a mismatch - it now compares the sha256, and the name without the prefix;
+  - `PY="uv run python"` did not work in the breakage script (uv built an empty environment in the temporary copy) -
+    `PY=uv` now takes the clone's own environment; its arguments are relative to the package and now say so;
+  - one install command for torch, pytest and the package's dependencies; pre-commit install among the first steps;
+  - the guard's exit codes described as they are: an archive is refused by its type, and exit 0 is no proof against
+    a lone surname;
+  - the session's tools named beside the actions; what to say when every item of "Next step" waits for someone;
+  - `skills/dental-os-independent-review` had been written the same hour by another module's chat: it stays, with
+    dental-seg's experience added to it, and the verbatim review tasks moved to docs/history/review-prompts.md.
+  Not a defect: the scripts were not on origin/main yet when the agent looked (they were being committed).
