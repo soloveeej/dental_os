@@ -1,6 +1,6 @@
 # Рішення щодо даних клініки з причинами і словник
 
-> Знімок на 10.12.2026, `main` @ `6275ae8`; правду кажуть файли: `packages/dental-photo/docs/knowledge-base.md` (4.3–4.5),
+> Знімок на 10.12.2026, `main` @ `d76f6c0`; правду кажуть файли: `packages/dental-photo/docs/knowledge-base.md` (4.3–4.5),
 > `packages/dental-photo/docs/history/doctor-messages.md` (слова лікаря), `docs/open-questions.md` (що чекає).
 
 | Рішення | Причина | Хто й коли |

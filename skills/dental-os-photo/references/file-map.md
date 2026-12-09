@@ -1,6 +1,6 @@
 # Карта файлів модуля фото
 
-> Знімок на 10.12.2026, `main` @ `6275ae8`; правду кажуть файли (`git ls-files packages/dental-photo | head -80`).
+> Знімок на 10.12.2026, `main` @ `d76f6c0`; правду кажуть файли (`git ls-files packages/dental-photo | head -80`).
 
 ## У репозиторії `soloveeej/dental_os`
 

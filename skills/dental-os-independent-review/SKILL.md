@@ -147,7 +147,7 @@ description: Вмикай, коли я прошу «перевір незале�
 | Записи оглядів пакета | `packages/<пакет>/docs/gates/review-*.md`; ранні огляди МРТ — `packages/dental-tmj-mri/docs/gates/stage-1.md` |
 | Бриф і промпти, які вже спрацювали (МРТ) | `packages/dental-tmj-mri/docs/evidence/review-prompts/` |
 | Завдання рецензентам, які спрацювали в dental-seg (фази 0 і 1: пакет документів, звірка із зовнішнім джерелом, код фази, шлях повтору навчання, скрипт пода) | `packages/dental-seg/docs/history/review-prompts.md` |
-| Завдання агентам чату «фото» (30.10: ліцензії, набори, норми, регуляторика, рецензія специфікації, огляд коду) і що з їхніх звітів збереглось | `packages/dental-photo/docs/history/agent-prompts/`, `packages/dental-photo/docs/evidence/README.md` |
+| Завдання агентам чату «фото» (30.10: ліцензії, набори, норми, регуляторика, рецензія специфікації, огляд коду) і що з їхніх звітів збереглось; чим огляд коду модуля фото відрізняється від циклу цього скіла (інтерпретатор пакета, записи без теки `gates`) | `packages/dental-photo/docs/history/agent-prompts/`, `packages/dental-photo/docs/evidence/README.md`; `references/other-reviews.md`, розд. 4 |
 | Огляд у dental-seg: куди запис, яка база, середовище з torch і вагами, що замість мутаційного набору | `skills/dental-os-seg/references/review.md` |
 | Мутаційний набір пакета | `packages/<пакет>/tests/mutation/` або `tests/mutations/` — назву каже README пакета |
 | Чи потрібен огляд зараз | `git log --oneline <базовий коміт>..origin/main -- packages/<пакет>`: скільки ADR і змін після нього |
