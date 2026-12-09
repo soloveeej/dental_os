@@ -36,3 +36,18 @@ uv run pytest packages/dental-tmj-mri/tests
 набори даних, результати прогонів і ваги моделей лежать поза репозиторієм (`$DENTAL_OS_DATA`) або в
 ігнорованих теках пакетів (`packages/dental-seg/models/*.pt`). Реєстр ваг — `models/registry.yaml`.
 Таблиці ідентифікаторів клініки (`ids.csv`, `*_private.csv`) не залишають клінічний Mac.
+
+## Скіли Claude
+
+`skills/` — вихідники скілів `dental-os-*`: як працювати в цьому репозиторії, а не що в ньому зроблено.
+Кожен скіл — тека з `SKILL.md` (до 200 рядків), `references/` (довідники зі штампом дати й коміту) і
+`scripts/` (перевірені скрипти). Стан модуля в скілі не записується: його кажуть файли стану пакета.
+
+| Скіл | Для чого |
+| --- | --- |
+| `skills/dental-os-tmj-mri` | робота з модулем МРТ СНЩС (`packages/dental-tmj-mri`) |
+| `skills/dental-os-independent-review` | незалежний огляд змін окремими агентами |
+| `skills/dental-os-handover` | передача чату: врятувати кеш сесії й зібрати скіли |
+
+Файл для підключення збирає `python3 skills/dental-os-handover/scripts/pack_skill.py skills/<назва> <тека>`;
+сам файл `.skill` — архів, тому в git не кладеться (`docs/architecture.md`, «Data and weights»).

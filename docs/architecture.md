@@ -297,6 +297,16 @@ options. Without torch the torch-only tests of dental-seg and dental-ct skip (5.
 too, `uv pip install torch` (CPU is enough). Nine dental-seg tests also need `packages/dental-seg/models/*.pt`
 (gitignored; copies listed in `models/registry.yaml`).
 
+## Skills
+
+`skills/<name>/` holds the sources of this project's Claude skills (`dental-os-*`, from 09.12.2026): how to
+work in the repository, not what is done in it. A skill is a folder with `SKILL.md` (at most 200 lines; no state
+of the work in it - a path to a state file or a command instead), `references/` (snapshots stamped with their
+date and the commit of `main`; the files of the repository are the truth) and `scripts/`. They are documents
+and small scripts: no package imports them and no test runs them. The file a skill is installed from
+(`<name>.skill`, built by `skills/dental-os-handover/scripts/pack_skill.py`) is an archive and stays outside
+git (Data and weights). The list of the skills is in the root `README.md`.
+
 ## Licences
 
 The repository is for the owner's personal, non-commercial use. Third-party code in git: three.js 0.187.0 (MIT),
