@@ -229,7 +229,8 @@ def test_archives_are_refused_wherever_they_lie(tmp_path):
     import gzip
 
     for name in ("face.ply.gz", "faces.tar", "tests/data/faces.tar", "tests/data/x.zip", "tests/data/x.7z",
-                 "packages/a/tests/data/scan.tgz", "notes.tar.bz2", "y.rar", "z.zst", "w.xz", "v.lz4"):
+                 "packages/a/tests/data/scan.tgz", "notes.tar.bz2", "y.rar", "z.zst", "w.xz", "v.lz4",
+                 "skills/dental-os-demo.skill", "dental-os-demo.skill"):   # the zip a skill is installed from
         f = tmp_path / name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(gzip.compress(b"anything") if name.endswith((".gz", ".tgz")) else b"anything")

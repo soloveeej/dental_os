@@ -10,6 +10,7 @@ runs/
 *.nii.gz
 *.dcm
 *.zip
+*.skill
 *.stl
 *.ply
 *.obj

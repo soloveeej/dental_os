@@ -8,8 +8,9 @@ Used as a pre-commit hook (``.pre-commit-config.yaml``) and callable by hand:
 Blocked:
   * meshes, volumes, DICOM and model weights - by their name, and a PLY or an ASCII STL by its
     content whatever its name - except small synthetic fixtures under a package's ``tests/data/``;
-  * archives (zip, tar, gz, bz2, xz, 7z, rar, zst, lz4) wherever they lie: what an archive holds is
-    not checked here. A gzipped NIfTI volume (``.nii.gz``) is a volume, and its content is read;
+  * archives (zip, tar, gz, bz2, xz, 7z, rar, zst, lz4, and ``.skill`` - the zip a Claude skill is installed
+    from) wherever they lie: what an archive holds is not checked here. A gzipped NIfTI volume (``.nii.gz``) is a
+    volume, and its content is read;
   * a face scan's surface - a file in dental-face's own surface format, known by its header
     whatever its name and wherever it lies, the header as written or touched (bytes before it,
     comment lines, other spaces or line ends, gzipped) - except the synthetic head's three
@@ -58,7 +59,9 @@ BLOCKED_SUFFIXES = {
 }
 # archives are refused wherever they lie - the guard does not look into them (the re-check of platform phase 4,
 # RC4-09: a face surface in a .ply.gz or a .tar passed); a gzipped NIfTI volume is a volume, its content is read
-ARCHIVE_SUFFIXES = (".zip", ".tar", ".tgz", ".tbz2", ".txz", ".gz", ".bz2", ".xz", ".7z", ".rar", ".zst", ".lz4")
+# a .skill file is a zip of a skill folder (docs/architecture.md, Skills): its sources lie in skills/<name>/ instead
+ARCHIVE_SUFFIXES = (".zip", ".tar", ".tgz", ".tbz2", ".txz", ".gz", ".bz2", ".xz", ".7z", ".rar", ".zst", ".lz4",
+                    ".skill")
 VOLUME_GZ = ".nii.gz"
 HEAD_BYTES = 4096
 # HEIC/HEIF (phones) and WebP: formats the photo module accepts (photo audit 17.11.2026, P3-04)

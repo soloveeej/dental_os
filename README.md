@@ -50,6 +50,9 @@ uv run pytest packages/dental-tmj-mri/tests
 | `skills/dental-os-seg` | робота з модулем сегментації сканів (`packages/dental-seg`) |
 | `skills/dental-os-pod-run` | запуск пода dental-seg: пропозиція з годинами, архів коду, розбір архіву, що повернувся |
 | `skills/dental-os-audit-fix` | закриття знахідок незалежного аудиту модуля |
+| `skills/dental-os-photo` | робота з модулем аналізу фото (`packages/dental-photo`): зміна, знахідки аудиту, контракт з платформою |
+| `skills/dental-os-photo-spec` | правка специфікації модуля фото в Claude Docs |
+| `skills/dental-os-clinic-archive` | перепис архіву клініки на комп'ютері лікаря: назовні лише числа; список пацієнтів для тесту |
 | `skills/dental-os-independent-review` | незалежний огляд змін окремими агентами |
 | `skills/dental-os-handover` | передача чату: врятувати кеш сесії й зібрати скіли |
 
@@ -57,3 +60,5 @@ uv run pytest packages/dental-tmj-mri/tests
 сам файл `.skill` — архів, тому в git не кладеться (`docs/architecture.md`, «Data and weights»).
 Правила трьох скілів dental-seg (назва й опис, до 200 рядків, без стану, шляхи існують, довідники зі штампом,
 скрипти розбираються) тримає `tests/test_seg_skills.py`: він читає скіли, але не запускає їх.
+Ті самі правила для трьох скілів модуля фото (і ще два: сім розділів у `SKILL.md`, кожен довідник і скрипт названо
+в `SKILL.md`) тримає `tests/test_photo_skills.py`.
