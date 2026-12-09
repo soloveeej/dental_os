@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # The checks of packages/dental-tmj-mri, one name per check. Run from anywhere inside the clone.
-# A check prints the command it runs and the end of its output, and exits with that command's own
-# status: 0 only when the check passed. For the whole output run the printed command yourself.
+# A check prints the command it runs and the end of its output (nothing until the command ends),
+# and exits with that command's own status. For the whole output run the printed command yourself.
+# Status 0 says the command passed; tests it SKIPPED and tools `env` calls MISSING are named in
+# the output, not in the status: read it.
 #   env        build the environment (the lock as it stands, pinned dcm2niix, the system's Playwright)
 #   tests      the package's tests            (extra arguments go to pytest)
 #   root       the repository's own tests     (extra arguments go to pytest)
 #   gate       rules-check, uv lock --check, the privacy guard on the package's files
 #   guard      the privacy guard on the files that are staged, changed or new
-#   stale      the breaks whose journal line is stale
-#   only ID..  the named breaks
-#   mutation   the whole mutation set (long: about an hour on two cores; extra arguments go to run.py)
+#   stale      the breaks whose journal line is stale        } these three rewrite the tracked
+#   only ID..  the named breaks                               } tests/mutation/journal.jsonl; a trial
+#   mutation   the whole mutation set (25 to 60 min, 2 cores) } run: add --journal <file outside the clone>
+#              One run at a time. Extra arguments go to run.py.
 set -u
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "not inside a git clone"; exit 2; }
 cd "$ROOT" || exit 2
@@ -66,5 +69,5 @@ case "$cmd" in
   only)     [ $# -ge 1 ] || { echo "name at least one break: $0 only <id> [<id> ...]"; exit 2; }
             need_env; TMPDIR=${TMPDIR:-/tmp} run 15 uv run --no-sync python $RUN --only "$@"; exit $? ;;
   mutation) need_env; TMPDIR=${TMPDIR:-/tmp} run 15 uv run --no-sync python $RUN --jobs 2 "$@"; exit $? ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

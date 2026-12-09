@@ -33,7 +33,7 @@ assumptions   last number: 42
 
 == mutation set (journal of the last recorded run)
 caught: 610; of: 611; open: 1; not_caught: 0; error: 0; not_run: 0; date_utc: 2026-11-25; last_command: run.py --jobs 2
-open: P12   (what it protects and why: scripts/weak_catches.py)
+open: P12   (what it protects, and why it is open: python3 skills/dental-os-tmj-mri/scripts/weak_catches.py)
 
 == records to read (newest change first)
 2026-12-09 packages/dental-tmj-mri/docs/open-questions.uk.md
@@ -80,7 +80,7 @@ $ echo $?
 0
 ```
 
-Код виходу — той, що дав pytest. Приклад ненульового: вибір, якому не відповідає жоден тест.
+Команда йде 2–3 хв, `root` нижче — 4–5 хв: дай їй стільки часу або запусти у фоні. Код виходу — той, що дав pytest. Приклад ненульового: вибір, якому не відповідає жоден тест.
 
 ```console
 $ bash skills/dental-os-tmj-mri/scripts/checks.sh tests -k no_such_test_name_xyz
@@ -176,9 +176,10 @@ breaks: 611; caught first by a broad test: 8 (candidates: read what each protect
         protects: translation category below the apex
   …
   open       P12        protects: the OCR of an import reads more than the first slice of a volume
+        open because: audit finding P1-02: how many slices the OCR must read is the clinician's decision L-3 (audit section 9.3), not taken yet; …
 ```
 
-Інший журнал — першим аргументом: `python3 skills/dental-os-tmj-mri/scripts/weak_catches.py <робоча тека>/journal.jsonl`. Gate-запис від 25.11 називає шість слабких ловель (`C24`, `A52`, `H66`, `adr20-17`, `adr20-18`, `adr22-52`); скрипт показує ширший перелік кандидатів — що з них справді слабке, вирішуй за рядком `protects`.
+Інший журнал — першим аргументом: `python3 skills/dental-os-tmj-mri/scripts/weak_catches.py <робоча тека>/journal.jsonl`. Gate-запис від 25.11 називає шість слабких ловель (`C24`, `A52`, `H66`, `adr20-17`, `adr20-18`, `adr22-52`); скрипт показує ширший перелік кандидатів. Що з них справді слабке, вирішуй за рядком `protects`: якщо там правило, відмова чи перевірка — потрібен прямий тест; якщо сам вигляд сторінки чи прикладу — порівняння з прикладом і є його тестом. Для відкритої поломки скрипт друкує ще й причину (`open because: …`).
 
 ## 6. Команди модуля
 

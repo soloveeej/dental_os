@@ -43,7 +43,7 @@ def main(argv: list[str]) -> int:
         return 2
     candidates = [Path(argv[2])] if len(argv) > 2 else [journal.parent / "safeguards.py"] + ([root / PACKAGE_SET / "safeguards.py"] if root else [])
     safeguards = next((p for p in candidates if p.is_file()), None)
-    what = _what(safeguards) if safeguards else {}
+    what, why = _what(safeguards) if safeguards else ({}, {})
     rows = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines() if line.strip()]
     breaks = [r for r in rows if "id" in r]
     weak = [r for r in breaks if r.get("status") == "caught" and any(b in r.get("by", "").lower() for b in BROAD)]
@@ -57,20 +57,22 @@ def main(argv: list[str]) -> int:
         print(f"  broad {r['id']:<10} {r['by'].split('::')[-1]}\n        protects: {what.get(r['id'], '?')[:150]}")
     for r in other:
         print(f"  {r.get('status', '?'):<10} {r['id']:<10} protects: {what.get(r['id'], '?')[:150]}")
+        if why.get(r["id"]):
+            print(f"        open because: {why[r['id']][:300]}")
     return 0
 
 
-def _what(safeguards: Path) -> dict[str, str]:
-    """id -> what the break protects."""
+def _what(safeguards: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """id -> what the break protects; id -> why it is open (only for the open ones)."""
     scope: dict = {"__file__": str(safeguards), "__name__": "safeguards"}
     try:
         exec(compile(safeguards.read_text(encoding="utf-8"), str(safeguards), "exec"), scope)
     except Exception as error:  # the set is expected to be plain data; say so when it is not
         print(f"could not read {safeguards}: {type(error).__name__}: {error}")
-        return {}
+        return {}, {}
     lists = [v for v in scope.values() if isinstance(v, list) and v and isinstance(v[0], dict) and "id" in v[0]]
     entries = scope.get("SAFEGUARDS") if isinstance(scope.get("SAFEGUARDS"), list) else (lists[0] if lists else [])
-    return {e["id"]: e.get("what", "") for e in entries}
+    return {e["id"]: e.get("what", "") for e in entries}, {e["id"]: e["open"] for e in entries if e.get("open")}
 
 
 if __name__ == "__main__":

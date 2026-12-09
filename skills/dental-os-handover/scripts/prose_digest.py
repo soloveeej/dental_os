@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Print the text of chosen turns without their tool calls. Reads the store of history_store.py.
 
-Every line of the text is printed whole. A turn of the user is never shortened. With
+Every line of the text is printed whole (empty lines are not printed). A turn of the user is
+never shortened. With
 `--skip-english-narration` the one-line English remarks an assistant makes between tool calls are
 left out of ASSISTANT turns, which helps when the chat itself is in another language; without the
 option nothing is left out.
 
 Usage: python3 -I prose_digest.py <turns-dir> [--skip-english-narration] <n> [<n> ...]
+  every turn of a chat of 80 turns: ... <turns-dir> $(seq 0 79)
 """
 import re
 import sys
@@ -23,6 +25,9 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     folder = Path(args[0])
+    if not folder.is_dir():
+        print(f"no folder {folder}: build it with history_store.py")
+        return 2
     for n in (int(a) for a in args[1:]):
         found = next(iter(sorted(folder.glob(f"{n:03d}-*.txt"))), None)
         if not found:

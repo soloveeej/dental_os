@@ -83,7 +83,7 @@ for a decision. Report only a NEW angle on them.>
 - Tests: from `<your clone>/packages/<package>`, with
   `-p no:cacheprovider --basetemp=<your work dir>/pytest`. The machine is shared: run single tests
   or single files; the whole suite at most once; never run the mutation set.
-- Keep every scenario as a script in `work/scripts/` that can be re-run by someone else:
+- Keep every scenario as a Python script in `work/scripts/` that can be re-run by someone else:
   - it names no clone by an absolute path: the tree under test is the one on `PYTHONPATH`, and a
     file of that tree is found from the import (`Path(<name>.__file__)`);
   - its LAST line of output is `VERDICT: held` or `VERDICT: FAILED - <one line>`;

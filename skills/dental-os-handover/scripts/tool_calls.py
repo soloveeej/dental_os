@@ -47,6 +47,9 @@ def main(argv: list[str]) -> int:
         counter = collections.Counter(name for _, name, _ in calls(folder))
         for name, n in counter.most_common():
             print(f"{n:>6}  {name}")
+        if not counter:
+            print(f"no tool call found in the assistant's turns of {folder}")
+            return 1
     elif mode in ("agents", "dump-agents"):
         out = Path(argv[3]) if mode == "dump-agents" else None
         if out:

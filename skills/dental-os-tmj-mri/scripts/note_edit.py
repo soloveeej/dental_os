@@ -21,7 +21,12 @@ def main(argv: list[str]) -> int:
     if len(argv) not in (3, 4):
         print(__doc__)
         return 2
-    note, pairs = Path(argv[1]), json.loads(Path(argv[2]).read_text(encoding="utf-8"))
+    note = Path(argv[1])
+    try:
+        pairs = json.loads(Path(argv[2]).read_text(encoding="utf-8"))
+    except ValueError as error:
+        print(f"nothing written: {argv[2]} is not JSON ({error})")
+        return 1
     out = Path(argv[3]) if len(argv) == 4 else note
     text = note.read_text(encoding="utf-8")
     problems, spans = [], []

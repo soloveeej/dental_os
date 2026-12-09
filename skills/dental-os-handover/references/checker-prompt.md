@@ -58,7 +58,7 @@ D. Check each of the `SKILL.md` files against these requirements and report ever
 
 E. Read every script under `scripts/` (do not run them). Report anything that would fail or mislead: a path that cannot exist, an option a command does not have as used, an exit code that hides a failure, a script that changes something although its header says it changes nothing.
 
-Format: a numbered list per question. Mark each item of A3, B, C, D and E as **blocker** (I could not continue or would do the wrong thing), **major** (I would have to guess), or **minor** (unclear but harmless). If something is fine, do not list it. End with one line: how many blockers, majors and minors you found.
+Format: a numbered list per question. Mark each item of A3, B, C, D and E as **blocker** (I could not continue or would do the wrong thing), **major** (I would have to guess), or **minor** (unclear but harmless). If something is fine, do not list it. Keep the whole report under 250 lines: give every blocker and major in full, and the minors as one line each. End with one line: how many blockers, majors and minors you found.
 ```
 
 Вимоги розділу D — це вимоги завдання користувача до скілів (`request-2026-12-09.md`, крок 3). Якщо нове завдання ставить інші — заміни їх.
@@ -68,3 +68,5 @@ Format: a numbered list per question. Mark each item of A3, B, C, D and E as **b
 - Агент не запускає скрипти: помилку, яку видно лише в роботі, він не знайде. Тому кожен скрипт і кожну команду запускаєш сам (крок 4 завдання).
 - Агент сумлінно знаходить «не сказано, яким інструментом»: називай у `SKILL.md` інструмент сесії поруч із дією (`Projects` → `project_read`, `Agent`, `SendUserFile`, `read_conversation`).
 - Перше коло 09–10.12.2026 тривало 27 хвилин і дало 0 blocker, 23 major, 54 minor на три скіли. Найвагоміші: скрипт перевірок повертав 0 при червоних тестах; пуш стояв перед повторною перевіркою після ребейзу; дайджест історії мовчки викидав рядки латиницею й у ходах користувача.
+- Друге коло (20 хвилин, нова копія й новий агент): 0 blocker, 12 major, 51 minor — уже не про помилки в скриптах, а про випадки, яких скіл не покривав: сесія без інструмента `Projects` чи без агентів, новий чат без історії, інший пакет, клон на іншому диску. Число зауважень не падає до нуля: перевіряльника просять шукати прогалини, і він їх знаходить. Зупиняйся, коли в колі немає blocker, а major — про рідкісні випадки.
+- Звіт агента живе лише в журналі сесії: збережи його (`scripts/agent_reports.py`) і поклади в докази.

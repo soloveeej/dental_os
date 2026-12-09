@@ -28,13 +28,15 @@ echo; echo "== versions (from the files)"
 have $PKG/pyproject.toml && echo "package       $(grep -m1 '^version' $PKG/pyproject.toml | cut -d'"' -f2)"
 R=$PKG/src/tmjmri/rules/tmj_rules.yaml
 have $R && echo "rules         $(grep -m1 '^rules_version' $R | tr -d '"') ; approval: $(grep -m1 -A3 '^approval' $R | grep -m1 'status' | sed 's/^ *//')"
+ls $PKG/src/tmjmri/schemas/*.schema.json >/dev/null 2>&1 || { echo "MISSING: $PKG/src/tmjmri/schemas/*.schema.json"; missing=1; }
 for f in $PKG/src/tmjmri/schemas/*.schema.json; do
   [ -f "$f" ] && printf '%-17s %s\n' "$(basename "$f" .schema.json)" "$(grep -o '"const": *"[0-9]*\.[0-9]*\.[0-9]*"' "$f" | head -1 | cut -d'"' -f4)"
 done
 G=$PKG/src/tmjmri/report/glossary.yaml
 have $G && echo "glossary      $(grep -m1 -E '^(glossary_)?version:' $G | tr -d '"'); proposed terms: $(grep -c 'src: proposed' $G)"
 have $PKG/docs/clinical-definitions.md && echo "definitions   $(grep -m1 -o -E 'v[0-9]+\.[0-9]+' $PKG/docs/clinical-definitions.md)"
-echo "newest ADR    $(ls $PKG/docs/adr 2>/dev/null | tail -1)"
+if ls $PKG/docs/adr/[0-9]*.md >/dev/null 2>&1; then echo "newest ADR    $(cd $PKG/docs/adr && ls [0-9]*.md | tail -1)"
+else echo "MISSING: $PKG/docs/adr/NNNN-*.md"; missing=1; fi
 have $PKG/docs/assumptions.md && echo "assumptions   last number: $(grep -o -E '^[0-9]+\.' $PKG/docs/assumptions.md | tail -1 | tr -d '.')"
 
 echo; echo "== mutation set (journal of the last recorded run)"
@@ -53,7 +55,7 @@ keys = ("caught", "of", "open", "not_caught", "error", "not_run", "date_utc", "l
 print("; ".join(f"{k}: {summary[k]}" for k in keys if k in summary))
 for r in rows:
     if "id" in r and r.get("status") != "caught":
-        print(f"{r.get('status', '?')}: {r['id']}   (what it protects and why: scripts/weak_catches.py)")
+        print(f"{r.get('status', '?')}: {r['id']}   (what it protects, and why it is open: python3 skills/dental-os-tmj-mri/scripts/weak_catches.py)")
 EOF
 fi
 

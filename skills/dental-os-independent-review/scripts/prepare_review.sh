@@ -6,8 +6,9 @@
 #   <letter>      one per reviewer; it also starts that reviewer's finding ids (E-01, F-01, ...).
 #                 Take letters that no earlier review record of the package has used.
 # Exit 2 and nothing made: the folder lies inside the repository, or a reviewer's folder exists.
+# A clone that fails halfway leaves the folders of the reviewers before it: start again in a new folder.
 set -eu
-if [ $# -lt 2 ]; then sed -n '2,8p' "$0"; exit 2; fi
+if [ $# -lt 2 ]; then sed -n '2,9p' "$0"; exit 2; fi
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "run it from inside the developer's clone"; exit 2; }
 ROOT=$(cd "$ROOT" && pwd -P)
 DIR=$1; shift
@@ -21,6 +22,9 @@ commit=$(git -C "$ROOT" rev-parse --short HEAD)
 dirty=$(git -C "$ROOT" status --short | wc -l | tr -d ' ')
 if [ "$dirty" != 0 ]; then
   echo "WARNING: $dirty changed or untracked files in the developer's tree are NOT in the clones: commit first, or the review misses them"
+fi
+if [ "$(git -C "$ROOT" rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
+  echo "WARNING: the developer's clone is shallow, so the reviewers' clones are too: git log of the scope may be cut (git fetch --unshallow origin first)"
 fi
 mkdir -p "$ABS"
 for r in "$@"; do

@@ -6,10 +6,11 @@ Reads the session's own files and writes only into <out-dir>: one file per turn,
 store built before the context was compacted keeps what the later run can no longer see.
 
 The history tool returns a big turn alone, and the session saves such an answer as a file
-(`<session>/tool-results/*read_conversation*.txt`); a page of small turns comes back inline and
-stays only in the session's transcript (`<session>.jsonl`). Both are read. Each page names its
-chat; when the saved pages come from more than one chat, name the one you want with --chat,
-otherwise nothing is written.
+(`<session>/tool-results/*.txt`); a page of small turns comes back inline and
+stays only in the session's transcript (`<session>.jsonl`). Both are read. Only a text that
+BEGINS with the page's own header is taken: a page shown again inside another output (with line
+numbers, cut, quoted) is not a page. Each page names its chat; when the saved pages come from
+more than one chat, name the one you want with --chat, otherwise nothing is written.
 
 A turn holds the text and the INPUT of every tool call (commands, written files, prompts given
 to agents). It holds no tool RESULT and no attachment.
@@ -75,8 +76,10 @@ def main(argv: list[str]) -> int:
         return 2
     out = Path(args[0])
     chats: dict = {}
-    for name in sorted(glob.glob(str(projects / "*" / "*" / "tool-results" / "*read_conversation*.txt"))):
-        take(Path(name).read_text(encoding="utf-8"), "file", chats)
+    for name in sorted(glob.glob(str(projects / "*" / "*" / "tool-results" / "*.txt"))):
+        text = Path(name).read_text(encoding="utf-8", errors="replace")
+        if text.lstrip().startswith("<chat url="):
+            take(text, "file", chats)
     for name in sorted(glob.glob(str(projects / "*" / "*.jsonl"))):
         with open(name, encoding="utf-8") as fh:
             for line in fh:
@@ -87,7 +90,7 @@ def main(argv: list[str]) -> int:
                 except ValueError:
                     continue
                 for text in strings(record):
-                    if "<chat url=" in text and '<turn n="' in text:
+                    if text.lstrip().startswith("<chat url=") and '<turn n="' in text:
                         take(text, "transcript", chats)
     chats = {cid: c for cid, c in chats.items() if c["turns"]}
     if not chats:
