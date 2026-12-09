@@ -11,10 +11,10 @@ description: Вмикай, коли я прошу працювати з моду
 
 Домовленості цього файла:
 - Команди — з кореня клону. Кореневі файли: `CLAUDE.md`, `README.md`, `docs/architecture.md`,
-  `docs/history-rewrite-map.txt`, `models/registry.yaml`, `scripts/guard_private_files.py`, `tests/test_*.py`,
-  `skills/…`. Усі інші короткі шляхи (`docs/STATUS.md`, `docs/decisions.md`, `docs/cli.md`,
-  `scripts/runpod_*.sh`, `tests/dentalseg/…`, `KNOWN_ISSUES.md`, `CHANGELOG.md`) — від теки пакета
-  `packages/dental-seg`, як у його `CLAUDE.md`.
+  `docs/history-rewrite-map.txt`, `models/registry.yaml`, `tests/test_*.py`, `skills/…` і хук приватності
+  (`python3 scripts/guard_private_files.py <файли>`). Усі інші короткі шляхи (`docs/STATUS.md`,
+  `docs/decisions.md`, `docs/cli.md`, `scripts/runpod_*.sh`, `tests/dentalseg/…`, `KNOWN_ISSUES.md`,
+  `CHANGELOG.md`) — від теки пакета `packages/dental-seg`, як у його `CLAUDE.md`.
 - Вихідники скіла лежать у репозиторії, `skills/dental-os-seg/`; чинна та копія, що в `main`. Підключений
   скіл відрізняється від неї — працюй за клоном і скажи користувачу, що файл `.skill` застарів. Теки в
   клоні немає — бери скрипти з теки самого скіла. `references/…` — файли в теці скіла.

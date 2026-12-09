@@ -153,6 +153,7 @@ python3 skills/dental-os-handover/scripts/pack_skill.py skills/<назва> <р�
 | Що вже врятовано з чату «мрт» і куди | `packages/dental-tmj-mri/docs/evidence/session-2026-12-09/inventory.uk.md` |
 | Що вже врятовано з чату «ТРГ» і куди | `packages/dental-ceph/docs/history/inventory-2026-12-09.md` (покажчик теки — її `README.md`) |
 | Що вже врятовано з чату «фото» і куди | `packages/dental-photo/docs/evidence/session-inventory-2026-12-09.md` |
+| Що вже врятовано з чату «stl» (dental-seg) і куди | `packages/dental-seg/docs/history/chat-inventory-2026-12-09_uk.md` (покажчик теки — її `README.md`) |
 | Що лежить поза репозиторієм | `claude/index.md`, розділ «Що лежить поза репозиторієм і проєктом» |
 | Вихідники скілів і їх перелік | `skills/` у репозиторії; кореневий `README.md`, «Скіли Claude» |
 | Запити користувача дослівно | `references/request-2026-12-09.md`, `references/request-2026-12-04.md` |
