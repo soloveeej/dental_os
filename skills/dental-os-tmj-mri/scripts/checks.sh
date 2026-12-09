@@ -1,43 +1,70 @@
 #!/usr/bin/env bash
 # The checks of packages/dental-tmj-mri, one name per check. Run from anywhere inside the clone.
-#   env        build the environment (pinned dcm2niix; Playwright of the system's version)
+# A check prints the command it runs and the end of its output, and exits with that command's own
+# status: 0 only when the check passed. For the whole output run the printed command yourself.
+#   env        build the environment (the lock as it stands, pinned dcm2niix, the system's Playwright)
 #   tests      the package's tests            (extra arguments go to pytest)
-#   root       the repository's own tests
+#   root       the repository's own tests     (extra arguments go to pytest)
 #   gate       rules-check, uv lock --check, the privacy guard on the package's files
 #   guard      the privacy guard on the files that are staged, changed or new
 #   stale      the breaks whose journal line is stale
 #   only ID..  the named breaks
-#   mutation   the whole mutation set (long: about an hour on two cores)
+#   mutation   the whole mutation set (long: about an hour on two cores; extra arguments go to run.py)
 set -u
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "not inside a git clone"; exit 2; }
-cd "$ROOT"; PKG=packages/dental-tmj-mri
-quiet() { grep -v UV_NATIVE_TLS; }
+cd "$ROOT" || exit 2
+PKG=packages/dental-tmj-mri
+RUN=$PKG/tests/mutation/run.py
+# drop uv's TLS notice and pytest's lines of dots
+quiet() { grep -v -E -e 'UV_NATIVE_TLS' -e '^[.sxXFE]+ +\[ *[0-9]+%\]$'; }
 need_env() { [ -x .venv/bin/python ] || { echo "no .venv: run '$0 env' first"; exit 2; }; }
+# run <lines> <command...>: print the command and the last <lines> lines of its output; return ITS status
+run() { local n=$1; shift; echo "\$ $*"; "$@" 2>&1 | quiet | tail -n "$n"; return "${PIPESTATUS[0]}"; }
+# existing_files: the NUL-separated names on stdin that exist, into the array FILES
+existing_files() { FILES=(); while IFS= read -r -d '' f; do [ -e "$f" ] && FILES+=("$f"); done; }
+
 cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$cmd" in
   env)
-    uv sync --all-packages --python 3.11 --extra data 2>&1 | quiet | tail -n 3
-    V=$(python3 -c "import importlib.metadata as m; print(m.version('playwright'))" 2>/dev/null || true)
-    if [ -n "$V" ]; then uv pip install -q "playwright==$V" 2>&1 | quiet | tail -n 2; else echo "no system Playwright: the browser tests will skip"; fi
-    .venv/bin/python --version
-    for t in dcm2niix; do [ -x .venv/bin/$t ] && echo "$t: $(.venv/bin/$t --version 2>&1 | tail -n 1)" || echo "$t: MISSING in .venv (its tests will skip)"; done
-    for t in tesseract node; do command -v $t >/dev/null && echo "$t: $(command -v $t)" || echo "$t: MISSING on PATH"; done
-    .venv/bin/python -c "import playwright" 2>/dev/null && echo "playwright: importable" || echo "playwright: MISSING (browser tests skip)"
-    ;;
-  tests)   need_env; uv run --no-sync pytest $PKG/tests -q -p no:cacheprovider -rs "$@" 2>&1 | quiet | tail -n 25 ;;
-  root)    need_env; uv run --no-sync pytest tests -q -p no:cacheprovider -rs "$@" 2>&1 | quiet | tail -n 8 ;;
+    rc=0
+    run 3 uv sync --all-packages --python 3.11 --extra data --locked || { rc=$?; echo "uv sync FAILED (exit $rc)"; }
+    V=""
+    for py in python3 /usr/bin/python3 /usr/local/bin/python3; do
+      V=$("$py" -c "import importlib.metadata as m; print(m.version('playwright'))" 2>/dev/null) || V=""
+      [ -n "$V" ] && break
+    done
+    if [ -n "$V" ]; then
+      run 2 uv pip install -q "playwright==$V" || { rc=$?; echo "installing Playwright FAILED (exit $rc)"; }
+    else
+      echo "no system Playwright found: the browser tests will skip"
+    fi
+    .venv/bin/python --version || rc=1
+    if [ -x .venv/bin/dcm2niix ]; then echo "dcm2niix: $(.venv/bin/dcm2niix --version 2>&1 | tail -n 1)"
+    else echo "dcm2niix: MISSING in .venv (the tests that convert DICOM will skip)"; fi
+    for t in tesseract node; do
+      if command -v "$t" >/dev/null; then echo "$t: $(command -v "$t")"; else echo "$t: MISSING on PATH (the tests that need it will skip)"; fi
+    done
+    if .venv/bin/python -c "import playwright" 2>/dev/null; then echo "playwright: importable"
+    else echo "playwright: MISSING (the browser tests will skip)"; fi
+    exit $rc ;;
+  tests) need_env; run 40 uv run --no-sync pytest $PKG/tests -q -p no:cacheprovider -rfEs "$@"; exit $? ;;
+  root)  need_env; run 40 uv run --no-sync pytest tests -q -p no:cacheprovider -rfEs "$@"; exit $? ;;
   gate)
     need_env; rc=0
-    uv run --no-sync tmjmri rules-check 2>&1 | quiet | tail -n 4 || rc=1
-    uv lock --check 2>&1 | quiet | tail -n 2; [ "${PIPESTATUS[0]}" = 0 ] || rc=1
-    python3 scripts/guard_private_files.py $(git ls-files $PKG); g=$?; echo "privacy guard on the package: exit $g"; [ $g = 0 ] || rc=1
+    run 4 uv run --no-sync tmjmri rules-check || { rc=1; echo "rules-check FAILED"; }
+    run 2 uv lock --check || { rc=1; echo "uv lock --check FAILED"; }
+    existing_files < <(git ls-files -z -- "$PKG")
+    python3 scripts/guard_private_files.py "${FILES[@]}"; g=$?
+    echo "privacy guard on the package (${#FILES[@]} files): exit $g"; [ $g = 0 ] || rc=1
     exit $rc ;;
   guard)
-    files=$( { git diff --cached --name-only --diff-filter=d; git ls-files -mo --exclude-standard; } | sort -u )
-    [ -z "$files" ] && { echo "nothing staged, changed or new"; exit 0; }
-    python3 scripts/guard_private_files.py $files; g=$?; echo "privacy guard on $(echo "$files" | wc -l | tr -d ' ') files: exit $g"; exit $g ;;
-  stale)    need_env; TMPDIR=${TMPDIR:-/tmp} uv run --no-sync python $PKG/tests/mutation/run.py --stale "$@" 2>&1 | quiet | tail -n 15 ;;
-  only)     need_env; TMPDIR=${TMPDIR:-/tmp} uv run --no-sync python $PKG/tests/mutation/run.py --only "$@" 2>&1 | quiet | tail -n 15 ;;
-  mutation) need_env; TMPDIR=${TMPDIR:-/tmp} uv run --no-sync python $PKG/tests/mutation/run.py --jobs 2 "$@" 2>&1 | quiet | tail -n 15 ;;
-  *) sed -n '2,11p' "$0"; exit 2 ;;
+    existing_files < <( { git diff --cached --name-only -z --diff-filter=d; git ls-files -z -mo --exclude-standard; } | sort -zu )
+    [ ${#FILES[@]} -eq 0 ] && { echo "nothing staged, changed or new"; exit 0; }
+    python3 scripts/guard_private_files.py "${FILES[@]}"; g=$?
+    echo "privacy guard on ${#FILES[@]} files: exit $g"; exit $g ;;
+  stale)    need_env; TMPDIR=${TMPDIR:-/tmp} run 15 uv run --no-sync python $RUN --stale "$@"; exit $? ;;
+  only)     [ $# -ge 1 ] || { echo "name at least one break: $0 only <id> [<id> ...]"; exit 2; }
+            need_env; TMPDIR=${TMPDIR:-/tmp} run 15 uv run --no-sync python $RUN --only "$@"; exit $? ;;
+  mutation) need_env; TMPDIR=${TMPDIR:-/tmp} run 15 uv run --no-sync python $RUN --jobs 2 "$@"; exit $? ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
 esac

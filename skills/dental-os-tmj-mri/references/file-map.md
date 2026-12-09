@@ -1,6 +1,6 @@
 # Карта файлів модуля МРТ СНЩС
 
-Знімок на 09.12.2026, `main` @ `93e0ab0` (код пакета не змінювався з `5bf9c96` від 25.11.2026); правду кажуть файли.
+Знімок на 10.12.2026, `main` @ `a67450f` (код пакета не змінювався з `5bf9c96` від 25.11.2026); правду кажуть файли.
 
 Шляхи — від `packages/dental-tmj-mri/`, якщо не сказано інше. Розкладку коду докладно дає `README.md` пакета, розділ «Layout».
 
@@ -60,9 +60,10 @@
 
 | Де | Що |
 |---|---|
-| `packages/dental-case/tests/data/modules/dental-tmj-mri/` | копії прикладів модуля для платформи; оновлюються комітом `case:` |
+| `packages/dental-case/tests/data/modules/dental-tmj-mri/`, `packages/dental-case/src/dentalcase/module_schemas/dental-tmj-mri/` | копії прикладів і схем модуля для платформи; оновлюються комітом `case:` (`workflows.md`, розд. 7) |
 | `tests/test_case_contracts.py` (корінь) | тримає копії схем і прикладів однаковими з модулем |
 | `scripts/guard_private_files.py` (корінь) | сторож приватності |
+| `skills/` (корінь) | вихідники скілів `dental-os-*`; перелік — кореневий `README.md`, «Скіли Claude» |
 | `docs/history-rewrite-map.txt` (корінь) | старі хеші комітів → нові |
 | Проєкт: `claude/tmj-mri.md` | коротка нотатка стану |
 | Проєкт: `claude/audit-dental-tmj-mri-2026-11-18.md` і `-part2`…`-part4` | звіт аудиту; рішення Л-1…Л-7 — розділ 9.3, питання юристу — 9.4 |

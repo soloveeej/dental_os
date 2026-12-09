@@ -1,25 +1,39 @@
 #!/usr/bin/env bash
-# Give each reviewer a private clone of the repository and a work folder. Changes nothing in the
-# developer's tree.
-# Usage: bash prepare_review.sh <review-dir> <letter> [<letter> ...]
-#   <review-dir>  a new folder outside the repository (the session's scratch folder)
-#   <letter>      one per reviewer; it also starts that reviewer's finding ids (A-01, B-01, ...)
+# Give each reviewer a private clone of the repository and a work folder, all outside the
+# developer's tree: nothing in that tree is changed, and a reviewer's clone has no remote to push to.
+# Usage: bash prepare_review.sh <review-dir> <letter> [<letter> ...]     (run inside the developer's clone)
+#   <review-dir>  a folder outside the repository (the session's scratch folder); made if absent
+#   <letter>      one per reviewer; it also starts that reviewer's finding ids (E-01, F-01, ...).
+#                 Take letters that no earlier review record of the package has used.
+# Exit 2 and nothing made: the folder lies inside the repository, or a reviewer's folder exists.
 set -eu
-[ $# -ge 2 ] || { sed -n '2,7p' "$0"; exit 2; }
+if [ $# -lt 2 ]; then sed -n '2,8p' "$0"; exit 2; fi
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "run it from inside the developer's clone"; exit 2; }
+ROOT=$(cd "$ROOT" && pwd -P)
 DIR=$1; shift
-case "$(cd "$(dirname "$DIR")" 2>/dev/null && pwd)/" in "$ROOT"/*) echo "the review folder must lie outside the repository"; exit 2;; esac
+ABS=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$DIR")
+case "$ABS/" in "$ROOT"/*) echo "the review folder must lie outside the repository ($ROOT): $ABS"; exit 2;; esac
+for r in "$@"; do
+  case "$r" in ""|*[!A-Za-z0-9_-]*) echo "a reviewer's letter is made of letters and digits: '$r'"; exit 2;; esac
+  if [ -e "$ABS/$r" ]; then echo "$ABS/$r exists already: choose a new folder or a new letter"; exit 2; fi
+done
 commit=$(git -C "$ROOT" rev-parse --short HEAD)
 dirty=$(git -C "$ROOT" status --short | wc -l | tr -d ' ')
-[ "$dirty" = 0 ] || echo "WARNING: $dirty changed or untracked files in the developer's tree are NOT in the clones: commit first, or the review misses them"
-mkdir -p "$DIR"
+if [ "$dirty" != 0 ]; then
+  echo "WARNING: $dirty changed or untracked files in the developer's tree are NOT in the clones: commit first, or the review misses them"
+fi
+mkdir -p "$ABS"
 for r in "$@"; do
-  [ -e "$DIR/$r" ] && { echo "$DIR/$r exists already: choose a new folder"; exit 2; }
-  mkdir -p "$DIR/$r/work/scripts"
-  git clone -q "$ROOT" "$DIR/$r/dental_os"
-  echo "reviewer $r: $DIR/$r  (clone at $(git -C "$DIR/$r/dental_os" rev-parse --short HEAD), work/ for its scripts and REVIEW.md)"
+  mkdir -p "$ABS/$r/work/scripts" "$ABS/$r/work/out"
+  git clone -q "$ROOT" "$ABS/$r/dental_os"
+  git -C "$ABS/$r/dental_os" remote remove origin
+  echo "reviewer $r: $ABS/$r  (clone at $(git -C "$ABS/$r/dental_os" rev-parse --short HEAD), no remote; work/scripts, work/out, work/REVIEW.md)"
 done
 echo
 echo "commit under review: $commit"
-echo "write the brief to:  $DIR/BRIEF.md   (references/brief-template.md)"
-echo "python for the reviewers: $ROOT/.venv/bin/python  with  PYTHONPATH=<clone>/packages/<package>/src:<clone>/packages/<package>/tests"
+echo "write the brief to:  $ABS/BRIEF.md   (references/brief-template.md)"
+if [ -x "$ROOT/.venv/bin/python" ]; then
+  echo "python for the reviewers: PATH=$ROOT/.venv/bin:\$PATH python, with PYTHONPATH=<clone>/packages/<package>/src:<clone>/packages/<package>/tests"
+else
+  echo "WARNING: $ROOT/.venv/bin/python is missing: build the developer's environment before the reviewers start"
+fi

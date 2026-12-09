@@ -1,8 +1,10 @@
 # Brief for the reviewers — template
 
-Знімок на 09.12.2026, `main` @ `93e0ab0`; правду кажуть файли. Шаблон зроблено з брифу огляду МРТ від 18.11.2026; сам бриф дослівно — `packages/dental-tmj-mri/docs/evidence/review-prompts/08-2026-11-18-brief-for-the-four-reviewers.md`.
+Знімок на 10.12.2026, `main` @ `a67450f`; правду кажуть файли. Шаблон зроблено з брифу огляду МРТ від 18.11.2026; сам бриф дослівно — `packages/dental-tmj-mri/docs/evidence/review-prompts/08-2026-11-18-brief-for-the-four-reviewers.md`.
 
 Бриф пишеться англійською: його читає агент, і записи огляду йдуть у репозиторій англійською. Заміни все в `<…>`; розділи не викидай.
+
+Проти брифу 18.11 у розділі «Rules of work» додано три речі, яких тоді бракувало: `.venv/bin` розробника в PATH (інакше тести з `dcm2niix` мовчки пропускаються), тека `work/out/` і вимоги до сценарних скриптів — жодних вшитих шляхів клону, останній рядок `VERDICT: …`, слово `breaks` у назві скрипта, що ламає рядок. Без них скрипти не можна перезапустити проти виправленого дерева (`prompt-templates.md`, розд. 4).
 
 ---
 
@@ -70,15 +72,22 @@ for a decision. Report only a NEW angle on them.>
 ## Rules of work
 
 - Work ONLY inside your own directory (given in your task): `dental_os/` is your private clone,
-  `work/` is for your scripts and outputs. Never write to the developer's tree. No `git commit`,
-  no `git push`, no network.
-- Python: `<developer's clone>/.venv/bin/python`. Always set
-  `PYTHONPATH=<your clone>/packages/<package>/src:<your clone>/packages/<package>/tests`
-  and check once that `import <name>; print(<name>.__file__)` points into YOUR clone.
+  `work/scripts/` is for your scenario scripts, `work/out/` for their outputs. Never write to the
+  developer's tree. No `git commit`, no `git push`, no network.
+- Python: the developer's environment with the code of YOUR clone. Start every command with
+  `PATH=<developer's clone>/.venv/bin:$PATH` (the pinned tools live there: without it the tests
+  that need `dcm2niix` skip silently) and
+  `PYTHONPATH=<your clone>/packages/<package>/src:<your clone>/packages/<package>/tests`,
+  then call `python`. Check once that `import <name>; print(<name>.__file__)` points into YOUR
+  clone. The CLI is `python -m <name>.cli ...` with the same two variables.
 - Tests: from `<your clone>/packages/<package>`, with
   `-p no:cacheprovider --basetemp=<your work dir>/pytest`. The machine is shared: run single tests
   or single files; the whole suite at most once; never run the mutation set.
-- Keep every scenario as a script in `work/scripts/` that can be re-run and prints its verdict.
+- Keep every scenario as a script in `work/scripts/` that can be re-run by someone else:
+  - it names no clone by an absolute path: the tree under test is the one on `PYTHONPATH`, and a
+    file of that tree is found from the import (`Path(<name>.__file__)`);
+  - its LAST line of output is `VERDICT: held` or `VERDICT: FAILED - <one line>`;
+  - a script that breaks a line of the code has `breaks` in its file name, and restores the file.
   Leave your clone clean at the end (`git status` empty).
 - Clinical content: you may not judge a clinical rule from your own knowledge. If a rule in the
   code disagrees with the clinical definitions, cite both lines. If you doubt the document itself,
