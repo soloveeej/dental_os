@@ -1,0 +1,48 @@
+"""The numbers of the stage 6 record after its second recheck, from the logs: fill.json for record.py.
+usage: fill.py <out.json> <outputs text file>"""
+import json
+import re
+import sys
+from pathlib import Path
+
+S = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit")
+log = [json.loads(x) for x in (S / "mut6g/out/log.jsonl").read_text().splitlines() if x.strip()]
+by = {m["id"]: m for m in log}
+
+
+def verdict(ids):
+    res = [by[i]["result"] for i in ids]
+    if all(r == "killed" for r in res):
+        return "спіймано " + ("обидва" if len(ids) == 2 else "всі" if len(ids) > 2 else "")
+    bad = [i for i in ids if by[i]["result"] != "killed"]
+    return "вижили: " + ", ".join(f"{i} ({by[i]['result']})" for i in bad)
+
+
+groups = {"mut_ra": ["Ra1", "Ra2"], "mut_rb": ["N1L"], "mut_nc": [f"Nc{i}" for i in range(1, 8)],
+          "mut_nd": ["S3o2", "Nd2"], "mut_ne": ["Ne"], "mut_nv": ["Nv"]}
+fill = {k: verdict(v).strip() for k, v in groups.items()}
+for k in ("mut_rb", "mut_ne", "mut_nv"):
+    if by[groups[k][0]]["result"] == "killed":
+        fill[k] = "спіймано"
+k0 = by["K0"]
+fill["mut_k0"] = ("пройшов: " + re.sub(r" in [0-9.]+s.*", "", k0["summary"])) if k0["result"] == "SURVIVED" \
+    else f"НЕ пройшов ({k0['result']})"
+fill["mut_n"] = str(len([m for m in log if m["id"] != "K0"]))
+assert len(log) == len(by) == 15, len(log)
+
+lines = [x for x in (S / "runs/s6r3_t2.log").read_text().splitlines() if " rc=" in x]
+files = {x.split()[0]: x for x in lines}
+tot = {"passed": 0, "failed": 0, "skipped": 0, "deselected": 0, "error": 0}
+for x in files.values():
+    for n, w in re.findall(r"(\d+) (passed|failed|skipped|deselected|error)", x.split("::", 1)[1]):
+        tot[w] += int(n)
+bad = [f for f, x in files.items() if " rc=0 " not in x]
+assert not bad, bad
+fill["runs_files"] = str(len(files))
+parts = [f"{tot['passed']} passed"] + [f"{tot[w]} {w}" for w in ("skipped", "deselected") if tot[w]] + \
+    [f"{tot['failed']} failed"]
+fill["runs_sum"] = ", ".join(parts) + " (" + "; ".join(
+    f"`{Path(f).name}` {re.search(r'(\d+) passed', x.split('::', 1)[1]).group(1)}" for f, x in files.items()) + ")"
+fill["out_text"] = Path(sys.argv[2]).read_text(encoding="utf-8").strip()
+Path(sys.argv[1]).write_text(json.dumps(fill, ensure_ascii=False, indent=1), encoding="utf-8")
+print(json.dumps(fill, ensure_ascii=False, indent=1))

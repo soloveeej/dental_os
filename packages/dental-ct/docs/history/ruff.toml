@@ -1,0 +1,3 @@
+# An archive of the development chat: scripts here are records of what was run, not code of the package.
+[lint]
+ignore = ["F401", "F541", "F811", "F821", "F841"]

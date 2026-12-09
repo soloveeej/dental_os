@@ -1,0 +1,3 @@
+Two last items for the EU research file, same rules:
+13. AI Act Art. 43(4) — quote the sentence on changes to a high-risk AI system that continues to learn after being placed on the market and that were pre-determined by the provider (whether they count as a substantial modification). Also quote Art. 3(23) definition of "substantial modification" briefly.
+14. Commission Implementing Regulation (EU) 2021/2226 on electronic instructions for use of medical devices: confirm number and date, and whether it allows e-IFU for software / devices whose IFU is shown by the software itself (quote the relevant article). Also, if quickly found, Commission Implementing Regulation on e-IFU amendment in 2025 (if any).

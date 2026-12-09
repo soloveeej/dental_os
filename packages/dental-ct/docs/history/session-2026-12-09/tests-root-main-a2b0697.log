@@ -1,0 +1,8 @@
+tests/test_anchor_contract.py rc=0 160s :: 36 passed in 3.95s
+tests/test_case_contracts.py rc=0 295s :: 23 passed in 213.54s (0:03:33)
+tests/test_ceph_reference_3d_contract.py rc=0 6s :: 10 passed in 4.37s
+tests/test_face_surfaces.py rc=0 4s :: 3 passed in 0.90s
+tests/test_guard_private_files.py rc=0 2s :: 52 passed in 1.93s
+tests/test_seg_ct_fusion.py rc=0 26s :: 1 passed in 25.98s
+tests/test_seg_photo_contract.py rc=0 0s :: 1 passed, 1 skipped in 0.05s
+DONE 2026-12-09T21:55:13Z

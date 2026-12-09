@@ -1,0 +1,33 @@
+sources: /home/claude/dental_os/packages/dental-ct/docs/ct-analysis/build
+committed files: /home/claude/dental_os/packages/dental-ct/docs/ct-analysis
+built in: /tmp/plan-build-5ieewoi2/build
+
+[rc=0] phase 1: coverage map
+[rc=0] phase 1: document
+[rc=0] phase 2: requirements and traceability
+[rc=1] phase 3: tables, validator, snapshot   ... {"hazards": 36, "by_severity": {"S5": 4, "S4": 23, "S3": 7, "S2": 2}, "bt": 129, "new_reqs": 18, "add_b": 49, "ifu": 21, "rules_covered": ["3.1", "3.1
+[rc=1] phase 3: document   ... }
+[rc=0] phase 4: tables and validator
+[rc=0] phase 4: document
+
+validator of p3: 3 errors - the known ones (README, «Відкрите»)
+validator of p4: 0 errors
+
+IDENTICAL              coverage-map.csv
+DIFFERS (159 lines)    phase1-coverage.md   known: section 7.1 and three fills came from research files the chat history does not hold
+DIFFERS (2 lines)      phase2-requirements.csv   known: the same rows, one of them at another place
+IDENTICAL              phase2-traceability.csv
+IDENTICAL              phase3-hazards.csv
+IDENTICAL              phase3-breakage-tests.csv
+IDENTICAL              phase3-requirements-delta.csv
+IDENTICAL              phase3-documents.csv
+IDENTICAL              phase3-sources.csv
+DIFFERS (32 lines)     phase3-risk-regulatory.md   known: three fills came from the reviewers' files; the committed text was not rebuilt when audit stages 2-3 changed H04 and H35 in the table
+IDENTICAL              phase4-acceptance.csv
+IDENTICAL              phase4-sets.csv
+IDENTICAL              phase4-annotation.csv
+IDENTICAL              phase4-datasets.csv
+IDENTICAL              phase4-sources.csv
+IDENTICAL              phase4-data-validation.md
+
+OK: 13 of 13 files that must match are identical to the committed ones

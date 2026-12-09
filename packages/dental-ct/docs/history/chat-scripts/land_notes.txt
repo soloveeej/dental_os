@@ -1,0 +1,3 @@
+Landing on main a8fa823 (25.11 06:33 UTC): the case: commit 6b9ac7b cherry-picks with one conflict, packages/dental-case/docs/STATUS.md
+(main added two 2026-11-25 lines for phase 1a/1b): keep main's lines, then the dental-ct line. adapters.py and fixtures.json merge
+on their own (only the dental-ct entries of fixtures.json change). docs/architecture.md changed in the ceph section only.

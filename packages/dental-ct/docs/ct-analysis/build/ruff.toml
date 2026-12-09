@@ -1,0 +1,6 @@
+# The build scripts were recovered from the development chat's history and are kept as they ran.
+# p4/check/*_block.py are fragments: they run inside the namespace of the script that reads them.
+[lint.per-file-ignores]
+"p4/check/*_block.py" = ["F821", "F401", "F541"]
+"p4/vdata.py" = ["F401", "F541"]
+"p2/assemble_p2.py" = ["F401", "F541"]

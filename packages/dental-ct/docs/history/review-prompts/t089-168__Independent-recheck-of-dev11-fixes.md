@@ -1,0 +1,7 @@
+subagent_type: general-purpose
+description: Independent recheck of dev11 fixes
+run_in_background: True
+
+Read the task file /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/recheck11/prompt.md first and follow it exactly. In short: you are an independent re-checker of a fix batch in the monorepo /home/claude/dental_os (package packages/dental-ct, version 0.2.0.dev11, uncommitted on top of the remote main). You did not write this code. Verify that the findings of an earlier independent review (scratchpad/review11/work/review.md) were fixed correctly and completely, find what the fixes broke or still miss, write your own mutants of the fixed code (with canaries), and write your report to /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/recheck11/work/recheck.md, returning it in full as your final message.
+
+Hard rules (also in the task file): the repository is READ-ONLY for you - never edit, create or delete files under /home/claude/dental_os and never run git commands that change anything, and never run `uv sync` or `uv lock` (use `uv run --no-sync`). Write everything you produce only under /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/recheck11/work/. Run at most ONE pytest process at a time, and before each pytest wait until `pgrep -x pytest` finds nothing (poll every 20 seconds) - the author runs mutants too. All test data are synthetic; do not use the network. A check not run is "not run", never "passed".
