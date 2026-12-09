@@ -4,7 +4,8 @@ Reads models/registry.yaml of the repository, looks for *.pt files inside the gi
 copies only those whose sha256 is registered for dental-seg, under the registry's file name (pilot models, all called
 model.pt, go to models/<id>.pt). Nothing else is extracted from an archive. Prints one line per model.
 
-  python3 -I restore_models.py <repo> <archive-or-folder> [...] [--all]     (--all: the pilot models too)
+  python3 -I restore_models.py <repo> <archive, folder or .pt file> [...] [--all]     (--all: the pilot models too)
+Exit code: 0 every wanted model is in place, 1 one is MISSING, 2 wrong arguments or a registry that cannot be read.
 """
 import hashlib, re, sys, zipfile
 from pathlib import Path
@@ -49,6 +50,9 @@ def main(argv) -> int:
         print(f"no models/registry.yaml under {repo}: give the path of the dental_os clone first")
         return 2
     want = registered(repo, pilots)
+    if not want:
+        print("no dental-seg model entries read from models/registry.yaml: its layout changed - fix registered() first")
+        return 2
     dest = repo / "packages" / "dental-seg" / "models"
     dest.mkdir(parents=True, exist_ok=True)
     found = {}
@@ -65,7 +69,16 @@ def main(argv) -> int:
         found[sha] = origin
 
     for src in map(Path, argv[2:]):
-        if src.is_dir():
+        if not src.exists():
+            print(f"not found: {src.name}")
+        elif src.is_file() and src.suffix == ".pt":      # a weights file given by itself
+            with open(src, "rb") as fh:
+                sha = sha256_of(fh)
+            if sha in want and sha not in found:
+                put(sha, src.read_bytes(), src.name)
+            elif sha not in want:
+                print(f"not a registered dental-seg model: {src.name}")
+        elif src.is_dir():
             for p in sorted(src.rglob("*.pt")):
                 with open(p, "rb") as fh:
                     sha = sha256_of(fh)

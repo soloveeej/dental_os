@@ -41,7 +41,7 @@ description: Вмикай, коли я прошу «перевір незале�
    ```bash
    git log --oneline <базовий коміт>..HEAD -- packages/<пакет>
    git diff --stat <базовий коміт>..HEAD -- packages/<пакет> | tail -n 40
-   # те саме списком для брифу - коміти, файли за видом (код, тести, скрипти, документи), незакомічене:
+   # після коміту (крок 4) - те саме списком для брифу: коміти, файли за видом, чи лишилось незакомічене
    bash skills/dental-os-independent-review/scripts/review_packet.sh <базовий коміт> -- packages/<пакет>
    ```
    Записів огляду ще немає — бери коміт, яким додано останній gate-запис пакета. Немає й того — спитай користувача, від якого коміту оглядати. Хеш із запису не знаходиться — клон мілкий (`git fetch --unshallow origin`) або хеш старший за переписування історії (кореневий `docs/history-rewrite-map.txt`).
@@ -148,7 +148,7 @@ description: Вмикай, коли я прошу «перевір незале�
 | Бриф і промпти, які вже спрацювали (МРТ) | `packages/dental-tmj-mri/docs/evidence/review-prompts/` |
 | Завдання рецензентам, які спрацювали в dental-seg (фази 0 і 1: пакет документів, звірка із зовнішнім джерелом, код фази, шлях повтору навчання, скрипт пода) | `packages/dental-seg/docs/history/review-prompts.md` |
 | Завдання агентам чату «фото» (30.10: ліцензії, набори, норми, регуляторика, рецензія специфікації, огляд коду) і що з їхніх звітів збереглось | `packages/dental-photo/docs/history/agent-prompts/`, `packages/dental-photo/docs/evidence/README.md` |
-| Записи оглядів dental-seg | `packages/dental-seg/docs/decisions.md` (D-38, D-39), `packages/dental-seg/docs/phase2/test_run.txt`; базового коміту в них немає — у новому записі назви його |
+| Огляд у dental-seg: куди запис, яка база, середовище з torch і вагами, що замість мутаційного набору | `skills/dental-os-seg/references/review.md` |
 | Мутаційний набір пакета | `packages/<пакет>/tests/mutation/` або `tests/mutations/` — назву каже README пакета |
 | Чи потрібен огляд зараз | `git log --oneline <базовий коміт>..origin/main -- packages/<пакет>`: скільки ADR і змін після нього |
 | Записи оглядів dental-ceph | `packages/dental-ceph/docs/reviews/` (покажчик і звіти дослівно); промпти — `packages/dental-ceph/docs/history/review-prompts/` |

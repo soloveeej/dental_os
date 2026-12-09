@@ -1,6 +1,6 @@
 # Запуски подів dental-seg: що оцінювали і скільки вийшло
 
-> Знімок на 09.12.2026, main @ 9f96fc4; правду кажуть файли: `packages/dental-seg/docs/STATUS.md`,
+> Знімок на 10.12.2026, main @ 3b40db2; правду кажуть файли: `packages/dental-seg/docs/STATUS.md`,
 > розбори `docs/phase2/run*_results_uk.md`, `docs/phase1/PHASE1_REPORT_uk.md`, `models/registry.yaml`.
 > Хеші коду в `env.txt` запусків до 13.11.2026 — старі (до переписування історії); нові — у
 > `docs/history-rewrite-map.txt`.

@@ -1,6 +1,6 @@
 # Робота клініки: що робиться на Mac і що з цього приходить у чат
 
-> Знімок на 09.12.2026, main @ 9f96fc4; правду кажуть файли: `packages/dental-seg/docs/data-protocol.md`,
+> Знімок на 10.12.2026, main @ 3b40db2; правду кажуть файли: `packages/dental-seg/docs/data-protocol.md`,
 > `docs/phase2/clinic_test_uk.md`, `docs/phase2/side_check_clinic_uk.md`, `docs/labeling-guidelines.md`.
 > Тест клініки й перевірка сторін на справжніх сканах станом на 09.12.2026 **не запускались**: інструменти
 > перевірено на синтетиці й на публічному скані Teeth3DS+. Розбору справжніх результатів ще не було, тож

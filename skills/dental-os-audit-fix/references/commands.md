@@ -1,6 +1,6 @@
 # Команди роботи за аудитом з прикладом виводу
 
-> Знімок на 09.12.2026, main @ 9f96fc4; правду кажуть файли. Команди запущено 09.12.2026 з кореня
+> Знімок на 10.12.2026, main @ 3b40db2; правду кажуть файли. Команди запущено 09.12.2026 з кореня
 > репозиторію.
 
 ## Що змінилося після коміту, який бачив аудит
@@ -33,9 +33,10 @@ BLOCKED  <файл>: a card number with a scan time (line 147) - names of real e
 ```console
 $ bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-seg src/dentalseg/v1map.py \
       '103: V1_IGNORE' '103: 0' tests/dentalseg/test_ds_v1map.py
+before the breakage: 4 passed in 0.11s
 FAILED tests/dentalseg/test_ds_v1map.py::test_the_training_role_of_every_code_is_what_training_does[upper]
 FAILED tests/dentalseg/test_ds_v1map.py::test_the_training_role_of_every_code_is_what_training_does[lower]
-4 failed in 0.21s
+4 failed in 0.07s
 CAUGHT: with '103: V1_IGNORE' -> '103: 0' in src/dentalseg/v1map.py, pytest fails
 $ echo $?
 0
@@ -46,16 +47,24 @@ $ echo $?
 ```console
 $ bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-seg src/dentalseg/v1map.py \
       '103: V1_IGNORE' '103: 0' tests/dentalseg/test_ds_device.py
-10 passed in 10.59s
+before the breakage: 10 passed in 3.37s
+..........                                                               [100%]
+10 passed in 3.45s
 NOT CAUGHT: with '103: V1_IGNORE' -> '103: 0' in src/dentalseg/v1map.py, pytest still passes - no test holds this
 $ echo $?
 1
 ```
 
-Скрипт працює в тимчасовій копії пакета; робоче дерево не змінюється. Якщо «було» трапляється в файлі не
-рівно один раз, він відмовляє з кодом 2. Файл і тести задають шляхами від теки пакета. Середовище без
-torch: `PY=uv bash …` — це `<клон>/.venv/bin/python`; `PY="uv run python"` не працює, бо в тимчасовій копії
-uv збирає нове порожнє середовище.
+Скрипт працює в тимчасовій копії пакета; робоче дерево не змінюється. Спершу він проганяє ті самі тести на
+незламаній копії. Код 2 означає «висновку немає»:
+- «було» трапляється у файлі не рівно один раз;
+- тести не проходять ще до поломки, або жоден не запустився — наприклад, усі пропущено без torch чи ваг:
+  `BEFORE the breakage these tests do not pass, or none of them ran`;
+- на зламаній копії pytest зламався сам, без жодного `failed`.
+
+Файл і тести задають шляхами від теки пакета. Середовище без torch: `PY=uv bash …` — це
+`<клон>/.venv/bin/python`; `PY="uv run python"` не працює, бо в тимчасовій копії uv збирає нове порожнє
+середовище. Копіюється лише пакет: тест, якому потрібні файли кореня (реєстр моделей), у копії пропускається.
 
 ## Перевірка самої знахідки приватності
 

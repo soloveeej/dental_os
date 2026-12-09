@@ -1,6 +1,6 @@
 # Команди dental-seg з прикладом виводу
 
-> Знімок на 09.12.2026, main @ 9f96fc4; правду кажуть файли. Кожну команду запущено 09–10.12.2026 в
+> Знімок на 10.12.2026, main @ 3b40db2; правду кажуть файли. Кожну команду запущено 09–10.12.2026 в
 > хмарному контейнері сесії (Linux, Python 3.13, 2 CPU, uv 0.11, torch на CPU). Числа у виводі — того дня:
 > вони змінюються з кожним комітом, чинні умови лічильників — на початку
 > `packages/dental-seg/docs/STATUS.md`. Команди — з кореня репозиторію, якщо не сказано інше.
@@ -10,14 +10,16 @@
 ```console
 $ bash skills/dental-os-seg/scripts/seg_state.sh
 == repository ==
-HEAD a2b0697 | origin/main a2b0697 | ahead 0 | behind 0
+HEAD 3b40db2 | origin/main 3b40db2 | ahead 0 | behind 0
 == last dental-seg commits on origin/main ==
-81c5cfd 2026-11-25 seg: stage 6 tooling - dentalseg clinic-test on the clinic Mac (D-91)
+98fa986 2026-12-10 seg: docs/history - what lived only in the development chat; the new builder's archive tried end to end
+9f96fc4 2026-12-09 seg: the pod archive builder and the chat's analysis scripts in the repository (D-92)
 …
 == last ids (after the fetch above; origin/main) ==
-decisions: G-61 (the user's), D-91 (mine) | known issues: K-39 | schema 2.0.0-draft.5
-== Next step (docs/STATUS.md, first line of each item; read the section itself) ==
-0. The audit fixes (section above): steps 1–9 of the user's order are done (…
+decisions: G-61 (the user's), D-92 (mine) | known issues: K-39 | schema 2.0.0-draft.5
+== Next step (docs/STATUS.md on origin/main, first line of each item; read the section itself) ==
+0. The audit fixes (section above): steps 1–9 of the user's order are done (13.11.2026: P0-01, P1-01, P1-04, P1-03,
+1. Stage 4 on CPU (G-50):
 …
 == environment ==
 uv: uv 0.11.32 (x86_64-unknown-linux-gnu) | python: Python 3.13.18 | torch: 2.15.0+cu132
@@ -26,7 +28,9 @@ models/main_v1.pt: present, sha256 as registered
 models/cand_b.pt: present, sha256 as registered
 ```
 
-Якщо клон неглибокий, скрипт пише рядок `SHALLOW clone: …`; якщо є незакомічене — перелічує.
+Якщо клон неглибокий, скрипт пише рядок `SHALLOW clone: …`; якщо є незакомічене чи stash — перелічує. У
+свіжому клоні замість трьох останніх рядків стоїть `models/<назва>: missing (…)`. Файлів робочого дерева
+скрипт не змінює, але робить `git fetch`.
 
 ## Середовище й ваги
 
@@ -47,19 +51,23 @@ teeth3ds_v1.pt           001fe09d8d313554  restored from <архів>:…/models
 ## Перевірки перед комітом
 
 ```console
-$ bash skills/dental-os-seg/scripts/seg_tests.sh <тека журналів поза репозиторієм>     # у фоні; ≈ 23 хв на 2 CPU
-notorch  exit 0  573 passed, 36 skipped, 1 deselected in 476.52s (0:07:56)
-torch    exit 0  613 passed, 3 deselected, 31 warnings in 589.99s (0:09:49)  [models: 3 file(s)]
-root     exit 0  155 passed, 1 skipped, 128 warnings in 288.83s (0:04:48)
+$ bash skills/dental-os-seg/scripts/seg_tests.sh <тека журналів поза репозиторієм>     # у фоні; ≈ 22 хв на 2 CPU
+notorch  exit 0  573 passed, 36 skipped, 1 deselected in 450.99s (0:07:30)
+torch    exit 0  613 passed, 3 deselected, 31 warnings in 576.87s (0:09:36)  [models: 3 file(s)]
+root     exit 0  144 passed, 1 skipped, 128 warnings in 267.04s (0:04:27)
 docs     exit 0  all checks passed
 schema   exit 0  5 valid examples passed, 45 invalid examples caught on their own rule
-SEG_TESTS_DONE 9f96fc4 + uncommitted changes
+SEG_TESTS_DONE 3b40db2 + uncommitted changes - every suite run here passed: notorch torch root docs
+$ echo $?
+0
 ```
 
-Останній рядок називає коміт і каже, чи було в робочому дереві щось незакомічене. Той самий текст лежить у
+Останній рядок називає коміт, каже, чи було в робочому дереві щось незакомічене, і підсумок. Якщо перевірка
+не пройшла, він такий: `SEG_TESTS_DONE … - NOT PASSED: root`, а код виходу — 1. Той самий текст лежить у
 `<тека журналів>/summary.txt`, повні журнали — поруч (`notorch.log`, `torch.log`, `root.log`, `docs.log`,
 `schema.log`). Одну перевірку запускає її назва: `… seg_tests.sh <тека> docs`. Без torch рядок `torch` каже
-`NOT RUN`; без ваг тести мереж пропускаються, і в рядку видно `[models: 0 file(s)]`.
+`NOT RUN`, і підсумок теж не «пройшло»; без ваг тести мереж пропускаються, і в рядку видно
+`[models: 0 file(s)]`.
 
 Ті самі перевірки окремо:
 
@@ -82,7 +90,7 @@ $ (cd packages/dental-seg && python3 -m pytest -q -p no:cacheprovider tests/dent
 
 ```console
 $ uv run pre-commit install                  # раз на клон
-$ python3 scripts/guard_private_files.py <файл> [<файл> …]      # код 0 — чисто
+$ python3 scripts/guard_private_files.py <файл> [<файл> …]      # код 0 — шаблонів не знайдено (не доказ чистоти)
 BLOCKED  <файл>: a card number with a scan time (line 28) - names of real exports never enter git; …
 1 file(s) refused. Keep data under $DENTAL_OS_DATA (see docs/architecture.md).
 $ uv run pre-commit run --files $(git diff --cached --name-only)

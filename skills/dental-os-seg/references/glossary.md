@@ -1,6 +1,6 @@
 # Словник dental-seg
 
-> Знімок на 09.12.2026, main @ 9f96fc4; правду кажуть файли. Точні визначення метрик і порогів —
+> Знімок на 10.12.2026, main @ 3b40db2; правду кажуть файли. Точні визначення метрик і порогів —
 > `packages/dental-seg/docs/thresholds.md` і `docs/phase1/official-scorer.md`; кодів міток —
 > `src/dentalseg/schemas/label_codes.csv`; вимог — `docs/requirements/`.
 
