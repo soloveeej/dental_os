@@ -46,8 +46,13 @@ uv run pytest packages/dental-tmj-mri/tests
 | Скіл | Для чого |
 | --- | --- |
 | `skills/dental-os-tmj-mri` | робота з модулем МРТ СНЩС (`packages/dental-tmj-mri`) |
+| `skills/dental-os-seg` | робота з модулем сегментації сканів (`packages/dental-seg`) |
+| `skills/dental-os-pod-run` | запуск пода dental-seg: пропозиція з годинами, архів коду, розбір архіву, що повернувся |
+| `skills/dental-os-audit-fix` | закриття знахідок незалежного аудиту модуля |
 | `skills/dental-os-independent-review` | незалежний огляд змін окремими агентами |
 | `skills/dental-os-handover` | передача чату: врятувати кеш сесії й зібрати скіли |
 
 Файл для підключення збирає `python3 skills/dental-os-handover/scripts/pack_skill.py skills/<назва> <тека>`;
 сам файл `.skill` — архів, тому в git не кладеться (`docs/architecture.md`, «Data and weights»).
+Правила трьох скілів dental-seg (назва й опис, до 200 рядків, без стану, шляхи існують, довідники зі штампом,
+скрипти розбираються) тримає `tests/test_seg_skills.py`: він читає скіли, але не запускає їх.
