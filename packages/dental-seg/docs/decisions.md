@@ -1722,3 +1722,39 @@ count, so the share of scans sent to review is not comparable one to one with ru
 - **Also:** T-21's example in `thresholds.md` said 74–98 % for 27 of 30; the exact interval is 73.5–97.9 % (Wilson
   gives 74–97 %), now "73–98 % (exact)". `EV-32` registers the requirement values the module uses (0.90, the 99th
   percentile, 90 s).
+
+### D-92 The pod archive builder and the chat's analysis scripts move into the repository (9.12.2026)
+What was found, when the user asked that nothing of the development chat live only in its session: two things lived
+nowhere else. The script that builds the pod code archive was written on 10.11.2026 in the session's scratch folder
+and built every archive since run 2-4; it was not in git, and the container that held it was replaced. The same
+holds for the one-off scripts behind numbers of the run reports.
+
+Decision (engineering; the product's behaviour does not change):
+- **`scripts/build_pod_archive.py`.** The same build as before - `git archive` of `packages/dental-seg` at a commit,
+  `COMMIT`, the model files checked against their sha256 - with the checks of 13.11 and 18.11, then made by hand,
+  inside it, so that a failed check leaves no archive:
+  - every tracked file byte-identical to the commit's blob, nothing in the archive but those, `COMMIT` and the models;
+  - the models' sha256 read from `models/registry.yaml`, not typed;
+  - the repository's privacy guard on the archive's text files;
+  - a commit that is not on `origin/main` refused unless `--allow-unpushed` is given.
+  It writes `SHA256SUMS_dental-seg-runpod-<commit>.txt` and prints the code sha256 the pod will print (the sum of
+  `dentalseg.bench.code_sha256`, computed without importing the archive). Entries carry the commit's time: the same
+  commit and models give the same bytes on one machine.
+- **Checked on the archive of 18.11:** built at fd2188b with the registered teeth3ds_v1 and main_v1 it reports 301
+  tracked files byte-identical to the commit, code sha256 1d4062319f0e6162 (the value recorded for the archive that
+  was sent) and the guard passing on 302 files; two builds give identical bytes. Its zip has another sha256 than the
+  archive sent on 18.11 (bc0c3297…a107, built by the old tool, whose entries carry the build's time): the contents
+  are the same by commit and code sha256, and **the archive sent on 18.11 stays the one to run**.
+- **Tests:** `tests/dentalseg/test_ds_pod_archive.py` (8): the archive is the commit and not the working tree, with
+  `COMMIT` and the registered model; the printed code sha256 equals `bench.code_sha256()`; two builds are equal; a
+  model with another sha256, an unregistered one, another package's or a missing one leaves no archive; an unpushed
+  commit is refused. Three deliberate breakages of the script (no sha256 check, a wrong `COMMIT`, the working tree
+  instead of the commit) each fail a test.
+- **`docs/phase2/analysis_scripts/`:** 19 scripts recovered word for word from the chat's history, with a README
+  that says what each computes, what it reads and where its number is cited. Four were run again on the run 2-4
+  archive and give the report's numbers (the variant table, the fragment rule at 0.1: +12 / −0 and +11 / −1, the
+  numbering-only split, EC-01). They are evidence: not maintained, not tested.
+- **Not stored:** the history-rewrite tools of 13.11 (they held the identifiers they removed); the gate analyses of
+  3–4.11 that later became `duplicate-labels` and `verify-handedness --from-csv`.
+- The weights are not in the session either: `models/*.pt` come back from the owner's archives by sha256 (the
+  registry); the repository's skill `skills/dental-os-seg` carries a script for it.

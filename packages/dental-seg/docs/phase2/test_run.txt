@@ -259,3 +259,23 @@ Run 2-5 script (proposed, D-70), synthetic smoke run on CPU here:
   with torch (python3 -m pytest -q -p no:cacheprovider tests -m "not slow", PYTHONPATH=src): 509 passed,
   3 deselected; uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 476 passed, 30 skipped,
   1 deselected; uv run pytest tests (repository): 31 passed.
+
+The pod archive builder in the repository (D-92), 9.12.2026 (Linux, Python 3.13, 2 CPU cores, torch 2.15.0 on CPU;
+models teeth3ds_v1, main_v1 and cand_b restored from the owner's archives, sha256 as registered):
+- scripts/build_pod_archive.py --commit fd2188b --model teeth3ds_v1.pt --model main_v1.pt:
+  "301 tracked files byte-identical to it, COMMIT, 2 model file(s); 304 files in all", "code sha256 1d4062319f0e6162"
+  (the value recorded on 18.11 for the archive that was sent), "privacy guard: passed on 302 files". Built twice:
+  identical bytes. `sha256sum -c` on its SHA256SUMS file: OK. A model name that is not registered, or the pilots'
+  shared name, is refused and no archive is left.
+- tests/dentalseg/test_ds_pod_archive.py: 8 passed (with torch and under uv without it). Deliberate breakages of the
+  script, each restored after: no sha256 check of the model -> 1 failed; a wrong COMMIT -> 2 failed; the working
+  tree instead of the commit -> 1 failed.
+- Full suites after the script and its test (documents edited after them; they are not read by tests):
+  with torch, from packages/dental-seg (python3 -m pytest -q -p no:cacheprovider -m "not slow" tests):
+  613 passed, 3 deselected; uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 573 passed,
+  36 skipped, 1 deselected; uv run pytest tests (repository): 126 passed, 1 skipped;
+  build_docs.py: all checks passed; schema self-test: 5 valid examples passed, 45 invalid examples caught.
+- The analysis scripts recovered into docs/phase2/analysis_scripts: every .py compiles; the repository's guard
+  passes on them; run again on results_phase2_run4.zip (sha256 as registered): verify_tab.py, fragments.py,
+  oracle.py, ec01.py - the numbers of run4_results_uk.md (see the folder's README). The others: not run again.
+- The 12 archives of the registry's `archives:` that the owner attached again: each sha256 equals the registered one.

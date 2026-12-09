@@ -336,8 +336,8 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   ingest checks, leakage assertion, benchmark harness (bench / summarize / compare with the approved T-20
   margins / calibrate-margins / combine-margins; tooth detection T-06), replicate checks, baseline training split,
   handedness tool (criterion G-26), label stats, CLI (`docs/cli.md`), schemas in `src/dentalseg/schemas` (draft
-  `2.0.0-draft.3`: flag `jaw_label_unverified`, G-38); numbering v2 fitting and offline evaluation (`numbering2`,
-  D-63).
+  `2.0.0-draft.5`: draft 3 added the flag `jaw_label_unverified`, G-38; draft 4 the unmeasured fields as null with
+  a reason, D-80; draft 5 the second route, D-88); numbering v2 fitting and offline evaluation (`numbering2`, D-63).
 - Tests: `python3 -m pytest -q -p no:cacheprovider tests` (see `docs/phase2/test_run.txt`; without torch the
   torch-only tests skip; Phase 1's record in `docs/phase1/test_run_final.txt`); schema self-test
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
@@ -460,3 +460,14 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    Candidate C: not now (G-45); revisited after the clinic test.
 6. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
    downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`).
+7. Nothing of the development chat lives only in its session any more (9.12.2026, D-92):
+   - the pod code archive is built by `scripts/build_pod_archive.py` (commit of `main`, registered models, checks,
+     `SHA256SUMS`, the code sha256 to expect in `env.txt`); until then the builder was a scratch file;
+   - the one-off analysis scripts of runs 2-2…2-4 and of the audit checks are in `docs/phase2/analysis_scripts/`
+     (evidence, with a README; four of them run again on the run 2-4 archive);
+   - how to work on this package - first steps in a new chat, the working cycle, the traps met so far - is the
+     repository's skill `skills/dental-os-seg`; pod runs, audit fixes and independent reviews have their own
+     (`skills/dental-os-pod-run`, `skills/dental-os-audit-fix`, `skills/dental-os-independent-review`). A skill says
+     how to work; the state stays in this file.
+   - A new session has no weights: `models/*.pt` come back from the owner's archives by sha256
+     (`skills/dental-os-seg/scripts/restore_models.py`).

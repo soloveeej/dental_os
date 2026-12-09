@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0.dev0 — the pod archive builder and the chat's analysis scripts in the repository (D-92; 9.12.2026)
+
+- **`scripts/build_pod_archive.py`** builds `dental-seg-runpod-<commit>.zip` and its `SHA256SUMS` file from a commit
+  of `main` and the registered model files, then reads the archive back: tracked files byte-identical to the commit,
+  nothing unexpected, the models' registered sha256, the privacy guard. It prints the code sha256 the pod will show.
+  Until now the builder lived only in the session's scratch folder (written 10.11.2026) and was lost with it.
+  - At fd2188b it reproduces what was recorded for the archive of 18.11: 301 tracked files, code sha256
+    1d4062319f0e6162, the guard passing on 302 files. The archive sent on 18.11 stays the one to run.
+  - `tests/dentalseg/test_ds_pod_archive.py`: 8 tests; three deliberate breakages each fail one.
+- **`docs/phase2/analysis_scripts/`:** 19 one-off scripts behind numbers of the run 2-2…2-4 reports and of the audit
+  checks, recovered word for word from the chat's history, with a README. Four run again on the run 2-4 archive
+  reproduce the report. Evidence only: not maintained, not tested.
+- No change to the product, the schema or the pod scripts.
+
 ## 0.2.0.dev0 — stage 6 tooling: `dentalseg clinic-test` on the clinic Mac (D-91; 25.11.2026)
 
 - **`dentalseg clinic-test`** (`dentalseg/clinic.py`): the selection's test scans that the collect output holds with
