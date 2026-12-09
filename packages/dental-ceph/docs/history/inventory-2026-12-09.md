@@ -97,7 +97,7 @@
 | `uv run dentalceph check-config` | після правки конфігурації | так: README пакета | там само |
 | `uv run dentalceph docs` | після правки реєстру рішень | так: README | там само |
 | `dentalceph coverage …` частинами із замороженої копії | повне покриття | ні (скрипт жив у тимчасовій теці) | `scripts/coverage_chunk.sh`, `references/coverage.md`; оригінали — `docs/history/chat-scripts/` |
-| скрипт навмисних поломок (список замін → тести → відновлення) | після кожного виправлення | ні | скіл `dental-os-review`: `scripts/mutate.py`; оригінали — `docs/history/chat-scripts/` |
+| скрипт навмисних поломок (список замін → тести → відновлення) | після кожного виправлення | ні | скіл `dental-os-independent-review`: `scripts/mutate.py`; оригінали — `docs/history/chat-scripts/` |
 | `LC_ALL=C grep -nP '[^\x00-\x7F]' msg.txt` | повідомлення коміту — ASCII | ні | `scripts/commit_check.sh` |
 | `git fetch --deepen=200` перед `merge-base --is-ancestor` | клон сесії неглибокий | ні | пастки скіла |
 | `git fetch origin && git rebase origin/main && git push origin HEAD:main` | кожен пуш | так: вимога запиту | скіли |
