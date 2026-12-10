@@ -1,0 +1,5 @@
+page: a module verdict in the draft list without its question's words | caught | 1 failed in 188.35s (0:03:08)
+    FAILED apps/patient-viewer/tests/test_in_browser.py::test_a_lens_shows_a_verdict_its_module_enables_a_withheld_date_an_unassessed_jaw_and_a_withheld_entry
+    E   AssertionError: assert 'O-13 Дихальні шляхи' in 'O-13 вердикт модуля, увімкнений затвердженими порогами dental-ct:1 cbct-1 день від опорної дати 0 study:cbct-1 рівень...овано — не для клінічних рішень airway airway:verdict:small_mcsa true · small_mcsa: enabled param=airway_mcsa_flag_mm2'
+    E    +  where 'O-13 вердикт модуля, увімкнений затвердженими порогами dental-ct:1 cbct-1 день від опорної дати 0 study:cbct-1 рівень...овано — не для клінічних рішень airway airway:verdict:small_mcsa true · small_mcsa: enabled param=airway_mcsa_flag_mm2' = _flat('O-13 вердикт модуля, увімкнений затв
+exit 0

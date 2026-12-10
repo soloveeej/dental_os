@@ -1,0 +1,5 @@
+1 named, 0 already reported in int.txt, 1 to run
+stopped by a signal: the entries not reported yet run at the next call
+0 of 1 caught; NOT CAUGHT: 0; not reported yet: 1
+comparisons of the copy with its commit: 1 made, 0 with a difference
+exit 3

@@ -15,6 +15,7 @@ Synthetic data only: the chat never read a clinic's data (brief, rule 9), and ev
 | `user-messages.uk.md` | every message of the user, verbatim, and the section of `../../decisions.md` that records it |
 | `project-note-2026-12-07.uk.md` | the long note of the Project (`claude/patient-avatar.md`) as it stood until 10.12.2026, verbatim; the note in the Project is a short pointer since |
 | `handover-2026-12-10.md` | how this folder and the skills were made and checked: the commands run, what the two agents without context found, what was not run |
+| `handover-logs/` | the logs of the checks of 10.12.2026 named in `handover-2026-12-10.md`: the test runs and the breakage tools |
 | `skill-checks/` | the checks of the platform's three skills by agents without the chat's context: the prompt and each round's report, word for word |
 | `reviews/` | what each independent reviewer was asked and, for lenses 1-7, what it answered; `reviews/README.md` maps the rounds |
 | `run-logs/` | the outputs of the test runs and of the deliberate breakages of phases 4 and 5, as the session's folders held them; `run-logs/PROGRESS-phase4-5.md` is the working journal of those days |

@@ -1,0 +1,19 @@
+# bk_fresh_run: commit bc268aa65892c10d4a1413f5474bb328630e7a8f script breakages_phase5.py
+a call on bc268aa65892: 1 to run, the cache /tmp/bkt/cacheT
+Traceback (most recent call last):
+  File "/tmp/bkt/fri/packages/dental-case/scripts/breakages_phase5.py", line 2369, in <module>
+    r = subprocess.run(["uv", "run", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"], cwd=ROOT,
+                       capture_output=True, text=True, timeout=2400, env=env)
+  File "/usr/local/lib/python3.13/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 1223, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 2155, in _communicate
+    ready = selector.select(timeout)
+  File "/usr/local/lib/python3.13/selectors.py", line 398, in select
+    fd_event_list = self._selector.poll(timeout)
+KeyboardInterrupt
+the breakage script's exit -2 (stopped by a signal)
+the copy against its commit: identical (bc268aa65892)

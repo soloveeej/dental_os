@@ -1,0 +1,3 @@
+# bk_try: the working tree 1f566c5f818d1a42 breakages_phase5.py
+lens spec: dental-seg's eruption not in S-2 | caught | 1 failed, 83 passed in 89.59s (0:01:29)
+findings: a jaw dental-ct leaves out of its transverse table not said | caught | 1 failed, 11 passed in 4.99s

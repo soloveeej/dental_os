@@ -1,0 +1,7 @@
+lens spec: dental-seg's eruption not in S-2 | caught | 1 failed, 83 passed in 86.92s (0:01:26)
+    FAILED packages/dental-case/tests/test_lenses.py::test_each_row_of_the_findings_contract_names_every_question_that_reads_it_and_no_other
+    E   AssertionError: assert [('dental-seg...2'], ['A-1'])] == []
+    E     
+    E     Left contains 2 more items, first extra item: ('dental-seg', 'tooth:restoration', ['A-1', 'E-2', 'I-3', 'P-1', 'P-4', 'P-5'], ['A-1', 'E-2', 'I-3', 'P-1', 'P-4', 'P-5', ...])
+    E     Use -v to get more diff
+exit 0

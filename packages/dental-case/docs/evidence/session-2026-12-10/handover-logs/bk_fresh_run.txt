@@ -1,0 +1,7 @@
+# bk_fresh_run: commit bc268aa65892c10d4a1413f5474bb328630e7a8f script breakages_phase5.py
+a call on bc268aa65892: 2 to run, the cache /tmp/bkt/cacheT
+findings: a jaw dental-ct leaves out of its transverse table not said | caught | 1 failed, 11 passed in 4.94s
+lens spec: dental-seg's eruption not in S-2 | caught | 1 failed, 83 passed in 91.31s (0:01:31)
+2 of 2 caught
+the breakage script's exit 0
+the copy against its commit: identical (bc268aa65892)
