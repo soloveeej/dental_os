@@ -60,4 +60,4 @@
 | `packages/dental-case/scripts/make_module_fixtures.py`, `packages/dental-case/tests/data/modules/dental-ct/` | генератор і фікстури платформи з виходів цього модуля |
 | `tests/` | тести репозиторію: контракт якоря, сторож приватності, злиття справжніх dental-seg і dental-ct |
 | `docs/architecture.md`, `docs/history-rewrite-map.txt`, `models/registry.yaml` | контракти між пакетами, карта старих хешів, реєстр моделей |
-| `skills/dental-os-ct-module/`, `skills/dental-os-stage-gate/` | вихідники цих скілів |
+| `.claude/skills/ct-module/`, `.claude/skills/ct-stage-gate/` | вихідники цих скілів |

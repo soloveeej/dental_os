@@ -54,10 +54,10 @@ arguments]), ...]`, the old text occurring exactly once, so the author can run t
 
 | У завданні | Значення |
 |---|---|
-| `<path>`, `<wip branch>` | дерево й гілка етапу: `../wt_<етап>`, `wip/dental-ct-<етап>` (скіл `dental-os-stage-gate`, розд. 3, крок 1) |
+| `<path>`, `<wip branch>` | дерево й гілка етапу: `../wt_<етап>`, `wip/dental-ct-<етап>` (скіл `ct-stage-gate`, розд. 3, крок 1) |
 | `<base>` | основа гілки: `git merge-base origin/main wip/dental-ct-<етап>`; якщо гілка стоїть на попередньому етапі — його вершина |
 | `<your folder>` | нова тека рецензента в робочій теці сесії, напр. `<робоча тека сесії>/gate/review-<етап>` |
-| `<lock file>` | замок, який беруть скрипти гейту автора: `<клон>/.venv/pytest.lock`, абсолютним шляхом (його друкує `skills/dental-os-ct-module/scripts/state.sh`; автор задав `PYTEST_LOCK` — той файл) |
+| `<lock file>` | замок, який беруть скрипти гейту автора: `<клон>/.venv/pytest.lock`, абсолютним шляхом (його друкує `.claude/skills/ct-module/scripts/state.sh`; автор задав `PYTEST_LOCK` — той файл) |
 | `<reviewed point>` (розд. 2) | вершина гілки на момент попереднього запуску рецензента; тримай її у файлі в робочій теці, не в записі гейту |
 | `<CONFIG VAR>`, `<venv python>` | для dental-ct `DENTALCT_CONFIG`; Python — `.venv/bin/python` клону, абсолютним шляхом |
 

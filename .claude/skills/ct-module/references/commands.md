@@ -9,7 +9,7 @@
 ## 1. Стан і середовище
 
 ```bash
-bash skills/dental-os-ct-module/scripts/state.sh
+bash .claude/skills/ct-module/scripts/state.sh
 uv sync --all-packages
 uv run --no-sync dentalct check-config
 ```
@@ -36,10 +36,10 @@ lock of the test runners: /home/claude/dental_os/.venv/pytest.lock
 
 ```bash
 export AUDIT_DIR=<робоча тека сесії>/ct && mkdir -p "$AUDIT_DIR"
-bash skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/part-1.log" tests/test_report.py  # названі файли
-bash skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/ct-full-1.log"                    # увесь набір
-bash skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-1.log"                  # тести репозиторію
-python3 -I skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR/ct-full-1.log" "$AUDIT_DIR/root-1.log"
+bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/part-1.log" tests/test_report.py  # названі файли
+bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/ct-full-1.log"                    # увесь набір
+bash .claude/skills/ct-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-1.log"                  # тести репозиторію
+python3 -I .claude/skills/ct-stage-gate/scripts/sum_log.py "$AUDIT_DIR/ct-full-1.log" "$AUDIT_DIR/root-1.log"
 ```
 
 Журнал: перший рядок — стан дерева й налаштування, `# asked` — що просив кожен виклик, далі рядок на файл,
@@ -79,7 +79,7 @@ f.log [tree f7e0bc24cb31 packages/dental-ct mark=[not slow] … at f4c2ab6] file
 Тести, яким потрібен torch, коли у venv його немає, а в системному Python є:
 
 ```bash
-bash skills/dental-os-stage-gate/scripts/torch_pytest.sh packages/dental-ct tests/test_predict_slabs.py -q -p no:cacheprovider -o addopts=
+bash .claude/skills/ct-stage-gate/scripts/torch_pytest.sh packages/dental-ct tests/test_predict_slabs.py -q -p no:cacheprovider -o addopts=
 ```
 
 ```text
@@ -96,7 +96,7 @@ dentalct from ['…/packages/dental-ct/src/dentalct'] | torch <версія>    
 журнал і з більшим часом на файл (прогін іде близько 35 хв):
 
 ```bash
-MARK=slow FILE_TIMEOUT=5400 bash skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/slow-1.log" tests/test_nnunet_smoke.py
+MARK=slow FILE_TIMEOUT=5400 bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/slow-1.log" tests/test_nnunet_smoke.py
 ```
 
 Без torch цей виклик дає `rc=0 … 1 skipped, 2 deselected`: тест пропущено, тобто «не запускалось» (так було 10.12.2026).
@@ -104,10 +104,10 @@ MARK=slow FILE_TIMEOUT=5400 bash skills/dental-os-stage-gate/scripts/files.sh "$
 ## 3. Виходи фантома
 
 ```bash
-bash skills/dental-os-ct-module/scripts/phantom_outputs.sh "$PWD" "$AUDIT_DIR/out_a"
-python3 -I skills/dental-os-ct-module/scripts/outputs_compare.py "$AUDIT_DIR/out_a" "$AUDIT_DIR/out_b"
-python3 -I skills/dental-os-ct-module/scripts/outputs_compare.py <до> <після> --by-key --show 10
-python3 -I skills/dental-os-ct-module/scripts/what_changed.py <до> <після>
+bash .claude/skills/ct-module/scripts/phantom_outputs.sh "$PWD" "$AUDIT_DIR/out_a"
+python3 -I .claude/skills/ct-module/scripts/outputs_compare.py "$AUDIT_DIR/out_a" "$AUDIT_DIR/out_b"
+python3 -I .claude/skills/ct-module/scripts/outputs_compare.py <до> <після> --by-key --show 10
+python3 -I .claude/skills/ct-module/scripts/what_changed.py <до> <після>
 ```
 
 ```text
@@ -130,7 +130,7 @@ files that differ or are missing: 0
 Закомічені фікстури платформи проти свіжого прогону того самого коду (інше середовище):
 
 ```bash
-python3 -I skills/dental-os-ct-module/scripts/outputs_compare.py packages/dental-case/tests/data/modules/dental-ct "$AUDIT_DIR/out_a/dental-ct" --by-key
+python3 -I .claude/skills/ct-module/scripts/outputs_compare.py packages/dental-case/tests/data/modules/dental-ct "$AUDIT_DIR/out_a/dental-ct" --by-key
 ```
 
 ```text
@@ -178,7 +178,7 @@ git diff --cached --name-only -z | xargs -0 -r python3 scripts/guard_private_fil
 git commit -q -F "$AUDIT_DIR/msg.txt" || { git add -A packages/dental-ct; git commit -q -F "$AUDIT_DIR/msg.txt"; }
 git fetch -q origin main && git log --oneline HEAD..origin/main      # що запушили інші чати
 git rebase -q origin/main
-bash skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-2.log"    # якщо ребейз приніс чужі коміти
+bash .claude/skills/ct-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-2.log"    # якщо ребейз приніс чужі коміти
 git push -q origin main && git fetch -q origin main && git log --oneline -1 origin/main
 ```
 

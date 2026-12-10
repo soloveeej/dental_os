@@ -31,11 +31,11 @@ Preparing worktree (new branch 'wip/dental-ct-demo')
 ## 2. Прогони на дереві етапу
 
 ```bash
-bash skills/dental-os-stage-gate/scripts/files.sh "$PWD/../wt_<етап>" "$AUDIT_DIR/full-1.log"                    # увесь набір пакета
-bash skills/dental-os-stage-gate/scripts/files.sh "$PWD/../wt_<етап>" "$AUDIT_DIR/part-1.log" tests/<файл>.py    # названі файли
-PKG=dental-case bash skills/dental-os-stage-gate/scripts/files.sh "$PWD/../wt_<етап>" "$AUDIT_DIR/case-1.log"   # споживач виходів
-bash skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD/../wt_<етап>" "$AUDIT_DIR/root-1.log"              # тести репозиторію
-python3 -I skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR/full-1.log" "$AUDIT_DIR/root-1.log"
+bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD/../wt_<етап>" "$AUDIT_DIR/full-1.log"                    # увесь набір пакета
+bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD/../wt_<етап>" "$AUDIT_DIR/part-1.log" tests/<файл>.py    # названі файли
+PKG=dental-case bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD/../wt_<етап>" "$AUDIT_DIR/case-1.log"   # споживач виходів
+bash .claude/skills/ct-stage-gate/scripts/root_tests.sh "$PWD/../wt_<етап>" "$AUDIT_DIR/root-1.log"              # тести репозиторію
+python3 -I .claude/skills/ct-stage-gate/scripts/sum_log.py "$AUDIT_DIR/full-1.log" "$AUDIT_DIR/root-1.log"
 ```
 
 ```text
@@ -68,15 +68,15 @@ f.log [tree f7e0bc24cb31 packages/dental-ct mark=[not slow] … at f4c2ab6] file
   файл (близько 35 хв): `MARK=slow FILE_TIMEOUT=5400 bash …/files.sh <дерево> <новий журнал> tests/test_nnunet_smoke.py`.
   Без torch він дає `rc=0 … 1 skipped`: тест пропущено, тобто «не запускалось».
 - Тести з torch, коли він є лише в системному Python, —
-  `bash skills/dental-os-stage-gate/scripts/torch_pytest.sh <тека пакета> <аргументи pytest>`: під тим самим замком;
+  `bash .claude/skills/ct-stage-gate/scripts/torch_pytest.sh <тека пакета> <аргументи pytest>`: під тим самим замком;
   код 13 і рядок `… the tests were NOT run` — «не запускалось»; 12 — хибний виклик; решта — коди pytest.
 
 ## 3. Мутанти автора
 
 ```bash
-PKG_DIR="$PWD/../wt_<етап>/packages/dental-ct" python3 skills/dental-os-stage-gate/scripts/mutants_runner.py \
-    skills/dental-os-stage-gate/references/mutants-example.py "$AUDIT_DIR/mut1"
-PKG_DIR=… python3 skills/dental-os-stage-gate/scripts/mutants_runner.py <список.py> "$AUDIT_DIR/mut1" A1 A7      # лише названі
+PKG_DIR="$PWD/../wt_<етап>/packages/dental-ct" python3 .claude/skills/ct-stage-gate/scripts/mutants_runner.py \
+    .claude/skills/ct-stage-gate/references/mutants-example.py "$AUDIT_DIR/mut1"
+PKG_DIR=… python3 .claude/skills/ct-stage-gate/scripts/mutants_runner.py <список.py> "$AUDIT_DIR/mut1" A1 A7      # лише названі
 ```
 
 ```text

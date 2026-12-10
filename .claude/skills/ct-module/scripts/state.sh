@@ -1,5 +1,5 @@
 #!/bin/bash
-# usage: bash skills/dental-os-ct-module/scripts/state.sh      (from the root of the dental_os clone or of a worktree)
+# usage: bash .claude/skills/ct-module/scripts/state.sh      (from the root of the dental_os clone or of a worktree)
 # The state of packages/dental-ct as its files say it: where the clone stands, the package's version and last
 # commits, the gate records and their open sections, the plan's sources, the service branches, the environment,
 # and where the open questions are written.  It changes no file of the tree; `git fetch` only refreshes what the

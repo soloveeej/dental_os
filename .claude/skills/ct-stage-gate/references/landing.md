@@ -66,10 +66,10 @@ git -C ../wt_land merge --squash wip/<пакет>-<останній етап> &&
 На цьому дереві, по черзі під одним замком (нові журнали: дерево нове):
 
 ```bash
-bash skills/dental-os-stage-gate/scripts/files.sh "$PWD/../wt_land" "$AUDIT_DIR/land-ct.log"                 # повний набір пакета
-PKG=dental-case bash skills/dental-os-stage-gate/scripts/files.sh "$PWD/../wt_land" "$AUDIT_DIR/land-case.log"  # споживач виходів
-bash skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD/../wt_land" "$AUDIT_DIR/land-root.log"          # тести репозиторію
-python3 -I skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR"/land-*.log
+bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD/../wt_land" "$AUDIT_DIR/land-ct.log"                 # повний набір пакета
+PKG=dental-case bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD/../wt_land" "$AUDIT_DIR/land-case.log"  # споживач виходів
+bash .claude/skills/ct-stage-gate/scripts/root_tests.sh "$PWD/../wt_land" "$AUDIT_DIR/land-root.log"          # тести репозиторію
+python3 -I .claude/skills/ct-stage-gate/scripts/sum_log.py "$AUDIT_DIR"/land-*.log
 ```
 
 Тести з torch і повільний сухий прогін — якщо середовище має torch; інакше в записі «не запускалось».

@@ -1,5 +1,5 @@
 ---
-name: dental-os-ct-module
+name: ct-module
 description: Вмикай, коли я пишу «продовжуй модуль КПКТ», «роби далі dental-ct», «кт», «аналіз КПКТ», надсилаю відповіді на питання модуля чи рішення Л-1…Л-8 або прошу щось змінити, перевірити чи пояснити в packages/dental-ct.
 ---
 
@@ -11,9 +11,9 @@ description: Вмикай, коли я пишу «продовжуй модул�
 Цей файл каже, **як працювати**. Що зроблено й що відкрито, кажуть файли стану (розділ 6) і `state.sh`.
 
 Домовленості цього файла:
-- Команди — з кореня клону `dental_os`. Скрипти й довідники скіла лежать у репозиторії, `skills/dental-os-ct-module/`:
-  чинна та копія, що в `main` (як звірити з підключеним скілом — `references/new-chat.md`, розд. 4). Інші скіли
-  `dental-os-*`, названі тут, лежать там само: не підключено — читай `skills/<назва>/SKILL.md` у клоні.
+- Команди — з кореня клону `dental_os`. Скіл лежить у репозиторії, `.claude/skills/ct-module/`: сесія читає його з
+  клону, чинна та копія, що в `main` (сесія назвала іншу теку — `references/new-chat.md`, розд. 4). `ct-stage-gate`
+  лежить поруч, скіли `dental-os-*`, названі тут, — у `skills/<назва>/`: не підключено — читай `SKILL.md` у клоні.
 - «Робоча тека сесії» — тимчасова тека поза клоном, яку дає сесія; `AUDIT_DIR` — її підтека для журналів цієї
   роботи (абсолютний шлях; сесія без стану оболонки — `references/new-chat.md`, розд. 5). Скрипти беруть Python із
   `.venv` клону, код — з дерева, названого першим аргументом, а замок у них один на клон: `.venv/pytest.lock`.
@@ -25,7 +25,7 @@ description: Вмикай, коли я пишу «продовжуй модул�
 
 Не вмикай:
 - для інших пакетів — у кожного свої правила й файли стану (`CLAUDE.md`, п. 1);
-- щоб провести зміну через гейт (гілка WIP, мутанти, огляд, посадка) — `dental-os-stage-gate`;
+- щоб провести зміну через гейт (гілка WIP, мутанти, огляд, посадка) — `ct-stage-gate`;
 - для знахідок аудиту списком — `dental-os-audit-fix`;
 - для пода dental-seg — `dental-os-pod-run`; чи можна запускати под dental-ct — розд. 4, його кроки — README
   пакета, «Тренування на RunPod»;
@@ -41,16 +41,16 @@ description: Вмикай, коли я пишу «продовжуй модул�
    ```
    Перші два переліки порожні й дерево одне — тоді:
    ```bash
-   git switch -q main && git fetch -q origin main && git merge -q --ff-only origin/main
-   git push --dry-run origin main                                # чи є право запису
-   diff -rq -x __pycache__ <тека підключеного скіла> skills/dental-os-ct-module   # різняться — `references/new-chat.md`, розд. 4
+   git switch -q main && git fetch -q origin main
+   git diff --stat HEAD origin/main -- .claude/skills            # не порожньо — після злиття перечитай скіл (`references/new-chat.md`, розд. 4)
+   git merge -q --ff-only origin/main && git push --dry-run origin main          # другим — чи є право запису
    ```
    Інакше, або коли права немає, — нічого не зливай, не перемикай і зупинись: `references/new-chat.md`, розд. 1.
 2. **Правила:** кореневі `CLAUDE.md` і `docs/architecture.md`; «Правила для нотаток» у нотатці Проєкту
    `claude/index.md` (інструмент `Projects`: `project_read`, `path: claude/index.md`).
 3. **Стан:** нотатка `claude/ct-segmentation.md` (`project_read`), потім
    ```bash
-   bash skills/dental-os-ct-module/scripts/state.sh
+   bash .claude/skills/ct-module/scripts/state.sh
    ```
    і те, на що він вказує: розділ «Стан» у `packages/dental-ct/README.md`, розділи «Відкрите після етапу» в
    `packages/dental-ct/docs/reviews/*.md`. Інструмента `Projects` немає або `state.sh` показав службову гілку
@@ -81,7 +81,7 @@ description: Вмикай, коли я пишу «продовжуй модул�
 2. **Статичні правила — після будь-якої зміни коду,** навіть якщо файл не твій:
    ```bash
    export AUDIT_DIR=<робоча тека сесії>/ct && mkdir -p "$AUDIT_DIR"
-   bash skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/static-1.log" \
+   bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/static-1.log" \
         tests/test_v0_fixes.py tests/test_numbers_registered.py tests/test_data_transfer_texts.py tests/test_traceability.py
    ```
    Журнал належить одному станові дерева й одним налаштуванням: після кожної зміни бери нову назву
@@ -91,9 +91,9 @@ description: Вмикай, коли я пишу «продовжуй модул�
    (`part-1.log`). Два pytest одночасно не вміщаються в пам'ять.
 4. **Перед комітом — увесь набір і тести репозиторію,** у фоні, з журналом, який продовжується після обриву:
    ```bash
-   bash skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/ct-full-1.log"
-   bash skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-1.log"
-   python3 -I skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR/ct-full-1.log" "$AUDIT_DIR/root-1.log"
+   bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/ct-full-1.log"
+   bash .claude/skills/ct-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-1.log"
+   python3 -I .claude/skills/ct-stage-gate/scripts/sum_log.py "$AUDIT_DIR/ct-full-1.log" "$AUDIT_DIR/root-1.log"
    ```
    Поки набір іде, дерева не змінюй (ні правок, ні `git stash`, ні перемикання гілок): скрипт це помітить і
    зупиниться. Коди: 0 — пройшло, 1 — файл упав, 2 — хибний виклик, 3 — інший стан дерева чи інші налаштування;
@@ -101,18 +101,18 @@ description: Вмикай, коли я пишу «продовжуй модул�
 5. **Якщо зміна може змінити виходи** — порівняй JSON-виходи фантома (аналіз, планувальник, злиття; звіт і малюнки
    тут не порівнюються) до і після, в одному середовищі:
    ```bash
-   bash skills/dental-os-ct-module/scripts/phantom_outputs.sh <дерево до> "$AUDIT_DIR/out_before"
-   bash skills/dental-os-ct-module/scripts/phantom_outputs.sh "$PWD" "$AUDIT_DIR/out_after"
-   python3 -I skills/dental-os-ct-module/scripts/outputs_compare.py "$AUDIT_DIR/out_before" "$AUDIT_DIR/out_after" --by-key
+   bash .claude/skills/ct-module/scripts/phantom_outputs.sh <дерево до> "$AUDIT_DIR/out_before"
+   bash .claude/skills/ct-module/scripts/phantom_outputs.sh "$PWD" "$AUDIT_DIR/out_after"
+   python3 -I .claude/skills/ct-module/scripts/outputs_compare.py "$AUDIT_DIR/out_before" "$AUDIT_DIR/out_after" --by-key
    ```
    `<дерево до>` — дерево базового коміту: `git worktree add --detach ../wt_before origin/main`. Теки виходів — нові.
    Рефакторинг — жодної різниці. Навмисна зміна — різняться лише очікувані ключі; запиши їх у запис зміни.
    `phantom_outputs.sh` запускає `scripts/ct_fixtures.py` (кроки генератора платформи з кодом названого дерева);
    код 3 — скрипт більше не йде за генератором (решта кодів — у його шапці). Які зуби й пари змінились в аналізі —
-   `python3 -I skills/dental-os-ct-module/scripts/what_changed.py "$AUDIT_DIR/out_before" "$AUDIT_DIR/out_after"`.
+   `python3 -I .claude/skills/ct-module/scripts/what_changed.py "$AUDIT_DIR/out_before" "$AUDIT_DIR/out_after"`.
    Змінився контракт чи фікстури платформи — `phantom_outputs.sh "$PWD" <тека> --update`, окремий коміт `case:` і
    тести `packages/dental-case/tests`.
-6. **Зміна, що стосується безпеки пацієнта, приватності чи висновків,** іде через гейт: `dental-os-stage-gate`.
+6. **Зміна, що стосується безпеки пацієнта, приватності чи висновків,** іде через гейт: `ct-stage-gate`.
 7. **Коміт і пуш:**
    ```bash
    git add packages/dental-ct
@@ -120,7 +120,7 @@ description: Вмикай, коли я пишу «продовжуй модул�
    git commit -q -F <файл з повідомленням>     # префікс ct:, англійською; гук виправив файл — git add і ще раз
    git fetch -q origin main && git log --oneline HEAD..origin/main      # що запушили інші чати
    git rebase -q origin/main
-   bash skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-2.log"   # якщо ребейз приніс чужі коміти: новий журнал
+   bash .claude/skills/ct-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-2.log"   # якщо ребейз приніс чужі коміти: новий журнал
    git push -q origin main && git fetch -q origin main && git log --oneline -1 origin/main
    ```
    Останній рядок має показати твій коміт. Пуш відхилено — хтось запушив раніше: `fetch`, `rebase`, тести, пуш ще раз.
@@ -179,7 +179,7 @@ description: Вмикай, коли я пишу «продовжуй модул�
 
 | Що | Де |
 |---|---|
-| Версія, останні коміти, записи гейтів, службові гілки, чи є torch | `bash skills/dental-os-ct-module/scripts/state.sh` |
+| Версія, останні коміти, записи гейтів, службові гілки, чи є torch | `bash .claude/skills/ct-module/scripts/state.sh` |
 | Що зроблено й що далі | `packages/dental-ct/README.md`, розділ «Стан» |
 | Етапи аудиту: огляд, мутанти, прогони, «Відкрите після етапу» | `packages/dental-ct/docs/reviews/*.md`, докази — `packages/dental-ct/docs/reviews/evidence/` |
 | Специфікація фаз 0–4, її стан і відкриті питання OQ | `packages/dental-ct/docs/ct-analysis/README.md` і документи фаз |

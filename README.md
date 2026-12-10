@@ -48,8 +48,8 @@ uv run pytest packages/dental-tmj-mri/tests
 | `skills/dental-os-tmj-mri` | робота з модулем МРТ СНЩС (`packages/dental-tmj-mri`) |
 | `skills/dental-os-ceph` | робота з модулем аналізу бокової ТРГ (`packages/dental-ceph`) |
 | `skills/dental-os-seg` | робота з модулем сегментації сканів (`packages/dental-seg`) |
-| `skills/dental-os-ct-module` | робота з модулем КПКТ (`packages/dental-ct`): зміна, перевірки, виходи фантома, стан |
-| `skills/dental-os-stage-gate` | етап через гейт: гілка WIP, мутанти автора, незалежний огляд, повторні перевірки, посадка в `main` |
+| `.claude/skills/ct-module` | робота з модулем КПКТ (`packages/dental-ct`): зміна, перевірки, виходи фантома, стан |
+| `.claude/skills/ct-stage-gate` | етап через гейт: гілка WIP, мутанти автора, незалежний огляд, повторні перевірки, посадка в `main` |
 | `skills/dental-os-pod-run` | запуск пода dental-seg: пропозиція з годинами, архів коду, розбір архіву, що повернувся |
 | `skills/dental-os-audit-fix` | закриття знахідок незалежного аудиту модуля |
 | `.claude/skills/photo-module` | робота з модулем аналізу фото (`packages/dental-photo`): зміна, знахідки аудиту, контракт з платформою |
