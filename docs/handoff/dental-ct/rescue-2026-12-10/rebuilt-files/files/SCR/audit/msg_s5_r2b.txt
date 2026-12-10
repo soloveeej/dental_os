@@ -1,0 +1,4 @@
+ct: WIP - stage 5 record after the second recheck: its findings with what was done (7 and 8 left, with reasons), the round-3 mutants (17 of 17 killed, the control passed), the runs (90 passed; the slow dry run on 07f8e8b: 1 passed, the self-test inside 887 passed) and the evidence folder's place (recheck 3 pending; not for main)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

@@ -1,0 +1,30 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; /home/claude/dental_os/.venv/bin/python - <<'EOF'
+from pathlib import Path
+p = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/evidence.py")
+s = p.read_text(encoding="utf-8")
+a = '''        ("mut6f/run.py", "author-mutants-after-recheck.py"),
+        ("mut6f/out/log.jsonl", "author-mutants-after-recheck.jsonl"),
+    ]),'''
+b = '''        ("mut6f/run.py", "author-mutants-after-recheck.py"),
+        ("mut6f/out/log.jsonl", "author-mutants-after-recheck.jsonl"),
+        ("recheck_stage6_2.md", "recheck-2.md"),
+        ("review6/recheck2/scripts/rc2_mutants.py", "reviewer-mutants-recheck-2.py"),
+        ("review6/recheck2_mut.jsonl", "reviewer-mutants-recheck-2.jsonl"),
+        ("runs/s6r3_t2.log", "tests-after-recheck-2.log"),
+        ("mut6g/run.py", "author-mutants-after-recheck-2.py"),
+        ("mut6g/out/log.jsonl", "author-mutants-after-recheck-2.jsonl"),
+        ("casefix/cmp6/diff_r3_vs_r2.txt", "outputs-diff-by-key-after-recheck-2.txt"),
+        ("casefix/cmp6/diff_r3_vs_base.txt", "outputs-diff-by-key-after-recheck-2-vs-16dada3.txt"),
+    ]),'''
+assert s.count(a) == 1
+p.write_text(s.replace(a, b), encoding="utf-8")
+print("ok")
+EOF
+grep -n "rc2_mutants\|recheck2" $S/evidence.py | head
+### OUT
+ok
+40:        ("review2/recheck2/mut/mutants3.py", "reviewer-mutants-recheck-2.py"),
+41:        ("review2/recheck2/out/mut.jsonl", "reviewer-mutants-recheck-2.jsonl"),
+162:        ("review6/recheck2/scripts/rc2_mutants.py", "reviewer-mutants-recheck-2.py"),
+163:        ("review6/recheck2_mut.jsonl", "reviewer-mutants-recheck-2.jsonl"),

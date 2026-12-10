@@ -1,0 +1,29 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; cat $S/land_rebuild6.sh; echo ----; cat $S/land_notes.txt | head -80
+### OUT
+#!/bin/bash
+# Rebuild the landing tree (wt_land) for stages 2-6 from the stage branches, as working-tree changes on the latest
+# main: the stages' change of packages/dental-ct (5de7a00..wip/dental-ct-stage6), the stage 1 record's evidence lines
+# and the evidence folders of stages 1-6 and of the landing.  Nothing is committed here: the tests run on this tree
+# first.
+# usage: land_rebuild6.sh        (run only when no test runs on wt_land)
+set -euo pipefail
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit
+PY=/home/claude/dental_os/.venv/bin/python
+cd /home/claude/wt_land
+if pgrep -f "wt_land/packages" >/dev/null; then echo "a test still runs on wt_land" >&2; exit 2; fi
+git fetch -q origin
+echo "old tip $(git rev-parse --short HEAD); main $(git rev-parse --short origin/main)"
+git reset -q --hard origin/main
+git diff --binary 5de7a00 wip/dental-ct-stage6 -- packages/dental-ct | git apply --index
+$PY "$S/fill_s1_land.py" /home/claude/wt_land
+$PY "$S/evidence.py" /home/claude/wt_land 1 2-3 4 5 6 land
+git add -A packages/dental-ct
+echo "stage6 $(git rev-parse --short wip/dental-ct-stage6); staged:"
+git diff --cached --stat | tail -3
+# the tree's dental-ct equals stage 6's except the stage 1 record and the evidence folders
+git diff --cached --name-only wip/dental-ct-stage6 -- packages/dental-ct | grep -v "^packages/dental-ct/docs/reviews/" || true
+----
+Landing on main a8fa823 (25.11 06:33 UTC): the case: commit 6b9ac7b cherry-picks with one conflict, packages/dental-case/docs/STATUS.md
+(main added two 2026-11-25 lines for phase 1a/1b): keep main's lines, then the dental-ct line. adapters.py and fixtures.json merge
+on their own (only the dental-ct entries of fixtures.json change). docs/architecture.md changed in the ceph section only.

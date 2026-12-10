@@ -1,0 +1,88 @@
+$ df -h / | tail -1; free -g | sed -n 2p
+/dev/vda        252G   14G   60G  19% /
+Mem:               7           0           6           0           0           7
+[exit 0]
+
+$ git ls-remote --heads origin | grep -E 'wip/|audit'
+460fc744696a5c474d912f9be282d940c283f76c	refs/heads/ct-audit-stage1
+a17b749e65f52d4b655f780922beb61b710f6bca	refs/heads/wip/ct-land-stages2-5
+0389a32073ee231966f17e301dad7bb8cad794e4	refs/heads/wip/dental-ct-audit-17-11
+bfadf73a7b2c101abd209d4b1584e6d7da51a276	refs/heads/wip/dental-ct-stage2
+e0f7d2d2c55a6e49889fa8387752faac85ed27e7	refs/heads/wip/dental-ct-stage3
+70e9c1c5f75769f0f0f5efc58ff507a5f74c2a47	refs/heads/wip/dental-ct-stage5
+77afb6c96c6a2f8bcf87f20d67f1c4cead6e304b	refs/heads/wip/dental-ct-stage6
+[exit 0]
+
+$ bash skills/dental-os-ct-module/scripts/state.sh
+== clone
+## main...origin/main
+08a6ec4 2026-12-10 ct: docs - the development chat's archive and the sources of the phase 1-4 tables (no code 
+behind/ahead of origin/main: 0/0
+uncommitted files: 10
+== package
+version = "0.2.0.dev11"
+08a6ec4 2026-12-10 ct: docs - the development chat's archive and the sources of the phase 1-4 tables (no code change)
+c2643df 2026-11-26 ct: audit of 17.11.2026, stages 2-6 - renumbering only as a doctor confirms it, the scan's document a
+460fc74 2026-11-18 ct: audit of 17.11.2026, stage 1 - P0-01, P1-10: no advice to move clinic archives; the page's files 
+c2bd84a 2026-11-13 ct: the answers of 12.11 on the age rules (0.2.0.dev11)
+fc54d3c 2026-11-12 ct: synthetic card numbers in tests, the anonymiser's docstring and pages, the data protocol (dental-
+== state sections
+packages/dental-ct/README.md:571:## Стан (26.11.2026)
+packages/dental-ct/docs/ct-analysis/README.md:26:## Стан
+== gate records (line of «Відкрите після етапу»)
+packages/dental-ct/docs/reviews/2026-11-18-audit-stage1.md: 242 lines, open section at line 62
+packages/dental-ct/docs/reviews/2026-11-18-audit-stage4.md: 160 lines, open section at line 153
+packages/dental-ct/docs/reviews/2026-11-18-audit-stage5.md: 251 lines, open section at line 242
+packages/dental-ct/docs/reviews/2026-11-18-audit-stages2-3.md: 379 lines, open section at line 342
+packages/dental-ct/docs/reviews/2026-11-25-audit-stage6.md: 454 lines, open section at line 400
+== thresholds
+pending: 110  approved: 0
+== plan sources
+docs/ct-analysis/build/p2/requirements.py is not in the repository (build/README.md, «Чого тут немає»)
+== service branches on origin
+ct-audit-stage1
+wip/ct-land-stages2-5
+wip/dental-ct-audit-17-11
+wip/dental-ct-stage2
+wip/dental-ct-stage3
+wip/dental-ct-stage5
+wip/dental-ct-stage6
+== environment
+venv: Python 3.13.18
+torch in the venv: none (torch tests skip; the slow dry run cannot run)
+torch + nnU-Net in the system Python: none
+DENTALCT_DCMJS: not set (the core and page tests of the browser anonymiser skip)
+disk: 60G free of 252G
+[exit 0]
+
+$ uv sync --all-packages
+Resolved 150 packages in 5ms
+Checked 47 packages in 2ms
+[exit 0]
+
+$ uv run --no-sync dentalct check-config
+warning: 'thin_bone_flag_mm' = 0.5 mm is below the resolution floor (resolution_limit_mm: the larger of floor_mm and device_phantom_mm, 0.6 mm): no value under the limit is measured, so this class can
+warning: 'root_proximity_critical_mm' = 0.5 mm is below the resolution floor (resolution_limit_mm: the larger of floor_mm and device_phantom_mm, 0.6 mm): no value under the limit is measured, so this 
+warning: 'canal_contact_mm' = 0.3 mm is below the resolution floor (resolution_limit_mm: the larger of floor_mm and device_phantom_mm, 0.6 mm): no value under the limit is measured, so this class can 
+warning: 'sinus_contact_mm' = 0.3 mm is below the resolution floor (resolution_limit_mm: the larger of floor_mm and device_phantom_mm, 0.6 mm): no value under the limit is measured, so this class can 
+ok: /home/claude/dental_os/packages/dental-ct/configs
+[exit 0]
+
+$ (cd packages/dental-ct && ../../.venv/bin/python -I scripts/traceability.py --check)
+requirements v1: 22 of 171 named in a test (13 %), 12 more only outside the tests of a test file, 12 more only in the code
+breakages: 5 of 129 named in a test (4 %), 0 more only outside the tests of a test file, 0 more only in the code
+hazards: 2 of 36 named in a test (6 %), 0 more only outside the tests of a test file, 3 more only in the code
+[exit 0]
+
+$ python3 -I packages/dental-ct/docs/ct-analysis/build/verify_build.py
+IDENTICAL              phase4-sources.csv
+IDENTICAL              phase4-data-validation.md
+
+OK: 12 of 12 files that must match are identical to the committed ones; 1 more are not built: their inputs are not in the repository
+[exit 0]
+
+$ uv run --no-sync ruff check --select F,E9 packages/dental-ct
+
+Found 15 errors.
+[*] 1 fixable with the `--fix` option.
+[exit 1]

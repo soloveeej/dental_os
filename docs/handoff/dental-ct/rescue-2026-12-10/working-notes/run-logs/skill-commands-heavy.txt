@@ -1,0 +1,194 @@
+$ bash skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/static.log" tests/test_v0_fixes.py tests/test_numbers_registered.py tests/test_data_transfer_texts.py tests/test_traceability.py; cat "$AUDIT_DIR/static.log"
+tests/test_v0_fixes.py rc=0 201s maxrss_mb=3456 :: 111 passed in 200.45s (0:03:20)
+tests/test_numbers_registered.py rc=0 2s maxrss_mb=205 :: 8 passed in 1.59s
+tests/test_data_transfer_texts.py rc=0 8s maxrss_mb=53 :: 237 passed, 2 skipped in 8.34s
+tests/test_traceability.py rc=0 1s maxrss_mb=54 :: 2 passed in 0.29s
+DONE 2026-12-09T23:44:34Z
+[exit 0]
+
+$ python3 -I skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR/static.log"
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gate-check/static.log files=4 {'passed': 358, 'skipped': 2} test time 3.5 min bad: []
+[exit 0]
+
+$ git clone -q /home/claude/dental_os /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/dental_os && cd /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/dental_os && git worktree add ../wt_demo -b wip/dental-ct-demo origin/main 2>&1 | tail -2 && git worktree list
+branch 'wip/dental-ct-demo' set up to track 'origin/main'.
+HEAD is now at 08a6ec4 ct: docs - the development chat's archive and the sources of the phase 1-4 tables (no code change)
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/dental_os  08a6ec4 [main]
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo    08a6ec4 [wip/dental-ct-demo]
+[exit 0]
+
+$ bash skills/dental-os-stage-gate/scripts/files.sh /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo "$AUDIT_DIR/demo.log" tests/test_traceability.py tests/test_numbers_registered.py; cat "$AUDIT_DIR/demo.log"
+tests/test_traceability.py rc=0 1s maxrss_mb=54 :: 2 passed in 0.33s
+tests/test_numbers_registered.py rc=0 2s maxrss_mb=211 :: 8 passed in 1.93s
+DONE 2026-12-09T23:44:37Z
+[exit 0]
+
+$ PKG=dental-case bash skills/dental-os-stage-gate/scripts/files.sh /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo "$AUDIT_DIR/demo-case.log" tests/test_vocab_schema.py tests/test_declare.py; cat "$AUDIT_DIR/demo-case.log"
+tests/test_vocab_schema.py rc=0 1s maxrss_mb=43 :: 4 passed in 0.03s
+tests/test_declare.py rc=0 4s maxrss_mb=58 :: 29 passed in 3.40s
+DONE 2026-12-09T23:44:42Z
+[exit 0]
+
+$ bash skills/dental-os-stage-gate/scripts/root_tests.sh /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo "$AUDIT_DIR/demo-root.log" tests/test_anchor_contract.py; cat "$AUDIT_DIR/demo-root.log"
+tests/test_anchor_contract.py rc=0 3s :: 36 passed in 3.48s
+DONE 2026-12-09T23:44:45Z
+[exit 0]
+
+$ cd /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo/packages/dental-ct && PYTHONPATH=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo/packages/dental-ct/src /home/claude/dental_os/.venv/bin/python -c 'import dentalct; print(dentalct.__file__)'
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo/packages/dental-ct/src/dentalct/__init__.py
+[exit 0]
+
+$ PKG_DIR=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo/packages/dental-ct python3 skills/dental-os-stage-gate/scripts/mutants_runner.py skills/dental-os-stage-gate/references/mutants-example.py "$AUDIT_DIR/mut1"; cat "$AUDIT_DIR/mut1/log.jsonl" | cut -c1-200; ls "$AUDIT_DIR/mut1"
+K0 SURVIVED 2 passed, 109 deselected in 1.49s
+A1 killed 1 failed, 109 deselected in 1.13s
+{"id": "K0", "file": "src/dentalct/params.py", "tests": "tests/test_v0_fixes.py -k shape_and_geometry", "result": "SURVIVED", "summary": "2 passed, 109 deselected in 1.49s", "failed": []}
+{"id": "A1", "file": "src/dentalct/params.py", "tests": "tests/test_v0_fixes.py -k shape_and_geometry", "result": "killed", "summary": "1 failed, 109 deselected in 1.13s", "failed": ["FAILED tests/tes
+copies
+log.jsonl
+[exit 0]
+
+$ cd /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/dental_os && git config user.email demo@example.com && git config user.name demo && git worktree add -q ../wt_demo2 -b wip/dental-ct-demo2 origin/main && printf 'line of demo\n' >> ../wt_demo/packages/dental-ct/docs/licences.md && git -C ../wt_demo commit -q -am 'ct: demo change 1' && printf 'line of demo2\n' >> ../wt_demo2/packages/dental-ct/docs/licences.md && git -C ../wt_demo2 commit -q -am 'ct: demo change 2' && git branch -vv | cut -c1-90
+* main                08a6ec4 [origin/main] ct: docs - the development chat's archive and 
++ wip/dental-ct-demo  95c2241 (/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b
++ wip/dental-ct-demo2 373c90b (/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b
+[exit 0]
+
+$ cd /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/dental_os && git config rerere.enabled true && git worktree add -q --detach ../wt_trial wip/dental-ct-demo2 && git -C ../wt_trial merge --no-edit wip/dental-ct-demo; git -C ../wt_trial status --short
+Auto-merging packages/dental-ct/docs/licences.md
+CONFLICT (content): Merge conflict in packages/dental-ct/docs/licences.md
+Recorded preimage for 'packages/dental-ct/docs/licences.md'
+Automatic merge failed; fix conflicts and then commit the result.
+UU packages/dental-ct/docs/licences.md
+[exit 0]
+
+$ cd /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_trial && python3 - <<'EOF'
+from pathlib import Path
+p = Path('packages/dental-ct/docs/licences.md')
+lines = [l for l in p.read_text(encoding='utf-8').splitlines() if not l.startswith(('<<<<<<<', '=======', '>>>>>>>'))]
+p.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+EOF
+git add -A && git -c core.hooksPath=/dev/null commit -q --no-edit && git log --oneline -1 && tail -3 packages/dental-ct/docs/licences.md
+Recorded resolution for 'packages/dental-ct/docs/licences.md'.
+c97135f Merge branch 'wip/dental-ct-demo' into HEAD
+Якщо у відповіді автори запропонували своє формулювання, воно замінює цей текст.
+line of demo2
+line of demo
+[exit 0]
+
+$ cd /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/dental_os && git worktree remove --force ../wt_trial && git worktree prune && git worktree list
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/dental_os  08a6ec4 [main]
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo    95c2241 [wip/dental-ct-demo]
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo2   373c90b [wip/dental-ct-demo2]
+[exit 0]
+
+$ cd /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/dental_os && git -C ../wt_demo2 merge --no-edit wip/dental-ct-demo; git -C ../wt_demo2 status --short; tail -3 ../wt_demo2/packages/dental-ct/docs/licences.md
+Auto-merging packages/dental-ct/docs/licences.md
+CONFLICT (content): Merge conflict in packages/dental-ct/docs/licences.md
+Resolved 'packages/dental-ct/docs/licences.md' using previous resolution.
+Automatic merge failed; fix conflicts and then commit the result.
+UU packages/dental-ct/docs/licences.md
+Якщо у відповіді автори запропонували своє формулювання, воно замінює цей текст.
+line of demo2
+line of demo
+[exit 0]
+
+$ cd /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo2 && git merge --abort; git status --short | wc -l; git log --oneline -1
+0
+373c90b ct: demo change 2
+[exit 0]
+
+$ bash skills/dental-os-ct-module/scripts/phantom_outputs.sh "$PWD" "$AUDIT_DIR/out_now"
+dental-ct/borrowed/analysis.json ct_analysis.v0.2 None
+dental-ct/no_plane/analysis.json ct_analysis.v0.2 None
+every committed dental-ct fixture was made: 13
+phantom outputs rc=0 2026-12-09T23:47:37Z
+[exit 0]
+
+$ bash skills/dental-os-ct-module/scripts/phantom_outputs.sh "$PWD" "$AUDIT_DIR/out_now"
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gate-check/out_now is not empty: name a new folder for the outputs (this script deletes nothing)
+phantom outputs rc=1 2026-12-09T23:47:37Z
+[exit 0]
+
+$ python3 -I skills/dental-os-ct-module/scripts/outputs_compare.py /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/casefix/out_a "$AUDIT_DIR/out_now" --by-key
+same                dental-ct/research/fusion.json
+same                dental-ct/research/planner.json
+same                dental-ct/research/planner_scan_frame.json
+same                dental-ct/small_field/analysis.json
+same                dental-ct/third_molars/analysis.json
+files that differ or are missing: 0
+[exit 0]
+
+$ python3 -I skills/dental-os-ct-module/scripts/outputs_compare.py packages/dental-case/tests/data/modules "$AUDIT_DIR/out_now" --by-key --show 3
+only in the first   dental-photo/intraoral_only.json
+only in the first   dental-photo/mvp-case-example.json
+only in the first   dental-seg/scan_lower_ortho.json
+only in the first   dental-seg/scan_upper_edentulous.json
+only in the first   dental-seg/scan_upper_mixed.json
+only in the first   dental-tmj-mri/tmj_findings.synthetic.json
+only in the first   dental-tmj-mri/tmj_flags.synthetic.json
+files that differ or are missing: 19
+[exit 1]
+
+$ python3 -I skills/dental-os-ct-module/scripts/what_changed.py packages/dental-case/tests/data/modules "$AUDIT_DIR/out_now"
+== research
+teeth changed: []
+== clinical
+teeth changed: []
+== small_field
+teeth changed: []
+[exit 0]
+
+$ git -C /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo checkout -q -- . ; git -C /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo reset -q --hard origin/main; bash skills/dental-os-ct-module/scripts/phantom_outputs.sh /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo "$AUDIT_DIR/out_upd" --update
+dental-ct/no_plane/analysis.json ct_analysis.v0.2 None
+every committed dental-ct fixture was made: 13
+updated 13 committed fixtures
+phantom outputs rc=0 2026-12-09T23:50:19Z
+[exit 0]
+
+$ git -C /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/gitdemo/wt_demo status --short
+ M packages/dental-case/tests/data/modules/dental-ct/borrowed/analysis.json
+ M packages/dental-case/tests/data/modules/dental-ct/no_plane/analysis.json
+ M packages/dental-case/tests/data/modules/dental-ct/research/fusion.json
+ M packages/dental-case/tests/data/modules/dental-ct/research/planner_scan_frame.json
+ M packages/dental-case/tests/data/modules/fixtures.json
+[exit 0]
+
+$ bash skills/dental-os-stage-gate/scripts/torch_pytest.sh "$PWD/packages/dental-ct" tests/test_predict_slabs.py -q -p no:cacheprovider -o addopts=
+Traceback (most recent call last):
+  File "<string>", line 5, in <module>
+    import torch, pytest
+ModuleNotFoundError: No module named 'torch'
+[exit 1]
+
+$ python3 -I skills/dental-os-handover/scripts/replay_files.py /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/turns /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/replay4
+turns read: 232 (0 to 231); missing: none
+files rebuilt: 387 (repository files skipped: 39); with failed edits: 15; named by shell commands not replayed: 265
+[exit 0]
+
+$ python3 -I skills/dental-os-handover/scripts/replay_files.py /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/turns /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/replay4
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/replay4 is not empty: name a new folder (this script deletes nothing)
+[exit 1]
+
+$ python3 -I skills/dental-os-handover/scripts/secret_scan.py /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/replay4/files | cut -c1-150
+== e-mail: 2 distinct, 2 file hits
+   federico.bolelli@unimore.it  | 1 files, e.g. /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/replay4/files/home/c
+   luca.lumetti@unimore.it  | 1 files, e.g. /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/replay4/files/home/claud
+== card number with a scan time: 2 distinct, 2 file hits
+   0042…  | 1 files, e.g. /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/replay4/files/tests/test_anonymize.py
+   1377…  | 1 files, e.g. /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/replay4/files/tests/test_anonymize.py
+[exit 0]
+
+$ git status --short | cut -c1-100
+ M README.md
+ M skills/dental-os-handover/SKILL.md
+ M skills/dental-os-independent-review/SKILL.md
+?? skills/dental-os-ct-module/
+?? skills/dental-os-handover/references/rebuild-from-history.md
+?? skills/dental-os-handover/scripts/replay_files.py
+?? skills/dental-os-handover/scripts/secret_scan.py
+?? skills/dental-os-independent-review/references/recheck-templates.md
+?? skills/dental-os-stage-gate/
+?? tests/test_ct_skills.py
+[exit 0]
+
+ALL DONE 2026-12-09T23:50:22Z

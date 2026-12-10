@@ -1,0 +1,16 @@
+ct: WIP - stage 5, the third recheck's nits, tests still running (ready for main by the recheck; not landed)
+
+- Nit 1: no plugin of the caller's or the pod image's reaches step 2's self-test (env -u PYTEST_PLUGINS,
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1).
+- Nit 2: step 8 lists the training logs with "|| true" inside its substitution, so the error trap cannot fire there
+  and remove this attempt's archives; a test runs the pipeline without a training log.
+- Nit 3: tests for a PYTHON that is a file without the right to run, and for the checksums removed with the archives
+  when step 8 fails after writing them (the recheck's surviving mutants S2, S5).
+- Nit 4 and the recheck: the record (the inner self-test count comes from the run folder's selftest.txt, now in the
+  evidence list), README.
+
+The pod script's test files and the round-4 mutants are still running under the shared lock: not run yet means not
+run.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

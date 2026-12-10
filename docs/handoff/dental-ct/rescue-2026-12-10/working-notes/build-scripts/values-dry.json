@@ -1,0 +1,6 @@
+{"ct": ["08a6ec4", "f4c2ab6", "114b92c", "XXXXXXX"], "root": ["31125f8", "9633078", "c569a29", "YYYYYYY"], "main": "XXXXXXX",
+ "zip_name": "kt-chat-rescue-2026-12-10-v2.zip", "zip_bytes": 12500000, "zip_sha": "<sha>",
+ "skills": [["dental-os-ct-module", 1, "<sha>"], ["dental-os-stage-gate", 2, "<sha>"], ["dental-os-independent-review", 3, "<sha>"], ["dental-os-handover", 4, "<sha>"]],
+ "skills_main": "XXXXXXX",
+ "suite": "dental-ct на `114b92c` — 33 файли, 988 passed, 4 skipped, 1 deselected; тести репозиторію — 10 файлів, 180 passed, 1 skipped.",
+ "round3": "Скіли тричі читали агенти без контексту чату (2 blocker, 17 major, 44 minor; 1 blocker, 26 major, 53 minor; 0 blocker, 5 major): усі blocker і major виправлено, кожну команду й кожен код повернення скриптів запущено; четвертого читання не було."}

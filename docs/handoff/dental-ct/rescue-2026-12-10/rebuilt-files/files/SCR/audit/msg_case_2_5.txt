@@ -1,0 +1,13 @@
+case: dental-ct's outputs after its audit stages 2-5 - ct_contract 0.2.0 (validation, qa, the fusion's scan inputs and numbering proposal; planner_scan_frame.v1), the adapter knows the new name, the dental-ct fixtures remade by the module
+
+The dental-ct commit before this one changes what dental-ct writes (its audit of 17.11.2026, stages 2-5): every
+JSON carries validation, the planner files and fusion.json a qa block, fusion.json the scan inputs with their
+sha256 and the scan's numbering proposal, and the scan-frame file is planner_scan_frame.v1. tests/test_case_contracts.py
+holds dental-case to the module's outputs, so the contract (0.2.0) and the dental-ct fixtures (remade by
+scripts/make_module_fixtures.py from the landed dental-ct) move with it. dental-case does not read validation, qa or
+not_assessed yet (docs/STATUS.md).
+
+Tests (the landing tree): dental-case <<CASE>>; tests/test_case_contracts.py <<CONTRACTS>>.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

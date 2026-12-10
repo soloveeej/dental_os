@@ -1,0 +1,7 @@
+# tree e0028c4b9d76 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6
+# asked 4: tests/test_v0_fixes.py tests/test_numbers_registered.py tests/test_data_transfer_texts.py tests/test_traceability.py
+tests/test_v0_fixes.py rc=0 273s maxrss_mb=3456 :: 111 passed in 272.65s (0:04:32)
+tests/test_numbers_registered.py rc=0 3s maxrss_mb=205 :: 8 passed in 2.36s
+tests/test_data_transfer_texts.py rc=0 11s maxrss_mb=54 :: 237 passed, 2 skipped in 10.59s
+tests/test_traceability.py rc=0 1s maxrss_mb=54 :: 2 passed in 0.37s
+DONE 2026-12-10T03:31:17Z asked 4, run now 4

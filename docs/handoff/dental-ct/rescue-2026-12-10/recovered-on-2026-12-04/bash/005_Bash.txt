@@ -1,0 +1,38 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; cat $S/casefix/gen.sh; ls $S/casefix/cmp6; ls $S/casefix | head -30
+### OUT
+#!/bin/bash
+# usage: gen.sh <worktree> <out dir>: the dental-ct outputs dental-case's fixtures are made of, with that worktree's code
+WT=$1; OUT=$2
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit
+flock $S/pytest.lock env MALLOC_ARENA_MAX=2 PYTHONPATH="$WT/packages/dental-ct/src" \
+  DENTALCT_CONFIG="$WT/packages/dental-ct/configs" nice -n 5 /home/claude/dental_os/.venv/bin/python \
+  $S/casefix/ct_fixtures.py "$WT" "$OUT"
+echo "gen rc=$? $(date -u +%T)"
+diff.txt
+diff_r2_vs_base.txt
+diff_r2_vs_review.txt
+gen_base.log
+gen_new.log
+gen_r2.log
+out_base
+out_new
+out_r2
+tree_16dada3
+after.log
+cmp6
+compare.py
+ct_fixtures.py
+diffpaths.py
+gen.sh
+gen_s6c.log
+gen_s6e.log
+gen_s6f.log
+out_int2
+out_int2b
+out_land
+out_s6_after
+out_s6_before
+out_s6c
+out_s6e
+out_s6f

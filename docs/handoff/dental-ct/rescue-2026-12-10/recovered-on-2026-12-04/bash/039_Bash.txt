@@ -1,0 +1,37 @@
+### CMD
+/home/claude/dental_os/.venv/bin/python - <<'EOF'
+from pathlib import Path
+p = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/msg_case_2_6.txt")
+s = p.read_text(encoding="utf-8")
+a = "case: dental-ct's outputs after its audit stages 2-6 - ct_contract 0.2.0 (validation, qa, the fusion's scan inputs and numbering proposal; planner_scan_frame.v1), the adapter knows the new name, the dental-ct fixtures remade by the module"
+b = "case: dental-ct's outputs after its audit stages 2-6 - ct_contract 0.2.0 (validation, qa, the fusion's scan inputs and numbering proposal; planner_scan_frame.v1), the adapter knows the new name, the orchestrator reads the phantom verdict from the analysis only, the dental-ct fixtures remade by the module"
+assert s.count(a) == 1
+s = s.replace(a, b)
+a = "scripts/make_module_fixtures.py from the landed dental-ct) move with it. dental-case does not read validation, qa or\nnot_assessed yet (docs/STATUS.md)."
+b = ("scripts/make_module_fixtures.py from the landed dental-ct) move with it. The orchestrator took dental-ct's phantom\n"
+     "verdict from every output with a qa block, and the planner files' and fusion.json's new qa carries the orientation's\n"
+     "status as a text: every dental-ct step failed with a platform error (the real-module test of phase 1b's review\n"
+     "caught it). It reads the verdict from a record-shaped orientation only - dental-ct's analysis - and a unit test pins\n"
+     "it. dental-case does not read validation, qa or not_assessed yet (docs/STATUS.md).")
+assert s.count(a) == 1, s
+s = s.replace(a, b)
+p.write_text(s, encoding="utf-8")
+print(s)
+EOF
+### OUT
+case: dental-ct's outputs after its audit stages 2-6 - ct_contract 0.2.0 (validation, qa, the fusion's scan inputs and numbering proposal; planner_scan_frame.v1), the adapter knows the new name, the orchestrator reads the phantom verdict from the analysis only, the dental-ct fixtures remade by the module
+
+The dental-ct commit before this one changes what dental-ct writes (its audit of 17.11.2026, stages 2-6): every
+JSON carries validation, the planner files and fusion.json a qa block, fusion.json the scan inputs with their
+sha256 and the scan's numbering proposal, and the scan-frame file is planner_scan_frame.v1. tests/test_case_contracts.py
+holds dental-case to the module's outputs, so the contract (0.2.0) and the dental-ct fixtures (remade by
+scripts/make_module_fixtures.py from the landed dental-ct) move with it. The orchestrator took dental-ct's phantom
+verdict from every output with a qa block, and the planner files' and fusion.json's new qa carries the orientation's
+status as a text: every dental-ct step failed with a platform error (the real-module test of phase 1b's review
+caught it). It reads the verdict from a record-shaped orientation only - dental-ct's analysis - and a unit test pins
+it. dental-case does not read validation, qa or not_assessed yet (docs/STATUS.md).
+
+Tests (the landing tree): dental-case <<CASE>>; tests/test_case_contracts.py <<CONTRACTS>>.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

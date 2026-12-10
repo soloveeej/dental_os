@@ -1,0 +1,30 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; /home/claude/dental_os/.venv/bin/python - <<'EOF'
+from pathlib import Path
+S = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit")
+p = S / "msg_land_2_6.txt"
+s = p.read_text(encoding="utf-8")
+a = "Tests: <<TESTS>>"
+b = ("Tests: the package's full suite on the stage 6 tree merged with stages 2-5 (its code is this commit's), file by\n"
+     "file, -m \"not slow\": 33 files - 985 passed, 4 skipped, 1 deselected, 2 failed, both in tests/test_nnunet_smoke.py\n"
+     "(stage 5's fake segmenter did not take the P that stage 6 passes - fixed in the test), then the changed and\n"
+     "dependent files again: 12 files, 460 passed, 0 failed; the torch tests (the system Python's torch): 18 passed; the\n"
+     "slow dry run passed on the session's CPU (stages 5 and 6); on this landing tree the text, traceability, schema and\n"
+     "number-rule tests: <<DOCS>>.")
+assert s.count(a) == 1
+p.write_text(s.replace(a, b), encoding="utf-8")
+p = S / "msg_root_2_6.txt"
+s = p.read_text(encoding="utf-8")
+a = "\nCo-Authored-By:"
+b = "\nTests (the landing tree): the repository's tests <<ROOT>>.\n\nCo-Authored-By:"
+assert s.count(a) == 1
+p.write_text(s.replace(a, b, 1), encoding="utf-8")
+print(open(S / "msg_root_2_6.txt").read())
+EOF
+### OUT
+root: docs/architecture.md - dental-ct's contracts after stages 2-6 of its audit of 17.11.2026 (the fusion reads the scan's dental-seg document and checks handedness, validation and qa in every output, no canal surface, planner_scan_frame.v1), the label codes above 90 per module (P2-06) and the suite's measured time (P3-08)
+
+Tests (the landing tree): the repository's tests <<ROOT>>.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

@@ -1,0 +1,4 @@
+ct: WIP - stage 4 record after the recheck: tests 21 passed and the reviewer's control set passed, the fixes' mutants 10 of 11 killed (F1b - a box widened by R, not 2R - told apart by no shape tried), control passed (recheck pending; not for main)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

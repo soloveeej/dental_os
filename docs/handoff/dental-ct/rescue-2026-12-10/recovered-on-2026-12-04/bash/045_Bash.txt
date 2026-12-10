@@ -1,0 +1,65 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; /home/claude/dental_os/.venv/bin/python - <<'EOF'
+from pathlib import Path
+S = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit")
+for name, reps in (("msg_land_2_6.txt", {"<<DOCS>>": "4 files, 249 passed, 2 skipped (the browser de-identifier's core and page, without DENTALCT_DCMJS)"}),
+                   ("msg_case_2_6.txt", {"<<CASE>>": "14 files, 252 passed", "<<CONTRACTS>>": "16 passed"}),
+                   ("msg_root_2_6.txt", {"<<ROOT>>": "6 files, 80 passed, 1 skipped"})):
+    p = S / name
+    s = p.read_text(encoding="utf-8")
+    for a, b in reps.items():
+        assert s.count(a) == 1, (name, a)
+        s = s.replace(a, b)
+    assert "<<" not in s, name
+    (S / name.replace(".txt", "_final.txt")).write_text(s, encoding="utf-8")
+print("ok")
+EOF
+cat $S/msg_land_2_6_final.txt | head -50
+### OUT
+ok
+ct: audit of 17.11.2026, stages 2-6 - renumbering only as a doctor confirms it, the scan's document and handedness in the fusion, silent gaps not assessed, validation and QA in every output, no canal surface, the pod's sealed test and hashes, every number in the registry, mirror tests
+
+Stages 2-6 of the dental-ct audit of 17.11.2026, each through its gate (tests, an independent review by a separate
+agent, fixes, a recheck); records in packages/dental-ct/docs/reviews/2026-11-18-audit-stages2-3.md, -stage4.md,
+-stage5.md and 2026-11-25-audit-stage6.md, evidence (mutant lists and logs, the reviewers' reports, run logs) in
+docs/reviews/evidence/.
+
+- Stages 2-3 (P1-01 ... P1-06, P1-12, P3-01, P3-02): the CBCT numbers change only by changes a doctor confirms
+  (--confirm-renumbering ... --by), never one that merges teeth or pulps, moves a tooth to the other jaw or names a
+  tooth the map lacks; a journal (ct_renumbering.v1, the only file with the doctor's ID) records each confirmed change,
+  an analysis of a renumbered map or of a copy of one records the renumbering, and what was made from the old numbers
+  (fusion files, meshes) is removed; the fusion reads the scan's dental-seg document (deferred and non-millimetre scans refused,
+  auto / draft / unknown status said), keeps the sha256 of the scan's files, and registers a mirrored copy of each
+  jaw's scan: possibly mirrored or undetermined limits the jaw; a canal or sinus the segmentation lacks, a level
+  without a ray, a side too unknown to judge: "not assessed" with its reason, never silence or a neighbour's value;
+  the numbering checks reach the analysis, the report and both planner files; a canal without a side stays without.
+- Stage 4 (P1-07, P1-08, P2-12): every JSON carries validation (not validated, not for clinical decisions) and the
+  planner files and fusion.json a qa block, both checked before a planner file is written; no canal or foramen
+  surface is exported, neither as a file nor as a tunnel in the bone's surface; the scan-frame file is
+  planner_scan_frame.v1.
+- Stage 5 (P1-09, P2-01, P2-07, P2-08, P2-11, P3-03, P3-06, the method's name of P3-07, the package's part of P3-08):
+  the pod script seals the test list (imagesTs, exact duplicates by voxel hash, numTraining), runs personal unless
+  product is asked for with a filled licence record, records the lists, manifests and SHA256SUMS in the model, and
+  prints the registry line; the left-right axis of the trainer follows nnU-Net's axis order.
+- Stage 6 (P1-11, P3-05, P2-02, P2-03, P2-04, P2-05, P2-09, P3-04): every number that changes a result is a
+  registry entry (configs/thresholds.yaml, technical and pending, start values v0's), held by a test over the whole
+  package (floats, comparisons, integer defaults and named arguments, slices, arithmetic, class bodies); the slab test
+  shows equivalence with a network whose field reaches the context; mirror tests of the analysis (R-MEAS-06) found
+  two side errors of v0 (the crowns' contact, the places of least distance), now fixed - a tie's place is the
+  apical row, the contact's its lower edge (Tarnow) on the crowns above their CEJ; crowns a gap apart at the
+  resolution (no contact point), a contact in bone or inside another tooth, a walk to the crest through a root or
+  without bone are not assessed with their reasons; TAD depths need the crest (for crowns a gap apart, the crest under
+  their closest place); what is read from crowns cut at an estimated CEJ is limited; check-config names
+  the verdict thresholds below the resolution floor (decision Л-4) and the records the thresholds wider than their
+  source (Л-5); scripts/traceability.py writes the requirement -> test -> state table; the package is a regular one
+  and finds its installed configs.
+
+Tests: the package's full suite on the stage 6 tree merged with stages 2-5 (its code is this commit's), file by
+file, -m "not slow": 33 files - 985 passed, 4 skipped, 1 deselected, 2 failed, both in tests/test_nnunet_smoke.py
+(stage 5's fake segmenter did not take the P that stage 6 passes - fixed in the test), then the changed and
+dependent files again: 12 files, 460 passed, 0 failed; the torch tests (the system Python's torch): 18 passed; the
+slow dry run passed on the session's CPU (stages 5 and 6); on this landing tree the text, traceability, schema and
+number-rule tests: 4 files, 249 passed, 2 skipped (the browser de-identifier's core and page, without DENTALCT_DCMJS).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

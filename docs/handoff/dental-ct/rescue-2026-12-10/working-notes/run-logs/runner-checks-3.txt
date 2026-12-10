@@ -1,0 +1,320 @@
+
+### M1 the example list: the control survives, the mutant is killed
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py /home/claude/dental_os/skills/dental-os-stage-gate/references/mutants-example.py <scratch>/gate-check5/mut-a
+K0 SURVIVED 2 passed, 109 deselected in 1.90s (control)
+A1 killed 1 failed, 109 deselected in 1.40s 
+run 2: killed 1, SURVIVED 1 (controls 1), not applied or broke 0
+exit 0
+{"id": "K0", "file": "src/dentalct/params.py", "tests": "tests/test_v0_fixes.py -k shape_and_geometry", "result": "SURVIVED", "summary": "2 passed, 109 deselected in 1.90s", "failed": [], "control": true}
+{"id": "A1", "file": "src/dentalct/params.py", "tests": "tests/test_v0_fixes.py -k shape_and_geometry", "result": "killed", "summary": "1 failed, 109 deselected in 1.40s", "failed": ["FAILED tests/test_v0_fixes.py::test_protective_values_keep_their_shape_and_geometry[2-cannot be below 3]"]}
+
+### M2 an id that is not in the list
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py /home/claude/dental_os/skills/dental-os-stage-gate/references/mutants-example.py <scratch>/gate-check5/mut-a ZZ9
+not in the list: ZZ9 | the list has: K0, A1
+exit 2
+
+### M3 a wrong file name and an old text that is not there
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py <scratch>/gate-check5/lists/broken.py <scratch>/gate-check5/mut-b
+K0 SURVIVED 2 passed, 109 deselected in 1.92s (control)
+B1 NOT APPLIED: no such file of the old text in src/dentalct/no_such_module.py
+B2 NOT APPLIED: 0 matches of the old text in src/dentalct/params.py
+run 3: killed 0, SURVIVED 1 (controls 1), not applied or broke 2
+not applied or broke: B1, B2 - repair the list and run these again
+exit 1
+
+### M4 a control that does not survive
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py <scratch>/gate-check5/lists/dead_control.py <scratch>/gate-check5/mut-c
+K0 killed 1 failed, 109 deselected in 1.44s (control)
+run 1: killed 1, SURVIVED 0 (controls 0), not applied or broke 0
+CONTROL DID NOT SURVIVE: K0 - no 'killed' of this run proves anything
+exit 1
+
+### M5 the out dir inside the package; no such list; the time limit
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py /home/claude/dental_os/skills/dental-os-stage-gate/references/mutants-example.py <scratch>/gitdemo/wt_nt/packages/dental-ct/mut-out
+the out dir must lie outside the package (its copies would be copied into themselves): <scratch>/gitdemo/wt_nt/packages/dental-ct/mut-out
+exit 2
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py <scratch>/gate-check5/lists/no_such_list.py <scratch>/gate-check5/mut-d
+no such list: <scratch>/gate-check5/lists/no_such_list.py
+exit 2
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py /home/claude/dental_os/skills/dental-os-stage-gate/references/mutants-example.py <scratch>/gate-check5/mut-e K0
+K0 rc=124  (control)
+run 1: killed 0, SURVIVED 0 (controls 0), not applied or broke 1
+CONTROL DID NOT SURVIVE: K0 - no 'killed' of this run proves anything
+not applied or broke: K0 - repair the list and run these again
+exit 1
+{"id": "K0", "file": "src/dentalct/params.py", "tests": "tests/test_v0_fixes.py -k shape_and_geometry", "result": "rc=124", "summary": "", "failed": [], "control": true, "tail": ""}
+<scratch>/gate-check5/mut-a:
+copies
+log.jsonl
+
+<scratch>/gate-check5/mut-e:
+copies
+log.jsonl
+0
+
+### P1 torch_pytest.sh without torch
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/torch_pytest.sh <scratch>/gitdemo/wt_nt/packages/dental-ct tests/test_predict_slabs.py -q -p no:cacheprovider -o addopts=
+no torch in the system Python (python3 -c 'import torch' fails): the tests were NOT run
+exit 13
+
+### P2 a TORCH_SITE without torch: the venv's Python cannot load it
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/torch_pytest.sh <scratch>/gitdemo/wt_nt/packages/dental-ct tests/test_traceability.py -q -p no:cacheprovider -o addopts=
+the venv Python cannot load torch from <scratch>/gate-check5/empty-site - ModuleNotFoundError No module named 'torch' - the tests were NOT run
+exit 13
+
+### P3 the mechanics with a stand-in module named torch (NOT a run with the real torch)
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/torch_pytest.sh <scratch>/gitdemo/wt_nt/packages/dental-ct tests/test_traceability.py -q -p no:cacheprovider -o addopts=
+dentalct from ['<scratch>/gitdemo/wt_nt/packages/dental-ct/src/dentalct'] | torch 0-stand-in
+..                                                                       [100%]
+2 passed in 0.28s
+exit 0
+
+### P4 wrong arguments
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/torch_pytest.sh <scratch>/gitdemo/wt_nt/packages/no-such tests/test_traceability.py
+no such package dir: <scratch>/gitdemo/wt_nt/packages/no-such
+exit 12
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/torch_pytest.sh
+# usage: torch_pytest.sh <package dir> <pytest args>
+#   e.g. torch_pytest.sh packages/dental-ct tests/test_predict_slabs.py -q -p no:cacheprovider -o addopts=
+exit 12
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/torch_pytest.sh <scratch>/gitdemo/wt_nt/packages/dental-ct tests/test_traceability.py -q
+cannot import nosuchpkg from the package dir: ModuleNotFoundError No module named 'nosuchpkg'
+exit 12
+
+### P5 the slow mark without torch in the venv: the slow test is skipped, which is 'not run'
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check5/slow.log tests/test_nnunet_smoke.py
+exit 0
+# tree f7e0bc24cb31 packages/dental-ct mark=[slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6
+# asked 1: tests/test_nnunet_smoke.py
+tests/test_nnunet_smoke.py rc=0 0s maxrss_mb=133 :: 1 skipped, 2 deselected in 0.12s
+DONE 2026-12-10T02:56:26Z asked 1, run now 1
+
+### F1 phantom_outputs.sh: wrong arguments and options
+$ bash /home/claude/dental_os/skills/dental-os-ct-module/scripts/phantom_outputs.sh <scratch>/gitdemo/wt_nt --update
+the second argument is the out dir, not an option: --update
+# usage: phantom_outputs.sh <tree> <out dir> [--update]      (<out dir>: a new or empty folder)
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-ct-module/scripts/phantom_outputs.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check5/out-x --upadte
+unknown option: --upadte
+# usage: phantom_outputs.sh <tree> <out dir> [--update]      (<out dir>: a new or empty folder)
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-ct-module/scripts/phantom_outputs.sh <scratch>/no-such-tree <scratch>/gate-check5/out-x
+no such tree: <scratch>/no-such-tree
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-ct-module/scripts/phantom_outputs.sh <scratch>/gitdemo/wt_s6 <scratch>/gate-check5/out-x --update
+--update refused before the run: <scratch>/gitdemo/wt_s6 has no packages/dental-case, so it has no fixtures to update
+phantom outputs rc=2 2026-12-10T02:56:26Z
+exit 2
+
+### F2 a normal run
+$ bash /home/claude/dental_os/skills/dental-os-ct-module/scripts/phantom_outputs.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check5/out-1
+generator steps run: ct_small_field, ct_pulp, ct_variants
+dental-ct/research/analysis.json ct_analysis.v0.2 None
+dental-ct/research/planner.json planner_export.v1 CBCT, LPS millimetres
+dental-ct/research/fusion.json ct_fusion.v0.2 None
+dental-ct/research/planner_scan_frame.json planner_scan_frame.v1 intra-oral scan (as exported), millimetres
+dental-ct/clinical/analysis.json ct_analysis.v0.2 None
+dental-ct/clinical/planner.json planner_export.v1 CBCT, LPS millimetres
+dental-ct/clinical/fusion.json ct_fusion.v0.2 None
+dental-ct/clinical/planner_scan_frame.json planner_scan_frame.v1 intra-oral scan (as exported), millimetres
+dental-ct/blocked/analysis.json ct_analysis.v0.2 None
+dental-ct/blocked/planner.json planner_export.v1 not_assessable
+dental-ct/small_field/analysis.json ct_analysis.v0.2 None
+dental-ct/pulp/research/analysis.json ct_analysis.v0.2 None
+dental-ct/pulp/clinical/analysis.json ct_analysis.v0.2 None
+dental-ct/third_molars/analysis.json ct_analysis.v0.2 None
+dental-ct/borrowed/analysis.json ct_analysis.v0.2 None
+dental-ct/no_plane/analysis.json ct_analysis.v0.2 None
+every committed dental-ct fixture was made: 13
+phantom outputs rc=0 2026-12-10T03:00:22Z
+exit 0
+
+### F3 the same folder again: refused
+$ bash /home/claude/dental_os/skills/dental-os-ct-module/scripts/phantom_outputs.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check5/out-1
+<scratch>/gate-check5/out-1 is not empty: name a new folder for the outputs (this script deletes nothing)
+phantom outputs rc=1 2026-12-10T03:00:23Z
+exit 1
+
+### F4 the generator's first commands changed: said, exit 3, --update refused
+ M packages/dental-case/scripts/make_module_fixtures.py
+$ bash /home/claude/dental_os/skills/dental-os-ct-module/scripts/phantom_outputs.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check5/out-2 --update
+generator steps run: ct_small_field, ct_pulp, ct_variants
+dental-ct/research/analysis.json ct_analysis.v0.2 None
+dental-ct/research/planner.json planner_export.v1 CBCT, LPS millimetres
+dental-ct/research/fusion.json ct_fusion.v0.2 None
+dental-ct/research/planner_scan_frame.json planner_scan_frame.v1 intra-oral scan (as exported), millimetres
+dental-ct/clinical/analysis.json ct_analysis.v0.2 None
+dental-ct/clinical/planner.json planner_export.v1 CBCT, LPS millimetres
+dental-ct/clinical/fusion.json ct_fusion.v0.2 None
+dental-ct/clinical/planner_scan_frame.json planner_scan_frame.v1 intra-oral scan (as exported), millimetres
+dental-ct/blocked/analysis.json ct_analysis.v0.2 None
+dental-ct/blocked/planner.json planner_export.v1 not_assessable
+dental-ct/small_field/analysis.json ct_analysis.v0.2 None
+dental-ct/pulp/research/analysis.json ct_analysis.v0.2 None
+dental-ct/pulp/clinical/analysis.json ct_analysis.v0.2 None
+dental-ct/third_molars/analysis.json ct_analysis.v0.2 None
+dental-ct/borrowed/analysis.json ct_analysis.v0.2 None
+dental-ct/no_plane/analysis.json ct_analysis.v0.2 None
+every committed dental-ct fixture was made: 13
+NOT THE GENERATOR'S COMMANDS: the first dental-ct commands of generate() in <scratch>/gitdemo/wt_nt/packages/dental-case/scripts/make_module_fixtures.py are not the ones copied into this script (from `ct = work / "ct"` to the first ct_* step): the outputs above may not be what the generator makes - compare the two and bring the copy in line
+--update refused: this script no longer follows the generator
+phantom outputs rc=3 2026-12-10T03:04:05Z
+exit 3
+0
+
+### F5 --update on an unchanged tree (a trial tree; restored afterwards)
+$ bash /home/claude/dental_os/skills/dental-os-ct-module/scripts/phantom_outputs.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check5/out-3 --update
+generator steps run: ct_small_field, ct_pulp, ct_variants
+dental-ct/research/analysis.json ct_analysis.v0.2 None
+dental-ct/research/planner.json planner_export.v1 CBCT, LPS millimetres
+dental-ct/research/fusion.json ct_fusion.v0.2 None
+dental-ct/research/planner_scan_frame.json planner_scan_frame.v1 intra-oral scan (as exported), millimetres
+dental-ct/clinical/analysis.json ct_analysis.v0.2 None
+dental-ct/clinical/planner.json planner_export.v1 CBCT, LPS millimetres
+dental-ct/clinical/fusion.json ct_fusion.v0.2 None
+dental-ct/clinical/planner_scan_frame.json planner_scan_frame.v1 intra-oral scan (as exported), millimetres
+dental-ct/blocked/analysis.json ct_analysis.v0.2 None
+dental-ct/blocked/planner.json planner_export.v1 not_assessable
+dental-ct/small_field/analysis.json ct_analysis.v0.2 None
+dental-ct/pulp/research/analysis.json ct_analysis.v0.2 None
+dental-ct/pulp/clinical/analysis.json ct_analysis.v0.2 None
+dental-ct/third_molars/analysis.json ct_analysis.v0.2 None
+dental-ct/borrowed/analysis.json ct_analysis.v0.2 None
+dental-ct/no_plane/analysis.json ct_analysis.v0.2 None
+every committed dental-ct fixture was made: 13
+updated 13 committed fixtures
+phantom outputs rc=0 2026-12-10T03:07:53Z
+exit 0
+ M packages/dental-case/tests/data/modules/dental-ct/borrowed/analysis.json
+ M packages/dental-case/tests/data/modules/dental-ct/no_plane/analysis.json
+ M packages/dental-case/tests/data/modules/dental-ct/research/fusion.json
+ M packages/dental-case/tests/data/modules/dental-ct/research/planner_scan_frame.json
+ M packages/dental-case/tests/data/modules/fixtures.json
+0
+
+### O1 outputs_compare.py: two runs of the same code in the same environment
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/outputs_compare.py <scratch>/gate-check5/out-1 <scratch>/gate-check5/out-3
+same                dental-ct/blocked/analysis.json
+same                dental-ct/blocked/planner.json
+same                dental-ct/borrowed/analysis.json
+same                dental-ct/clinical/analysis.json
+same                dental-ct/clinical/fusion.json
+same                dental-ct/clinical/planner.json
+same                dental-ct/clinical/planner_scan_frame.json
+same                dental-ct/no_plane/analysis.json
+same                dental-ct/pulp/clinical/analysis.json
+same                dental-ct/pulp/research/analysis.json
+same                dental-ct/research/analysis.json
+same                dental-ct/research/fusion.json
+same                dental-ct/research/planner.json
+same                dental-ct/research/planner_scan_frame.json
+same                dental-ct/small_field/analysis.json
+same                dental-ct/third_molars/analysis.json
+files that differ or are missing: 0
+exit 0
+
+### O2 a key present on one side only, null, an empty list and an empty table
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/outputs_compare.py <scratch>/gate-check5/cmp-a <scratch>/gate-check5/cmp-b --show 10
+DIFFERS             dental-ct/demo.json   6 of 8 leaves; by key: {'l': 2, 'd': 1, 'k': 1, 'x': 1, 'y': 1}; top: {'d': 2, 'l': 2, 'x': 1, 'y': 1}
+      d: {} -> '<absent>'
+      d/k: '<absent>' -> 1
+      l: [] -> '<absent>'
+      l/[0]: '<absent>' -> 'a'
+      x: None -> '<absent>'
+      y: '<absent>' -> None
+files that differ or are missing: 1
+exit 1
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/outputs_compare.py <scratch>/gate-check5/cmp-a <scratch>/gate-check5/cmp-a
+same                dental-ct/demo.json
+files that differ or are missing: 0
+exit 0
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/outputs_compare.py <scratch>/gate-check5/cmp-a <scratch>/gate-check5/empty-site
+no JSON under <scratch>/gate-check5/empty-site: nothing was compared
+exit 2
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/outputs_compare.py <scratch>/gate-check5/cmp-a <scratch>/gate-check5/cmp-b --nonsense
+unknown option --nonsense
+
+Compare two sets of dental-ct outputs (phantom_outputs.sh): the same phantom analysed with the code of two trees.
+The sets hold the JSON outputs only (analysis, planner, fusion): a report, figures or meshes are not compared here.
+
+    python3 outputs_compare.py <before> <after>                  one line per JSON: same / DIFFERS + its top keys
+    python3 outputs_compare.py <before> <after> --by-key         for each differing JSON: how many leaves differ,
+                                                                 counted by the last key of their path
+    python3 outputs_compare.py <before> <after> --show 20        ... and the first 20 differing leaves of each
+
+A leaf is a value at the end of a path: a number, a text, null, a list of numbers, an empty list or an empty table.
+A key present on one side only differs from every value, null included.
+What names the configuration itself is left out: provenance.parameters and the hashes in provenance.configs; so is
+the event id of a confirmation (…/confirmed_by/event), which every run makes anew.
+A refactor that must change no result: exit status 0 means every JSON is the same.
+A change that must change results: read --by-key and check that ONLY the expected keys differ.
+Exit status: 0 every JSON is the same; 1 a JSON differs or is missing on one side; 2 wrong arguments or no JSON at all
+in one of the folders (then nothing was compared).
+Generate both sets in the same environment: the fusion's numbers differ in the 4th decimal between environments
+(seen 09.12.2026: the committed platform fixtures against a fresh run of the same code).
+
+exit 2
+
+### O3 what_changed.py: the same outputs; then one site changed, one part removed, one file on one side only
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/what_changed.py <scratch>/gate-check5/out-1 <scratch>/gate-check5/out-3
+== dental-ct/blocked/analysis.json
+teeth changed: []
+== dental-ct/borrowed/analysis.json
+teeth changed: []
+== dental-ct/clinical/analysis.json
+teeth changed: []
+== dental-ct/no_plane/analysis.json
+teeth changed: []
+== dental-ct/pulp/clinical/analysis.json
+teeth changed: []
+== dental-ct/pulp/research/analysis.json
+teeth changed: []
+== dental-ct/research/analysis.json
+teeth changed: []
+== dental-ct/small_field/analysis.json
+teeth changed: []
+== dental-ct/third_molars/analysis.json
+teeth changed: []
+exit 0
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/what_changed.py <scratch>/gate-check5/out-1 <scratch>/gate-check5/out-1-edited
+== dental-ct/blocked/analysis.json
+teeth changed: []
+== dental-ct/borrowed/analysis.json
+teeth changed: []
+== dental-ct/clinical/analysis.json
+teeth changed: []
+== dental-ct/no_plane/analysis.json
+teeth changed: []
+== dental-ct/pulp/clinical/analysis.json
+teeth changed: []
+== dental-ct/pulp/research/analysis.json
+teeth changed: []
+== dental-ct/research/analysis.json
+pairs/parallelism: only in the first set
+structures/airway: changed keys ['demo_key']
+structures/tad_sites pair 17-16: {"suitability": [null, "changed-for-the-check"]}
+teeth changed: ['11']
+== dental-ct/small_field/analysis.json - only in the first set
+== dental-ct/third_molars/analysis.json
+teeth changed: []
+exit 0
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/what_changed.py <scratch>/gate-check5/out-1
+Where the analysis.json files of two output sets of phantom_outputs.sh differ: which pairs, sites and teeth.
+
+    python3 what_changed.py <before> <after>        (the two <out dir> folders, each holding dental-ct/.../analysis.json)
+
+For every analysis.json found in either set: each list of records under "pairs" and "structures" (interdental pairs,
+root proximity, mini-screw sites, implant sites ...) record by record - keyed by its "pair", else its "fdi", else its
+place in the list - with the fields that changed; the other parts of "structures" by their changed keys; then the
+teeth whose record changed.  A file, a part or a record present on one side only is said so.  The parts are found by
+what the files hold, not by a fixed list.  outputs_compare.py compares every leaf of every JSON, the other top-level
+keys too; this script only names where in the analysis.
+Exit status: 0 compared (a file with nothing printed under it but "teeth changed: []" has no change in these
+parts); 2 wrong arguments or no analysis.json present in both sets.
+exit 2
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/what_changed.py <scratch>/gate-check5/cmp-a <scratch>/gate-check5/cmp-b
+no analysis.json present in both <scratch>/gate-check5/cmp-a and <scratch>/gate-check5/cmp-b: name the two output folders of phantom_outputs.sh
+exit 2
+
+ALL STEPS DONE 2026-12-10T03:07:54Z
+battery exit 0

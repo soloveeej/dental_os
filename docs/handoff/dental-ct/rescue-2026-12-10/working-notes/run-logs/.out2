@@ -1,0 +1,10 @@
+ M README.md
+ M skills/dental-os-handover/SKILL.md
+ M skills/dental-os-independent-review/SKILL.md
+?? skills/dental-os-ct-module/
+?? skills/dental-os-handover/references/rebuild-from-history.md
+?? skills/dental-os-handover/scripts/replay_files.py
+?? skills/dental-os-handover/scripts/secret_scan.py
+?? skills/dental-os-independent-review/references/recheck-templates.md
+?? skills/dental-os-stage-gate/
+?? tests/test_ct_skills.py

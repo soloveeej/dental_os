@@ -1,0 +1,23 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; /home/claude/dental_os/.venv/bin/python - <<'EOF'
+import re, runpy, sys
+from pathlib import Path
+S = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit")
+src = (S / "evidence.py").read_text()
+ns = {}
+exec(src.split("README = ")[0].replace("WT = Path(sys.argv[1])", "WT = Path('/x')"), ns)
+pat = re.compile(r"Ivan Petrenko|card-20240042|card12345678|Petrenko", re.I)
+for st, (name, files) in ns["STAGES"].items():
+    for s, d in files:
+        p = S / s
+        if p.is_file():
+            t = p.read_text(encoding="utf-8", errors="replace")
+            m = pat.findall(t)
+            if m:
+                print(st, s, len(m), set(m))
+        else:
+            print("missing", st, s)
+EOF
+### OUT
+missing 6 casefix/cmp6/diff_r3_vs_r2.txt
+missing 6 casefix/cmp6/diff_r3_vs_base.txt

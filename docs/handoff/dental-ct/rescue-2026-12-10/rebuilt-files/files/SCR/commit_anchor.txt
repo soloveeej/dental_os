@@ -1,0 +1,43 @@
+root: one anchor date per patient in the shared ID table (R-ANON-07); unreadable age blocks numbering
+
+The user's decisions of 08.11 (1 a, 2 a, 3 a with a fixed anchor), as one contract change across
+dental-seg, dental-ct and dental-ceph (the shared ID table; CLAUDE.md rule 8).
+
+Shared ID table (docs/architecture.md, "Anchor date"):
+- ids.csv gains a 7th column anchor_date; the anchor is one row per patient, jaw = anchor, appended
+  once by the first tool that needs it - the earliest study date that tool knows of the patient
+  (for a new patient, its first registered dated study) - before any file that counts from it, and
+  never moved. days_from_anchor = study date - anchor; negative for an older study found later.
+- A table whose anchors cannot be trusted (two different anchors of a patient, an unreadable one,
+  an anchor date on a file row) stops every module before it writes anything.
+- Each package keeps its own copy of the rules; tests/test_anchor_contract.py holds the copies to
+  the same results and anonymises a scan, a CBCT and a cephalogram of one synthetic patient
+  separately, in three orders: the intervals are right, one anchor row is written (BT-87).
+
+dental-ct (0.2.0.dev6):
+- anchor.py; the anonymiser counts from the anchor (no more recounting), the manifest's days for
+  every row from the private table; ct_volume.v2 (days_from_anchor, patient.age_status);
+  ct_volume.v1 is refused by every reader and by the anonymiser's next run into its folder until
+  `dentalct migrate` rewrites sidecars, their copies and manifests in the clinic (days from the
+  private table and the anchors, age status from the anonymiser's manifest, nothing guessed).
+- A file in the sidecar's place that is not ct_volume.v2 stops a command instead of reading as
+  "no sidecar" (its age would be dropped).
+- 2 a: a header PatientAge that does not read is age_status unreadable and blocks the numbering
+  like a minor's age (basis age_unreadable) in predict, analyze, run and meshes; predict records
+  without an age status are checked again. 1 a: an adult without an occlusal plane stays unblocked,
+  germs marked not checked (decision recorded, test kept).
+- ct_result.v3: days_from_anchor (may be negative) instead of days_from_first_study.
+
+dental-seg (G-36): manifest.csv days_from_anchor (was days_from_first_scan), rewritten whole by the
+next run; the anchor rules' copy; a broken anchor table is a message, not a traceback; decision log,
+STATUS, CHANGELOG, data protocol, CONV-08 note.
+
+dental-ceph (0.11.0.dev6): manifest_ceph.csv days_from_anchor (was days_from_first_ceph); an import
+run rewrites an earlier manifest whole; redact refuses it until then; the anchor rules' copy.
+
+REVIEW
+
+TESTS
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

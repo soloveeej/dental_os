@@ -1,0 +1,23 @@
+### CMD
+/home/claude/dental_os/.venv/bin/python - <<'EOF'
+from pathlib import Path
+p = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/evidence.py")
+s = p.read_text(encoding="utf-8")
+a = '''        ("runs/s6m_torch.log", "torch-merged-with-stages2-5.log"),
+'''
+b = '''        ("runs/s6m_torch.log", "torch-merged-with-stages2-5.log"),
+        ("review6/recheck3/scripts/rc3_mutants.py", "reviewer-mutants-delta-check.py"),
+        ("review6/recheck3/out/mut/log.jsonl", "reviewer-mutants-delta-check.jsonl"),
+        ("mut6h/run.py", "author-mutants-after-delta-check.py"),
+        ("mut6h/out/log.jsonl", "author-mutants-after-delta-check.jsonl"),
+        ("runs/s6m_after.log", "tests-merged-after-delta-check.log"),
+'''
+assert s.count(a) == 1
+p.write_text(s.replace(a, b), encoding="utf-8")
+print("ok")
+EOF
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; rm -f $S/runs/s6m_after.log; cd /home/claude/wt_s6c/packages/dental-ct && (FILE_TIMEOUT=3600 nohup bash $S/runs/files_t.sh /home/claude/wt_s6c $S/runs/s6m_after.log tests/test_nnunet_smoke.py tests/test_audit_17_11_places.py tests/test_numbers_registered.py tests/test_schemas.py tests/test_traceability.py tests/test_data_transfer_texts.py tests/test_v0_fixes.py tests/test_analysis.py tests/test_metamorphic.py tests/test_audit_17_11_outputs.py tests/test_report.py tests/test_audit_17_11.py > /dev/null 2>&1; bash $S/casefix/gen.sh /home/claude/wt_s6c $S/casefix/cmp6/out_r4 > $S/casefix/cmp6/gen_r4.log 2>&1 &) ; echo started
+### OUT
+ok
+Command did not complete within its 120s timeout and was moved to the background (ID: b0c1n2na5). Output is being written to: /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/tasks/b0c1n2na5.output. You will be notified when it completes. If it is still running after 30m in the background, it will be stopped and you will be notified. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop. To check interim output, use Read on that file path.
+Session cwd remains /home/claude/wt_s6c; directory changes made by the backgrounded command do not apply to subsequent commands.

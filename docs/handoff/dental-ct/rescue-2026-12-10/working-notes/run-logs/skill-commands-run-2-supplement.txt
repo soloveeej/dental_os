@@ -1,0 +1,42 @@
+## landing.md, section 1 - a stage branch that lies only on the server (run again 10.12.2026 03:3x UTC: the first
+## attempt was cut short by the recording pipe after git had made the local branch, so the tree was not made -
+## which is the case the reference gives next: the local branch is already there)
+$ git fetch -q origin "+refs/heads/wip/dental-ct-stage6:refs/remotes/origin/wip/dental-ct-stage6" && git worktree add --no-track -b wip/dental-ct-stage6 ../wt_stage6 origin/wip/dental-ct-stage6
+Preparing worktree (new branch 'wip/dental-ct-stage6')
+fatal: a branch named 'wip/dental-ct-stage6' already exists
+[exit 255]
+$ git rev-parse wip/dental-ct-stage6 origin/wip/dental-ct-stage6
+77afb6c96c6a2f8bcf87f20d67f1c4cead6e304b
+77afb6c96c6a2f8bcf87f20d67f1c4cead6e304b
+[exit 0]
+$ git worktree add ../wt_stage6 wip/dental-ct-stage6 && git -C ../wt_stage6 status -sb | head -1
+Preparing worktree (checking out 'wip/dental-ct-stage6')
+HEAD is now at 77afb6c ct: WIP - stage 6 after its delta check ("ready for main at 13bb9a4"): the crest a no-contact pai
+## wip/dental-ct-stage6
+[exit 0]
+$ git -C ../wt_stage6 push --dry-run origin HEAD:wip/dental-ct-stage6
+Everything up-to-date
+[exit 0]
+
+## D. handover additions - files rebuilt from the history, the scan before anything is copied
+$ python3 -I /home/claude/dental_os/skills/dental-os-handover/scripts/replay_files.py <scratch>/turns <scratch>/cmdrun2/replay-b
+turns read: 232 (0 to 231); missing: none
+files rebuilt: 431 (repository files, listed and not rebuilt: 39); with failed edits: 15; with edits the tool would have refused: 0; named by shell commands not replayed: 289
+heredocs the shell expanded: 0; files first seen in an append: 17; heredocs with a target not worked out: 2 (unresolved.tsv)
+[exit 0]
+$ python3 -I /home/claude/dental_os/skills/dental-os-handover/scripts/replay_files.py <scratch>/turns <scratch>/cmdrun2/replay-b
+<scratch>/cmdrun2/replay-b is not empty: name a new folder (this script deletes nothing)
+[exit 1]
+$ python3 -I /home/claude/dental_os/skills/dental-os-handover/scripts/secret_scan.py <scratch>/turns <scratch>/cmdrun2/replay-b
+== e-mail: 2 distinct, in 3 files
+   …@unimore.it  | 2 distinct in 3 files: <scratch>/cmdrun2/replay-b/files/home/claude/ct-segmentation.md; <scratch>/turns/056-A.txt; <scratch>/turns/064-A.txt
+== phone: 1 distinct, in 2 files
+   <10 digits>  | 1 distinct in 2 files: <scratch>/cmdrun2/replay-b/bash/t060.sh; <scratch>/turns/060-A.txt
+== card number with a scan time: 4 distinct, in 7 files
+   <4 digits>_<14 digits>  | 4 distinct in 7 files: <scratch>/cmdrun2/replay-b/bash/t067.sh; <scratch>/cmdrun2/replay-b/bash/t069.sh; <scratch>/cmdrun2/replay-b/bash/t074.sh; <scratch>/cmdrun2/replay-b/files/tests/test_anonymize.py; <scratch>/turns/067-A.txt and 2 more
+== password: 1 distinct, in 3 files
+   password = …  | 1 distinct in 3 files: <scratch>/cmdrun2/replay-b/bash/t230.sh; <scratch>/cmdrun2/replay-b/files/SCR/skills/dental-os-chat-rescue/scripts/secret_scan.py; <scratch>/turns/230-A.txt
+[exit 1]
+$ python3 -I /home/claude/dental_os/skills/dental-os-handover/scripts/secret_scan.py skills/dental-os-ct-module skills/dental-os-stage-gate
+nothing found in 22 files and archive members
+[exit 0]

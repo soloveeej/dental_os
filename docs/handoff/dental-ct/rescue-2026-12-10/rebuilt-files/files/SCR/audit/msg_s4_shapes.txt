@@ -1,0 +1,10 @@
+ct: WIP - stage 4: two more shapes for the canal fill's tests - a canal half below the bone's lower border, a canal in the map's corner in bone that fills the map - tests running (recheck pending; not for main)
+
+The author's mutants of the fill survived with a closing box one voxel wider than the canal (F1c) and without the
+guard for a box with no voxel farther than R from bone (F1d): the shapes the tests had let the canal leave the bone
+along its own axis only, and kept the canal away from the array's first corner, where scipy's distance transform of
+an array without background measures to. The control set passed (test_dentition 41, test_orientation 25,
+test_age_rules_11_11 32, test_fusion 3); the test file and the three mutants are running again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

@@ -1,0 +1,27 @@
+ct: the answers of 09.11 on the age rules (0.2.0.dev9)
+
+The user's answers of 09.11.2026:
+- age-units counts adults, the children of 18-100 months (the only children whose age in months the device rule
+  would read as an adult's; counted as patients - a PatientID without spaces and case, or the name with the birth
+  date, links a child's studies) and the other children apart, leaves out exports de-identified elsewhere, and gives
+  the verdict: a profile may record the check as passed only with at least age_device_rule_min_children (new
+  protective parameter, 36: no discrepancy among 36 children puts the upper bound of the two-sided 95 % CI at or
+  under 10 %) such children, every number equal to the whole years, and no number of any group equal to the months
+  or to neither; the band and the minimum follow --config;
+- migrate without the export: an adult's age of an old sidecar becomes unverified (nothing can check the birth date
+  against PatientAge again), a child's stays known; the summary counts each unverified study once (--dry-run too);
+- predict notes next to the volume (clinic and phantom studies) the folders it wrote to, with the configuration it
+  ran under; a new age of the doctor - replaced, the first given after predict, or the same given again - reaches
+  them as a late age reaches analyze: the record for the folder's image, and where it blocks what predict's verdict
+  there did not (under the folder's own configuration and the command's - a block of either holds), predict's own
+  numbers withdrawn (an edited map is named and kept, a map without sides has none) and the folder's analysis files
+  of the study removed (exact names; no link followed; a colour table another numbered study shares stays); a
+  folder that fails is named by the error type and the rest go on; folders not found, of other voxels, of another
+  configuration and a list that is absent or not this study's are named, and what lies elsewhere is always said not
+  to be updated;
+- confirmed: a clinic volume without its sidecar blocks; any export de-identified elsewhere is refused.
+REVIEW_LINE
+TESTS_LINE
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

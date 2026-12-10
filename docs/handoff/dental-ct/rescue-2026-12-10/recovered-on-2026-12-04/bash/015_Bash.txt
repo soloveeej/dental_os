@@ -1,0 +1,19 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; /home/claude/dental_os/.venv/bin/python - <<'EOF'
+from pathlib import Path
+p = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/msg_land_2_6.txt")
+s = p.read_text(encoding="utf-8")
+a = '''  two side errors of v0 (the crowns' contact, the places of least distance), now fixed - a tie's place is the
+  apical row, the contact's its lower edge (Tarnow), a contact in bone or inside another tooth, a walk to the crest
+  through a root or without bone are not assessed with their reasons, TAD depths need the crest; check-config names'''
+b = '''  two side errors of v0 (the crowns' contact, the places of least distance), now fixed - a tie's place is the
+  apical row, the contact's its lower edge (Tarnow) on the crowns above their CEJ; crowns a gap apart at the
+  resolution (no contact point), a contact in bone or inside another tooth, a walk to the crest through a root or
+  without bone are not assessed with their reasons; TAD depths need the crest (for crowns a gap apart, the crest under
+  their closest place); what is read from crowns cut at an estimated CEJ is limited; check-config names'''
+assert s.count(a) == 1
+p.write_text(s.replace(a, b), encoding="utf-8")
+print("ok")
+EOF
+### OUT
+ok

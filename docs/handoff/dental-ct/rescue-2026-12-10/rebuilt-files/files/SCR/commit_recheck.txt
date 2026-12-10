@@ -1,0 +1,37 @@
+root: anchor recheck fixes - an anchor set meanwhile is adopted, lock token, links and BOM (R-ANON-07)
+
+The second reviewer's recheck of the anchor fixes (22804e8): 11 of 14 findings fixed, 3 partly; 12 of the
+13 surviving mutants killed; no critical or serious new findings, 7 minor (N1-N7) and two pre-existing (a
+BOM-encoded ID table, a case twice in one export). All closed here:
+
+- dentalct migrate rewrites the manifest's sex, age and age warnings from the export, as in the sidecar
+  (N1); its refusals come before the lock; it never appends a second anchor row.
+- every writer of ids.csv (alignerseg anonymize, dentalct anonymize and migrate, dentalceph import) reads
+  the table again just before appending an anchor and takes one another tool set meanwhile; the anchor row
+  is never doubled; a race, or a table broken during the run, stops the whole run with an honest message
+  and leaves one anchor (N2; aligner-seg used to leave two and say "nothing was written").
+- the lock holds a token of its run, is removed only while it is still the run's own and is not left
+  behind when its content cannot be written; the refusals (locations, sidecars of the earlier format,
+  migrate's tables, dentalceph's --device) come before it, so a refused run creates nothing (N3).
+- dentalct anonymize: a fatal stop first writes the cases table and the manifest of what was written (N4);
+  a volume left half written by a stopped run says so instead of RuntimeError (N5); a case twice in one
+  export (a folder and its zip) is one manifest row.
+- alignerseg anonymize: the anchor comes before the scan's file; after a stop the scans done keep their
+  manifest rows.
+- a symbolic link to ids.csv stays a link: the table it points to is rewritten and the lock sits next to
+  that table (N6).
+- an ids.csv saved by Excel with a BOM is read alike by every module (aligner-seg gave the patient a
+  second ID and a second anon_id column).
+- tests for all 17 places the reviewers' mutants missed (N7, F4) and for each new fix; mutation check on
+  the new code: 45 mutants (the 17 survivors of the recheck, 28 new) and 3 canaries - all killed.
+
+Docs: docs/architecture.md (lock, adoption, links, BOM); dental-ct README state; dental-seg STATUS,
+CHANGELOG and K-28 (a lock left by a killed run is deleted by hand); dental-ceph README.
+Versions: dental-ct 0.2.0.dev7, dental-ceph 0.11.0.dev8.
+
+Tests: TESTS_LINE
+Open for the user: should 'unverified' (no age recorded, export gone or changed) keep blocking the
+numbering; the dental-seg brief still describes the ID table with six columns.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

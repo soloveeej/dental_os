@@ -1,0 +1,19 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; head -30 $S/casefix/diffpaths.py | tail -12; sed -n 30,60p $S/casefix/diffpaths.py
+### OUT
+            yield from leaves(v, path + (f"[{i}]",))
+    else:
+        yield path, x
+
+
+for f in sorted(A.rglob("*.json")):
+    g = B / f.relative_to(A)
+    a, b = dict(leaves(json.loads(f.read_text()))), dict(leaves(json.loads(g.read_text())))
+    diff = [p for p in set(a) | set(b) if a.get(p) != b.get(p)]
+    if not diff:
+        print("same   ", f.relative_to(A))
+        continue
+        continue
+    by = collections.Counter(next((k for k in reversed(p) if not k.startswith("[") and not k.isdigit()), "?") for p in diff)
+    top = collections.Counter(p[0] for p in diff)
+    print("DIFFERS", f.relative_to(A), len(diff), "leaves; by key:", dict(by.most_common(12)), "; top:", dict(top))

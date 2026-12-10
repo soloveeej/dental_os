@@ -1,0 +1,8 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; cd /home/claude/wt_land && git commit -q -F $S/msg_root_2_6_final.txt -- docs/architecture.md 2>&1 | grep -v "Passed\|Skipped" | tail -3; git status --short | head -3; git log --oneline -4 | cut -c1-110; git diff --stat origin/main HEAD | tail -1
+### OUT
+8cd8ea9 root: docs/architecture.md - dental-ct's contracts after stages 2-6 of its audit of 17.11.2026 (the fu
+4d76870 case: dental-ct's outputs after its audit stages 2-6 - ct_contract 0.2.0 (validation, qa, the fusion's
+c2643df ct: audit of 17.11.2026, stages 2-6 - renumbering only as a doctor confirms it, the scan's document an
+778445c case: phase 2 design - one coordinate system; proposals П-16 ... П-18
+ 267 files changed, 26494 insertions(+), 1553 deletions(-)

@@ -1,0 +1,161 @@
+
+### T1 a fresh log, one file
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/a.log tests/test_numbers_registered.py
+exit 0
+# tree f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6
+# asked 1: tests/test_numbers_registered.py
+tests/test_numbers_registered.py rc=0 4s maxrss_mb=209 :: 8 passed in 3.55s
+DONE 2026-12-10T02:54:03Z asked 1, run now 1
+
+### T2 the same call again: nothing is run
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/a.log tests/test_numbers_registered.py
+exit 0
+# asked 1: tests/test_numbers_registered.py
+DONE 2026-12-10T02:54:03Z asked 1, run now 0
+
+### T3 the same log with MARK=slow: refused (the rc=5 of a normal run must not stand for a slow run)
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/a.log tests/test_numbers_registered.py
+the log is of another state of the tree or of other settings: name a new log - <scratch>/gate-check4/a.log
+  the log: f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python]
+  now:     f7e0bc24cb31 packages/dental-ct mark=[slow] env=[] python=[/home/claude/dental_os/.venv/bin/python]
+exit 3
+
+### T4 the same log for another package: refused
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/a.log
+the log is of another state of the tree or of other settings: name a new log - <scratch>/gate-check4/a.log
+  the log: f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python]
+  now:     f7e0bc24cb31 packages/dental-case mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python]
+exit 3
+
+### T5 the same log with other EXTRA_ENV: refused
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/a.log tests/test_numbers_registered.py
+the log is of another state of the tree or of other settings: name a new log - <scratch>/gate-check4/a.log
+  the log: f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python]
+  now:     f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[DEMO=1] python=[/home/claude/dental_os/.venv/bin/python]
+exit 3
+
+### T6 wrong arguments
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gitdemo/wt_nt/in-tree.log tests/test_numbers_registered.py
+the log must lie outside the tree it describes (a log inside it changes the tree): <scratch>/gitdemo/wt_nt/in-tree.log
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt /x.log tests/test_numbers_registered.py
+the log would lie in the root folder (/x.log): is the variable naming its folder unset?
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/b.log tests/test_no_such_file.py
+no test file tests/test_no_such_file.py in packages/dental-ct of <scratch>/gitdemo/wt_nt (name files from the package folder: tests/test_x.py)
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/b.log packages/dental-ct/tests/test_numbers_registered.py
+no test file packages/dental-ct/tests/test_numbers_registered.py in packages/dental-ct of <scratch>/gitdemo/wt_nt (name files from the package folder: tests/test_x.py)
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/no-such-tree <scratch>/gate-check4/b.log
+no such tree: <scratch>/no-such-tree
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh
+# usage: files.sh <tree> <log> [test files...]
+#   <tree>  a clone or a worktree of the repository; the tests run are those of <tree>/packages/$PKG
+#   <log>   a file OUTSIDE the tree (its folder is made if it is not there)
+#   files   named from the package folder, e.g. tests/test_report.py; none: every tests/test_*.py of the package
+#           (the top level of tests/ only)
+exit 2
+ls: cannot access '<scratch>/gate-check4/b.log': No such file or directory
+
+### T7 a log in a folder that is not there yet; a relative VENV_PY; a lock of one's own
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/new-folder/c.log tests/test_traceability.py
+exit 0
+<scratch>/gate-check4/new-folder/c.log
+<scratch>/gate-check4/own.lock
+
+### T8 a file that fails (the time limit of 1 s), then passes on the same state: .fail is kept under another name
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/d.log tests/test_data_transfer_texts.py
+FAILED: tests/test_data_transfer_texts.py
+exit 1
+d.log
+d.log.test_data_transfer_texts.py.fail
+$ python3 -I /home/claude/dental_os/skills/dental-os-stage-gate/scripts/sum_log.py <scratch>/gate-check4/d.log
+<scratch>/gate-check4/d.log [tree f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6] files=1 {} test time 0.0 min bad: ['tests/test_data_transfer_texts.py'] 
+exit 1
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/d.log tests/test_data_transfer_texts.py
+exit 0
+d.log
+d.log.test_data_transfer_texts.py.fail.then-passed
+$ python3 -I /home/claude/dental_os/skills/dental-os-stage-gate/scripts/sum_log.py <scratch>/gate-check4/d.log
+<scratch>/gate-check4/d.log [tree f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6] files=1 {'passed': 237, 'skipped': 2} test time 0.2 min bad: [] 
+exit 0
+
+### T9 the tree changes during the run: TREE CHANGED, exit 3; the log is not continued even on the old state
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/e.log tests/test_data_transfer_texts.py tests/test_numbers_registered.py
+the tree changed during the run (f7e0bc24cb31 -> 0452ec85d668, seen after tests/test_data_transfer_texts.py): this log proves nothing about one state - run again into a new log
+exit 3
+tests/test_data_transfer_texts.py rc=0 11s maxrss_mb=54 :: 237 passed, 2 skipped in 10.44s
+TREE CHANGED 2026-12-10T02:54:29Z during or after tests/test_data_transfer_texts.py: f7e0bc24cb31 -> 0452ec85d668; the lines above do not describe one state
+$ python3 -I /home/claude/dental_os/skills/dental-os-stage-gate/scripts/sum_log.py <scratch>/gate-check4/e.log
+<scratch>/gate-check4/e.log [tree f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6] files=1 {'passed': 237, 'skipped': 2} test time 0.2 min bad: [] TREE CHANGED during the run: the log does not describe one state - run again into a new log
+exit 2
+0
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/e.log tests/test_numbers_registered.py
+the log is of another state of the tree: it records a change during its own run - name a new log - <scratch>/gate-check4/e.log
+exit 3
+
+### T10 a run cut off (its shell is stopped by its process id), then a call for another file into the same log: not finished
+stopped process 9362
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/f.log tests/test_traceability.py
+exit 0
+# tree f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6
+# asked 2: tests/test_data_transfer_texts.py tests/test_numbers_registered.py
+# asked 1: tests/test_traceability.py
+tests/test_traceability.py rc=0 10s maxrss_mb=54 :: 2 passed in 0.34s
+DONE 2026-12-10T02:54:42Z asked 1, run now 1
+$ python3 -I /home/claude/dental_os/skills/dental-os-stage-gate/scripts/sum_log.py <scratch>/gate-check4/f.log
+<scratch>/gate-check4/f.log [tree f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6] files=1 {'passed': 2} test time 0.0 min bad: [] NOT FINISHED: 2 asked files have no result (tests/test_data_transfer_texts.py, tests/test_numbers_registered.py ...) - run that call again
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/f.log tests/test_data_transfer_texts.py tests/test_numbers_registered.py
+exit 0
+$ python3 -I /home/claude/dental_os/skills/dental-os-stage-gate/scripts/sum_log.py <scratch>/gate-check4/f.log
+<scratch>/gate-check4/f.log [tree f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6] files=3 {'passed': 247, 'skipped': 2} test time 0.2 min bad: [] 
+exit 0
+
+### T11 sum_log: no such log; no argument; rc=0 without a summary line
+$ python3 -I /home/claude/dental_os/skills/dental-os-stage-gate/scripts/sum_log.py <scratch>/gate-check4/no-such.log
+<scratch>/gate-check4/no-such.log NOT READ: No such file or directory - no log, no result
+exit 2
+exit 2 (no argument)
+$ python3 -I /home/claude/dental_os/skills/dental-os-stage-gate/scripts/sum_log.py <scratch>/gate-check4/g.log
+<scratch>/gate-check4/g.log [tree 000000000000 packages/dental-ct mark=[not slow] env=[] python=[x] at 0000000] files=1 {} test time 0.0 min bad: ['tests/test_x.py'] 
+exit 1
+
+### T12 root_tests.sh: a fresh log, again, other settings, wrong file
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/r.log tests/test_ct_skills.py
+exit 0
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/r.log tests/test_ct_skills.py
+exit 0
+# tree f7e0bc24cb31 tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6
+# asked 1: tests/test_ct_skills.py
+tests/test_ct_skills.py rc=0 0s :: 12 passed in 0.18s
+DONE 2026-12-10T02:54:55Z asked 1, run now 1
+# asked 1: tests/test_ct_skills.py
+DONE 2026-12-10T02:54:55Z asked 1, run now 0
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/r.log tests/test_ct_skills.py
+the log is of another state of the tree or of other settings: name a new log - <scratch>/gate-check4/r.log
+  the log: f7e0bc24cb31 tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python]
+  now:     f7e0bc24cb31 tests of the repository env=[DEMO=1] python=[/home/claude/dental_os/.venv/bin/python]
+exit 3
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/r2.log packages/dental-ct/tests/test_traceability.py
+exit 0
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gitdemo/wt_nt/in-tree.log
+the log must lie outside the tree it describes (a log inside it changes the tree): <scratch>/gitdemo/wt_nt/in-tree.log
+exit 2
+
+### T13 two runs at once wait for one another (the default lock: pytest.lock in the venv's folder)
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/h2.log tests/test_traceability.py
+exit 0
+<scratch>/gate-check4/h1.log:tests/test_data_transfer_texts.py rc=0 11s maxrss_mb=54 :: 237 passed, 2 skipped in 10.12s
+<scratch>/gate-check4/h2.log:tests/test_traceability.py rc=0 10s maxrss_mb=54 :: 2 passed in 0.28s
+-rw-r--r-- 1 root root 0 Dec 10 04:53 /home/claude/dental_os/.venv/pytest.lock
+
+### T14 a package that imports another: dental-case sees the dental-ct of the same tree
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check4/k.log tests/test_package.py
+exit 0
+# tree f7e0bc24cb31 packages/dental-case mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6
+
+ALL STEPS DONE 2026-12-10T02:55:09Z
+battery exit 0

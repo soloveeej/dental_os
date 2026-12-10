@@ -1,0 +1,43 @@
+ct: fixes of the recheck of the review fixes (0.2.0.dev5)
+
+A second independent agent rechecked 0.2.0.dev4: of the review's 31
+findings 23 fixed, 8 partly; no new critical problem; 5 serious and 10
+minor new or residual ones; 23 of the review's 24 mutants killed. Fixed:
+
+- S-1: a block the analysis finds only after predict (the scan's numbering,
+  an age predict did not have, a confirmation gone) withdraws the numbers of
+  predict's own files too: unnumbered mask, segmentation.json and colour
+  table without teeth, predict's meshes removed; meshes and deface then
+  take nothing numbered. A renumbering that passes marks predict's map
+  superseded, and meshes takes the renumbered map.
+- S-2, S-3: one command runs one study - a label map named for another
+  study (or not named for its study), a --study-id other than the volume's
+  own name, or another study's sidecar next to a file stops it; a phantom
+  vouches only for its own label map or predict's map of it; the phantom
+  command names its label map for the phantom's study.
+- S-4: predict's records hold only for its own map and with the age they
+  were made with; a later age is checked.
+- S-5: device trust needs match strings that pin the export path (software
+  version); check-config validates the device profiles.
+- Guard (m-1, m-2, m-5): sub-folders refused; device text only as a device
+  profile names it; labels_from and validation must be deface's own; the V-07
+  policy comes from the release, not from a field; deface never writes into
+  the volume's own folder.
+- Anonymiser (m-3, m5, m7): a re-export of the same study and series keeps
+  its tag (other voxels under the same UIDs: refused); more PatientAge forms,
+  an unreadable one warned; pseudonyms always hold a capital.
+- m-4, m-6, m-7, m3, m-9: the blocked analysis names the map on disk; the
+  analysis records the device profiles; fusion.json marks withheld quadrants;
+  "no plane" names min_teeth_plane; the confirmation's statement names no
+  side.
+- Tests: the leak checker reads tooth-number tokens in running text and
+  attributes, the side checker L, R and quadrant codes; new tests for every
+  path above, for meshes on a partly numbered map (M12) and for numbering
+  flags under the block (X7).
+
+Mutants: MUTANTS
+
+Tests: TESTS
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

@@ -1,0 +1,4 @@
+{"ct": ["08a6ec4", "f4c2ab6"], "root": ["31125f8", "9633078"], "main": "f4c2ab6", "zip_bytes": 12369942,
+ "zip_sha": "e26c75ead39019ab7a1e41f4a7c089ef4b2e7dddbd8fe20137f7516eb091f44e",
+ "skills": [["dental-os-ct-module", 0, "x"], ["dental-os-stage-gate", 0, "x"], ["dental-os-independent-review", 0, "x"], ["dental-os-handover", 0, "x"]],
+ "skills_main": "f4c2ab6"}

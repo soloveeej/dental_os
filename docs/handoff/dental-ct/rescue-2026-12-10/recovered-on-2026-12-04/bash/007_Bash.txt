@@ -1,0 +1,98 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; mkdir -p $S/mut6g && /home/claude/dental_os/.venv/bin/python - <<'EOF'
+from pathlib import Path
+S = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit")
+src = (S / "mut6f/run.py").read_text(encoding="utf-8")
+head, tail = src.split("M = [", 1)
+runner = tail.split("\n]\n", 1)[1]
+head = head.replace('''"""Mutants of the stage 6 fixes after its recheck (round 3: N1 ... N5 and the recheck's survivors R2, S3o1, S1o1 ...
+S1o3, M3o1): each must fail the tests named with it; the control must pass.''', '''"""Mutants of the stage 6 fixes after its second recheck (round 4: R-a, R-b and its survivor N1L, N-c, N-d and its
+survivor S3o2, N-e, and the native-voxel mark found while fixing them): each must fail the tests named with it; the
+control must pass.''')
+M = r'''M = [
+    ("K0", BONE, "    # the walk leaves the crowns and runs through the gum to the septum;",
+     "    # the walk leaves the crowns, runs through the gum to the septum;",
+     [PLACES, "-k", "gap_apart or resolution_limit or estimated"]),
+    # R-a: the crest of a pair a gap apart, for its TAD site
+    ("Ra1", STRUCT, '''        if crest_mm is None:
+            crest_mm = idd.get("_place_to_crest_mm")
+''', "", [PLACES, "-k", "gap_apart"]),
+    ("Ra2", BONE, '''        if crest_mm is not None:
+            res["_place_to_crest_mm"] = crest_mm
+''', "", [PLACES, "-k", "gap_apart"]),
+    # R-b: the reviewer's survivor N1L - a gap at the limit counted as a contact again
+    ("N1L", BONE, "    if gap is not None:\n        # a gap seen at this resolution",
+     "    if gap is not None and gap > case.res.limit_mm:\n        # a gap seen at this resolution",
+     [PLACES, "-k", "resolution_limit"]),
+    # N-c: an estimated CEJ marks what is read from where the crowns are cut
+    ("Nc1", BONE, '''        if estimated:                       # the crowns cut at an estimated CEJ (second recheck, N-c)
+            set_limited(res, "contact_to_crest_mm", "cej_not_found")
+''', "", [PLACES, "-k", "estimated_cej_are_limited"]),
+    ("Nc2", BONE, '''        if estimated:
+            set_limited(res, "contact_gap_mm", "cej_not_found")
+''', "", [PLACES, "-k", "estimated_cej_are_limited"]),
+    ("Nc3", BONE, 'estimated = bool(a.get("_cej_estimated") or b.get("_cej_estimated"))',
+     'estimated = bool(b.get("_cej_estimated"))', [PLACES, "-k", "estimated_cej"]),
+    ("Nc4", BONE, '''        if estimated and res["papilla_risk"] is not None:   # from that distance: limited alike
+            set_limited(res, "papilla_risk", "cej_not_found")
+''', "", [PLACES, "-k", "what_is_read"]),
+    ("Nc5", STRUCT, '''            if any(v is not None for v in res["inter_radicular_mm"].values()):
+                set_limited(res, "inter_radicular_mm", "cej_not_found")
+''', "", [PLACES, "-k", "what_is_read"]),
+    ("Nc6", STRUCT, '''            if res.get("suitability") is not None:
+                set_limited(res, "suitability", "cej_not_found")
+''', "", [PLACES, "-k", "what_is_read"]),
+    ("Nc7", STRUCT, '        if ta.get("_cej_estimated") or tb.get("_cej_estimated"):',
+     '        if tb.get("_cej_estimated"):', [PLACES, "-k", "what_is_read"]),
+    # the native voxel's mark on the TAD levels (found while fixing the second recheck)
+    ("Nv", STRUCT, '''            if "v" in (level.get("limited") or {}):
+                # the native voxel unknown: limited, as every other distance is (it was lost with ``level`` - found
+                # while fixing the second recheck of stage 6)
+                set_limited(res, f"inter_radicular_mm.{key}", *level["limited"]["v"])
+''', "", [PLACES, "-k", "own_voxel_unknown"]),
+    # N-d: the reviewer's survivor S3o2 (a number behind a conditional expression), and one in a comparison
+    ("S3o2", "src/dentalct/analysis/status.py", '"voxels": float(v["voxels"]) * vox', '"voxels": (2 if vox else 0) * vox',
+     NUMS),
+    ("Nd2", STRUCT, 'if len(sa) < smp["tad_min_root_points"] or len(sb) < smp["tad_min_root_points"]:',
+     'if len(sa) < (3 if smp else 0) or len(sb) < smp["tad_min_root_points"]:', NUMS),
+    # N-e: a pair without its interdental record left out without a word again
+    ("Ne", STRUCT, '''        res = {"pair": [a, b], "inter_radicular_mm": {}}
+        # the crest: under the contact''', '''        if "contact_point" not in idd:
+            continue
+        res = {"pair": [a, b], "inter_radicular_mm": {}}
+        # the crest: under the contact''', [PLACES, "-k", "without_its_pair"]),
+]'''
+(S / "mut6g/run.py").write_text(head + M + "\n" + runner, encoding="utf-8")
+print("written")
+EOF
+cd /home/claude/wt_s6/packages/dental-ct && /home/claude/dental_os/.venv/bin/python - <<'EOF'
+# every mutant's text must occur exactly once in the tree as it stands
+import re, runpy, sys
+from pathlib import Path
+S = "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/mut6g/run.py"
+code = Path(S).read_text()
+ns = {}
+pre = code.split("OUT = Path(sys.argv[1])")[0]
+exec(pre, ns)
+for mid, f, a, b, tests in ns["M"]:
+    n = Path(f).read_text().count(a)
+    print(mid, f, n)
+EOF
+### OUT
+Exit code 1
+  File "<stdin>", line 15
+    ("Ra1", STRUCT, '''        if crest_mm is None:
+                                                  ^
+SyntaxError: invalid syntax
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/usr/local/lib/python3.13/pathlib/_local.py", line 546, in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/pathlib/_abc.py", line 632, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/pathlib/_local.py", line 537, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/mut6g/run.py'

@@ -1,0 +1,4 @@
+root: docs/architecture.md - dental-ct's contracts after stages 2-5 of its audit of 17.11.2026 (the fusion reads the scan's dental-seg document and checks handedness, validation and qa in every output, no canal surface, planner_scan_frame.v1) and the suite's measured time (P3-08)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

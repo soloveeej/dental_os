@@ -1,0 +1,17 @@
+same                blocked/analysis.json
+same                blocked/planner.json
+same                borrowed/analysis.json
+same                clinical/analysis.json
+only in the second  clinical/fusion.json
+only in the second  clinical/planner.json
+only in the second  clinical/planner_scan_frame.json
+same                no_plane/analysis.json
+same                pulp/clinical/analysis.json
+same                pulp/research/analysis.json
+same                research/analysis.json
+DIFFERS             research/fusion.json   49 of 428 leaves; by key: {'tooth_transform_scan_to_cbct': 36, 'rotated_deg': 9, 'residual_after_tooth_icp_mm': 4}; top: {'lower': 31, 'upper': 18}
+same                research/planner.json
+DIFFERS             research/planner_scan_frame.json   124 of 915 leaves; by key: {'transform_cbct_to_scan': 36, 'apices': 16, 'root': 12, 'tooth_cbct': 12, 'apex': 10, 'axis': 9, 'center_of_resistance': 8, 'cej': 7, 'crest': 7, 'crown_tip': 7}; top: {'teeth': 124}
+same                small_field/analysis.json
+same                third_molars/analysis.json
+files that differ or are missing: 5

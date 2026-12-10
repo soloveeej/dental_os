@@ -1,0 +1,60 @@
+ct: recheck fixes for stage 5.0 part 1, and the mutation pass
+
+This commit covers the reviewer's recheck of the fixes (R1-R9) and a mutation
+pass of 57 mutants: the review's 39 adapted to the fixed code, plus 18 for the
+fixes themselves.
+
+Parameters:
+- Start values are pinned to the release. Their sha256 lives in params.py
+  (START_VALUES_SHA256), so editing a pending value together with its start
+  value is refused (R1).
+  - An approved protective value still only has to be above 0.
+  - Whether it weakens the protection is the approver's decision.
+- check-config binds every kind (R5):
+  - a name the code gates a verdict on must be kind verdict;
+  - any other name must be protective, model or technical, as the code uses it.
+- The canal, sinus and implant verdicts pass literal names, and the envelope
+  reads its verdict through P.verdict.
+
+Hashes (R2):
+- image_digest hashes spacing and origin in float32, as NIfTI keeps them, and
+  rounds only the direction.
+- A model's label map no longer turns into edited_after_model for coordinates
+  of 128 mm and more.
+
+Statuses:
+- Values computed with a borrowed occlusal plane are limited outside the tooth
+  record too (R3): interdental contact-to-crest and papilla risk, parallelism,
+  TAD levels and suitability, eruption entries.
+- The apical end of a root filling is a signed height (R6). Past the mean apex
+  it is negative and marked beyond_mean_apex; near the apex it is not
+  determined.
+- TAD levels keep their reasons under not_assessed, without null keys of their
+  own (R7).
+- In research mode, a pulp below the minimum is below_resolution (R8).
+- Reasons where the output was silent (m9): no pharynx (no_class:pharynx), a
+  jaw too sparse or out of view for the missing-teeth list, an airway with too
+  few slices.
+
+README:
+- Item 8 is partial: no grey threshold yet (M115, R9).
+- The numbers sentence says which files each scan covers (R4).
+- The pin is described.
+
+Tests: new breakage tests cover:
+- the implant limits while the margin is pending (M07);
+- the pin and the kind binding;
+- the round trip with large origins and rotated directions, and the run path
+  with a large origin;
+- the borrowed plane for pairs, the missing-teeth list and the airway;
+- the signed root-filling end and the pulp reason in research mode;
+- the TAD keys.
+
+Mutation pass: 54 of the 57 mutants were killed by the tests already committed.
+The 3 survivors (raw profile, root filling at an estimated CEJ, implant limits)
+are killed by the new tests. The 5 mutants of this commit's fixes are killed.
+
+Tests: {{TESTS}}
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

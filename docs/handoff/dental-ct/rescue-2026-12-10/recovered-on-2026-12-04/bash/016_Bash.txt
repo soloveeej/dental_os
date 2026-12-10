@@ -1,0 +1,17 @@
+### CMD
+/home/claude/dental_os/.venv/bin/python - <<'EOF'
+from pathlib import Path
+p = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/msg_land_2_6.txt")
+s = p.read_text(encoding="utf-8")
+a = '''  (--confirm-renumbering ... --by), never one that merges teeth or pulps, moves a tooth to the other jaw or names a
+  tooth the map lacks; the fusion reads the scan's dental-seg document'''
+b = '''  (--confirm-renumbering ... --by), never one that merges teeth or pulps, moves a tooth to the other jaw or names a
+  tooth the map lacks; a journal (ct_renumbering.v1, the only file with the doctor's ID) records each confirmed change,
+  an analysis of a renumbered map or of a copy of one records the renumbering, and what was made from the old numbers
+  (fusion files, meshes) is removed; the fusion reads the scan's dental-seg document'''
+assert s.count(a) == 1
+p.write_text(s.replace(a, b), encoding="utf-8")
+print("ok")
+EOF
+### OUT
+ok

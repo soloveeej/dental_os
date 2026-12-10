@@ -1,0 +1,7 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; cd /home/claude/wt_land && /home/claude/dental_os/.venv/bin/python $S/evidence.py /home/claude/wt_land land6 6 | grep -v "^copied" ; git add -A packages/dental-ct && git fetch -q origin && echo "main now $(git rev-parse --short origin/main) (base $(git merge-base HEAD origin/main | cut -c1-7))"; git grep -n -I -e "Ivan Petrenko" -e "card-20240042" -e "card12345678" --cached -- . | head -5; echo "grep done"; git diff --cached --name-only | xargs /home/claude/dental_os/.venv/bin/python scripts/guard_private_files.py && echo guard-ok; git diff --cached --stat | tail -1
+### OUT
+main now 778445c (base 778445c)
+grep done
+guard-ok
+ 267 files changed, 26500 insertions(+), 1553 deletions(-)

@@ -1,0 +1,34 @@
+ct: PS3.15 options in the anonymiser, a sidecar per volume, no case names on the console (stage 5.0 part 2, item 11; 0.2.0.dev1)
+
+Stage 5.0 part 2 (phase 2 section 13, item 11, R-MIG-07 / R-ANON-01), first step.
+
+- Retain Patient Characteristics: sex and the age at the study, in years from
+  18 years on and in months below; from the birth and study dates, else the
+  header's PatientAge (a minor's age in whole years only is kept with a
+  warning). The birth date is never stored, not even in the clinic's table.
+  Ethnic group, size, weight, smoking and pregnancy status are dropped.
+- Retain Longitudinal Temporal Information, stricter than shifted dates: no
+  date leaves the clinic, only the days since the patient's first CBCT.
+- volmeta.py: a de-identified sidecar <ID>_<tag>.json (ct_volume.v1) next to
+  each NIfTI - sex, age and its source, days, device, acquisition, geometry and
+  the defacing state (defaced: false, recognizable features YES); predict / run
+  copy it next to their outputs when it belongs to the same study.
+- The console names cases by their number in the run; numbers -> case names,
+  skip and error reasons go to cbct_cases_private.csv next to the ID table
+  (in the clinic, refused inside the share). Errors show their type only, our
+  own refusals carry no case or file name (repo rule 4, R-OPS-04).
+- BT-14: the PHI audit is driven by PS3.15 Table E.1-1
+  (tests/data/ps3_15_table_e1_1.csv, extracted from innolitics/dicom-standard,
+  MIT; source and open points in tests/data/README.md): a marker in 598
+  attributes, none reaches any byte of the share or the clinic's tables; the
+  writer's own fields are checked by value; the kept attributes are checked
+  against the table's K column.
+- 15 mutants of the new code (leaks into the sidecar, manifest and private
+  table, names on the console, the age rules, the sidecar copy): all killed.
+
+Not done yet: defacing and the export guard (R-ANON-02), a date shift shared
+with aligner-seg (R-ANON-07: it changes the shared ID table), dentition QA and
+the block (item 9), orientation (item 10).
+
+Tests: uv run pytest packages/dental-ct/tests - RESULT_LINE;
+uv run dentalct check-config - ok; ruff --select F,E9 - clean.

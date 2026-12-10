@@ -1,0 +1,13 @@
+### CMD
+bash /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/land_rebuild6.sh 35c80a7 2>&1 | grep -v "^copied " | tail -30
+### OUT
+old tip a17b749; main 778445c
+ok
+MISSING recheck_stage6_3.md
+MISSING runs/land6_docs.log
+MISSING runs/land6_case.log
+MISSING runs/land6_root.log
+stage6 35c80a7; staged:
+ packages/dental-ct/tests/test_v0_fixes.py          | 119 ++-
+ packages/dental-ct/tools/schemas/reasons.py        |  43 +
+ 240 files changed, 18732 insertions(+), 1004 deletions(-)

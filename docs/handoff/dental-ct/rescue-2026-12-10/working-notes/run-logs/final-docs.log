@@ -1,0 +1,8 @@
+tests/test_data_transfer_texts.py rc=0 8s maxrss_mb=53 :: 237 passed, 2 skipped in 8.02s
+tests/test_traceability.py rc=0 0s maxrss_mb=54 :: 2 passed in 0.24s
+tests/test_anchor.py rc=0 13s maxrss_mb=435 :: 21 passed in 12.16s
+tests/test_audit_17_11_outputs.py rc=0 54s maxrss_mb=3743 :: 21 passed in 53.24s
+tests/test_audit_17_11_recheck.py rc=0 783s maxrss_mb=3743 :: 28 passed in 783.25s (0:13:03)
+tests/test_pod_script.py rc=0 27s maxrss_mb=46 :: 69 passed in 25.95s
+tests/test_numbers_registered.py rc=0 2s maxrss_mb=205 :: 8 passed in 1.97s
+DONE 2026-12-09T23:26:28Z

@@ -1,0 +1,34 @@
+$ git rev-parse --short HEAD   # a throwaway worktree of the clone; the prepared script was run in it
+8766beb
+$ git status --short | cut -c1-2 | sort | uniq -c
+      6 M 
+     22 R 
+$ <venv python> -m pytest tests/test_ct_skills.py tests/test_seg_skills.py tests/test_photo_skills.py tests/test_guard_private_files.py -q -p no:cacheprovider
+........................................................................ [ 67%]
+...................................                                      [100%]
+107 passed in 4.12s
+$ grep -rn -e dental-os-ct-module -e dental-os-stage-gate <the files the script rewrites> | wc -l
+0
+$ wc -l .claude/skills/ct-module/SKILL.md .claude/skills/ct-stage-gate/SKILL.md
+  199 .claude/skills/ct-module/SKILL.md
+  172 .claude/skills/ct-stage-gate/SKILL.md
+$ python3 skills/dental-os-handover/scripts/skill_lint.py .claude/skills/ct-module .claude/skills/ct-stage-gate
+ct-module: 199 рядків; назва не починається з dental-os-
+ct-stage-gate: 172 рядків; назва не починається з dental-os-
+exit: 0
+
+# The same tree with tests/test_ct_skills.py as it is in main (the move without the change of the test):
+$ <venv python> -m pytest tests/test_ct_skills.py -q -p no:cacheprovider
+FAILED tests/test_ct_skills.py::test_the_skill_keeps_the_rules[dental-os-ct-module]
+FAILED tests/test_ct_skills.py::test_the_skill_keeps_the_rules[dental-os-stage-gate]
+FAILED tests/test_ct_skills.py::test_the_readme_names_the_two_skills - Assert...
+FAILED tests/test_ct_skills.py::test_an_untouched_copy_keeps_the_rules[dental-os-ct-module]
+FAILED tests/test_ct_skills.py::test_an_untouched_copy_keeps_the_rules[dental-os-stage-gate]
+FAILED tests/test_ct_skills.py::test_each_rule_catches_its_breakage[a commit id]
+FAILED tests/test_ct_skills.py::test_each_rule_catches_its_breakage[a part of SKILL.md gone]
+FAILED tests/test_ct_skills.py::test_each_rule_catches_its_breakage[a path that is not there]
+FAILED tests/test_ct_skills.py::test_each_rule_catches_its_breakage[a reference SKILL.md does not name]
+FAILED tests/test_ct_skills.py::test_each_rule_catches_its_breakage[a reference without the stamp]
+FAILED tests/test_ct_skills.py::test_each_rule_catches_its_breakage[a script SKILL.md does not name]
+FAILED tests/test_ct_skills.py::test_each_rule_catches_its_breakage[a test count]
+12 failed in 0.35s

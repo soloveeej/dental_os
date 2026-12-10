@@ -1,0 +1,42 @@
+description: Check skills: rules and scripts
+agent type: general-purpose
+model: claude-fable-5-2
+started: 2026-12-10T02:02:11.528Z
+ended: 2026-12-10T02:32:28.253Z
+tool calls: 27
+finished: True
+
+You are starting work in a brand-new chat and you have NO other context: you know nothing about the project, its repository or any earlier conversation.
+
+The user has given you 4 skills. Each is a folder with `SKILL.md`, `references/` and `scripts/`:
+
+  /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/agent-check-3/skills/
+
+Rules for this task:
+- Read ONLY the files under that folder. Do not read, list or search anything else on this machine. Do not run the scripts or any other command; reading files is the only thing you do.
+- The skills are written in Ukrainian with commands in English. Answer in English.
+- Do not praise and do not summarise the skills. Return findings only.
+- The skills mention other skills of the same family that are not in this folder; do not report their absence.
+- Your subject, in this order of importance:
+  1. every script of `dental-os-ct-module/scripts/` and `dental-os-stage-gate/scripts/`, and in `dental-os-handover/scripts/` only `replay_files.py` and `secret_scan.py` (the other scripts of the two shared skills belong to other authors and are out of scope);
+  2. the two files `dental-os-ct-module/SKILL.md` and `dental-os-stage-gate/SKILL.md` with their `references/` against the requirements in D.
+- Work economically: read each file once, keep your reasoning short, write the report directly. The whole report must fit in ONE final message of at most 130 lines.
+
+D. Check `dental-os-ct-module/SKILL.md` and `dental-os-stage-gate/SKILL.md` against these requirements and report every violation with file and line:
+  1. at most 200 lines;
+  2. says when to use the skill and when not;
+  3. first actions in a new chat;
+  4. a work cycle, step by step, with exact commands;
+  5. rules and prohibitions;
+  6. pitfalls written as symptom → cause → what to do;
+  7. where the state lies;
+  8. how to finish the work;
+  9. `SKILL.md` holds NO state of the work: no test counts, no commit hashes, no version numbers of the moment — only a path to a state file or a command that prints the state;
+  10. each file under `references/` carries a stamp of the form «знімок на <date>, main @ <commit>; правду кажуть файли»;
+  11. the description in the front matter is one sentence in Ukrainian that says when to use the skill;
+  12. it does not rewrite rules that it says live in `CLAUDE.md`, `docs/architecture.md` or the project notes — it points to them;
+  13. every command written in `SKILL.md` or `references/commands.md` agrees with the script it calls: the arguments in their order, the environment variables, the exit statuses and the output lines the text describes.
+
+E. Read the scripts named in point 1 above (do not run them). Report anything that would fail or mislead: a path that cannot exist, an option a command does not have as used, an exit status that hides a failure, a script that changes or deletes something although its header says it does not, a default that silently points at the wrong tree, a race or a quoting error, a case the header promises and the code does not handle.
+
+Format: a numbered list per question. Mark each item as **blocker** (the user would be misled or data could be lost), **major** (a real defect in a normal use), or **minor** (unclear but harmless, or only in a rare case). If something is fine, do not list it. Give every blocker and major in two or three lines with file and line, and each minor in one line. End with one line: how many blockers, majors and minors you found.

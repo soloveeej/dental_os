@@ -1,0 +1,8 @@
+ct: WIP - stage 6 record: the phantom's outputs before the stage and after the review's fixes differ only in analysis.json, by the intended keys (recheck pending; not for main)
+
+Places, root proximity heights, contact-to-crest and what depends on it, the TAD distances and their suitability, and
+their "not assessed"; fusion.json and both planner files the same. The full suite and the mutants of the fixes are
+running.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

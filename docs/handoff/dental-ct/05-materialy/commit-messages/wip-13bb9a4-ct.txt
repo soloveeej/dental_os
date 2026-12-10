@@ -1,0 +1,4 @@
+ct: WIP - stage 6 after its second recheck: TAD sites of crowns a gap apart take the crest under where the crowns come closest (R-a); a gap at the resolution limit is no contact, pinned, and the reason says a gap is seen at this resolution (R-b); an estimated CEJ marks the pair's gap and contact-to-crest, the papilla risk and the TAD site limited (N-c); the number rule reads conditional expressions and dict keys (N-d); a TAD pair without its interdental record says so (N-e); TAD levels keep the native-voxel mark; record, mutants and runs (delta check pending; not for main)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

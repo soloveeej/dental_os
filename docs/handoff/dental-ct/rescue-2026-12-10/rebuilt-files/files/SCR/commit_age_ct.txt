@@ -1,0 +1,27 @@
+ct: one rule for the age, the doctor's age and the device rule; ct_volume.v3 (0.2.0.dev8)
+
+The user's decisions of 08.11.2026 (evening):
+- 'unknown' only without any age data; age data with no unambiguous age at the study is 'unreadable' and blocks
+  the numbering as a minor's age does: a PatientAge that does not read, a number without a unit from 18 on (under 18
+  a minor's age whatever its unit, kept in whole years), a birth date in another form than the unambiguous ones with
+  the four-digit year first, or after the study, a birth date and a PatientAge on different sides of 18, an age over
+  the plausible maximum (new protective parameter age_plausible_max_years, start value 100, pending);
+- 'unverified' keeps blocking; the doctor's age at the study lifts the block of one study (confirm-orientation
+  --age, new command confirm-age): <ID>_age.json bound to the voxels, no date, never over a header's age, only next
+  to the anonymiser's sidecar, changed only with --replace-age; predict carries it only when it decided;
+- a device profile's rule "a number without a unit is years" lifts it for a whole device, only with a passed check
+  on record (`dentalct age-units`: counts per device, adults and minors apart, no patient data) and header strings
+  that pin the export path; a study read by it says so (age_source header_patient_age_device_rule, a manifest
+  warning);
+- an export de-identified elsewhere (Patient Identity Removed = YES, a De-identification Method) is refused: the
+  browser anonymiser is for handing files over, not a pipeline input; migrate reads such an export as unverified;
+- sidecars ct_volume.v3: every reader refuses ct_volume.v2 until `dentalct migrate` rewrites it in the clinic (from
+  the export by the new rules, else from what the records say; manifest rows without their sidecar too).
+
+Independent review (0 critical, 4 serious, 16 minor) and recheck (0 critical, 2 serious, 6 minor) fixed. Behaviour
+change from the recheck: a clinic volume without its anonymiser's sidecar now blocks the numbering (age_no_sidecar)
+- the safe choice, put to the user. Open questions to the user: README «Стан».
+TESTS_LINE
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

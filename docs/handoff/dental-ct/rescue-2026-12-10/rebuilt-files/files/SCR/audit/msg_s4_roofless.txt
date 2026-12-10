@@ -1,0 +1,10 @@
+ct: WIP - stage 4: a roofless canal in the fill's equality test instead of the border one - tests running (recheck pending; not for main)
+
+The canal along the bone's lower border did not tell a one-voxel closing box from the 2R one (its decisive soft
+tissue lies inside the canal's own box); a canal just under the bone's surface that breaks through it along its
+length does (the whole-volume fill joins 1105 of its 1595 voxels, a one-voxel box all of them). The corner canal
+caught the missing all-near-bone guard (F1d killed). A box widened by R instead of 2R gives the same result on every
+shape tried.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

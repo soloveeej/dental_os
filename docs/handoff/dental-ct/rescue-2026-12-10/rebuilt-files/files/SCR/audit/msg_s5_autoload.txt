@@ -1,0 +1,4 @@
+ct: WIP - stage 5 record: the system Python's self-test with plugin autoload off - 102 passed on three test files (not landed)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

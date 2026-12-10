@@ -1,0 +1,38 @@
+ct: dentition check and the block of rule 3.6 (stage 5.0 part 2, item 9)
+
+Phase 2 section 13, item 9 (R-MIG-05, R-QA-08, R-FUS-06; rules of section 2.2
+and 2.3, rule 1).
+
+- qa/dentition.py: the dentition type from the age at the study (the
+  anonymiser's sidecar) and from signs in the label map - a primary class, a
+  germ (a tooth object at positions 1-7 whose crown tip lies deeper than
+  dentition_germ_depth_mm under its jaw's occlusal plane, the opposing plane
+  for a jaw with too few teeth), more tooth objects in a quadrant than its 8
+  positions; undetermined: no teeth, no plane in either jaw, teeth without
+  numbers, the check failing. A known age under dentition_adult_age_years
+  blocks (the decision of 06.11, until V-03); with the age unknown a mixed or
+  undetermined dentition blocks; in an adult a sign withholds the numbers of
+  its quadrant (no_class:primary_tooth). No verdict is a block (fail-safe).
+- Three protective parameters, pending, with start values: 18 years, 4 mm (the
+  v0 depth of "below the occlusal plane"), 20 mm3 (the v0 size of a separate
+  tooth piece); START_VALUES_SHA256 updated.
+- Under the block no output names a tooth: predict writes the unnumbered mask
+  (teeth 90 / 91, pulp merged), a segmentation.json and colour table without
+  numbers; the analysis has no teeth, planes, pairs or sites
+  (not_assessed.numbering = mixed_dentition, QA limited), the airway stays;
+  the planner file holds the status and its reasons only; no fusion, no
+  numbering from the scan, no meshes (run, predict and meshes refuse); the
+  report explains the block.
+- Adult with a sign: the quadrant's teeth are not exported to the planner (CBCT
+  and scan frame), the report marks their numbers.
+- Phantom option germs: a successor germ beyond the apex, with the same label.
+- Tests (test_dentition.py, 18): the decisions by age and sign, the parameters
+  acting, the fail-safe cases, and the breakage test that walks every file of
+  the output folder (mask values, NIfTI metadata, JSON keys and strings, HTML,
+  colour table, no mesh) for a mixed dentition and for a child; the checker is
+  tested against planted numbers. The numbers tests now cover qa/.
+- 26 mutants of the block (decision, signs, gates in predict, analysis,
+  planner, fusion, meshes, report, CLI): MUTANT_LINE.
+
+Tests: uv run pytest packages/dental-ct/tests - RESULT_LINE;
+uv run dentalct check-config - ok; ruff --select F,E9 - clean.

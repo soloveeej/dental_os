@@ -1,0 +1,20 @@
+### CMD
+/home/claude/dental_os/.venv/bin/python - <<'EOF'
+from pathlib import Path
+p = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/evidence.py")
+s = p.read_text(encoding="utf-8")
+a = '''        ("mut6g/out/log.jsonl", "author-mutants-after-recheck-2.jsonl"),
+'''
+b = '''        ("mut6g/out/log.jsonl", "author-mutants-after-recheck-2.jsonl"),
+        ("mut6g/run2.py", "author-mutants-after-recheck-2-b.py"),
+        ("mut6g/out2/log.jsonl", "author-mutants-after-recheck-2-b.jsonl"),
+        ("runs/s6r3_t3.log", "tests-after-recheck-2-b.log"),
+'''
+assert s.count(a) == 1
+p.write_text(s.replace(a, b), encoding="utf-8")
+print("ok")
+EOF
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; cat $S/runs/s6r3_t3.log 2>/dev/null
+### OUT
+ok
+tests/test_numbers_registered.py rc=0 2s maxrss_mb=205 :: 8 passed in 1.85s

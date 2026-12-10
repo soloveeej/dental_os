@@ -1,0 +1,31 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; C=$S/casefix/cmp6; /home/claude/dental_os/.venv/bin/python $S/casefix/compare.py $C/out_r2 $C/out_r3 | head -40
+### OUT
+DIFFERS dental-ct/blocked/analysis.json
+   key provenance
+DIFFERS dental-ct/blocked/planner.json
+   key provenance
+DIFFERS dental-ct/clinical/analysis.json
+   key pairs
+   key provenance
+   key structures
+DIFFERS dental-ct/clinical/fusion.json
+   key provenance
+DIFFERS dental-ct/clinical/planner.json
+   key provenance
+DIFFERS dental-ct/clinical/planner_scan_frame.json
+   key provenance
+DIFFERS dental-ct/research/analysis.json
+   key pairs
+   key provenance
+   key structures
+DIFFERS dental-ct/research/fusion.json
+   key provenance
+DIFFERS dental-ct/research/planner.json
+   key provenance
+DIFFERS dental-ct/research/planner_scan_frame.json
+   key provenance
+DIFFERS dental-ct/small_field/analysis.json
+   key provenance
+   key structures
+differences: 11

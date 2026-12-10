@@ -1,0 +1,45 @@
+ct: orientation check and confirmation, defacing and the folder guard (stage 5.0 part 2, items 10-11; 0.2.0.dev3)
+
+Phase 2 section 13, items 10 (R-MIG-06, R-QA-04) and 11 (R-MIG-07,
+R-ANON-02-04), with the decisions of 06.11 (left-right from a device profile).
+
+Orientation (qa/orientation.py)
+- Up-down and front-back from the label map (upper teeth and maxilla above the
+  lower ones, incisors in front of the molars); a contradiction or too little
+  anatomy leaves the scan unconfirmed. Left-right: the model learnt it without
+  mirroring, so the labels cannot vouch for it - the header is trusted only for
+  a device profile with a passed asymmetric-phantom test (configs/devices:
+  Axeos and Orthophos S 3D, header strings still `verify` (OQ23), no test yet),
+  else the doctor confirms: `dentalct confirm-orientation <volume> --by <id>`
+  writes a record bound to the volume's voxel digest (role, user, event; no
+  date); predict carries it over to its resampled volume. Phantoms and open
+  datasets are trusted.
+- Unconfirmed works like rule 3.6 and more: the unnumbered_unsided mask (canal
+  92, no sinuses, incisive canals in the mandible), no tooth number and no side
+  in any file (the QA record names jaws, not quadrants), status-only planner
+  file, no fusion, renumbering, STL; the report says why and how to confirm.
+- Tests (test_orientation.py): a flipped header on each axis is found (100 % of
+  the phantoms); the trust rules by kind, profile and confirmation; a
+  confirmation never carries over to another volume or study; the breakage
+  test walks every output file for numbers and sides, then the same scan after
+  the confirmation gives the usual outputs.
+
+Defacing and the guard (deface.py)
+- `dentalct deface`: every voxel outside the segmented structures takes the
+  volume's lowest value; the structures' voxels stay identical (checked); no
+  margin (none validated). The share gets the volume, its label map on the
+  same grid and the sidecar with defaced: true, recognizable features NO and
+  the digests. Candidate method until V-07 (72 renders, Dice >= 0.999).
+- `dentalct phi-audit`: a folder leaves only when every volume has a defaced
+  sidecar with the digest of these voxels, and there is no identifier table,
+  unchecked-copies folder, DICOM file or foreign file; refusals name files by
+  study ID, raw names by number.
+- Tests (test_deface.py): voxels of the structures identical and no soft
+  tissue left on a phantom; each way out refused with its reason (BT-15).
+
+Mutants: 28 of the orientation, 17 of defacing and the guard - all killed (4
+after added tests). The anonymiser's docstring and the README say that the
+anonymised volumes leave only defaced; transfers stay blocked until V-07.
+
+Tests: uv run pytest packages/dental-ct/tests - RESULT_LINE;
+uv run dentalct check-config - ok; ruff --select F,E9 - clean.

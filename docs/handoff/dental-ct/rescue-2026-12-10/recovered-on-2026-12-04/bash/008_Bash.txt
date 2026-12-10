@@ -1,0 +1,28 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; sed -n 1,25p $S/mut6f/run.py
+### OUT
+"""Mutants of the stage 6 fixes after its recheck (round 3: N1 ... N5 and the recheck's survivors R2, S3o1, S1o1 ...
+S1o3, M3o1): each must fail the tests named with it; the control must pass.
+
+Each pytest takes the shared lock itself:  python3 run.py <out dir> [ids...]"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+PKG = Path("/home/claude/wt_s6/packages/dental-ct")
+PY = "/home/claude/dental_os/.venv/bin/python"
+LOCK = "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/pytest.lock"
+BONE, TEETH, STRUCT = "src/dentalct/analysis/bone.py", "src/dentalct/analysis/teeth.py", "src/dentalct/analysis/structures.py"
+PRED, FRAME, DENT = "src/dentalct/predict.py", "src/dentalct/analysis/frame.py", "src/dentalct/qa/dentition.py"
+PLACES = "tests/test_audit_17_11_places.py"
+NUMS = ["tests/test_numbers_registered.py"]
+SCOPES = ["tests/test_numbers_registered.py", "-k", "scopes_its_recheck"]
+M = [
+    ("K0", BONE, "# walk from the contact towards the roots until bone", "# walk from the contact to the roots until bone",
+     [PLACES, "-k", "do_not_touch or above_their_cej"]),
+    # N1: the contact lies on the crowns, a measured gap is no contact
+    ("N1a", BONE, '        floor = max((v for v in (t.get("_cej_t"), t.get("_crest_t")) if v is not None), default=0.0)\n',
+     '        floor = t.get("_crest_t") or 0.0\n', [PLACES, "-k", "above_their_cej"]),

@@ -1,0 +1,14 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; cd /home/claude/wt_land && git commit -q -F $S/msg_land_2_6_final.txt -- packages/dental-ct 2>&1 | grep -v "Passed\|Skipped" | tail -5; git log --oneline -1 | cut -c1-100; git status --short | grep -v "^M  packages/dental-case\|^M  docs/architecture.md" | head -5
+### OUT
+Fixing packages/dental-ct/docs/reviews/evidence/2026-11-18-stage4/review.md
+Fixing packages/dental-ct/docs/reviews/evidence/2026-11-18-stages2-3/review.md
+Fixing packages/dental-ct/docs/reviews/evidence/2026-11-18-stage5/recheck-1.md
+
+[INFO] Restored changes from /root/.cache/pre-commit/patch1795667535-1199.
+778445c case: phase 2 design - one coordinate system; proposals П-16 ... П-18
+M  packages/dental-ct/README.md
+M  packages/dental-ct/configs/reasons.yaml
+M  packages/dental-ct/configs/thresholds.yaml
+M  packages/dental-ct/docs/ct-analysis/phase3-hazards.csv
+A  packages/dental-ct/docs/ct-analysis/traceability-state.csv

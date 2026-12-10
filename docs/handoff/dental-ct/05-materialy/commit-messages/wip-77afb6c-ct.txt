@@ -1,0 +1,4 @@
+ct: WIP - stage 6 after its delta check ("ready for main at 13bb9a4"): the crest a no-contact pair keeps for its TAD site needs the walk's root guard, pinned (the reviewer's RA3); the rounded gap marked with the gap; the stage 5 smoke test's fake segmenter takes P (the merge's semantic conflict); the record (the delta check, the merged tree's full suite - 33 files, 985 passed, 2 failed in that test, fixed, then 12 files again: 460 passed, 0 failed - torch tests 18 passed) and the README; the TAD site next to an unerupted tooth open for the doctor
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

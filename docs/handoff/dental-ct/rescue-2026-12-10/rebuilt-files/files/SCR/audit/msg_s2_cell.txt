@@ -1,0 +1,8 @@
+ct: WIP - stages 2-3: a verdict not assessed reads «н/в» before "вимк.", tests still running (recheck pending; not for main)
+
+The implant site whose canal the segmentation did not find showed "вимк." for its available length while the margin's
+threshold is pending - as if an approved threshold would give a value. A value that is not assessed is «н/в»
+whatever its threshold's state (the recheck's cosmetic of S5; the first run of the stage's test file found it).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

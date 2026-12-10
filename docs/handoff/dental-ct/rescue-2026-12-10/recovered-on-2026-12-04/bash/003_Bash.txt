@@ -1,0 +1,81 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; sed -n 60,200p $S/mut6f/run.py; cat $S/mut6f/run.out; grep -n "N1L\|S3o2" -A8 $S/review6/recheck2/scripts/rc2_mutants.py | head -40
+### OUT
+     '    place = lowest_place(R[d_root == nearest], np.array(t["axis"]), case.spacing_zyx, fr)\n',
+     [PLACES, "-k", "root_s_closest_point_is_the_apical"]),
+    ("S1o3", TEETH, "    p = lowest_place(case.to_world(mids + off), -axis, case.spacing_zyx, fr)\n",
+     "    p = lowest_place(case.to_world(mids + off), axis, case.spacing_zyx, fr)\n", [PLACES, "-k", "two_roots_closest"]),
+    # N4: the resumed sessions' settings
+    ("M3o1", "src/dentalct/nnunet/model.py",
+     '''            **({"settings_on_resume": state["settings_on_resume"]} if state.get("settings_on_resume") else {})}''',
+     "            }", ["tests/test_nnunet_axes.py", "-k", "resumed_session"]),
+    ("M3o2", "src/dentalct/nnunet/trainers.py",
+     '''            in_force = {k: v for k, v in changes[-1].items() if k != "from_epoch"} if changes else \\
+                self.dentalct_state.get("settings")''',
+     '''            in_force = self.dentalct_state.get("settings")''', ["tests/test_nnunet_axes.py", "-k", "resumed_session"]),
+    # N5(c): the pending reason of canal removed, without numbers
+    ("W1", PRED, '''        pending = (pp.get("components") or {}).get("params_pending")
+        if pending:
+            out["postprocess"]["components"] = {"params_pending": list(pending)}
+''', "", ["tests/test_postprocess.py", "-k", "without_numbers"]),
+]
+
+OUT = Path(sys.argv[1]).resolve()
+ONLY = set(sys.argv[2:])
+OUT.mkdir(parents=True, exist_ok=True)
+log = OUT / "log.jsonl"
+for mid, f, a, b, tests in M:
+    if ONLY and mid not in ONLY:
+        continue
+    d = OUT / mid
+    shutil.rmtree(d, ignore_errors=True)
+    for sub in ("src", "tests", "configs", "scripts", "docs", "tools"):
+        if (PKG / sub).exists():
+            shutil.copytree(PKG / sub, d / sub, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(PKG / "pyproject.toml", d / "pyproject.toml")
+    p = d / f
+    s = p.read_text(encoding="utf-8")
+    assert s.count(a) == 1, (mid, s.count(a))
+    p.write_text(s.replace(a, b), encoding="utf-8")
+    cmd = ["flock", LOCK, PY, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider", "-o", "addopts=", "-W",
+           "ignore", "-m", "not slow", "--tb=line", f"--basetemp={d}/tmp"]           # the lock per pytest
+    env = dict(os.environ, PYTHONPATH=str(d / "src"), DENTALCT_CONFIG=str(d / "configs"), MALLOC_ARENA_MAX="2")
+    r = subprocess.run(cmd, cwd=d, env=env, capture_output=True, text=True)
+    lines = r.stdout.strip().splitlines() or [""]
+    failed = [x for x in lines if x.startswith("FAILED ")]
+    res = "killed" if r.returncode == 1 else ("SURVIVED" if r.returncode == 0 else f"rc={r.returncode}")
+    with open(log, "a") as fh:
+        fh.write(json.dumps({"id": mid, "file": f, "tests": " ".join(tests), "result": res, "summary": lines[-1],
+                             "failed": failed[:6]}, ensure_ascii=False) + "\n")
+    print(mid, res, lines[-1], flush=True)
+    shutil.rmtree(d)
+K0 SURVIVED 2 passed, 12 deselected in 0.49s
+N1a killed 1 failed, 13 deselected in 0.54s
+N1b killed 1 failed, 13 deselected in 0.48s
+N1c killed 1 failed, 13 deselected in 0.54s
+R2 killed 1 failed, 2 passed in 1.06s
+S3o1 killed 1 failed, 2 passed in 1.06s
+Nneg killed 1 failed, 1 passed in 0.49s
+Ndiv killed 1 failed, 2 passed in 1.02s
+Sc1 killed 1 failed, 7 deselected in 0.52s
+Sc2 killed 1 failed, 7 deselected in 0.50s
+Sc3 killed 1 failed, 41 deselected in 5.88s
+Rt killed 1 failed, 1 passed in 0.51s
+S1o1 killed 1 failed, 13 deselected in 0.42s
+S1o2 killed 1 failed, 13 deselected in 0.47s
+S1o3 killed 1 failed, 13 deselected in 0.60s
+M3o1 killed 1 failed, 14 deselected in 0.05s
+M3o2 killed 1 failed, 14 deselected in 0.03s
+W1 killed 1 failed, 6 deselected in 0.78s
+48: "N1L": ([("src/dentalct/analysis/bone.py", "    if gap is not None:\n        # the crowns do not touch",
+49-           "    if gap is not None and gap > case.res.limit_mm:\n        # the crowns do not touch")], PLACES + V0P,
+50-         "a gap at the resolution limit itself (one empty voxel) counted as a contact again"),
+51: "S3o2": ([("src/dentalct/analysis/status.py", 'cand = {"voxels": float(v["voxels"]) * vox,',
+52-            'cand = {"voxels": (2 if vox else 0) * vox,')], NUM + V0N,
+53-          "the protective voxels behind a conditional expression"),
+54- "W2": ([("src/dentalct/predict.py", 'out["postprocess"]["components"] = {"params_pending": list(pending)}',
+55-          'out["postprocess"]["components"] = dict(pp.get("components") or {})')],
+56-        ["tests/test_postprocess.py::test_the_record_without_numbers_keeps_the_pending_reason_of_canal_removed"],
+57-        "under rule 3.6 the whole components record kept - tooth numbers with it"),
+58- "N4o1": ([("src/dentalct/nnunet/trainers.py", "for k, v in changes[-1].items() if k != \"from_epoch\"}",
+59-            "for k, v in changes[0].items() if k != \"from_epoch\"}")], ["tests/test_nnunet_axes.py"],

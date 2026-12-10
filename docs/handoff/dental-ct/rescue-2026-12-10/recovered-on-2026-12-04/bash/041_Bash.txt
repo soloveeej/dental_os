@@ -1,0 +1,16 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; timeout 400 tail -n +1 -F $S/casefix/cmp6/gen_r4.log 2>/dev/null | grep -m1 "gen rc="; /home/claude/dental_os/.venv/bin/python $S/casefix/compare.py $S/casefix/out_land6 $S/casefix/cmp6/out_r4 | tail -14
+### OUT
+gen rc=0 04:17:49
+same    dental-ct/blocked/analysis.json
+same    dental-ct/blocked/planner.json
+same    dental-ct/clinical/analysis.json
+same    dental-ct/clinical/fusion.json
+same    dental-ct/clinical/planner.json
+same    dental-ct/clinical/planner_scan_frame.json
+same    dental-ct/research/analysis.json
+same    dental-ct/research/fusion.json
+same    dental-ct/research/planner.json
+same    dental-ct/research/planner_scan_frame.json
+same    dental-ct/small_field/analysis.json
+differences: 0

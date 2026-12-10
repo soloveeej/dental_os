@@ -1,0 +1,74 @@
+
+### T12 root_tests.sh: a fresh log, again, other settings, a package's test file, a log inside the tree
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check8/r.log tests/test_ct_skills.py
+exit 0
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check8/r.log tests/test_ct_skills.py
+exit 0
+# tree f7e0bc24cb31 tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6
+# asked 1: tests/test_ct_skills.py
+tests/test_ct_skills.py rc=0 1s :: 12 passed in 0.30s
+DONE 2026-12-10T03:24:08Z asked 1, run now 1
+# asked 1: tests/test_ct_skills.py
+DONE 2026-12-10T03:24:08Z asked 1, run now 0
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check8/r.log tests/test_ct_skills.py
+the log is of another state of the tree or of other settings: name a new log - <scratch>/gate-check8/r.log
+  the log: f7e0bc24cb31 tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python]
+  now:     f7e0bc24cb31 tests of the repository env=[DEMO=1] python=[/home/claude/dental_os/.venv/bin/python]
+exit 3
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check8/r2.log packages/dental-ct/tests/test_traceability.py
+not a test of the repository's root: packages/dental-ct/tests/test_traceability.py (a package's tests run with files.sh)
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gate-check8/r2.log tests/test_no_such.py
+no test file tests/test_no_such.py in <scratch>/gitdemo/wt_nt (name files from the root of the tree: tests/test_x.py)
+exit 2
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_nt <scratch>/gitdemo/wt_nt/in-tree.log
+the log must lie outside the tree it describes (a log inside it changes the tree): <scratch>/gitdemo/wt_nt/in-tree.log
+exit 2
+
+### M1 the example list: the control survives, the mutant is killed
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py /home/claude/dental_os/skills/dental-os-stage-gate/references/mutants-example.py <scratch>/gate-check8/mut-a
+K0 SURVIVED 2 passed, 109 deselected in 1.78s (control)
+A1 killed 1 failed, 109 deselected in 1.53s
+run 2: killed 1, SURVIVED 1 (controls 1), not applied or broke 0
+exit 0
+{"id": "K0", "file": "src/dentalct/params.py", "tests": "tests/test_v0_fixes.py -k shape_and_geometry", "result": "SURVIVED", "summary": "2 passed, 109 deselected in 1.78s", "failed": [], "control": true}
+{"id": "A1", "file": "src/dentalct/params.py", "tests": "tests/test_v0_fixes.py -k shape_and_geometry", "result": "killed", "summary": "1 failed, 109 deselected in 1.53s", "failed": ["FAILED tests/test_v0_fixes.py::test_protective_values_keep_their_shape_and_geometry[2-cannot be below 3]"]}
+
+### M2 an id that is not in the list
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py /home/claude/dental_os/skills/dental-os-stage-gate/references/mutants-example.py <scratch>/gate-check8/mut-a ZZ9
+not in the list: ZZ9 | the list has: K0, A1
+exit 2
+
+### M3 a wrong file name and an old text that is not there
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py <scratch>/gate-check5/lists/broken.py <scratch>/gate-check8/mut-b
+K0 SURVIVED 2 passed, 109 deselected in 1.85s (control)
+B1 NOT APPLIED: no such file - src/dentalct/no_such_module.py
+B2 NOT APPLIED: 0 matches of the old text - src/dentalct/params.py
+run 3: killed 0, SURVIVED 1 (controls 1), not applied or broke 2
+not applied or broke: B1, B2 - repair the list and run these again
+exit 1
+
+### M4 a control that does not survive
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py <scratch>/gate-check5/lists/dead_control.py <scratch>/gate-check8/mut-c
+K0 killed 1 failed, 109 deselected in 1.22s (control)
+run 1: killed 1, SURVIVED 0 (controls 0), not applied or broke 0
+CONTROL DID NOT SURVIVE: K0 - no 'killed' of this run proves anything
+exit 1
+
+### M5 the out dir inside the package; no such list; the time limit
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py /home/claude/dental_os/skills/dental-os-stage-gate/references/mutants-example.py <scratch>/gitdemo/wt_nt/packages/dental-ct/mut-out
+the out dir must lie outside the package (its copies would be copied into themselves): <scratch>/gitdemo/wt_nt/packages/dental-ct/mut-out
+exit 2
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py <scratch>/gate-check5/lists/no_such_list.py <scratch>/gate-check8/mut-d
+no such list: <scratch>/gate-check5/lists/no_such_list.py
+exit 2
+$ python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py /home/claude/dental_os/skills/dental-os-stage-gate/references/mutants-example.py <scratch>/gate-check8/mut-e K0
+K0 rc=124 (the time limit) (control)
+run 1: killed 0, SURVIVED 0 (controls 0), not applied or broke 1
+CONTROL DID NOT SURVIVE: K0 - no 'killed' of this run proves anything
+not applied or broke: K0 - repair the list and run these again
+exit 1
+{"id": "K0", "file": "src/dentalct/params.py", "tests": "tests/test_v0_fixes.py -k shape_and_geometry", "result": "rc=124", "summary": "", "failed": [], "control": true, "tail": ""}
+0
+
+ALL STEPS DONE 2026-12-10T03:24:18Z

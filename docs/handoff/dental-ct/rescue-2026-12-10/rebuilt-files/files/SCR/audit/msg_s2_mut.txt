@@ -1,0 +1,4 @@
+ct: WIP - stages 2-3 record after the recheck: the affected test files pass (11, 32, 3, 1, 41, 80, 7, 25, 31), the fixes' mutants 36 of 37 killed (NJ3r equivalent), control passed (recheck pending; not for main)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

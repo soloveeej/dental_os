@@ -1,0 +1,53 @@
+ct: fixes of the independent review of stage 5.0 part 2 (0.2.0.dev4)
+
+The review found 7 critical, 12 serious and 12 minor problems; 15 of its 24
+mutants survived. Fixed:
+
+Orientation and trust (C4, S3-S6)
+- A phantom is trusted for left-right only by the record `dentalct phantom`
+  writes (bound to its voxels; predict carries it to its volume), never by
+  its ID; open-dataset IDs get no trust. A clinic volume (anonymiser name or
+  sidecar) is refused as phantom: or pub:.
+- A confirmation covers what a look settles; a contradiction of the labels
+  only when it names it (confirm-orientation --acknowledge si); role doctor
+  only. Device trust needs the export path of the phantom test; a profile
+  naming Software Versions (now kept in the sidecar) matches only it.
+- One-jaw volumes are judged up-down by the grey image (predict, analyze,
+  analyze_case pass it); without it that axis is not judged.
+- fuse() without the analysis needs both records; a missing one blocks.
+
+Gates (C5-C7, S7, S8)
+- `dentalct meshes` checks dentition and orientation of the map (predict's
+  records for its own map, else both checks; --image, --config).
+- predict decides under --config and records thresholds.yaml and the device
+  profiles; analyze and meshes refuse a record made under another one.
+- Renumbering from the scan runs in a temporary folder and checks the
+  renumbered map before anything with its numbers is written.
+- Meshes follow the analysis in `run`; quadrants whose numbers are not
+  assessed get no mesh and leave segmentation.json's tooth list.
+- Post-processing lines that name teeth reach the console only when nothing
+  blocks.
+
+Dentition, anonymiser, reports (S1, S2, S11, m3-m11)
+- A failed check or a map without numbered teeth blocks an adult too;
+  unnumbered tooth objects next to numbered ones are a sign (adult: their
+  jaw withheld); no plane at all in an adult is recorded, not blocked (an
+  open question). Reasons name only the parameters behind the decision.
+- Anonymiser: days from the earliest study whatever the order (sidecars and
+  manifest recounted); a later export never overwrites another study's file.
+  Header ages read leniently; predict refuses DICOM input; predict's own
+  outputs in a folder are no studies.
+- Reports: blocked by the checks, not only the key; no date and time; the
+  odontogram and flags mark withheld numbers; the checks not run are said.
+
+Tests (S12)
+- The leak checkers look at every number by value, keys, HTML cells and
+  nodes, file names; side words in every file, CSV and volume metadata. New
+  tests for every path the review listed.
+
+Mutants: MUTANTS
+
+Tests: TESTS
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

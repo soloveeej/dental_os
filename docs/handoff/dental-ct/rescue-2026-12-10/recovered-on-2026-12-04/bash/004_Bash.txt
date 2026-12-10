@@ -1,0 +1,30 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; ls $S/s6r2 $S/s6r3 2>/dev/null; find $S -maxdepth 3 -name "gen.sh" | head; find $S -maxdepth 3 -type d -name "cmp6*" | head
+### OUT
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/s6r2:
+measure.py
+measure2.py
+measure3.py
+measure4.py
+patch_after_suite.py
+patch_markers.py
+patch_markers2.py
+patch_n1_tests.py
+patch_n3.py
+patch_n4.py
+patch_n5.py
+patch_numbers_test.py
+patch_readme.py
+patch_scope_tests.py
+patch_scopes.py
+probe_scopes.py
+record1.py
+record2.py
+
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/s6r3:
+patch.py
+schemawork
+tests.py
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/review6/scripts/gen.sh
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/casefix/gen.sh
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/casefix/cmp6

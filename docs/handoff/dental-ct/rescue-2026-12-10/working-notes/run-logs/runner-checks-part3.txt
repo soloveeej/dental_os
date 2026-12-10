@@ -1,0 +1,65 @@
+### S1 secret_scan.py on a made-up folder: a token, three layouts of a password, e-mail addresses, phone numbers,
+### a file whose NAME has the layout of a real export, a .git and a node_modules folder, a zip and a tar archive
+$ python3 -I skills/dental-os-handover/scripts/secret_scan.py <scratch>/scan-test-2/in
+== github token: 1 distinct, in 1 files
+   ghp_…  | 1 distinct in 1 files: <scratch>/scan-test-2/in/a.txt
+== e-mail: 2 distinct, in 3 files
+   …@clinic-demo.example.net  | 1 distinct in 1 files: <scratch>/scan-test-2/in/a.txt
+   …@university.example.edu  | 1 distinct in 2 files: <scratch>/scan-test-2/in/pack.skill; <scratch>/scan-test-2/in/pack.skill!skill/SKILL.md
+== password: 4 distinct, in 3 files
+   password = …  | 2 distinct in 2 files: <scratch>/scan-test-2/in/conf.json; <scratch>/scan-test-2/in/old.tar.gz!notes/pw.txt
+   PASSWORD = …  | 1 distinct in 1 files: <scratch>/scan-test-2/in/env.sh
+   PASSWD = …  | 1 distinct in 1 files: <scratch>/scan-test-2/in/env.sh
+== card number with a scan time: 1 distinct, in 1 files
+   <4 digits>_<14 digits>  | 1 distinct in 1 files: <scratch>/scan-test-2/in/pack.skill
+== card number with a scan time - in a file NAME: 2 distinct, in 2 files
+   <4 digits>_<14 digits>  | 1 distinct in 1 files: <scratch>/scan-test-2/in/pack.skill!skill/<4 digits>_<14 digits>.dcm
+   <3 digits>_<14 digits>  | 1 distinct in 1 files: <scratch>/scan-test-2/in/sub/<3 digits>_<14 digits>_scan.txt
+== phone: 2 distinct, in 1 files
+   <10 digits>  | 1 distinct in 1 files: <scratch>/scan-test-2/in/sub/phones.md
+   <12 digits>  | 1 distinct in 1 files: <scratch>/scan-test-2/in/sub/phones.md
+left out (a folder this scan does not enter; name it on the command line to read it): <scratch>/scan-test-2/in/.git
+left out (a folder this scan does not enter; name it on the command line to read it): <scratch>/scan-test-2/in/node_modules
+exit 1
+
+### S2 a file inside a folder the scan leaves out, named on the command line: it is read
+$ python3 -I skills/dental-os-handover/scripts/secret_scan.py <scratch>/scan-test-2/in/.git/config
+== github token: 1 distinct, in 1 files
+   ghp_…  | 1 distinct in 1 files: <scratch>/scan-test-2/in/.git/config
+== e-mail: 1 distinct, in 1 files
+   …@github.com  | 1 distinct in 1 files: <scratch>/scan-test-2/in/.git/config
+exit 1
+
+### S3 a folder that is not there; no argument
+$ python3 -I skills/dental-os-handover/scripts/secret_scan.py <scratch>/scan-test-2/nope
+not there, so not scanned: <scratch>/scan-test-2/nope
+exit 2
+exit 2 (no argument: the usage text)
+
+### S4 the four skills themselves
+$ python3 -I skills/dental-os-handover/scripts/secret_scan.py skills/dental-os-ct-module skills/dental-os-stage-gate skills/dental-os-handover skills/dental-os-independent-review
+left out (a folder this scan does not enter; name it on the command line to read it): skills/dental-os-handover/scripts/__pycache__
+nothing found in 55 files and archive members
+exit 0
+
+### R1 replay_files.py on the 232 turns of this chat (a new folder), then the same folder again
+$ python3 -I skills/dental-os-handover/scripts/replay_files.py <scratch>/turns <scratch>/replay9
+turns read: 232 (0 to 231); missing: none
+files rebuilt: 431 (repository files, listed and not rebuilt: 39); with failed edits: 15; with edits the tool would have refused: 0; named by shell commands not replayed: 289
+heredocs the shell expanded: 0; files first seen in an append: 17; heredocs with a target not worked out: 2 (unresolved.tsv)
+exit 0
+<scratch>/replay9 is not empty: name a new folder (this script deletes nothing)
+exit 1
+
+### R2 against the first rebuild of 09.12 (387 files, the script as it was before the second check)
+files before: 387 | now: 431 | only before: 0 | only now: 44
+same path, other content: 2
+   SCR/rescue/PROGRESS.md 7277 -> 8278 bytes; heredocs 5 -> 6
+   repo/packages/dental-ct/src/dentalct/__init__.py 117 -> 0 bytes; heredocs 1 -> 1
+(the empty file: its heredoc was empty, and the first script took the next heredoc's text for it;
+ the other one is this session's own progress file, with one more append found)
+$ cat <scratch>/replay9/unresolved.tsv
+turn	target_as_written	body_kept_in	bytes	shell_expanded
+60	$name.yaml	unresolved/t060-001-_name.yaml	1082	1
+78	$f	unresolved/t078-002-_f	604	0
+index.tsv of this run = files-rebuilt-from-history.tsv beside this file

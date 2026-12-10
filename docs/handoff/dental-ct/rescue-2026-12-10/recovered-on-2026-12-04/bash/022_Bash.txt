@@ -1,0 +1,41 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; C=$S/casefix/cmp6; cd $S; PY=/home/claude/dental_os/.venv/bin/python; $PY casefix/diffpaths.py $C/out_r2 $C/out_r3 > $C/diff_r3_vs_r2.txt; $PY casefix/diffpaths.py $C/out_base $C/out_r3 > $C/diff_r3_vs_base.txt; cat $C/diff_r3_vs_r2.txt; echo; cat $C/diff_r3_vs_base.txt | grep DIFFERS; echo; $PY s6r3/what_changed.py $C/out_r2 $C/out_r3 2>&1 | cut -c1-400
+### OUT
+same    dental-ct/blocked/analysis.json
+same    dental-ct/blocked/planner.json
+DIFFERS dental-ct/clinical/analysis.json 32 leaves; by key: {'inter_radicular_mm': 13, 'inter_radicular_mm.4': 4, 'inter_radicular_mm.6': 3, 'inter_radicular_mm.8': 3, 'inter_radicular_mm.2': 3, 'suitability': 3, 'contact_to_crest_mm': 2, 'suspicion': 1} ; top: {'structures': 30, 'pairs': 2}
+same    dental-ct/clinical/fusion.json
+same    dental-ct/clinical/planner.json
+same    dental-ct/clinical/planner_scan_frame.json
+DIFFERS dental-ct/research/analysis.json 32 leaves; by key: {'inter_radicular_mm': 13, 'inter_radicular_mm.4': 4, 'inter_radicular_mm.6': 3, 'inter_radicular_mm.8': 3, 'inter_radicular_mm.2': 3, 'suitability': 3, 'contact_to_crest_mm': 2, 'suspicion': 1} ; top: {'structures': 30, 'pairs': 2}
+same    dental-ct/research/fusion.json
+same    dental-ct/research/planner.json
+same    dental-ct/research/planner_scan_frame.json
+DIFFERS dental-ct/small_field/analysis.json 10 leaves; by key: {'inter_radicular_mm': 3, 'inter_radicular_mm.4': 2, 'inter_radicular_mm.6': 1, 'inter_radicular_mm.8': 1, 'suspicion': 1, 'suitability': 1, 'inter_radicular_mm.2': 1} ; top: {'structures': 10}
+
+DIFFERS dental-ct/clinical/analysis.json 146 leaves; by key: {'contact_to_crest_mm': 25, 'inter_radicular_mm': 23, 'contact_point': 23, 'point': 23, 'at_height_above_apex_mm': 22, 'papilla_risk': 7, 'inter_radicular_mm.4': 4, 'inter_radicular_mm.2': 4, 'suitability': 2, 'params': 2, 'closest_point': 2, 'inter_radicular_mm.8': 2} ; top: {'pairs': 107, 'structures': 39}
+DIFFERS dental-ct/research/analysis.json 146 leaves; by key: {'contact_to_crest_mm': 25, 'inter_radicular_mm': 23, 'contact_point': 23, 'point': 23, 'at_height_above_apex_mm': 22, 'papilla_risk': 7, 'inter_radicular_mm.4': 4, 'inter_radicular_mm.2': 4, 'suitability': 2, 'params': 2, 'closest_point': 2, 'inter_radicular_mm.8': 2} ; top: {'pairs': 107, 'structures': 39}
+DIFFERS dental-ct/small_field/analysis.json 53 leaves; by key: {'contact_point': 10, 'point': 10, 'at_height_above_apex_mm': 9, 'inter_radicular_mm': 6, 'contact_to_crest_mm': 6, 'closest_point': 4, 'papilla_risk': 2, 'inter_radicular_mm.2': 2, 'inter_radicular_mm.4': 2, 'contact_gap_mm': 1, 'space_mm': 1} ; top: {'pairs': 39, 'structures': 14}
+
+== research
+tad (14, 13) {"inter_radicular_mm": [{"2": null, "4": null, "6": null, "8": null}, {"2": 2.2, "4": 2.2, "6": 2.4, "8": 2.1}], "not_assessed": [{"inter_radicular_mm.2": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.4": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.6": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.8": ["dependency:contact_to_crest_mm"], "suitability": [
+tad (16, 15) {"limited": [null, {"inter_radicular_mm": ["cej_not_found"]}]}
+tad (17, 16) {"limited": [null, {"inter_radicular_mm": ["cej_not_found"]}]}
+tad (23, 24) {"inter_radicular_mm": [{"2": null, "4": null, "6": null, "8": null}, {"2": 2.2, "4": 2.2, "6": 2.4, "8": 2.1}], "not_assessed": [{"inter_radicular_mm.2": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.4": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.6": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.8": ["dependency:contact_to_crest_mm"], "suitability": [
+tad (37, 38) {"inter_radicular_mm": [{"2": null, "4": null, "6": null, "8": null}, {"2": 1.2, "4": null, "6": 2.2, "8": 4.7}], "not_assessed": [{"inter_radicular_mm.2": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.4": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.6": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.8": ["dependency:contact_to_crest_mm"], "suitability": 
+idd (16, 15) {"limited": [null, {"contact_to_crest_mm": ["cej_not_found"]}]}
+idd (17, 16) {"limited": [null, {"contact_to_crest_mm": ["cej_not_found"]}]}
+teeth changed: []
+== clinical
+tad (14, 13) {"inter_radicular_mm": [{"2": null, "4": null, "6": null, "8": null}, {"2": 2.2, "4": 2.2, "6": 2.4, "8": 2.1}], "not_assessed": [{"inter_radicular_mm.2": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.4": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.6": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.8": ["dependency:contact_to_crest_mm"], "suitability": [
+tad (16, 15) {"limited": [null, {"inter_radicular_mm": ["cej_not_found"]}]}
+tad (17, 16) {"limited": [null, {"inter_radicular_mm": ["cej_not_found"]}]}
+tad (23, 24) {"inter_radicular_mm": [{"2": null, "4": null, "6": null, "8": null}, {"2": 2.2, "4": 2.2, "6": 2.4, "8": 2.1}], "not_assessed": [{"inter_radicular_mm.2": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.4": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.6": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.8": ["dependency:contact_to_crest_mm"], "suitability": [
+tad (37, 38) {"inter_radicular_mm": [{"2": null, "4": null, "6": null, "8": null}, {"2": 1.2, "4": null, "6": 2.2, "8": 4.7}], "not_assessed": [{"inter_radicular_mm.2": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.4": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.6": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.8": ["dependency:contact_to_crest_mm"], "suitability": 
+idd (16, 15) {"limited": [null, {"contact_to_crest_mm": ["cej_not_found"]}]}
+idd (17, 16) {"limited": [null, {"contact_to_crest_mm": ["cej_not_found"]}]}
+teeth changed: []
+== small_field
+tad (37, 38) {"inter_radicular_mm": [{"2": null, "4": null, "6": null, "8": null}, {"2": 1.5, "4": null, "6": 2.1, "8": 4.9}], "not_assessed": [{"inter_radicular_mm.2": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.4": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.6": ["dependency:contact_to_crest_mm"], "inter_radicular_mm.8": ["dependency:contact_to_crest_mm"], "suitability": 
+teeth changed: []
+Shell cwd was reset to /home/claude

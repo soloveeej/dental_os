@@ -1,0 +1,60 @@
+
+### T15a a clean tree: a fresh log
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_t15 <scratch>/gate-check9/a.log tests/test_traceability.py
+exit 0
+# tree 40159ded964f packages/dental-ct m
+
+### T15b a new file that git does not track yet: the content of the tree changed, the old log is refused; a new log
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_t15 <scratch>/gate-check9/a.log tests/test_traceability.py
+the log is of another state of the tree or of other settings: name a new log - <scratch>/gate-check9/a.log
+  the log: 40159ded964f packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python]
+  now:     bebd658ad964 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python]
+exit 3
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_t15 <scratch>/gate-check9/b.log tests/test_traceability.py
+exit 0
+# tree bebd658ad964 packages/dental-ct m
+
+### T15c the same file after git add: the same state, the log goes on and runs nothing
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_t15 <scratch>/gate-check9/b.log tests/test_traceability.py
+exit 0
+
+### T15d the same file after the commit: still the same state
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_t15 <scratch>/gate-check9/b.log tests/test_traceability.py
+exit 0
+DONE 2026-12-10T04:44:08Z asked 1, run now 0
+# asked 1: tests/test_traceability.py
+DONE 2026-12-10T04:44:08Z asked 1, run now 0
+
+### T15e a fresh checkout of that commit has the same hash
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_t15b <scratch>/gate-check9/c.log tests/test_traceability.py
+exit 0
+# tree bebd658ad964 packages/dental-ct m
+# tree bebd658ad964 packages/dental-ct m
+
+### T15f root_tests.sh: the same four states
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_t15 <scratch>/gate-check9/r.log tests/test_ct_skills.py
+exit 0
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_t15 <scratch>/gate-check9/r.log tests/test_ct_skills.py
+exit 0
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh <scratch>/gitdemo/wt_t15 <scratch>/gate-check9/r.log tests/test_ct_skills.py
+exit 0
+# tree 724738062fc3 tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python] at a20acf4
+# asked 1: tests/test_ct_skills.py
+tests/test_ct_skills.py rc=0 1s :: 12 passed in 0.15s
+DONE 2026-12-10T04:44:10Z asked 1, run now 1
+# asked 1: tests/test_ct_skills.py
+DONE 2026-12-10T04:44:10Z asked 1, run now 0
+# asked 1: tests/test_ct_skills.py
+DONE 2026-12-10T04:44:10Z asked 1, run now 0
+
+### T15g the earlier steps that depend on the hash, once more: a change during the run; other settings
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_t15 <scratch>/gate-check9/d.log tests/test_data_transfer_texts.py tests/test_traceability.py
+the tree changed during the run (724738062fc3 -> 5f96f6ccc1b5, seen after tests/test_data_transfer_texts.py): this log proves nothing about one state - run again into a new log
+exit 3
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh <scratch>/gitdemo/wt_t15 <scratch>/gate-check9/b.log tests/test_traceability.py
+the log is of another state of the tree or of other settings: name a new log - <scratch>/gate-check9/b.log
+  the log: bebd658ad964 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python]
+  now:     724738062fc3 packages/dental-ct mark=[slow] env=[] python=[/home/claude/dental_os/.venv/bin/python]
+exit 3
+
+ALL STEPS DONE 2026-12-10T04:44:21Z

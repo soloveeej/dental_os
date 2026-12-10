@@ -1,0 +1,4 @@
+ct: WIP - stage 5 fixes after the second recheck (1-11): the self-test of step 2 without the caller's PYTEST_ADDOPTS, its temporary folder in the run and removed once it passed, selftest.txt in the FAILED archive; a Python that is not there refused by every command; a failed step 8 leaves no archives without checksums; the dry run's last checks strict (the block's recorded cause, the mask as well as the colour table) and both of their branches tested without the dry run; start's "the run already ended" tested; the hash's clipping pinned; the pod tests' platform stated; 7 and 8 left with reasons in the record (recheck pending; not for main)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

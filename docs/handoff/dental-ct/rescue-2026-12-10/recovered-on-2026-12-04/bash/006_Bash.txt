@@ -1,0 +1,60 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; head -30 $S/casefix/cmp6/diff_r2_vs_review.txt; echo; wc -l $S/casefix/cmp6/*.txt; head -40 $S/casefix/compare.py; ls $S/casefix/cmp6/out_r2
+### OUT
+same    dental-ct/blocked/analysis.json
+same    dental-ct/blocked/planner.json
+DIFFERS dental-ct/clinical/analysis.json 35 leaves; by key: {'contact_to_crest_mm': 9, 'inter_radicular_mm': 8, 'papilla_risk': 4, 'suitability': 2, 'inter_radicular_mm.2': 2, 'inter_radicular_mm.8': 2, 'contact_point': 2, 'inter_radicular_mm.6': 2, 'inter_radicular_mm.4': 2, 'space_mm': 1, 'contact_gap_mm': 1} ; top: {'pairs': 17, 'structures': 18}
+same    dental-ct/clinical/fusion.json
+same    dental-ct/clinical/planner.json
+same    dental-ct/clinical/planner_scan_frame.json
+DIFFERS dental-ct/research/analysis.json 35 leaves; by key: {'contact_to_crest_mm': 9, 'inter_radicular_mm': 8, 'papilla_risk': 4, 'suitability': 2, 'inter_radicular_mm.2': 2, 'inter_radicular_mm.8': 2, 'contact_point': 2, 'inter_radicular_mm.6': 2, 'inter_radicular_mm.4': 2, 'space_mm': 1, 'contact_gap_mm': 1} ; top: {'pairs': 17, 'structures': 18}
+same    dental-ct/research/fusion.json
+same    dental-ct/research/planner.json
+same    dental-ct/research/planner_scan_frame.json
+DIFFERS dental-ct/small_field/analysis.json 8 leaves; by key: {'contact_to_crest_mm': 3, 'contact_point': 2, 'papilla_risk': 1, 'contact_gap_mm': 1, 'space_mm': 1} ; top: {'pairs': 8}
+
+  11 /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/casefix/cmp6/diff.txt
+  11 /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/casefix/cmp6/diff_r2_vs_base.txt
+  11 /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/casefix/cmp6/diff_r2_vs_review.txt
+  33 total
+"""Compare two sets of dental-ct outputs (before/after a refactor that must change no result): every JSON equal
+except provenance.configs.thresholds.yaml and the parameters snapshot, which name the configuration itself."""
+import json, sys
+from pathlib import Path
+
+A, B = Path(sys.argv[1]), Path(sys.argv[2])
+
+
+def strip(d):
+    d = json.loads(json.dumps(d))
+    def walk(x):
+        if isinstance(x, dict):
+            p = x.get("provenance")
+            if isinstance(p, dict):
+                p.pop("parameters", None)
+                (p.get("configs") or {}).pop("thresholds.yaml", None)
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(d)
+    return d
+
+
+bad = 0
+for f in sorted(A.rglob("*.json")):
+    g = B / f.relative_to(A)
+    if not g.exists():
+        print("missing", g); bad += 1; continue
+    a, b = json.loads(f.read_text()), json.loads(g.read_text())
+    if strip(a) != strip(b):
+        bad += 1
+        print("DIFFERS", f.relative_to(A))
+        sa, sb = strip(a), strip(b)
+        for k in sorted(set(sa) | set(sb)):
+            if sa.get(k) != sb.get(k):
+                print("   key", k)
+    else:
+        print("same   ", f.relative_to(A))
+dental-ct

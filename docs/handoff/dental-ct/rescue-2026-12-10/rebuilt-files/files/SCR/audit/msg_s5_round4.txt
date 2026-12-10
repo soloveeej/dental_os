@@ -1,0 +1,4 @@
+ct: WIP - stage 5 record: the third recheck's nits fixed and pinned - pod tests 69 + 4 passed, round-4 mutants 5 of 5 killed, control passed (ready for main by the recheck; not landed)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

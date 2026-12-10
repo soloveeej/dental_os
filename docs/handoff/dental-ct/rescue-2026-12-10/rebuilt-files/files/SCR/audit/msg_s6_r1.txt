@@ -1,0 +1,4 @@
+ct: WIP - stage 6 fixes after its independent review (B1, S1-S4, M1-M7): TAD depths need the crest; the place of a tie is the lower edge of a contact and the apical end of a root's closest part (Tarnow, phase 1 M56), the mesial of two pieces, no contact through another tooth; a walk to the crest through a root is not measured (walk_in_root); the mirror tests' scope stated and restorations, inventory, frames, qa, flags and approved parameters compared; the remaining numbers registered (sample minima, FDI scopes, corners) and the numbers test reads slices, arithmetic and class bodies; P2-09's floor with the device; configs found by the install's record; traceability tells a test from a test file; the trainer's settings on resume; record and README (tests and mutants pending; not for main)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

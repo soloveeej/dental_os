@@ -1,0 +1,19 @@
+ct: WIP - stages 2-3, fixes for the recheck (N1-N11), tests still running (recheck pending; not for main)
+
+- N1: the mirror check's tooth sets - a scan that lacks a CBCT crown while holding its partner leaves a decided
+  state undetermined, the teeth named; teeth the analysis finds deep below the occlusal plane are left out; a scan
+  whose teeth are exactly the CBCT's mirrored stays "possibly mirrored"; the case no rule on the sets separates is
+  recorded under H04 and H35; given_fits_better reads "no sign of mirroring" everywhere.
+- N2, N8: an earlier renumbering - its own map analysed again keeps the journal and records it (confirmed_in,
+  labels_changed_since); any other map removes the renumbered map, the journal, the fusion files naming it and the
+  study's meshes, and clears predict's superseded mark (now with its event); a warning for predict's superseded map
+  analysed elsewhere.
+- N3, N4: dental-seg's flag counts in the journal of a confirmed change, and only for its document's jaw.
+- N5: a document's schema, tool and version only as dental-seg writes them.
+- N6: every tooth of a jaw whose scan did not register (or has no scan) is named in the scan-frame file.
+- N9: tests for the recheck's surviving mutants; N7, N10: the record; the cosmetic of S5 (н/в).
+
+The package's affected test files are still running under the shared lock: not run yet means not run.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

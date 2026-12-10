@@ -1,0 +1,25 @@
+ct: the answers of 12.11 on the age rules (0.2.0.dev11)
+
+The user's answers of 12.11.2026:
+- age-units counts the studies whose PatientAge has its unit on a line of their own: each, with dates, is held in its
+  unit (whole days, weeks, months or years; a fraction of a year as months) against the age at the study and at the
+  export (the day age-units runs); one equal to the export's age or to neither stops the rule in the verdict, in the
+  record (ct_age_units_record.v2, which adds the line; a v1 record no longer passes) and in check-config and every
+  run; they never count toward a minimum; a device with no number without a unit gets the line and no verdict or
+  record; the console advises the profile's flag when the line shows another date;
+- the user's advice: a device profile may take no PatientAge without a birth date as an age
+  (patient_age.without_birth_date: read | unreadable, both profiles read until export_check.py shows the date
+  Sidexis counts it at) - matched by manufacturer and model whatever the software version, it makes such an age
+  unreadable (a minor's too) in the anonymiser, in migrate reading an export again and in every run that reads a
+  sidecar, also for an age read before; check-config takes read or unreadable only;
+- the refusal in predict's folder compares what predict, analyze and meshes take from the sidecar for their
+  decisions and nothing else - the study, the patient block and now the device strings (DECISION_FIELDS) - with
+  the advice by what differs; a test notes the fields these commands read and holds them against the list, and the
+  sidecar's fields against the list and the ones none of them reads (also by name in the code);
+- migrate keeps withdrawing predict's numbers in folders of other voxels of the study, and still advises predict
+  again for a copy of this version (answers 3 and 4).
+REVIEW
+Tests: TESTS
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

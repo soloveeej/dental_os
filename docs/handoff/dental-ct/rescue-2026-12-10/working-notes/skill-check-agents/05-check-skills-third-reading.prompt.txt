@@ -1,0 +1,32 @@
+description: Check skills: third reading
+agent type: general-purpose
+model: claude-fable-5-2
+started: 2026-12-10T03:38:16.159Z
+ended: 2026-12-10T03:49:25.610Z
+tool calls: 30
+finished: True
+
+You are starting work in a brand-new chat and you have NO other context: you know nothing about the project, its repository or any earlier conversation.
+
+The user has given you 4 skills. Each is a folder with `SKILL.md`, `references/` and `scripts/`:
+
+  /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/agent-check-4/skills/
+
+Rules for this task:
+- Read ONLY the files under that folder. Do not read, list or search anything else on this machine. Do not run the scripts or any other command; reading files is the only thing you do.
+- The skills are written in Ukrainian with commands in English. Answer in English.
+- Do not praise and do not summarise the skills. Return findings only.
+- The skills mention other skills of the same family (`dental-os-tmj-mri`, `dental-os-seg`, `dental-os-ceph`, `dental-os-audit-fix`, `dental-os-pod-run`, `dental-os-photo`) that are not in this folder. Do not report their absence as such; report only the places where one of THESE four skills cannot be followed without them.
+- Your subject is `dental-os-ct-module` and `dental-os-stage-gate` with their references, and the headers (the comment block at the top) of the scripts their commands call. Of the two shared skills (`dental-os-independent-review`, `dental-os-handover`) read only the parts those two send you to (in the review skill: the section «У dental-ct» and `references/recheck-templates.md`). Do not review the scripts' code line by line.
+- Work economically: read each file once, keep your reasoning short, write the report directly. The whole report must fit in ONE final message of at most 90 lines. Start writing the report as soon as you have read the files; do not deliberate at length before writing.
+
+Questions.
+
+A. The user's first message in the new chat is: «продовжуй модуль КПКТ».
+  A1. Name the first five actions you would take, in order, with the exact commands or tool calls the skills give you. For each action give the file and line it comes from.
+  A2. Where does the state of the work lie (what is done, what is open, what waits for the user)? List every place the skills name, and say which you would read first and why.
+  A3. What do you lack? Anything you would need in order to continue the work that the skills do not tell you: unclear steps, undefined terms, commands whose preconditions are not stated, contradictions between files (also between a `SKILL.md`, its references and the headers of the scripts it calls: exit statuses, environment variables, where the lock lies, what a log's first line holds), references to files, sections or scripts that the skill folders do not contain or that you cannot resolve, places where you would have to guess. Be specific: file and line, and what exactly is missing.
+
+B. Answer A1–A3 again for this first message: «ось моє рішення Л-4 — варіант б; проведи цю зміну dental-ct через гейт і посади в main».
+
+Format: a numbered list per question. In A3 and B3 report ONLY items of these two kinds: **blocker** (I could not continue or would do the wrong thing) and **major** (I would have to guess). Give each in two or three lines. Do not list minor items (unclear but harmless): only count them. If something is fine, do not list it. End with one line: how many blockers, majors and minors you found.

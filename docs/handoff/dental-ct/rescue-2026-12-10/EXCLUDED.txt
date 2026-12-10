@@ -1,0 +1,16 @@
+Files NOT copied into this archive: each holds a string shaped like the thing named (a layout, not a proof).
+They stay in the chat itself.
+
+history-turns/060-A.txt	phone
+history-turns/067-A.txt	card number with a scan time
+history-turns/069-A.txt	card number with a scan time
+history-turns/074-A.txt	card number with a scan time
+history-pages/turns-060-060.txt	phone
+history-pages/turns-067-067.txt	card number with a scan time
+history-pages/turns-069-069.txt	card number with a scan time
+history-pages/turns-074-074.txt	card number with a scan time
+history-digest/shell-commands/t060.sh	phone
+history-digest/shell-commands/t067.sh	card number with a scan time
+history-digest/shell-commands/t069.sh	card number with a scan time
+history-digest/shell-commands/t074.sh	card number with a scan time
+rebuilt-files/files/tests/test_anonymize.py	card number with a scan time

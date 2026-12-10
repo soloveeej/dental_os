@@ -1,0 +1,15 @@
+ct: WIP - stage 4, fixes for the recheck (F1-F7), tests still running (recheck pending; not for main)
+
+- F1: the canal fill is computed in boxes - the half-width over the canal voxels' box one voxel wider, the closing
+  per canal class over its box widened by 2R - with the whole volume's result (a test compares them voxel for
+  voxel); a box with no voxel farther than R from bone is closed whole.
+- F2: tests for the recheck's surviving mutants - only canal voxels join (N03), each canal class in its own bone and
+  only there (N4567), an older record gains validation and checks_not_run (N0910).
+- F6: require() names extra validation keys of any type.
+- F3-F5, F7: the record (evidence lands with the landing, no rebased hash), README (0.1.0 canal STL by hand, the
+  dimple at an opening, decision L-3).
+
+The stage's test file and the memory probe are still running under the shared lock: not run yet means not run.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

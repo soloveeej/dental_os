@@ -1,0 +1,39 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; sed -n 40,80p $S/casefix/ct_fixtures.py; grep -n "def run" -A12 /home/claude/wt_land/packages/dental-case/scripts/make_module_fixtures.py | head -20
+### OUT
+    shutil.copyfile(lab, bare / "phantom-norec_cbct_labels.nii.gz")
+    res = work / "ct_blocked"
+    mmf.run("dentalct", "analyze", "--image", str(bare / "phantom-norec_cbct.nii.gz"), "--labels",
+            str(bare / "phantom-norec_cbct_labels.nii.gz"), "--scan", str(ct / "scan"), "--out", str(res),
+            "--no-figures", "--mode", "research")
+    for src, name in ((res / "phantom-norec_cbct_analysis.json", "blocked/analysis.json"),
+                      (res / "phantom-norec_cbct_planner.json", "blocked/planner.json")):
+        mmf.record(made, "dental-ct", src, name, "dentalct analyze --scan --mode research on the phantom volume "
+                   "without its record", "orientation unconfirmed: no numbers, no sides, no fusion")
+    mmf.ct_small_field(made, work)
+for m in made:
+    d = json.loads((OUT / m["file"]).read_text(encoding="utf-8"))
+    print(m["file"], d.get("schema_version"), d.get("coordinate_system") or d.get("status"), sorted(d))
+if "--update" in sys.argv:
+    fx = WT / "packages/dental-case/tests/data/modules"
+    index = json.loads((fx / "fixtures.json").read_text(encoding="utf-8"))
+    by = {m["file"]: m for m in made}
+    for e in index["files"]:
+        if e["file"] in by:
+            shutil.copyfile(OUT / e["file"], fx / e["file"])
+            e["sha256"] = by[e["file"]]["sha256"]
+    (fx / "fixtures.json").write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("updated", sum(e["file"] in by for e in index["files"]), "committed fixtures")
+61:def run(*args: str) -> None:
+62-    proc = subprocess.run([str(BIN / args[0]), *args[1:]], capture_output=True, text=True)
+63-    if proc.returncode != 0:
+64-        raise SystemExit(f"{args[0]} {args[1]} failed ({proc.returncode}):\n{proc.stderr[-2000:]}")
+65-
+66-
+67-def record(made: list, module: str, src: Path, name: str, how: str, variant: str) -> None:
+68-    dst = made_out[0] / module / name
+69-    dst.parent.mkdir(parents=True, exist_ok=True)
+70-    data = src.read_bytes()
+71-    # the repository's end-of-file hook wants a final newline; some modules write none (the JSON is the same)
+72-    dst.write_bytes(data if data.endswith(b"\n") else data + b"\n")
+73-    made.append({"module": module, "file": f"{module}/{name}", "sha256": sha256(dst), "how": how,

@@ -1,0 +1,353 @@
+
+## A. ct-module, SKILL.md section 2 - the first actions (the user's clone, read-only)
+$ git -C /home/claude/dental_os rev-parse --show-toplevel
+/home/claude/dental_os
+[exit 0]
+$ git status --short | wc -l; git log --oneline --branches --not --remotes | wc -l; git worktree list
+24
+0
+/home/claude/dental_os  f4c2ab6 [main]
+[exit 0]
+$ git push --dry-run origin main
+Everything up-to-date
+[exit 0]
+$ bash skills/dental-os-ct-module/scripts/state.sh
+== clone
+## main...origin/main
+f4c2ab6 2026-12-10 ct: docs/history - the skills' commands as they were run, the first check of the skills by 
+behind/ahead of origin/main: 0/0
+uncommitted files: 24
+commits no branch on origin has: 0
+worktrees: 1 (git worktree list)
+== package
+version = "0.2.0.dev11"
+f4c2ab6 2026-12-10 ct: docs/history - the skills' commands as they were run, the first check of the skills by an agent
+08a6ec4 2026-12-10 ct: docs - the development chat's archive and the sources of the phase 1-4 tables (no code change)
+c2643df 2026-11-26 ct: audit of 17.11.2026, stages 2-6 - renumbering only as a doctor confirms it, the scan's document a
+460fc74 2026-11-18 ct: audit of 17.11.2026, stage 1 - P0-01, P1-10: no advice to move clinic archives; the page's files 
+c2bd84a 2026-11-13 ct: the answers of 12.11 on the age rules (0.2.0.dev11)
+== state sections
+packages/dental-ct/README.md:571:## Стан (26.11.2026)
+packages/dental-ct/docs/ct-analysis/README.md:26:## Стан
+== gate records (the heading «Відкрите після етапу»)
+packages/dental-ct/docs/reviews/2026-11-18-audit-stage1.md: 242 lines, open section at line 236
+packages/dental-ct/docs/reviews/2026-11-18-audit-stage4.md: 160 lines, open section at line 153
+packages/dental-ct/docs/reviews/2026-11-18-audit-stage5.md: 251 lines, open section at line 242
+packages/dental-ct/docs/reviews/2026-11-18-audit-stages2-3.md: 379 lines, open section at line 342
+packages/dental-ct/docs/reviews/2026-11-25-audit-stage6.md: 454 lines, open section at line 400
+== thresholds
+pending: 110  approved: 0
+== plan sources
+docs/ct-analysis/build/p2/requirements.py is not in the repository (build/README.md, «Чого тут немає»)
+== service branches on origin
+ct-audit-stage1
+wip/ct-land-stages2-5
+wip/dental-ct-audit-17-11
+wip/dental-ct-stage2
+wip/dental-ct-stage3
+wip/dental-ct-stage5
+wip/dental-ct-stage6
+== environment
+venv: Python 3.13.18 at .venv
+torch in the venv: none (torch tests skip; the slow dry run cannot run)
+lock of the test runners: /home/claude/dental_os/.venv/pytest.lock
+torch + nnU-Net in the system Python: none
+DENTALCT_DCMJS: not set (the core and page tests of the browser anonymiser skip)
+commit hooks: installed
+disk: 59G free of 252G
+== where the open questions are written (this script does not list them)
+packages/dental-ct/README.md: «Стан», «Ще за аудитом»
+packages/dental-ct/docs/reviews/*.md: «Відкрите після етапу» (lines above)
+packages/dental-ct/docs/history/README.md: «Відкрите»; packages/dental-ct/docs/history/handover-2026-12-04/07-vidkryti-pytannia.md: Л-1…Л-8 with options (as of 04.12.2026)
+Project notes: claude/ct-segmentation.md; claude/audit-dental-ct-2026-11-17-part3.md, section 9
+[exit 0]
+$ uv sync --all-packages
+Resolved 150 packages in 76ms
+Checked 47 packages in 11ms
+[exit 0]
+$ uv run --no-sync pre-commit install
+pre-commit installed at .git/hooks/pre-commit
+[exit 0]
+$ uv run --no-sync dentalct check-config
+warning: 'thin_bone_flag_mm' = 0.5 mm is below the resolution floor (resolution_limit_mm: the larger of floor_mm and device_phantom_mm, 0.6 mm): no value under the limit is measured, so this class can never be given (decision Л-4
+warning: 'root_proximity_critical_mm' = 0.5 mm is below the resolution floor (resolution_limit_mm: the larger of floor_mm and device_phantom_mm, 0.6 mm): no value under the limit is measured, so this class can never be given (deci
+warning: 'canal_contact_mm' = 0.3 mm is below the resolution floor (resolution_limit_mm: the larger of floor_mm and device_phantom_mm, 0.6 mm): no value under the limit is measured, so this class can never be given (decision Л-4)
+warning: 'sinus_contact_mm' = 0.3 mm is below the resolution floor (resolution_limit_mm: the larger of floor_mm and device_phantom_mm, 0.6 mm): no value under the limit is measured, so this class can never be given (decision Л-4)
+ok: /home/claude/dental_os/packages/dental-ct/configs
+[exit 0]
+$ git log --oneline c2643df..origin/main -- packages/dental-ct
+f4c2ab6 ct: docs/history - the skills' commands as they were run, the first check of the skills by an agent
+08a6ec4 ct: docs - the development chat's archive and the sources of the phase 1-4 tables (no code change)
+[exit 0]
+$ git ls-remote --heads origin | grep -E "wip/|audit"
+460fc744696a5c474d912f9be282d940c283f76c	refs/heads/ct-audit-stage1
+a17b749e65f52d4b655f780922beb61b710f6bca	refs/heads/wip/ct-land-stages2-5
+0389a32073ee231966f17e301dad7bb8cad794e4	refs/heads/wip/dental-ct-audit-17-11
+bfadf73a7b2c101abd209d4b1584e6d7da51a276	refs/heads/wip/dental-ct-stage2
+e0f7d2d2c55a6e49889fa8387752faac85ed27e7	refs/heads/wip/dental-ct-stage3
+70e9c1c5f75769f0f0f5efc58ff507a5f74c2a47	refs/heads/wip/dental-ct-stage5
+77afb6c96c6a2f8bcf87f20d67f1c4cead6e304b	refs/heads/wip/dental-ct-stage6
+[exit 0]
+
+## the throwaway server and its clone
+$ git status --short; git log --oneline --branches --not --remotes; git worktree list
+<scratch>/cmdrun2/work  f4c2ab6 [main]
+[exit 0]
+$ git switch -q main && git fetch -q origin main && git merge -q --ff-only origin/main
+[exit 0]
+
+## B. ct-module, section 3 - the cycle of a change (in the clone of the throwaway server)
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/static-1.log" tests/test_v0_fixes.py tests/test_numbers_registered.py tests/test_data_transfer_texts.py tests/test_traceability.py
+[exit 0]
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/part-1.log" tests/test_report.py
+[exit 0]
+(the pitfall 'No space left': another place for pytest's temporary folders)
+$ mkdir -p "$AUDIT_DIR/tmp" && EXTRA_ENV="TMPDIR=$AUDIT_DIR/tmp" bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/tmp-1.log" tests/test_report.py; ls "$AUDIT_DIR/tmp"
+pytest-of-root
+[exit 0]
+(the whole suite - files.sh with no file named - is a separate 50-minute run; here one root test stands for root_tests.sh)
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-1.log" tests/test_anchor_contract.py
+[exit 0]
+$ python3 -I /home/claude/dental_os/skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR/static-1.log" "$AUDIT_DIR/part-1.log" "$AUDIT_DIR/root-1.log"
+<scratch>/cmdrun2/audit/static-1.log [tree f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6]
+<scratch>/cmdrun2/audit/part-1.log [tree f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6] f
+<scratch>/cmdrun2/audit/root-1.log [tree f7e0bc24cb31 tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6] files=1 {'pa
+[exit 0]
+$ git worktree add --detach ../wt_before origin/main
+Preparing worktree (detached HEAD f4c2ab6)
+HEAD is now at f4c2ab6 ct: docs/history - the skills' commands as they were run, the first check of the skills by an agent
+[exit 0]
+$ bash /home/claude/dental_os/skills/dental-os-ct-module/scripts/phantom_outputs.sh ../wt_before "$AUDIT_DIR/out_before"
+dental-ct/no_plane/analysis.json ct_analysis.v0.2 None
+every committed dental-ct fixture was made: 13
+phantom outputs rc=0 2026-12-10T03:17:49Z
+[exit 0]
+$ bash /home/claude/dental_os/skills/dental-os-ct-module/scripts/phantom_outputs.sh "$PWD" "$AUDIT_DIR/out_after"
+dental-ct/no_plane/analysis.json ct_analysis.v0.2 None
+every committed dental-ct fixture was made: 13
+phantom outputs rc=0 2026-12-10T03:21:37Z
+[exit 0]
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/outputs_compare.py "$AUDIT_DIR/out_before" "$AUDIT_DIR/out_after" --by-key
+same                dental-ct/research/planner_scan_frame.json
+same                dental-ct/small_field/analysis.json
+same                dental-ct/third_molars/analysis.json
+files that differ or are missing: 0
+[exit 0]
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/what_changed.py "$AUDIT_DIR/out_before" "$AUDIT_DIR/out_after"
+== dental-ct/research/analysis.json
+teeth changed: []
+== dental-ct/small_field/analysis.json
+teeth changed: []
+== dental-ct/third_molars/analysis.json
+teeth changed: []
+[exit 0]
+$ python3 -I /home/claude/dental_os/skills/dental-os-ct-module/scripts/outputs_compare.py packages/dental-case/tests/data/modules/dental-ct "$AUDIT_DIR/out_after/dental-ct" --by-key
+DIFFERS             research/fusion.json   49 of 462 leaves; by key: {'tooth_transform_scan_to_cbct': 36, 'rotated_deg': 9, 'residual_after_tooth_icp_mm': 4}; top: {'lower': 31, 'upper': 18}
+same                research/planner.json
+DIFFERS             research/planner_scan_frame.json   124 of 942 leaves; by key: {'transform_cbct_to_scan': 36, 'apices': 16, 'root': 12, 'tooth_cbct': 12, 'apex': 10, 'axis': 9, 'center_of_resistance': 8, 'cej': 7, 'crest': 7, '
+same                small_field/analysis.json
+same                third_molars/analysis.json
+files that differ or are missing: 5
+[exit 1]
+(commands.md, section 4)
+$ python3 -I packages/dental-ct/docs/ct-analysis/build/verify_build.py
+IDENTICAL              phase4-sources.csv
+IDENTICAL              phase4-data-validation.md
+
+OK: 12 of 12 files that must match are identical to the committed ones; 1 more are not built: their inputs are not in the repository
+[exit 0]
+$ .venv/bin/python -I packages/dental-ct/scripts/traceability.py --check
+requirements v1: 22 of 171 named in a test (13 %), 12 more only outside the tests of a test file, 12 more only in the code
+breakages: 5 of 129 named in a test (4 %), 0 more only outside the tests of a test file, 0 more only in the code
+hazards: 2 of 36 named in a test (6 %), 0 more only outside the tests of a test file, 3 more only in the code
+[exit 0]
+$ uv run --no-sync ruff check --select F,E9 packages/dental-ct
+Found 15 errors.
+[*] 1 fixable with the `--fix` option.
+[exit 1]
+(the guard line of the commit step: a clean index, then a file with a forbidden name - added with -f past .gitignore, to see the guard itself refuse)
+$ printf "note\n" >> packages/dental-ct/docs/licences.md && git add packages/dental-ct && git diff --cached --name-only -z | xargs -0 -r python3 scripts/guard_private_files.py || echo "сторож відмовив: не коміть"
+[exit 0]
+$ printf "id,card\n" > packages/dental-ct/docs/demo_private.csv && git add -f packages/dental-ct && git diff --cached --name-only -z | xargs -0 -r python3 scripts/guard_private_files.py || echo "сторож відмовив: не коміть"
+BLOCKED  packages/dental-ct/docs/demo_private.csv: identifier table (*_private.csv) never enters the repository
+1 file(s) refused. Keep data under $DENTAL_OS_DATA (see docs/architecture.md).
+сторож відмовив: не коміть
+[exit 0]
+$ git reset -q && git checkout -- packages/dental-ct/docs/licences.md && mv packages/dental-ct/docs/demo_private.csv ../demo_private.csv.moved-out && git status --short | wc -l
+0
+[exit 0]
+
+## C. stage-gate, section 3 - a WIP branch in its own tree, mutants, runs
+$ git worktree add --no-track ../wt_s1 -b wip/dental-ct-s1 origin/main && git worktree list
+Preparing worktree (new branch 'wip/dental-ct-s1')
+HEAD is now at f4c2ab6 ct: docs/history - the skills' commands as they were run, the first check of the skills by an agent
+<scratch>/cmdrun2/work       f4c2ab6 [main]
+<scratch>/cmdrun2/wt_before  f4c2ab6 (detached HEAD)
+<scratch>/cmdrun2/wt_s1      f4c2ab6 [wip/dental-ct-s1]
+[exit 0]
+$ sed -i '1s/.*/# Licences - the heading as stage ONE words it/' ../wt_s1/packages/dental-ct/docs/licences.md && git -C ../wt_s1 commit -q -am 'ct: WIP - stage one (trial; not for main)' && git -C ../wt_s1 push -q origin HEAD:wip/dental-ct-s1 && git -C ../wt_s1 status -sb | head -1
+## wip/dental-ct-s1
+[exit 0]
+$ PKG_DIR="$PWD/../wt_s1/packages/dental-ct" python3 /home/claude/dental_os/skills/dental-os-stage-gate/scripts/mutants_runner.py /home/claude/dental_os/skills/dental-os-stage-gate/references/mutants-example.py "$AUDIT_DIR/mut1"
+K0 SURVIVED 2 passed, 109 deselected in 1.90s (control)
+A1 killed 1 failed, 109 deselected in 1.40s
+run 2: killed 1, SURVIVED 1 (controls 1), not applied or broke 0
+[exit 0]
+(named files stand for the full suite of the stage tree)
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh "$PWD/../wt_s1" "$AUDIT_DIR/full-1.log" tests/test_data_transfer_texts.py tests/test_traceability.py
+[exit 0]
+$ PKG=dental-case bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh "$PWD/../wt_s1" "$AUDIT_DIR/case-1.log" tests/test_package.py
+[exit 0]
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD/../wt_s1" "$AUDIT_DIR/root-s1.log" tests/test_anchor_contract.py
+[exit 0]
+$ python3 -I /home/claude/dental_os/skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR/full-1.log" "$AUDIT_DIR/case-1.log" "$AUDIT_DIR/root-s1.log"
+<scratch>/cmdrun2/audit/full-1.log [tree 8942416883e3 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at 824b4a9] f
+<scratch>/cmdrun2/audit/case-1.log [tree 8942416883e3 packages/dental-case mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at 824b4a9]
+<scratch>/cmdrun2/audit/root-s1.log [tree 8942416883e3 tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python] at 824b4a9] files=1 {'p
+[exit 0]
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/torch_pytest.sh ../wt_s1/packages/dental-ct tests/test_predict_slabs.py -q -p no:cacheprovider -o addopts=
+no torch in the system Python (python3 -c 'import torch' fails): the tests were NOT run
+[exit 13]
+$ PYTHONPATH=$PWD/../wt_s1/packages/dental-ct/src /home/claude/dental_os/.venv/bin/python -c 'import dentalct; print(dentalct.__file__)'
+<scratch>/cmdrun2/wt_s1/packages/dental-ct/src/dentalct/__init__.py
+[exit 0]
+
+## landing.md, section 1 - a stage branch that lies only on the server; an earlier stage merged down into the next
+$ git fetch -q origin "+refs/heads/wip/dental-ct-stage6:refs/remotes/origin/wip/dental-ct-stage6" && git worktree add --no-track -b wip/dental-ct-stage6 ../wt_stage6 origin/wip/dental-ct-stage6 2>&1 | head -1; git -C ../wt_stage6 status -sb | head -1
+Preparing worktree (new branch 'wip/dental-ct-stage6')
+fatal: cannot change to '../wt_stage6': No such file or directory
+[exit 0]
+$ git merge-base origin/main wip/dental-ct-s1 | cut -c1-7; git log --oneline -1 origin/main | cut -c1-7
+f4c2ab6
+f4c2ab6
+[exit 0]
+$ git worktree add -q --no-track ../wt_s2 -b wip/dental-ct-s2 origin/main && sed -i '1s/.*/# Licences - the heading as stage TWO words it/' ../wt_s2/packages/dental-ct/docs/licences.md && git -C ../wt_s2 commit -q -am 'ct: WIP - stage two (trial; not for main)' && git -C ../wt_s2 log --oneline -1 | cut -c9-
+ct: WIP - stage two (trial; not for main)
+[exit 0]
+
+## landing.md, section 2 - the trial merge records its resolution, the real merge repeats it
+$ git worktree add -q --detach ../wt_trial wip/dental-ct-s2 && git -C ../wt_trial merge --no-edit wip/dental-ct-s1; git -C ../wt_trial status --short
+Auto-merging packages/dental-ct/docs/licences.md
+CONFLICT (content): Merge conflict in packages/dental-ct/docs/licences.md
+Recorded preimage for 'packages/dental-ct/docs/licences.md'
+Automatic merge failed; fix conflicts and then commit the result.
+UU packages/dental-ct/docs/licences.md
+[exit 0]
+$ sed -i '/^<<<<<<<\|^=======\|^>>>>>>>/d' ../wt_trial/packages/dental-ct/docs/licences.md && sed -i '2d' ../wt_trial/packages/dental-ct/docs/licences.md && sed -n 1,2p ../wt_trial/packages/dental-ct/docs/licences.md
+# Licences - the heading as stage TWO words it
+
+[exit 0]
+$ git -C ../wt_trial add -A && git -C ../wt_trial commit -q --no-edit; git -C ../wt_trial log --oneline -1 | cut -c9-
+Recorded resolution for 'packages/dental-ct/docs/licences.md'.
+Merge branch 'wip/dental-ct-s1' into HEAD
+[exit 0]
+$ git worktree remove --force ../wt_trial && git worktree prune && git worktree list | wc -l
+4
+[exit 0]
+$ git -C ../wt_s2 merge --no-edit wip/dental-ct-s1; git -C ../wt_s2 status --short; grep -c '^<<<<<<<' ../wt_s2/packages/dental-ct/docs/licences.md
+Auto-merging packages/dental-ct/docs/licences.md
+CONFLICT (content): Merge conflict in packages/dental-ct/docs/licences.md
+Resolved 'packages/dental-ct/docs/licences.md' using previous resolution.
+Automatic merge failed; fix conflicts and then commit the result.
+UU packages/dental-ct/docs/licences.md
+0
+[exit 1]
+$ git -C ../wt_s2 add packages/dental-ct/docs/licences.md && git -C ../wt_s2 commit -q -F <scratch>/cmdrun2/msg-merge.txt && git -C ../wt_s2 log --oneline -1 | cut -c9-
+ct: merge stage one into stage two (trial)
+[exit 0]
+
+## landing.md, section 3 - the landing tree: fresh main plus the last stage, squashed; main moved meanwhile, so the squash stops
+$ sed -i '1s/.*/# Licences - the heading as ANOTHER CHAT words it/' packages/dental-ct/docs/licences.md && git commit -q -am 'ct: another chat (trial)' && git push -q origin main && git log --oneline -1 | cut -c9-
+ct: another chat (trial)
+[exit 0]
+$ git fetch -q origin && git worktree add -q --no-track ../wt_land -b wip/dental-ct-land origin/main && git -C ../wt_land merge --squash wip/dental-ct-s2 && git -C ../wt_land reset -q; echo "exit of the pair: $?"; git -C ../wt_land status --short
+Auto-merging packages/dental-ct/docs/licences.md
+CONFLICT (content): Merge conflict in packages/dental-ct/docs/licences.md
+Recorded preimage for 'packages/dental-ct/docs/licences.md'
+Squash commit -- not updating HEAD
+Automatic merge failed; fix conflicts and then commit the result.
+exit of the pair: 1
+UU packages/dental-ct/docs/licences.md
+[exit 0]
+$ git -C ../wt_land checkout --theirs -- packages/dental-ct/docs/licences.md && grep -rn '^<<<<<<<' ../wt_land/packages | wc -l && git -C ../wt_land add -A && git -C ../wt_land reset -q && git -C ../wt_land status --short
+0
+ M packages/dental-ct/docs/licences.md
+[exit 0]
+(named files stand for the three full runs on the landing tree)
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh "$PWD/../wt_land" "$AUDIT_DIR/land-ct.log" tests/test_data_transfer_texts.py tests/test_traceability.py
+[exit 0]
+$ PKG=dental-case bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/files.sh "$PWD/../wt_land" "$AUDIT_DIR/land-case.log" tests/test_package.py
+[exit 0]
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD/../wt_land" "$AUDIT_DIR/land-root.log" tests/test_anchor_contract.py
+[exit 0]
+$ python3 -I /home/claude/dental_os/skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR"/land-*.log
+<scratch>/cmdrun2/audit/land-case.log [tree 4752bab66a33 packages/dental-case mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at 7a4f6
+<scratch>/cmdrun2/audit/land-ct.log [tree 4752bab66a33 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at 7a4f6e6] 
+<scratch>/cmdrun2/audit/land-root.log [tree 4752bab66a33 tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python] at 7a4f6e6] files=1 {
+[exit 0]
+
+## landing.md, section 4 - commits by prefix and the push that waits for an unmoved main
+$ git -C ../wt_land add packages/dental-ct && git -C ../wt_land commit -q -F <scratch>/cmdrun2/msg-ct.txt; git -C ../wt_land status --short | wc -l
+0
+[exit 0]
+(another chat pushes to main before the push)
+$ git -C ../wt_land fetch -q origin && test "$(git -C ../wt_land rev-parse origin/main)" = "$(git -C ../wt_land rev-parse HEAD~1)" && git -C ../wt_land push origin HEAD:main; echo "exit of the three: $?"
+exit of the three: 1
+[exit 0]
+$ git -C ../wt_land rebase -q origin/main && git -C ../wt_land diff --stat ORIG_HEAD HEAD -- packages/dental-ct packages/dental-case | tail -1; echo "(nothing above: the other chat touched neither package - only the repository tests repeat)"
+(nothing above: the other chat touched neither package - only the repository tests repeat)
+[exit 0]
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD/../wt_land" "$AUDIT_DIR/land-root.log" tests/test_anchor_contract.py
+the log is of another state of the tree or of other settings: name a new log - <scratch>/cmdrun2/audit/land-root.log
+  the log: 4752bab66a33 tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python]
+  now:     b37ef45c611b tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python]
+[exit 3]
+$ bash /home/claude/dental_os/skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD/../wt_land" "$AUDIT_DIR/land-root-2.log" tests/test_anchor_contract.py
+[exit 0]
+$ git -C ../wt_land fetch -q origin && test "$(git -C ../wt_land rev-parse origin/main)" = "$(git -C ../wt_land rev-parse HEAD~1)" && git -C ../wt_land push origin HEAD:main; echo "exit of the three: $?"
+To <scratch>/cmdrun2/server.git
+   fc0cdb2..b412bd3  HEAD -> main
+exit of the three: 0
+[exit 0]
+$ git fetch -q origin && git log --oneline -1 origin/main | cut -c9-
+ct: trial landing of stages one and two
+[exit 0]
+
+## landing.md, section 5 - after the landing
+$ git merge -q --ff-only origin/main && git log --oneline -1 | cut -c9-; git log --oneline origin/main..wip/dental-ct-land | wc -l
+ct: trial landing of stages one and two
+0
+[exit 0]
+
+## D. handover additions - files rebuilt from the history, the scan before anything is copied
+$ python3 -I /home/claude/dental_os/skills/dental-os-handover/scripts/replay_files.py <scratch>/turns <scratch>/cmdrun2/replay
+turns read: 232 (0 to 231); missing: none
+files rebuilt: 431 (repository files, listed and not rebuilt: 39); with failed edits: 15; with edits the tool would have refused: 0; named by shell commands not replayed: 289
+heredocs the shell expanded: 0; files first seen in an append: 17; heredocs with a target not worked out: 2 (unresolved.tsv)
+[exit 0]
+$ python3 -I /home/claude/dental_os/skills/dental-os-handover/scripts/replay_files.py <scratch>/turns <scratch>/cmdrun2/replay
+<scratch>/cmdrun2/replay is not empty: name a new folder (this script deletes nothing)
+[exit 1]
+$ python3 -I /home/claude/dental_os/skills/dental-os-handover/scripts/secret_scan.py <scratch>/turns <scratch>/cmdrun2/replay
+== e-mail: 2 distinct, in 3 files
+   …@unimore.it  | 2 distinct in 3 files: <scratch>/cmdrun2/replay/files/home/claude/ct-segmentation.md; /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-
+== phone: 1 distinct, in 2 files
+   <10 digits>  | 1 distinct in 2 files: <scratch>/cmdrun2/replay/bash/t060.sh; /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/res
+== card number with a scan time: 4 distinct, in 7 files
+   <4 digits>_<14 digits>  | 4 distinct in 7 files: <scratch>/cmdrun2/replay/bash/t067.sh; /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scr
+== password: 1 distinct, in 3 files
+   password = …  | 1 distinct in 3 files: <scratch>/cmdrun2/replay/bash/t230.sh; /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/
+[exit 1]
+$ python3 -I /home/claude/dental_os/skills/dental-os-handover/scripts/secret_scan.py skills/dental-os-ct-module skills/dental-os-stage-gate
+nothing found in 22 files and archive members
+[exit 0]
+
+## the user's clone after all of it
+$ git worktree list | wc -l; git branch --list | wc -l; git log --oneline -1 | cut -c1-7
+1
+1
+f4c2ab6
+[exit 0]
+
+ALL DONE 2026-12-10T03:22:39Z
+script exit 0

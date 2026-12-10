@@ -1,0 +1,52 @@
+ct: v0 fixes, stage 5.0 part 1 (phase 2 section 13, items 1-8 and 12)
+
+Version 0.2.0.dev0. The phase-2 fixes of the v0 analysis, then the fixes from the
+independent review of the stage.
+
+Parameters (R-MIG-09, R-GEN-03):
+- configs/thresholds.yaml holds every threshold, norm, margin and level the analysis
+  reads, each with kind (verdict, protective, model, technical), source, status and
+  start value. All are pending. Start values are the v0 numbers, except the three
+  thresholds of OQ8 a (fenestration, root proximity, black triangle).
+- configs/reasons.yaml holds the reason codes with uk/en texts.
+- params.py refuses a pending value that differs from its start value, a protective
+  parameter switched off and a kind not bound to its name. `dentalct check-config`
+  checks both files against the code.
+
+Statuses (R-MIG-01-04, 11, 12; R-MEAS-02):
+- Verdicts on pending parameters are disabled: the value is null and the verdict has
+  its reasons. Measurements stay.
+- Resolution limit (protective): the largest of 2 x the coarser voxel, the device
+  phantom value and 0.6 mm.
+  - Below the limit, thicknesses and smallest distances are not determined, never
+    0 mm; for the canal and sinus they are a possible contact.
+  - Distances run centre to centre, with no voxel subtracted.
+  - An unknown native voxel marks the distances limited.
+- A borrowed occlusal plane limits what depends on it.
+- envelope_mm is null in both planner files until the margin is approved and the
+  tooth reviewed.
+- Nothing is measured from an estimated CEJ.
+- Experimental signs and pulp visibility appear only in --mode research, which marks
+  every output Research use only. In this mode a clinic study gets no planner file.
+- No device grey values are written to the outputs.
+
+Outputs (R-MIG-08, R-GEN-06):
+- Study IDs come from the anonymiser names (A38), and outputs are named after them.
+  Raw file names are refused.
+- The analysis and both planner files carry schema_version, study_kind and
+  provenance. Provenance covers software, mode, label source, and hashes of the
+  volume, labels, model, configs and STL files, plus the parameter state.
+- The model hash survives the run path. Exports refuse a file without provenance.
+
+Report (R-MIG-10): sections Не оцінено and Вимкнені перевірки, versions and review
+status, side colours, and the patient side and 5 mm bar on every section image.
+
+Tests: tests/test_v0_fixes.py covers the breakage tests for every item, including the
+review's surviving mutants.
+- Numbers: none unregistered in analysis, fusion or report code. This covers floats,
+  numbers in comparisons and a fixed list of the v0 numbers.
+- Exact tiny phantoms for the root, canal, apex, TAD and contact distances.
+
+Not done (part 2): items 9-11, `dentalct migrate`, schemas for the v0.2/v1 outputs.
+
+Tests: {{TESTS}}

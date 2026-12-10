@@ -1,0 +1,16 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; cd /home/claude/wt_land && git status --short | grep "^.M" | head; git diff --stat | tail -3; git add -A packages/dental-ct && git commit -q -F $S/msg_land_2_6_final.txt -- packages/dental-ct 2>&1 | grep -v "Passed\|Skipped" | tail -5; git log --oneline -2 | cut -c1-110
+### OUT
+AM packages/dental-ct/docs/reviews/evidence/2026-11-18-stage4/review.md
+AM packages/dental-ct/docs/reviews/evidence/2026-11-18-stage5/recheck-1.md
+AM packages/dental-ct/docs/reviews/evidence/2026-11-18-stage5/review.md
+AM packages/dental-ct/docs/reviews/evidence/2026-11-18-stage5/self-test-without-plugin-autoload.log
+AM packages/dental-ct/docs/reviews/evidence/2026-11-18-stages2-3/review.md
+ .../evidence/2026-11-18-stage5/self-test-without-plugin-autoload.log    | 1 -
+ packages/dental-ct/docs/reviews/evidence/2026-11-18-stages2-3/review.md | 1 -
+ 5 files changed, 6 deletions(-)
+[WARNING] Unstaged files detected.
+[INFO] Stashing unstaged files to /root/.cache/pre-commit/patch1795667544-1292.
+[INFO] Restored changes from /root/.cache/pre-commit/patch1795667544-1292.
+c2643df ct: audit of 17.11.2026, stages 2-6 - renumbering only as a doctor confirms it, the scan's document an
+778445c case: phase 2 design - one coordinate system; proposals П-16 ... П-18

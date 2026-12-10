@@ -1,0 +1,9 @@
+ct: WIP - stage 4, the second recheck: the reviewer's two shapes in the fill's equality test (G1) and the record - tests running (recheck says ready once these are in; not for main)
+
+- A canal open on top under soft tissue with a lid of bone between R + 2 voxels and 2R from its box (a closing box
+  widened by R left 120 of 1152 canal voxels open: mutant F1b), and canal 3 in bone going on as 103 out of it (a
+  class's box adding every class made a stub of 103 outside the bone: mutant G5).
+- The record: the second recheck's verdict, its checks of the exactness argument and the memory of a U-shaped canal.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

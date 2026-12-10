@@ -1,0 +1,37 @@
+### CMD
+/home/claude/dental_os/.venv/bin/python - <<'EOF'
+from pathlib import Path
+p = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/evidence.py")
+s = p.read_text(encoding="utf-8")
+a = '''        ("casefix/cmp6/diff_r3_vs_base.txt", "outputs-diff-by-key-after-recheck-2-vs-16dada3.txt"),
+    ]),'''
+b = '''        ("casefix/cmp6/diff_r3_vs_base.txt", "outputs-diff-by-key-after-recheck-2-vs-16dada3.txt"),
+        ("recheck_stage6_3.md", "recheck-3-delta.md"),
+        ("runs/s6m_full.log", "full-suite-merged-with-stages2-5.log"),
+        ("runs/s6m_torch.log", "torch-merged-with-stages2-5.log"),
+    ]),'''
+assert s.count(a) == 1
+s = s.replace(a, b)
+a = '''    "land": ("2026-11-25-landing-stages2-5", ['''
+b = '''    "land6": ("2026-11-26-landing-stages2-6", [
+        ("runs/land6_docs.log", "landing-tree-text-tests.log"),
+        ("runs/land6_case.log", "dental-case-tests.log"),
+        ("runs/land6_root.log", "root-tests.log"),
+    ]),
+    "land": ("2026-11-25-landing-stages2-5", ['''
+assert s.count(a) == 1
+s = s.replace(a, b)
+s = s.replace("stages: 1, 2-3, 4, 5, 6, land\"\"\"", "stages: 1, 2-3, 4, 5, 6, land, land6\"\"\"")
+p.write_text(s, encoding="utf-8")
+print("ok")
+EOF
+grep -n "land6\|stages: 1" /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/evidence.py | head; sed -i 's/evidence.py" \/home\/claude\/wt_land 1 2-3 4 5 6 land$/evidence.py" \/home\/claude\/wt_land 1 2-3 4 5 6 land land6/' /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/land_rebuild6.sh; grep -n "evidence.py" /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/land_rebuild6.sh
+### OUT
+ok
+3:in a session's workspace).  usage: evidence.py <worktree> <stage> [<stage> ...]   stages: 1, 2-3, 4, 5, 6, land, land6"""
+176:    "land6": ("2026-11-26-landing-stages2-6", [
+177:        ("runs/land6_docs.log", "landing-tree-text-tests.log"),
+178:        ("runs/land6_case.log", "dental-case-tests.log"),
+179:        ("runs/land6_root.log", "root-tests.log"),
+17:$PY "$S/evidence.py" /home/claude/wt_land 1 2-3 4 5 6 land land6
+[This command modified 1 file you've previously read: ../../../tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/evidence.py. Call Read before editing.]

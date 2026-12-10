@@ -1,0 +1,26 @@
+ct: audit of 17.11.2026, stages 2-5 - renumbering only as a doctor confirms it, the scan's document and handedness in the fusion, silent gaps not assessed, validation and QA in every output, no canal surface, the pod's sealed test and hashes
+
+Stages 2-5 of the dental-ct audit of 17.11.2026, each through its gate (tests, an independent review by a separate
+agent, fixes, a recheck); records in packages/dental-ct/docs/reviews/2026-11-18-audit-stages2-3.md, -stage4.md,
+-stage5.md, evidence (mutant lists and logs, the reviewers' reports, run logs) in docs/reviews/evidence/.
+
+- Stages 2-3 (P1-01 ... P1-06, P1-12, P3-01, P3-02): the CBCT numbers change only by changes a doctor confirms
+  (--confirm-renumbering ... --by), never one that merges teeth or pulps, moves a tooth to the other jaw or names a
+  tooth the map lacks; the fusion reads the scan's dental-seg document (deferred and non-millimetre scans refused,
+  auto / draft / unknown status said), keeps the sha256 of the scan's files, and registers a mirrored copy of each
+  jaw's scan: possibly mirrored or undetermined limits the jaw; a canal or sinus the segmentation lacks, a level
+  without a ray, a side too unknown to judge: "not assessed" with its reason, never silence or a neighbour's value;
+  the numbering checks reach the analysis, the report and both planner files; a canal without a side stays without.
+- Stage 4 (P1-07, P1-08, P2-12): every JSON carries validation (not validated, not for clinical decisions) and the
+  planner files and fusion.json a qa block, both checked before a planner file is written; no canal or foramen
+  surface is exported, neither as a file nor as a tunnel in the bone's surface; the scan-frame file is
+  planner_scan_frame.v1.
+- Stage 5 (P1-09, P2-01, P2-07, P2-08, P2-11, P3-03, P3-06, the method's name of P3-07, the package's part of P3-08):
+  the pod script seals the test list (imagesTs, exact duplicates by voxel hash, numTraining), runs personal unless
+  product is asked for with a filled licence record, records the lists, manifests and SHA256SUMS in the model, and
+  prints the registry line; the left-right axis of the trainer follows nnU-Net's axis order.
+
+Tests: <<TESTS>>
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

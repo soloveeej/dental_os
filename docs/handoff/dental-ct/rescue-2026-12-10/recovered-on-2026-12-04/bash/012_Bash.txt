@@ -1,0 +1,24 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; head -20 $S/casefix/diffpaths.py; grep -n "argv" $S/casefix/diffpaths.py
+### OUT
+"""Leaf-level differences between two sets of dental-ct outputs, counted by the last key of the path (provenance
+parameters and the configuration's hash left out)."""
+import collections, json, sys
+from pathlib import Path
+
+A, B = Path(sys.argv[1]), Path(sys.argv[2])
+
+
+def leaves(x, path=()):
+    if isinstance(x, dict):
+        if "provenance" in x and isinstance(x["provenance"], dict):
+            x = {**x, "provenance": {k: v for k, v in x["provenance"].items() if k not in ("parameters", "configs")}}
+        for k, v in x.items():
+            yield from leaves(v, path + (str(k),))
+    elif isinstance(x, list) and x and all(isinstance(v, (int, float)) for v in x):
+        yield path, tuple(x)
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            yield from leaves(v, path + (f"[{i}]",))
+    else:
+6:A, B = Path(sys.argv[1]), Path(sys.argv[2])

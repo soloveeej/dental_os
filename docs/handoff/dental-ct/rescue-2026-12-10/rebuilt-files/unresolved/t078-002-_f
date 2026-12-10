@@ -1,0 +1,9 @@
+patient_age:
+  # A PatientAge without a unit (34: years or months?) reads as unreadable and blocks the numbering (decision of
+  # 08.11.2026). true only together with a passed check below: `dentalct age-units <export>` on this device's own
+  # studies that carry the birth and study dates - every such number equal to the whole years - and only for the
+  # export path the match strings above pin.
+  unitless_number_is_years: false
+  unitless_check:
+    result: not_done         # passed | failed | not_done
+    record: null             # where the counts are recorded: the export, how many studies, who

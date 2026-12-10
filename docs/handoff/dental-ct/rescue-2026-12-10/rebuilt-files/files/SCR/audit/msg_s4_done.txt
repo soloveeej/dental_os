@@ -1,0 +1,4 @@
+ct: WIP - stage 4 record: with the second recheck's shapes the tests pass (21) and F1b, F1c, G5 are killed, control passed - the recheck's condition for main is met (not landed)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

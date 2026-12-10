@@ -1,0 +1,34 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; sed -n 1,30p $S/evidence.py; grep -n "sanit\|Petrenko\|card-2024\|card1234\|replace(" $S/evidence.py $S/fill_s1_land.py | head
+### OUT
+"""Copy the gates' evidence of the dental-ct audit of 17.11.2026 into a worktree (the audit's P2-05 and its process
+rule: the mutant lists, their logs, the full-suite logs and the reviewers' reports live in the repository, not only
+in a session's workspace).  usage: evidence.py <worktree> <stage> [<stage> ...]   stages: 1, 2-3, 4, 5, 6, land"""
+import shutil
+import sys
+from pathlib import Path
+
+S = Path("/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit")
+WT = Path(sys.argv[1])
+DEST = WT / "packages" / "dental-ct" / "docs" / "reviews" / "evidence"
+STAGES = {
+    "1": ("2026-11-18-stage1", [
+        ("mutants_stage1.py", "author-mutants.py"),
+        ("round2/mutants_r2.py", "author-mutants-round2.py"),
+        ("round2/mutants_r2_final.log", "author-mutants-round2.log"),
+        ("round2/heldout.py", "heldout-phrases-a.py"),
+        ("round2/heldout_b.py", "heldout-phrases-b.py"),
+        ("runs/stage1_perfile.log", "full-suite.log"),
+    ]),
+    "2-3": ("2026-11-18-stages2-3", [
+        ("review2/mut/mutants.py", "reviewer-mutants.py"),
+        ("review_aac053afb75a1a6b4.txt", "review.md"),
+        ("mutants_stage2.py", "author-mutants-before-review.py"),
+        ("mutants_stage2.log", "author-mutants-before-review.log"),
+        ("mut23/run.py", "author-mutants-after-review.py"),
+        ("mut23/out/log.jsonl", "author-mutants-after-review.jsonl"),
+        ("mut23/run2.py", "author-mutants-after-review-2.py"),
+        ("mut23/out2/log.jsonl", "author-mutants-after-review-2.jsonl"),
+        ("rev2re/run.py", "reviewer-survivors-rerun.py"),
+        ("rev2re/out/log.jsonl", "reviewer-survivors-rerun.jsonl"),
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/fill_s1_land.py:24:    s = s.replace(a, b)

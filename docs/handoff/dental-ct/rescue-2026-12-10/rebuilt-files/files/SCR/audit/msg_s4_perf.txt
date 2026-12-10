@@ -1,0 +1,8 @@
+ct: WIP - stage 4 record: the stage's test file after the recheck (21 passed) and the memory probe (recheck pending; not for main)
+
+The canal fill in boxes, on the reviewer's synthetic 360^3 map at 0.16 mm: 0.6 s and +211 MB (was 20.2 s and
++2315 MB; the same 52522 canal voxels filled), the bone's mesh written whole 3.3 s and +612 MB (was 25.1 s and
++2404 MB). The control set and the mutants of the fixes are still running.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

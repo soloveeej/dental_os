@@ -1,0 +1,33 @@
+ct: the answers of 11.11 on the age rules (0.2.0.dev10)
+
+The user's answers of 11.11.2026:
+- age-units --write writes the record of a device rule's check itself (ct_age_units_record.v1: the device strings;
+  patients and studies of each group - adults, the children of 18-100 months, the other children - with their
+  discrepancies; the group bounds and minimums with the sha256 of the thresholds; the dental-ct version; the sha256
+  of the list of series counted - no UID, name, ID or date; the verdict); the profile names the file (in the device
+  profiles' folder) and its sha256, and check-config and every run that reads a header judge it again under the
+  configuration in force - the device strings against the profile's, at least age_device_rule_min_children children,
+  no discrepancy, the bounds in force - so a larger minimum or other bounds end an old "passed";
+- age-units counts apart the studies with a birthday between the study and the export (the export date is the day
+  it runs: a fresh export of an archive); every number of theirs must equal the years at the study, and the verdict
+  and the record need at least age_device_rule_min_birthday_studies (new protective parameter, start value 10 - the
+  user's proposal, pending);
+- the sidecar says which version wrote or rewrote it (written_by); migrate reads a ct_volume.v3 without the mark
+  (0.2.0.dev8-dev9) again as it reads v2 - from the export when it is there, else an adult's age becomes unverified;
+  the share guard refuses an unmarked sidecar;
+- where a study's age after migrate blocks the numbering (unverified, unreadable, or a minor's age read again from
+  the export), predict's numbers are withdrawn in its folders - among the folders given and noted next to the
+  volume - and the study's analysis files there go; --dry-run says how many folders it would change; a migration
+  again finishes what failed; a folder outside the folders given is said to need migrating too;
+- predict notes in a clinic study's folder the volume it read (relative path, voxels' sha256:
+  <ID>_predict_source.json); analyze and meshes there refuse when the volume is found and its sidecar or the doctor's
+  record differ from the folder's copies, and say they could not check when it is not found;
+- both configurations stay: a block of either holds;
+- a map edited after predict is kept with its numbers and named, while predict's own files lose theirs (the tooth
+  list in segmentation.json, the colour table unless another study's numbered map shares it, meshes, analysis
+  files) - also in analyze with a late block.
+REVIEW
+Tests: TESTS
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY

@@ -1,0 +1,78 @@
+### CMD
+S=/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit; sed -n 125,200p $S/evidence.py
+### OUT
+        ("mut6b/out/log.jsonl", "author-mutants-slabs.jsonl"),
+        ("mut6c/run.py", "author-mutants.py"),
+        ("mut6c/out/log.jsonl", "author-mutants.jsonl"),
+        ("mut6d/run.py", "author-mutants-late-fixes.py"),
+        ("mut6d/out/log.jsonl", "author-mutants-late-fixes.jsonl"),
+        ("casefix/compare.py", "outputs-compare.py"),
+        ("casefix/diffpaths.py", "outputs-diff-by-key.py"),
+        ("review6/report.md", "review.md"),
+        ("recheck_stage6.md", "recheck.md"),
+        ("runs/s6_full_first.log", "full-suite-1.log"),
+        ("runs/s6_full.log", "full-suite-2.log"),
+        ("runs/s6_fix2.log", "reruns-after-fix.log"),
+        ("runs/s6_full2.log", "full-suite-3.log"),
+        ("runs/s6_rebased.log", "reruns-after-rebase.log"),
+        ("runs/torch_slabs.log", "torch-slabs.log"),
+        ("runs/s6_smoke.log", "slow-dry-run.log"),
+        ("casefix/cmp6/diff.txt", "outputs-diff-by-key-after-review.txt"),
+        ("mut6e/run.py", "author-mutants-after-review.py"),
+        ("mut6e/out/log.jsonl", "author-mutants-after-review.jsonl"),
+        ("runs/s6walk.log", "walk-guard-tests.log"),
+        ("runs/s6fix_t1.log", "full-suite-after-review-partial.log"),
+        ("runs/s6fix_t2.log", "full-suite-after-review.log"),
+        ("runs/s6fix_t3.log", "reruns-after-review.log"),
+        ("mut6e/out2/log.jsonl", "author-mutants-after-review-2.jsonl"),
+        ("runs/s6fix_t4.log", "reruns-after-review-2.log"),
+        ("review6/recheck/scripts/rc_mutants.py", "reviewer-mutants-recheck.py"),
+        ("review6/recheck/scripts/rc_slab_mutants.py", "reviewer-mutants-recheck-slabs.py"),
+        ("review6/recheck/out/mut/log.jsonl", "reviewer-mutants-recheck.jsonl"),
+        ("runs/s6r2_full.log", "full-suite-after-recheck.log"),
+        ("runs/s6r2_rest.log", "full-suite-after-recheck-rest.log"),
+        ("runs/s6r2_rerun.log", "full-suite-after-recheck-reruns.log"),
+        ("runs/s6r2_torch.log", "torch-after-recheck.log"),
+        ("casefix/cmp6/diff_r2_vs_review.txt", "outputs-diff-by-key-after-recheck.txt"),
+        ("casefix/cmp6/diff_r2_vs_base.txt", "outputs-diff-by-key-after-recheck-vs-16dada3.txt"),
+        ("mut6f/run.py", "author-mutants-after-recheck.py"),
+        ("mut6f/out/log.jsonl", "author-mutants-after-recheck.jsonl"),
+    ]),
+    "land": ("2026-11-25-landing-stages2-5", [
+        ("runs/land_full.log", "full-suite.log"),
+        ("runs/land_case.log", "dental-case-tests.log"),
+        ("runs/land_root.log", "root-tests.log"),
+    ]),
+}
+README = """# Evidence of the gate
+
+Files of the gate of this stage of the dental-ct audit of 17.11.2026, kept in the repository as the audit asks
+(P2-05; its process rule "the gate accepts only what lies in the repository"): the mutant lists (scripts) with their
+logs (one JSON line per mutant: `killed` - a test failed, `SURVIVED` - every named test passed, `rc=...` - the run
+itself failed), the independent reviewer's report and recheck as the reviewer returned them, and the full-suite logs
+of the trees the stage landed with. The scripts ran in the session's workspace (their paths name it); each makes one
+exact change in a copy of the package and runs the named tests of the copy. Only synthetic data (the package's
+phantoms) was used.
+"""
+
+
+def main() -> None:
+    for st in sys.argv[2:]:
+        name, files = STAGES[st]
+        d = DEST / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "README.md").write_text(README, encoding="utf-8")
+        for src, dst in files:
+            p = S / src
+            if p.is_file():
+                shutil.copyfile(p, d / dst)
+                data = (d / dst).read_bytes()
+                if data and not data.endswith(b"\n"):           # the repository's end-of-file hook asks for one
+                    (d / dst).write_bytes(data + b"\n")
+                print("copied ", src, "->", (d / dst).relative_to(WT))
+            else:
+                print("MISSING", src)
+
+
+if __name__ == "__main__":
+    main()
