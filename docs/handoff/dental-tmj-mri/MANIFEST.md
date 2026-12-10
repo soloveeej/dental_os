@@ -19,7 +19,7 @@
 1. **Скіли.** `03-skily/` — одинадцять скілів у вигляді від 04.12. Це запис, а не живі скіли: 09.12 їх зведено в три, і ці три двічі читав агент без контексту чату (`packages/dental-tmj-mri/docs/evidence/session-2026-12-09/skill-check-2026-12-10.md`). Чинні скіли й відповідність — розділ «Скіли» нижче.
 2. **Стартове повідомлення.** `08-startove-povidomlennia.md` велить прикласти zip. Чинний текст — у кінці цього файла.
 3. **Два файли рішень.** Копії `decisions-2026-11-05b.md` і `decisions-2026-11-08d.md` у пакеті мали ті самі слова в іншій розкладці. 10.12 файли репозиторію відновлено за історією чату (коміт `71a6d3b`); правильні — вони.
-4. **Документи Claude Docs.** `00-zmist.md`, п. 3 каже, що їх не відкривали. 10.12 обидва відкрито й експортовано — таблиця «Поза пакетом». Знахідка: документ відповідей містить «Уточнення 4–11» у повнішому викладі, ніж повідомлення в чаті, з яких зроблено модуль. З реалізацією цей виклад не звірено (`packages/dental-tmj-mri/docs/open-questions.uk.md`, розділ 6, п. 7).
+4. **Документи Claude Docs.** `00-zmist.md`, п. 3 каже, що їх не відкривали. 10.12 обидва відкрито й експортовано — таблиця «Поза пакетом». Знахідка: документ відповідей містить «Уточнення 4–11» у повнішому викладі, ніж повідомлення в чаті, з яких зроблено модуль. Того ж дня цей виклад звірено з модулем пункт за пунктом: `packages/dental-tmj-mri/docs/answers-vs-module-2026-12-10.uk.md`; різниці — питання А-4…А-17 у `packages/dental-tmj-mri/docs/open-questions.uk.md`, розділ 2.
 5. **Стан.** Хеші `main`, версії й стан нотаток у блоках — на 04.12. Код модуля з того часу не змінювався; додано лише документи, докази й скіли.
 
 ## Файли пакета
@@ -87,7 +87,7 @@ git fetch origin main && python3 docs/handoff/dental-tmj-mri/verify_manifest.py 
 | `docs/handoff/dental-tmj-mri/extra/q13.py` | `f91ae45f9c776b076502bee984b6fd54418f90dc9a9672c00d9c93ab9d5dc775` | одноразовий скрипт чату: уставив у нотатку `claude/tmj-mri.md` 13 питань огляду 18.11 українською. Уже застосований; повторно не запускати |
 | `docs/handoff/dental-tmj-mri/request-2026-12-10.md` | `62e91fc03db80f7d6dc84aa9c5423dff59b367156ce62c11654479b2aee97a0c` | запит користувача від 10.12.2026 дослівно, під рядком-заголовком: правила, за якими складено цю теку |
 | `docs/handoff/dental-tmj-mri/verify_manifest.py` | `6386cd92c8363b0e534b820af6e7c353ced944b99f5feb60a7bafbaa32943696` | перевірка цього маніфесту проти коміту; написана 10.12.2026 для звірки після пушу |
-| `docs/handoff/dental-tmj-mri/report-2026-12-10.md` | `f5b44352d203b8fe5b338aaa9c2b2ff3d4cf42a4baa6fcbb21f3798becdb2624` | звіт про підняття в порядку, який задає запит, і готові рядки для спільних файлів — для зведеного кроку |
+| `docs/handoff/dental-tmj-mri/report-2026-12-10.md` | `332c66b5948c14d243995e9aae5a29b25d166677418f4b6401f60ce79d372fa3` | звіт про підняття в порядку, який задає запит, і готові рядки для спільних файлів — для зведеного кроку |
 | `packages/dental-tmj-mri/docs/inputs/answers-claude-docs-rev56-2026-12-10.md` | `bd5897a45769b50254ebd7b8ea86619a107b64548cedb3a29a36083e128477e4` | Claude Docs «Відповіді на 7 питань — модуль МРТ СНЩС», ревізія 56, експорт у Markdown 10.12.2026, під заголовком-коментарем |
 | `packages/dental-tmj-mri/docs/inputs/plan-claude-docs-rev12-2026-12-10.md` | `5d8bdc0619283d9b473bd17f286ebef8cc8b86718f79deee572399924e304d77` | Claude Docs «МРТ СНЩС — план розробки системи аналізу (DC/TMD)», ревізія 12, експорт 10.12.2026. План від 29.10, застарів 31.10; чинний — `docs/plan.md` пакета |
 | `packages/dental-tmj-mri/docs/evidence/session-2026-12-09/mutation-run-2026-12-09.txt` | `5a0944cb241df1f3911df2b5f9e84a6e646d17810e3a66635f8ae32555789801` | вивід повного мутаційного набору 09.12.2026: зловлено 610 із 611, відкрита одна — P12 |
@@ -103,7 +103,7 @@ git fetch origin main && python3 docs/handoff/dental-tmj-mri/verify_manifest.py 
 | `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/last_export.py` | `323418fc9c3c4c5a9eeef6cd8a832a63b9aa41abbd3740b454c0776ab181fbfa` | дістає експорт Claude Docs із запису сесії, не передруковуючи base64 |
 | `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/make_inputs.py` | `097c281ff205966ba6327405626bcd2c068d3b5c664d90e8c972b4a53dbefd14` | записує експорти Claude Docs під заголовком у `docs/inputs/` пакета |
 | `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/make_manifest.py` | `41d1a69dee904ef49925750901158b148224294860ae37e887e425d7e01e5fab` | програма, що склала цей маніфест |
-| `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/manifest_template.md` | `e58b05fa1e29cfd79a856bb842526a6184ef433d34214348738ece98ca859ebd` | шаблон цього маніфесту |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/manifest_template.md` | `45863e94cbeff7d162b8a6301f89dad513b025d3642820378bd14272ed3b3a41` | шаблон цього маніфесту |
 | `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/note_pairs.py` | `2b67b143c52dd75c925a265e2fac8e1958da4dd701d430db79eb439a230f5287` | складає пари замін для нотатки `claude/tmj-mri.md` |
 | `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/outside.tsv` | `808933509a2a118647c8c4152642560c253566024de573ac122f317668f2ba24` | перелік архівів поза git із шляхами в кеші сесії — вхід програми |
 
