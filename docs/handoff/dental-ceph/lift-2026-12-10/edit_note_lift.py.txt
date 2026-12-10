@@ -1,0 +1,63 @@
+"""Edit the Project note claude/ceph-analysis.md after the lift of 10.12: where the handoff package and the skills lie.
+
+usage: python3 edit_note_lift.py CURRENT.md NEW.md VALUES.json
+Every replaced fragment must occur exactly once in the current text; nothing else changes.
+"""
+import json
+import pathlib
+import sys
+
+cur, new, vals = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), json.loads(pathlib.Path(sys.argv[3]).read_text(encoding="utf-8"))
+t = cur.read_text(encoding="utf-8")
+PAIRS = [
+    # the rescue bullet: where the skills lie now
+    ("  (коміти `68c23ca`, `3b40db2`, `de2eb21`; докази самого порятунку — `rescue-2026-12-09/` там само); скіли —\n"
+     "  `skills/` у репозиторії (коміти `6275ae8`, `1fd2976`): новий `dental-os-ceph`; розділами про dental-ceph\n"
+     "  доповнено `dental-os-audit-fix` (його створив чат сегментації), `dental-os-independent-review` і\n"
+     "  `dental-os-handover` (їх створив чат «мрт»). Скіли двічі перевіряв агент без контексту чату; після другого кола\n"
+     "  виправлення перевірено запуском, третього кола не було.\n",
+     "  (коміти `68c23ca`, `3b40db2`, `de2eb21`; докази самого порятунку — `rescue-2026-12-09/` там само); скіли\n"
+     "  (коміти `6275ae8`, `1fd2976`): новий скіл модуля (тоді `dental-os-ceph`, з 10.12 — `ceph-module`); розділами про\n"
+     "  dental-ceph доповнено спільні `dental-os-audit-fix` (його створив чат сегментації), `dental-os-independent-review`\n"
+     "  і `dental-os-handover` (їх створив чат «мрт»). Скіли двічі перевіряв агент без контексту чату; після другого кола\n"
+     "  виправлення перевірено запуском, третього кола не було.\n"
+     "- **10.12.2026 — пакет перенесення й скіл підняті в репозиторій** (код не змінювався; `root:` {handoff}, {skills},\n"
+     "  {report}; `ceph:` {ceph}). Пакет перенесення від 04.12 — `docs/handoff/dental-ceph/` у корені репозиторію; читати\n"
+     "  спершу `MANIFEST.md`: кожен файл пакета з sha256 і місцем у репозиторії, чинне стартове повідомлення, що лишилось\n"
+     "  поза git. Звіт про підняття з готовими рядками для спільних файлів — `report-2026-12-10.md` там само. Скіл модуля —\n"
+     "  `.claude/skills/ceph-module/` (до 10.12 — `skills/dental-os-ceph/`, назва `dental-os-ceph`); три спільні скіли\n"
+     "  лишились у `skills/`. Zip пакета з чату більше не потрібен.\n"),
+    ("- Перевірено 10.12: `uv run pytest packages/dental-ceph -p no:cacheprovider -o addopts=\"\" -q` — 1137 passed;\n"
+     "  `uv run pytest tests` на `de2eb21` — 179 passed, 1 skipped; сторож приватності на нових файлах — код 0.\n",
+     "- Перевірено 10.12 перед комітами підняття (`main` @ {base} зі змінами): `uv run --no-sync pytest packages/dental-ceph\n"
+     "  -p no:cacheprovider -o addopts=\"\" -q` — {pkg}; `uv run --no-sync pytest tests` — {root}; сторож приватності на 50\n"
+     "  доданих, змінених і перенесених файлах — код 0; кожну команду скілів запущено після перенесення.\n"),
+    ("| хроніка чату, промпти оглядів, скрипти з тимчасової теки, пакет 04.12, опис порятунку | `docs/history/` (його `README.md`) |\n",
+     "| хроніка чату, промпти оглядів, скрипти з тимчасової теки, тексти пакета 04.12, опис порятунку | `docs/history/` (його `README.md`) |\n"
+     "| пакет перенесення чату від 04.12: покажчик кожного файла, звіт про підняття | корінь репозиторію: `docs/handoff/dental-ceph/` (спершу `MANIFEST.md`) |\n"),
+    ("| як працювати (перші дії, цикл, пастки) | скіли `dental-os-*`, вихідники — `skills/` у репозиторії |\n",
+     "| як працювати (перші дії, цикл, пастки) | скіл модуля `ceph-module` — `.claude/skills/ceph-module/` у репозиторії; спільні `dental-os-audit-fix`, `dental-os-independent-review`, `dental-os-handover` — `skills/` |\n"),
+    ("1. Підключити скіли (файли `.skill` з чату «ТРГ» від 10.12 або зібрати з `skills/` — команда в кореневому `README.md`,\n"
+     "   «Скіли Claude»; найновіші вихідники — завжди в репозиторії: спільні скіли доповнюють кілька чатів).\n"
+     "2. Написати: «підключи репозиторій soloveeej/dental_os з правом запису» і що робити («продовжуй ТРГ», рішення на\n"
+     "   кшталт «РЛ-7 а», «закрий P2-01»).\n",
+     "1. Надіслати стартове повідомлення з `docs/handoff/dental-ceph/MANIFEST.md` («Чинне стартове повідомлення»):\n"
+     "   підключити репозиторій soloveeej/dental_os з правом запису, увімкнути скіл `ceph-module` і сказати, що робити\n"
+     "   («продовжуй ТРГ», рішення на кшталт «РЛ-7 а», «закрий P2-01»).\n"
+     "2. Скіли: вихідники в репозиторії — `.claude/skills/ceph-module/` і спільні в `skills/`; найновіші завжди там, бо\n"
+     "   спільні доповнюють кілька чатів. Файл `dental-os-ceph.skill` з чату «ТРГ» від 10.12 — той самий скіл модуля під\n"
+     "   старою назвою, зібраний до перенесення; новий файл збирає `python3 skills/dental-os-handover/scripts/pack_skill.py\n"
+     "   .claude/skills/ceph-module <тека поза клоном>`. {seen}\n"),
+    ("- Чотири файли `.skill` — у чаті «ТРГ» від 10.12 (sha256 — у `claude/index.md`); вихідники — у репозиторії.\n"
+     "- `dental-ceph-paket-2026-12-04.zip` — пакет перенесення від 04.12 (чат «ТРГ»); його тексти — у `docs/history/handover-2026-12-04/`.\n",
+     "- Чотири файли `.skill` — у чаті «ТРГ» від 10.12 (sha256 — у `claude/index.md` і в `docs/handoff/dental-ceph/MANIFEST.md`);\n"
+     "  вихідники — у репозиторії; `dental-os-ceph.skill` має стару назву скіла.\n"
+     "- `dental-ceph-paket-2026-12-04.zip` — пакет перенесення від 04.12 (чат «ТРГ»); кожен його файл лежить у репозиторії\n"
+     "  або названий з причиною в `docs/handoff/dental-ceph/MANIFEST.md`; архів більше не потрібен.\n"),
+]
+for old, repl in PAIRS:
+    assert t.count(old) == 1, old[:70]
+    t = t.replace(old, repl.format(**vals))
+assert "{" not in t.replace("{handoff}", ""), "an unfilled value"
+new.write_text(t, encoding="utf-8")
+print("written", new, len(t), "chars")

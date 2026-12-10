@@ -1,0 +1,45 @@
+"""Rewrite the table "Файл цієї теки | sha256 | Що це" of docs/handoff/dental-ceph/MANIFEST.md from the files on disk.
+
+usage: python3 fill_also_lifted.py REPO
+Every file of the handoff folder that is not a file of the 04.12 package and not the manifest itself must be described
+below; a file without a description, or a description without a file, stops the script.
+"""
+import hashlib
+import pathlib
+import re
+import sys
+
+repo = pathlib.Path(sys.argv[1])
+H = repo / "docs/handoff/dental-ceph"
+PACKAGE = {"04-baza-znan/reiestr-rishen.md", "05-hotovi-materialy/00-zmist-materialiv.md"}
+WHAT = {
+    "request-2026-12-10.md": "запит користувача від 10.12.2026, за яким це піднято, дослівно (хук додав кінцевий перенос рядка)",
+    "report-2026-12-10.md": "звіт про підняття: що не піднято й не перевірено, коміти, числа, скіли, готові рядки для спільних файлів, команди й вивід",
+    "zbirka-2026-12-04/tests-dental-ceph.txt": "журнал тестів пакета, якими перевірено стан перед збиранням пакета 04.12 (1137 passed)",
+    "zbirka-2026-12-04/tests-repo.txt": "журнал тестів репозиторію того ж дня (97 passed, 1 skipped)",
+    "zbirka-2026-12-04/gen_mech.py.txt": "скрипт, що зібрав механічні частини пакета: реєстр, відкриті питання, неперевірені числа, хронологію, промпти, копії",
+    "zbirka-2026-12-04/extract.py.txt": "скрипт, що дістав із сторінок історії повідомлення, промпти агентів і відповіді",
+    "zbirka-2026-12-04/page.py.txt": "скрипт, що зберігав сторінку історії у файл",
+    "lift-2026-12-10/README.md": "що лежить у теці робочих файлів підняття 10.12",
+    "lift-2026-12-10/build_handoff_manifest.py.txt": "скрипт, що склав таблицю «Файли пакета» цього маніфесту",
+    "lift-2026-12-10/manifest-table-check.txt": "його запуск на `main` @ `8766beb`: рядки збігаються з таблицею",
+    "lift-2026-12-10/compare_snapshot.py.txt": "скрипт, що порівняв знімок коду з `main` файл за файлом",
+    "lift-2026-12-10/snapshot-compare.txt": "вивід цього порівняння",
+    "lift-2026-12-10/run_skill_commands.py.txt": "скрипт, що запустив кожну команду скілів після перенесення скіла модуля",
+    "lift-2026-12-10/gen_refs.py.txt": "скрипт, що оновив довідники скіла модуля з файлів пакета",
+    "lift-2026-12-10/skill-commands-run.txt": "журнал того прогону команд: код виходу й час кожної",
+    "lift-2026-12-10/fill_also_lifted.py.txt": "скрипт, що вписує в цей маніфест таблицю «Файл цієї теки» з файлів на диску",
+    "lift-2026-12-10/edit_note_lift.py.txt": "скрипт, що вніс у нотатку Проєкту `claude/ceph-analysis.md` рядки про це підняття: пари «було → стало»",
+}
+on_disk = {p.relative_to(H).as_posix() for p in H.rglob("*") if p.is_file()} - PACKAGE - {"MANIFEST.md"}
+missing = sorted(on_disk - set(WHAT))
+assert not missing, f"no description for: {missing}"
+order = [k for k in WHAT if k in on_disk]
+rows = [f"| `{k}` | `{hashlib.sha256((H / k).read_bytes()).hexdigest()}` | {WHAT[k]} |" for k in order]
+m = H / "MANIFEST.md"
+text = m.read_text(encoding="utf-8")
+head = "| Файл цієї теки | sha256 | Що це |\n|---|---|---|\n"
+a = text.index(head) + len(head)
+b = text.index("\n\n", a)
+m.write_text(text[:a] + "\n".join(rows) + text[b:], encoding="utf-8")
+print("rows:", len(rows), "| described but absent:", sorted(set(WHAT) - on_disk))
