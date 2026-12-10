@@ -21,7 +21,7 @@
 2. **Скіли.** `03-skily/` — сім скілів у вигляді від 04.12. Це запис, а не живі скіли: 09–10.12 їх зведено в три чинні, які тричі читав агент без контексту чату. Де що тепер — розділ «Скіли».
 3. **Посилання `05-materialy/<файл>` у блоках.** Копій документів репозиторію сюди не піднято: кожна лежить у репозиторії за шляхом із таблиці «Файли пакета». Дві копії, `STATUS.md` і `decisions.md`, — це файли, якими вони були на коміті `81c5cfd`; чинні новіші.
 4. **Стартове повідомлення.** `08-startove-povidomlennia.md` описує стан на 25.11. Чинний текст — у кінці цього файла.
-5. **Документи Claude Docs.** 04.12 чат не бачив, що робилося в документах Claude Docs (`00-zmist.md`). 10.12 усі три відкрито й експортовано: `packages/dental-seg/docs/history/claude-docs/`. Знахідка — там само, в `README.md`: план фази 2 у Claude Docs зупинився на 6.11 і називає два рішення того дня G-36 і G-37, а в репозиторії з 8.11 це G-38 і G-39.
+5. **Документи Claude Docs.** 04.12 чат не бачив, що робилося в документах Claude Docs (`00-zmist.md`). 10.12 усі три відкрито й експортовано: `packages/dental-seg/docs/history/claude-docs/`. Знахідка — там само, в `README.md`: план фази 2 у Claude Docs зупинився на 6.11 і називає два рішення того дня G-36 і G-37, а в репозиторії з 8.11 це G-38 і G-39. За рішенням користувача (G-62) 10.12 у документ додано примітку про це вгорі, ревізія 19; експорт — ревізія 18, до примітки.
 6. **Стан.** Хеші `main`, числа тестів і перелік відкритого в блоках — на 25.11–04.12. Після того додано збирач архіву коду для пода й скрипти розборів (D-92), теку `docs/history/` і скіли. Поведінка продукту не змінилась. Результатів пода 2-5 і тесту клініки на справжніх сканах чат не отримував.
 7. **Ваги.** `00-zmist.md` каже, що ваг у сесії немає. Тепер їх розкладає `skills/dental-os-seg/scripts/restore_models.py` з архівів користувача, звіряючи sha256 з `models/registry.yaml`.
 
@@ -73,7 +73,7 @@
 
 | Файл | sha256 | Що це |
 |---|---|---|
-| `docs/handoff/dental-seg/report-2026-12-10.md` | `1f124e1c78bdd81d7808dcbab20ece5b003318ec06d08855eb587bc93b119b41` | звіт про підняття: що не піднято й не перевірено, коміти, готові рядки для спільних файлів, команди з виводом |
+| `docs/handoff/dental-seg/report-2026-12-10.md` | `82099792417a8e661c1d6ed0b59c8d3f61846c2631acbfb3a662102e417a1b01` | звіт про підняття: що не піднято й не перевірено, коміти, готові рядки для спільних файлів, команди з виводом |
 | `docs/handoff/dental-seg/verify_manifest.py` | `ab3b0fedf367e26a86f76202539abf0281d387c0c39fd5f00d65813f193512f6` | звіряє цей маніфест із комітом: кожен рядок обох таблиць |
 | `docs/handoff/dental-seg/cache-files-2026-12-10.sha256.txt` | `af298e2eda4bd8d1b49b0cd4779662f9f5323c17a2b63916ef696df3ee3ef53c` | перелік файлів кешу сесії, що лишилися поза git: sha256, розмір, шлях (236 файлів) |
 | `docs/handoff/dental-seg/extra/scan.py` | `90b1792ef3d5bfc410a2e4150d95520245b3f0591c58ed29e0617dcb405f302e` | скрипт чату від 04.12: перелік записів журналу сесії (ним складали пакет) |
@@ -88,7 +88,7 @@
 | `docs/handoff/dental-seg/extra/hrecover.py` | `c0b687d2ea946b190a2ad9c37d7a14326d7a8daec5d52c0b8430f3f6b9cd7af3` | скрипт чату від 09.12: відновлення скриптів з історії чату (ним повернуто `docs/phase2/analysis_scripts/`) |
 | `docs/handoff/dental-seg/extra/build_index.py` | `30e432298d8c223dc4bded93c166b67b98c43aded614226dbca1306f479ed68b` | скрипт чату від 10.12: ним оновлено `claude/index.md` Проєкту; уже застосовано, вдруге не запускати |
 | `docs/handoff/dental-seg/lift-2026-12-10/README.md` | `c94c9edc6814de6ff32f0aa0307b8c1d449ad0c76568c0429aa39b7d7bd36135` | опис робочих файлів підняття 10.12 і що показала проба перенесення скілів |
-| `docs/handoff/dental-seg/lift-2026-12-10/tools/make_manifest.py` | `d0fe405a5925f5a0ceb0fe42c8b40450e0b7727a32e63f693a3167f8ff548c21` | програма, що записала цей маніфест |
+| `docs/handoff/dental-seg/lift-2026-12-10/tools/make_manifest.py` | `b751792159a6e0dee82a7215a6f670d3669ef5788f77d4e291d1f353ef279b92` | програма, що записала цей маніфест |
 | `docs/handoff/dental-seg/lift-2026-12-10/tools/pkg_compare.py` | `dbd04ba2e66d12892f3709d804b4e167b3931709fa06118d58e36a9645e5d705` | порівняння 30 файлів пакета з деревом `origin/main` за вмістом |
 | `docs/handoff/dental-seg/lift-2026-12-10/tools/make_cache_list.py` | `b668a4b24d9f8a01e851644c8ebf9bc195a10cd1b6739443d47c5736dd1b77ab` | програма, що записала перелік файлів кешу |
 | `docs/handoff/dental-seg/lift-2026-12-10/tools/compare_claude_docs.py` | `87cb215d1ac652ff41aeb541bfa668e97857780b91a3ec628154c0201f54dcfc` | порівняння експортів Claude Docs із документами пакета; читає лише репозиторій |
@@ -97,7 +97,7 @@
 | `docs/handoff/dental-seg/lift-2026-12-10/logs/claude-docs-compare.txt` | `62054c33e52fd378f38efed8bfd80eb7b0dcdc8d5d7dd23d374549dfe6df1c0c` | вивід порівняння експортів Claude Docs 10.12 |
 | `docs/handoff/dental-seg/lift-2026-12-10/logs/skills-move-trial.txt` | `edd4a6de01ccbc38fa6b9da248a19eed4ff73796cf26f44350b18fdc9973a353` | вивід проби перенесення скілів на `main` @ `8766beb` |
 | `docs/handoff/dental-seg/lift-2026-12-10/logs/package-checks.txt` | `16188d6f269397fa358ea243ffc4c6ad544cc3b1ee3ff12924ed5cf8fb8ce43f` | тести пакета без torch, `build_docs.py` і самоперевірка схеми перед комітом `seg:` |
-| `packages/dental-seg/docs/history/claude-docs/README.md` | `423fb44bc0cf65880dee639281f3c2d13e38f4fe59a2630df694534875a0f453` | опис трьох експортів і що знайшло порівняння з файлами пакета |
+| `packages/dental-seg/docs/history/claude-docs/README.md` | `b7568742ca641342fa85b29a5f42cb61dae153e95a1cf5fd0dc201e2b8c4c472` | опис трьох експортів і що знайшло порівняння з файлами пакета |
 | `packages/dental-seg/docs/history/claude-docs/plan-phase2-rev18-2026-12-10_uk.md` | `c04375b0e244392330906c99961000abba667ed0ab211f93f6d0c1f46dafdeaf` | Claude Docs «dental-seg — план фази 2», ревізія 18, експорт 10.12.2026 |
 | `packages/dental-seg/docs/history/claude-docs/runpod-phase2-run1-rev6-2026-12-10_uk.md` | `7fb5e49566aafe94cbecb796c1a598f14c61bc1613dad9af46fedd95e2d02602` | Claude Docs «dental-seg — запуск пода 2-1», ревізія 6, експорт 10.12.2026 |
 | `packages/dental-seg/docs/history/claude-docs/runpod-phase1-gate-rev25-2026-12-10_uk.md` | `1b4116c3d8cb8cc15fb8359f329a6ab2c22e9dabe8fa3ffc649e4a46d962a11e` | Claude Docs «Гейт фази 1 на RunPod», ревізія 25, експорт 10.12.2026 |
@@ -133,7 +133,7 @@
 | `dental-os-audit-fix` | `skills/dental-os-audit-fix/` | знахідки незалежного аудиту; спільний із чатом «ТРГ», який додав розділ про dental-ceph і свої файли |
 | `dental-os-independent-review` | `skills/dental-os-independent-review/` | спільний скіл огляду окремими агентами (написав чат «мрт»); цей чат додав рядки про dental-seg і `scripts/review_packet.sh` |
 
-**Місце скілів.** Запит від 10.12 велить покласти скіли в `.claude/skills/<префікс>-<назва>/`. Цей чат їх не переніс: `docs/architecture.md` (розділ Skills) і кореневий `README.md` кажуть, що скіли лежать у `skills/<назва>/`, а `tests/test_seg_skills.py` перевіряє саме ці шляхи й назви. Після самого перенесення падають 17 із 54 тестів скілів; ці три файли запит змінювати забороняє. Пробу з повним переліком потрібних змін записано в `lift-2026-12-10/` (`README.md`, `logs/skills-move-trial.txt`). Чинне місце кожного скіла каже кореневий `README.md`, розділ «Скіли Claude».
+**Місце скілів.** Запит від 10.12 велить покласти скіли в `.claude/skills/<префікс>-<назва>/`. Цей чат їх не переніс: `docs/architecture.md` (розділ Skills) і кореневий `README.md` кажуть, що скіли лежать у `skills/<назва>/`, а `tests/test_seg_skills.py` перевіряє саме ці шляхи й назви. Після самого перенесення падають 17 із 54 тестів скілів; ці три файли запит змінювати забороняє. Пробу з повним переліком потрібних змін записано в `lift-2026-12-10/` (`README.md`, `logs/skills-move-trial.txt`). 10.12 користувач вирішив лишити їх у `skills/` до зведеного кроку (G-63 у `packages/dental-seg/docs/decisions.md`). Чинне місце кожного скіла каже кореневий `README.md`, розділ «Скіли Claude».
 
 Сім скілів пакета від 04.12 (`03-skily/`) і де їхній зміст тепер:
 
