@@ -42,7 +42,8 @@ mkdir -p "$(dirname "$LOG")" || exit 2
 
 tree_id() {   # a hash of the content of every file git tracks or would add; "no-git" for a tree git does not know
   git -C "$WT" rev-parse --git-dir >/dev/null 2>&1 || { echo no-git; return; }
-  (cd "$WT" && git ls-files -z --cached --others --exclude-standard | xargs -0 -r sha256sum 2>/dev/null) | sha256sum | cut -c1-12
+  # sorted by path: the same files give the same hash whether git tracks them already or would only add them
+  (cd "$WT" && git ls-files -z --cached --others --exclude-standard | LC_ALL=C sort -zu | xargs -0 -r sha256sum 2>/dev/null) | sha256sum | cut -c1-12
 }
 ID=$(tree_id)
 SET="tests of the repository env=[${EXTRA_ENV:-}] python=[$VENV_PY]"
