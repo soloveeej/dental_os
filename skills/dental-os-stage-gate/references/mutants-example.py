@@ -1,5 +1,5 @@
 """A list for scripts/mutants_runner.py - the form, with two real mutants of dental-ct.
-Знімок на 10.12.2026, `main` @ `f4c2ab6`; правду кажуть файли: the old text of each mutant must still occur in
+Знімок на 10.12.2026, `main` @ `114b92c`; правду кажуть файли: the old text of each mutant must still occur in
 its file exactly once (run 09-10.12.2026: K0 SURVIVED as a control must, A1 killed).
 
     PKG_DIR=/home/claude/dental_os/packages/dental-ct \

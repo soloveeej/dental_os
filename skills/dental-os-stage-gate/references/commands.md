@@ -1,6 +1,6 @@
 # Команди гейту з прикладом виводу
 
-Знімок на 10.12.2026, `main` @ `f4c2ab6`; правду кажуть файли. Вивід — із прогонів 09–10.12.2026 у хмарній сесії
+Знімок на 10.12.2026, `main` @ `114b92c`; правду кажуть файли. Вивід — із прогонів 09–10.12.2026 у хмарній сесії
 (CPU, 8 ГБ пам'яті, без torch); числа у виводі — приклад вигляду, а не стан. Увесь журнал тих прогонів —
 `packages/dental-ct/docs/history/session-2026-12-09/`.
 
@@ -116,11 +116,15 @@ Automatic merge failed; fix conflicts and then commit the result.
 
 ## 5. Посадка
 
-Команди — `references/landing.md`, розд. 3–4. Пробний пуш 10.12.2026 на пробному клоні, коли `main` тим часом зрушив:
+Команди — `references/landing.md`, розд. 3–4. Пуш 10.12.2026 на тимчасовий сервер, коли `main` тим часом зрушив:
 
 ```text
-$ git fetch -q origin && test "$(git rev-parse origin/main)" = "$(git rev-parse HEAD~2)" && git push origin HEAD:main
-                                              ← нічого: перевірка не пустила пуш, код 1
-$ git rebase -q origin/main                   ← далі тести репозиторію в новий журнал, і та сама перевірка ще раз
-   31125f8..4be7480  HEAD -> main             ← (пробний запуск із --dry-run)
+$ git -C ../wt_land fetch -q origin && test "$(git -C ../wt_land rev-parse origin/main)" = "$(git -C ../wt_land rev-parse HEAD~1)" \
+    && git -C ../wt_land push origin HEAD:main; echo "exit of the three: $?"
+exit of the three: 1                          ← main зрушив: перевірка не пустила пуш
+$ git -C ../wt_land rebase -q origin/main     ← далі тести в нові журнали (які саме — landing.md, розд. 4) і та сама трійка
+   fc0cdb2..b412bd3  HEAD -> main
+exit of the three: 0
 ```
+
+Старий журнал на перебазованому дереві скрипт не продовжить (`the log is of another state of the tree …`, код 3).

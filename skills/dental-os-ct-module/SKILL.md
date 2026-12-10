@@ -43,6 +43,7 @@ description: Вмикай, коли я пишу «продовжуй модул�
    ```bash
    git switch -q main && git fetch -q origin main && git merge -q --ff-only origin/main
    git push --dry-run origin main                                # чи є право запису
+   diff -rq -x __pycache__ <тека підключеного скіла> skills/dental-os-ct-module   # різняться — `references/new-chat.md`, розд. 4
    ```
    Інакше, або коли права немає, — нічого не зливай, не перемикай і зупинись: `references/new-chat.md`, розд. 1.
 2. **Правила:** кореневі `CLAUDE.md` і `docs/architecture.md`; «Правила для нотаток» у нотатці Проєкту
