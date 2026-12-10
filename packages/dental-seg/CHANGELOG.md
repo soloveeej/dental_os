@@ -11,6 +11,15 @@
   it stood until 9.12.2026; the note itself is now short and points here and to `docs/STATUS.md`.
 - **`docs/history/review-prompts.md`:** the five tasks given to independent reviewers in Phases 0 and 1, word for
   word, with what each review found.
+- **`docs/history/claude-docs/`:** the chat's three Claude Docs documents exported to Markdown on 10.12.2026, each under
+  a comment with its link, revision and export date: the plan of Phase 2 (revision 18), the instruction for pod run
+  2-1 (revision 6), the instruction for the Phase 1 gate on RunPod (revision 25). Compared with the package's own
+  files line by line (`docs/history/claude-docs/README.md`): the plan in Claude Docs stopped on 6.11.2026 and calls
+  the two decisions of that day G-36 and G-37, which have been G-38 and G-39 since the numbers were shifted on
+  8.11.2026; the gate instruction is a different text about the same runs. Nothing was merged and no document was
+  corrected; the package's files stay the ones the work follows.
+- **`docs/history/runs-2026-12-10/`:** the logs of the checks of 9–10.12.2026 that `docs/phase2/test_run.txt` records
+  in words.
 - **`docs/history/reviews/2026-12-10-skills/`:** the tasks and reports of the three agents that read the package's
   skills (`skills/dental-os-seg`, `dental-os-pod-run`, `dental-os-audit-fix`) without the chat's context, word for
   word - a chat's history keeps an agent's task and never its report. What was fixed after each reading is in

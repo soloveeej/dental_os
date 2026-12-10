@@ -1,0 +1,5 @@
+requirements: 204 (167 + 37 edge cases); status {'v1': 16, 'done': 16, 'partial': 22, 'open': 115, 'no_data': 32, 'assumed': 1, 'by_design': 1, 'blocked': 1}
+phases {0: 1, 1: 57, 2: 54, 3: 37, 4: 33, 5: 16, 6: 1, 7: 5}; priority {'MVP': 141, 'DEF': 63}; S 85, P 7
+risks: 24 hazards, 18 project risks; status {'open': 27, 'mitigated': 12, 'closed': 3}
+ids known: T 24, D/U 102, Q/C 28
+all checks passed

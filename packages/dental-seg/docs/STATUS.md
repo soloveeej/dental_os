@@ -484,6 +484,13 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    - The skills were read three times by agents that had none of the chat's context (9–10.12.2026): their tasks
      and reports are in `docs/history/reviews/2026-12-10-skills/`, what was fixed after each in
      `docs/phase2/test_run.txt`. A fourth reading, after the last fixes, was not run.
+   - 10.12.2026, the owner's request to lift everything of the chat into the repository: the transfer package of
+     4.12.2026 is unpacked in the repository's `docs/handoff/dental-seg/` (start with its `MANIFEST.md`); the chat's
+     three Claude Docs documents are exported to `docs/history/claude-docs/`; the logs of the last checks are in
+     `docs/history/runs-2026-12-10/`. No change to the product. Found while exporting: the plan in Claude Docs stopped
+     on 6.11.2026 and calls the two decisions of that day G-36 and G-37 - since 8.11.2026 they are G-38 and G-39
+     (`docs/history/claude-docs/README.md`). The document was not corrected: to correct or retire it is the owner's
+     decision; `docs/phase2/PLAN_uk.md` is the plan the work follows.
    - The new builder's archive was tried end to end: built at 9f96fc4, extracted, the run 2-5 script on synthetic
      data from it - all 12 steps, exit 0 (`docs/phase2/test_run.txt`). It is a trial archive; the one to run stays
      the archive of 18.11 named in item 1.

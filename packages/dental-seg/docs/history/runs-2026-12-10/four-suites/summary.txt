@@ -1,0 +1,6 @@
+notorch  exit 0  573 passed, 36 skipped, 1 deselected in 398.22s (0:06:38)
+torch    exit 0  613 passed, 3 deselected, 31 warnings in 518.46s (0:08:38)  [models: 3 file(s)]
+root     exit 0  167 passed, 1 skipped, 128 warnings in 237.49s (0:03:57)
+docs     exit 0  all checks passed
+schema   exit 0  5 valid examples passed, 45 invalid examples caught on their own rule
+SEG_TESTS_DONE d76f6c0 + uncommitted changes - every suite run here passed: notorch torch root docs

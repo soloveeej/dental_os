@@ -1,0 +1,4 @@
+root     exit 0  180 passed, 1 skipped, 128 warnings in 235.86s (0:03:55)
+docs     exit 0  all checks passed
+schema   exit 0  5 valid examples passed, 45 invalid examples caught on their own rule
+SEG_TESTS_DONE 8c36fd3 - every suite run here passed: root docs
