@@ -20,7 +20,7 @@ import re
 import subprocess
 import sys
 
-if len(sys.argv) > 2:
+if len(sys.argv) > 2 or (len(sys.argv) == 2 and sys.argv[1].startswith("-")):
     print(__doc__)
     sys.exit(2)
 if len(sys.argv) == 2:

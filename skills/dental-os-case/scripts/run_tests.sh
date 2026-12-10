@@ -43,7 +43,7 @@ if [ "$what" = quick ]; then target=${2:-}; [ -n "$target" ] || usage; LOG=${3:-
 else LOG=${2:-${TMPDIR:-/tmp}/dental-case-runs}; fi
 case "$LOG" in /*) ;; *) LOG="$PWD/$LOG" ;; esac
 ASKED=${TREE:-$REPO}; TREE=$(cd "$ASKED" 2>/dev/null && pwd) || { echo "no such tree: $ASKED" >&2; exit 64; }
-case "$LOG" in "$TREE"/*|"$REPO"/*) echo "LOG_DIR must lie outside the tree (a log inside it changes the tree): $LOG" >&2; exit 64 ;; esac
+case "$LOG" in "$TREE"|"$REPO"|"$TREE"/*|"$REPO"/*) echo "LOG_DIR must lie outside the tree (a log inside it changes the tree): $LOG" >&2; exit 64 ;; esac
 if [ "$what" = guard ] && [ "$TREE" != "$REPO" ]; then
   echo "guard reads git's list of the changed and the new files: run it in the clone, without TREE" >&2; exit 64
 fi
@@ -54,6 +54,10 @@ if [ -f "$lock" ] && kill -0 "$(cat "$lock" 2>/dev/null)" 2>/dev/null; then
 fi
 echo $$ > "$lock"; trap 'rm -f "$lock"' EXIT
 export DENTAL_CASE_PHASE2_CACHE=${DENTAL_CASE_PHASE2_CACHE:-$LOG/phase2-cache}
+held="${DENTAL_CASE_PHASE2_CACHE%/}.lock"     # the mark of a breakage run (the bk tools of dental-os-case-breakages)
+if [ "$what" != guard ] && [ -f "$held" ] && kill -0 "$(cat "$held" 2>/dev/null)" 2>/dev/null; then
+  echo "the cache $DENTAL_CASE_PHASE2_CACHE is held by a breakage run (process $(cat "$held")), which rewrites it as it goes: give this run another cache" >&2; exit 64
+fi
 cd "$TREE" || exit 64
 if [ "$TREE" != "$REPO" ]; then
   export PYTHONPATH="$TREE/packages/dental-case/src:$TREE/packages/dental-face/src${PYTHONPATH:+:$PYTHONPATH}"

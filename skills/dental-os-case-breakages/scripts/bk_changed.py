@@ -21,6 +21,7 @@ import pathlib
 import subprocess
 import sys
 
+sys.dont_write_bytecode = True                # no __pycache__ beside the tools, inside the clone
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import bk_lib  # noqa: E402
 

@@ -17,8 +17,9 @@ Usage:
   python3 -I bk_fresh_run.py <script> <commit> <copy> <out> --all              every entry of the script
   python3 -I bk_fresh_run.py <script> <commit> <copy> <out> <word> [...]       names holding a word (^word: beginning with it)
   add --dry to print what would run and stop; add --tally to print only what <out> reports so far.
-  <copy>  a folder OUTSIDE the clone that this tool may delete and make again (e.g. /tmp/bkA); pytest's folders go
-          to <copy>_pt and the cache to <copy>cache (or DENTAL_CASE_PHASE2_CACHE, when set: give each run going at
+  <copy>  a NEW folder OUTSIDE the clone that this tool deletes and makes again at every call (e.g. /tmp/bkA; it
+          refuses a folder that holds something and that it did not make itself, and an <out>, names file or cache
+          placed inside it); pytest's folders go to <copy>_pt and the cache to <copy>cache (or DENTAL_CASE_PHASE2_CACHE, when set: give each run going at
           the same time a COPY of a cache filled by an unbroken run - a cache another breakage run holds is refused)
   <out>   the output file, appended to: `<name> | caught | ...` or `<name> | NOT CAUGHT | ...` per entry. It belongs
           to ONE commit and one script (its first line says which): a call with another commit is refused - take a
@@ -42,15 +43,19 @@ import hashlib
 import os
 import pathlib
 import re
+import shutil
 import signal
 import subprocess
 import sys
 
+sys.dont_write_bytecode = True                # no __pycache__ beside the tools, inside the clone
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import bk_lib  # noqa: E402
 
 ROW = re.compile(r"(.*) \| (caught|NOT CAUGHT) \| ")
 HEAD = "# bk_fresh_run: commit "
+MARK = ".made_by_bk_fresh_run"                # <copy> + this: written beside a copy this tool made; only such a
+                                              # folder is ever deleted (the copy itself stays the commit's tree)
 SAME, DIFFERS = "the copy against its commit: identical", "the copy against its commit: DIFFERS"
 
 
@@ -124,6 +129,16 @@ def main(argv: list[str]) -> int:
     if out == repo or repo in out.parents:
         print(f"<out> must lie outside the clone, not {out}")
         return 2
+    if copy.exists() and any(copy.iterdir()) and not pathlib.Path(str(copy) + MARK).is_file():
+        print(f"{copy} exists and was not made by this tool: it would be deleted - name a new folder for the copy")
+        return 2
+    inside = [str(p) for p in (out, pathlib.Path(names_file).resolve() if names_file else None,
+                               pathlib.Path(os.environ["DENTAL_CASE_PHASE2_CACHE"]).resolve()
+                               if os.environ.get("DENTAL_CASE_PHASE2_CACHE") else None)
+              if p is not None and (p == copy or copy in p.parents)]
+    if inside:
+        print(f"these lie inside <copy>, which is deleted and made anew at every call: {', '.join(inside)}")
+        return 2
     full = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{commit}^{{commit}}"],
                           capture_output=True, text=True)
     if full.returncode:
@@ -169,9 +184,13 @@ def main(argv: list[str]) -> int:
         extra = [x for x in every if n in x and x != n and x not in todo]
         if extra:
             print(f"also selected by {n!r}: {extra}", flush=True)
+    if not shutil.which("uv"):
+        print("no `uv` on the path: the breakage script starts its tests with `uv run` - say so to the user")
+        return 2
     cache = os.environ.get("DENTAL_CASE_PHASE2_CACHE") or f"{copy}cache"
     bk_lib.hold_cache(cache)
     bk_lib.copy_commit(repo, sha, copy)
+    pathlib.Path(str(copy) + MARK).write_text(sha + "\n", encoding="utf-8")
     env = bk_lib.env_for(copy, repo, cache)
     env["PYTEST_ADDOPTS"] = f"--basetemp={copy}_pt -o tmp_path_retention_policy=failed"
     where = bk_lib.imported_from(bk_lib.venv_python(repo), env, copy)

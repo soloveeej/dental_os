@@ -65,7 +65,8 @@ def script_text(repo: pathlib.Path, script: str, commit: str | None = None) -> s
         return path.read_text(encoding="utf-8")
     done = subprocess.run(["git", "-C", str(repo), "show", f"{commit}:{rel}"], capture_output=True, text=True)
     if done.returncode:
-        die(f"git show {commit}:{rel} failed: {done.stderr.strip()[:200]}")
+        die(f"git show {commit}:{rel} failed: {done.stderr.strip()[:200]}\n(if the script did not exist at that "
+            "commit, every entry of it is new: run them all - bk_fresh_run.py … --all)")
     return done.stdout
 
 
@@ -166,7 +167,9 @@ def modules_differ(repo: pathlib.Path, commit: str) -> list[str]:
                           capture_output=True, text=True)
     if done.returncode:
         die(f"git diff {commit} failed: {done.stderr.strip()[:200]}")
-    return [line for line in done.stdout.splitlines()
+    new = subprocess.run(["git", "-C", str(repo), "ls-files", "-o", "--exclude-standard", "--", *dirs],
+                         capture_output=True, text=True).stdout          # a file git does not track yet
+    return [line for line in (done.stdout + new).splitlines()
             if line and "/docs/" not in line and not line.endswith(".md")]
 
 
@@ -211,5 +214,6 @@ def imported_from(py: str, env: dict, cwd: pathlib.Path) -> str:
 
 
 def last_line(stdout: str, stderr: str = "") -> str:
-    tail = [line for line in stdout.splitlines() if " passed" in line or " failed" in line or " error" in line]
+    tail = [line for line in stdout.splitlines() if " passed" in line or " failed" in line or " error" in line
+            or " skipped" in line or "no tests ran" in line]
     return tail[-1].strip() if tail else (stdout + stderr)[-200:].strip().replace("\n", " ")

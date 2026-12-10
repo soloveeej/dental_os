@@ -62,8 +62,10 @@ split -n l/2 <робоча тека>/names.txt <робоча тека>/half_    
 
 ## 3. Проба в копії робочого дерева
 
-Кеш: заповнений прогоном без поломки (набір пакета або `--baseline` нижче з тестами, яким потрібні скани), і
-цьому викликові — своя копія: `cp -a <заповнений кеш> <робоча тека>/cache`.
+Кеш: заповнений прогоном без поломки (набір пакета або `--baseline` нижче з тестами, яким потрібні скани) лежить
+недоторканим; пробам — його копія: `cp -a <заповнений кеш> <робоча тека>/cache-try` (у прикладах нижче вона
+зветься `<робоча тека>/cache`). Без `BK_SCRATCH` і без кешу інструмент попереджає, робить скани наново під
+поломкою й прибирає все за собою — повільно й нічого не лишає.
 
 ```bash
 BK_SCRATCH=<робоча тека> DENTAL_CASE_PHASE2_CACHE=<робоча тека>/cache python3 -I skills/dental-os-case-breakages/scripts/bk_try.py \
@@ -113,6 +115,7 @@ findings: a jaw dental-ct leaves out of its transverse table not said | caught |
 | старий текст запису знайдено не один раз | `… \| STALE \| its old text is found N times in <файл>` | 2 |
 | список назв порожній | `… holds no name: nothing to try …` | 2 |
 | кеш тримає інший прогін поломок | `the cache … is in use by process … give this run a cache of its own` | 2 |
+| `--out` всередині клону | `--out must lie outside the clone …` | 2 |
 | `BK_SCRATCH` відносний або всередині клону | `BK_SCRATCH must be an absolute folder outside the clone` | 2 |
 
 Без поломки (тест має проходити сам):
@@ -122,7 +125,9 @@ BK_SCRATCH=<робоча тека> python3 -I skills/dental-os-case-breakages/sc
 ```text
 baseline | passes | 4 passed in 0.03s
 ```
-Ціль, якої немає, дає `baseline | FAILS | no tests ran … file or directory not found` і код 1.
+Ціль, якої немає, дає `baseline | FAILS | no tests ran … file or directory not found` і код 1; ціль, усі тести якої
+пропущено, — `baseline | NOT RUN | 1 skipped …` з рядком `SKIPPED` і причиною, код 1: пропущений тест нічого не
+доводить.
 
 Свій тест замість тестів запису (коли через `-x` першим падає сусідній):
 ```bash
@@ -171,12 +176,19 @@ the copy against its commit: identical (bc268aa65892)
 | файл `<out>` — іншого коміту чи скрипта | `… belongs to another run (…), this call is for commit …: take a new output file` | 2 |
 | жодної назви | `no entry is named: nothing to run …` | 2 |
 | тека копії або `<out>` всередині клону | `<copy> must be a scratch folder outside the clone` | 2 |
+| тека копії вже є, і зробив її не цей інструмент (поруч немає `<копія>.made_by_bk_fresh_run`) | `… exists and was not made by this tool: it would be deleted - name a new folder` | 2 |
 | кеш тримає інший прогін | `the cache … is in use by process …` | 2 |
 | пакети модулів клону відрізняються від коміту (документи не рахуються) | `the clone's module packages differ from … so this would not be a run of the commit's code` | 4 |
 | скрипт поломок сам упав (застарілий запис, його власний ліміт часу) | `the breakage script itself ended with code …: read the end of <out>` | 5 |
 
+Потрібен `uv` на шляху (скрипт поломок запускає тести через `uv run`): без нього інструмент відмовляє кодом 2.
 Довгий прогін — у фоні засобом сесії з заданим часом (скіл `dental-os-case`, `references/commands.md`, розд. 2), з
-журналом. Зупинка — `kill <pid процесу bk_fresh_run.py>` (або `kill -INT`): перевірено 10.12 на прогоні,
+журналом; довший за стелю фону (сотня записів — до трьох годин) — від'єднаним, як перевірено 10.12:
+```bash
+(nohup python3 -I skills/dental-os-case-breakages/scripts/bk_fresh_run.py breakages_phase5.py HEAD <робоча тека>/bkA \
+    <робоча тека>/run_a.txt --names <робоча тека>/half_aa > <робоча тека>/run_a.stdout 2>&1 &)
+```
+і опитуй `tail -2 <робоча тека>/run_a.txt`, доки не з'явиться рядок `the copy against its commit`. Зупинка — `kill <pid процесу bk_fresh_run.py>` (або `kill -INT`): перевірено 10.12 на прогоні,
 запущеному через `&`:
 ```text
 stopped by a signal: the entries not reported yet run at the next call

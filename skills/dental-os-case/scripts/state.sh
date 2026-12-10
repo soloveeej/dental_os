@@ -67,8 +67,9 @@ for f in $P/scripts/breakages_*.py; do
 done
 [ "${1:-}" = "--breakages" ] || echo "(with --breakages: whether each script's texts still apply)"
 echo "-- the breakage runs the state file records (the commit each was made on):"
-grep -n -o "fresh cop[a-z]* of [0-9a-f]\{7,40\}" $P/docs/STATUS.md | tail -4 | sed 's/^/STATUS.md line /'
-echo "   the last of them is the commit to compare the script from (bk_changed.py of dental-os-case-breakages)"
+runs=$(grep -n -o "fresh cop[a-z]* of [0-9a-f]\{7,40\}" $P/docs/STATUS.md | tail -4 | sed 's/^/STATUS.md line /')
+if [ -n "$runs" ]; then echo "$runs"; echo "   the last of them is the commit to compare the script from (bk_changed.py of dental-os-case-breakages)"
+else echo "   none found (the words 'fresh copies of <commit>'): read the state file for the last run's commit"; fi
 
 echo
 echo "== environment"
@@ -91,7 +92,7 @@ if command -v python3 >/dev/null; then
 else echo "no python3 on the path: the viewer's browser checks and the breakage tools cannot start"; fi
 command -v node >/dev/null && echo "node: $(node --version)" || echo "node: missing (a breakage of viewer.js is then not syntax-checked)"
 command -v uv >/dev/null && echo "uv: $(uv --version | cut -d' ' -f2)" || echo "uv: MISSING - the environment cannot be made and the breakage scripts cannot run their tests (they call 'uv run'): say so to the user, do not work round it"
-[ -d packages/dental-photo/.venv ] && echo "dental-photo environment: packages/dental-photo/.venv" || echo "dental-photo environment: none - tests/test_seg_photo_contract.py skips one test, the contract test makes the fixtures without dental-photo's variants, and make_module_fixtures.py stops in mid-work; make it first (CLAUDE.md, rule 9: cd packages/dental-photo && uv venv && uv pip install -e '.[dev]')"
+[ -d packages/dental-photo/.venv ] && echo "dental-photo environment: packages/dental-photo/.venv" || echo "dental-photo environment: none - tests/test_seg_photo_contract.py skips one test, the contract test makes the fixtures without dental-photo's variants, and make_module_fixtures.py stops in mid-work; make it before the fixture generator or the final repository run (CLAUDE.md, rule 9: cd packages/dental-photo && uv venv && uv pip install -e '.[dev]')"
 echo "DENTAL_CASE_PHASE2_CACHE: ${DENTAL_CASE_PHASE2_CACHE:-not set in this shell}"
 echo "free disk for temporary folders: $(df -h "${TMPDIR:-/tmp}" | awk 'NR==2{print $4}')   memory: $(free -g 2>/dev/null | awk 'NR==2{print $2" GB"}')   processors: $(nproc 2>/dev/null)"
 n=$(pgrep -fc 'pytest' 2>/dev/null); echo "pytest running now: ${n:-0} process(es)"

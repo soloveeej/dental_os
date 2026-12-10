@@ -7,7 +7,8 @@ entry there, run the tests the entry names (pytest -x) with the copy's code firs
 
 and, unless --quiet, the first failure (the test and its `E` lines): a breakage counts only when the test that
 holds its control fails for that control's reason. `-x` stops at the first failing test - when another test fails
-first, name the entry's own test after `--`. A breakage that is no longer code (a Python file that does not compile,
+first, name the entry's own test after `--`. A skipped test proves nothing: an entry whose tests were skipped is NOT
+CAUGHT, and a baseline counts as passing only when a test really passed (`NOT RUN` otherwise). A breakage that is no longer code (a Python file that does not compile,
 a script of the page that node refuses) is NOT CAUGHT: its own syntax error is no catch. An entry that gives no
 result within the time limit is `NO RESULT` - not reported as tried, and run again at the next call.
 
@@ -21,12 +22,14 @@ The --out file belongs to ONE state of the working tree: its first line holds a 
 with a tree that differs (a fix made since) is refused - take a new file, so that every entry is tried on the code
 as it is now. Do not change the tree while a list is being tried: each entry copies it anew.
 Environment:
-  BK_SCRATCH   an absolute folder outside the clone for the copy, pytest's folders and the cache (default
-               ${TMPDIR:-/tmp}/bk-try-<process id>); calls going at once may share it - each makes folders of its own
-               there - but never the cache
+  BK_SCRATCH   an absolute folder outside the clone for the copy, pytest's folders and the cache; calls going at
+               once may share it - each makes folders of its own there - but never the cache. Without it the tool
+               takes ${TMPDIR:-/tmp}/bk-try-<process id> and REMOVES it when it ends
   DENTAL_CASE_PHASE2_CACHE   the cache of made scans and cases to use (default <BK_SCRATCH>/cache). A cache in use
                by another breakage run is refused. Fill it once by an unbroken run (--baseline with the tests that
                need the scans, or the package's suite) and give a COPY of it to every run that goes at the same time.
+               With neither variable set the scans are made anew for this one call, under the breakage, and removed
+               with the scratch folder: slow, and nothing is kept - the tool says so.
                An entry of a file the script lists in FRESH runs without it, as in the script itself.
   DENTAL_CASE_DEMO_CASE      <dir>/case made by packages/dental-case/scripts/make_demo_case.py: the entries of the
                page copy it instead of making a demo case for every browser test
@@ -35,12 +38,13 @@ Environment:
 Exit 0 every entry tried was caught (or the baseline passed); 1 one was NOT CAUGHT or gave NO RESULT (or the baseline
 failed); 2 wrong call, no such entry, no names at all, a stale entry, an --out of another tree or a cache in use;
 3 the copy's tests would import code from outside the copy; 130 stopped by a signal.
-The copy and pytest's folders are removed after each entry; the cache stays for the next call. To stop a run, signal
+The copy and pytest's folders are removed after each entry; a cache you named stays for the next call. To stop a run, signal
 this tool (`kill -INT <its pid>` or `kill <its pid>`): it stops pytest and removes the copy; the working tree was
 never touched.
 """
 from __future__ import annotations
 
+import atexit
 import os
 import pathlib
 import re
@@ -50,6 +54,7 @@ import subprocess
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True                # no __pycache__ beside the tools, inside the clone
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import bk_lib  # noqa: E402
 
@@ -116,8 +121,16 @@ def main(argv: list[str]) -> int:
     if not scratch.is_absolute() or scratch.resolve() == repo or repo in scratch.resolve().parents:
         print(f"BK_SCRATCH must be an absolute folder outside the clone, not {scratch}")
         return 2
+    if out_file and (pathlib.Path(out_file).resolve() == repo or repo in pathlib.Path(out_file).resolve().parents):
+        print(f"--out must lie outside the clone (a file inside it changes the tree it reports on), not {out_file}")
+        return 2
     copy, basetemp = scratch / f"tree-{os.getpid()}", scratch / f"pt-{os.getpid()}"
     cache = os.environ.get("DENTAL_CASE_PHASE2_CACHE") or str(scratch / "cache")
+    if not os.environ.get("BK_SCRATCH"):
+        atexit.register(shutil.rmtree, scratch, True)          # a scratch folder of this call's own goes with it
+        if not os.environ.get("DENTAL_CASE_PHASE2_CACHE"):
+            print("no cache given (DENTAL_CASE_PHASE2_CACHE, BK_SCRATCH): the scans this call needs are made anew, "
+                  "under the breakage, and removed with it", flush=True)
     bk_lib.hold_cache(cache)
     limit = int(os.environ.get("BK_TIMEOUT") or 3600)
     done, stamp = {}, None                    # what --out already reports: name -> verdict
@@ -175,7 +188,7 @@ def main(argv: list[str]) -> int:
         run = None
         if not reason:
             try:
-                run = subprocess.run([py, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider",
+                run = subprocess.run([py, "-m", "pytest", *tests, "-q", "-x", "-rs", "-p", "no:cacheprovider",
                                       f"--basetemp={basetemp}", "-o", "tmp_path_retention_policy=failed", "--tb=short"],
                                      cwd=copy, env=env, capture_output=True, text=True, timeout=limit)
             except subprocess.TimeoutExpired:
@@ -192,8 +205,9 @@ def main(argv: list[str]) -> int:
         else:
             last = bk_lib.last_line(run.stdout, run.stderr)
             if name is None:
-                verdict = "passes" if run.returncode == 0 else "FAILS"
-                worst = max(worst, 0 if run.returncode == 0 else 1)
+                ran = " passed" in last                 # pytest ends with 0 when every test was skipped, 5 when none
+                verdict = "passes" if run.returncode == 0 and ran else "NOT RUN" if run.returncode in (0, 5) else "FAILS"
+                worst = max(worst, 0 if verdict == "passes" else 1)
             else:
                 caught = run.returncode != 0 and ("failed" in last or "error" in last)
                 verdict = "caught" if caught else "NOT CAUGHT"
@@ -202,7 +216,7 @@ def main(argv: list[str]) -> int:
             done[name] = verdict
         lines = [f"{name or 'baseline'} | {verdict} | {last}"]
         if run is not None and not quiet:
-            shown = [line for line in run.stdout.splitlines() if line.startswith(("FAILED ", "ERROR "))][:2]
+            shown = [line for line in run.stdout.splitlines() if line.startswith(("FAILED ", "ERROR ", "SKIPPED "))][:3]
             shown += [line for line in run.stdout.splitlines() if line.startswith("E  ")][:4]
             lines += ["    " + line[:300] for line in shown]
         text_out = "\n".join(lines)
