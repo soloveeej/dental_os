@@ -1,0 +1,10 @@
+$ python3 compare_snapshot.py . <пакет>/05-hotovi-materialy/dental-ceph-0.11.0.dev30-snapshot.zip origin/main c0e79da
+snapshot: 1188384 bytes, sha256 f3531b6a0494b454b8e5792119dbeb793ddb2cca148803e2ec8d7d67971cbf83
+compared with origin/main = 8766beb; snapshot commit c0e79da
+files 138: same as origin/main 134, differ 4, absent in origin/main 0
+  differs: docs/architecture.md: equals c0e79da: yes; later commits: 0b34a71 a67450f 5346e23
+  differs: packages/dental-ceph/README.md: equals c0e79da: yes; later commits: 68c23ca
+  differs: packages/dental-ceph/docs/reviews/README.md: equals c0e79da: yes; later commits: 68c23ca
+  differs: scripts/guard_private_files.py: equals c0e79da: yes; later commits: 0b34a71 5346e23
+unexplained differences: 0
+exit=0

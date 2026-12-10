@@ -1,0 +1,17 @@
+"""Extract human turns, Agent prompts and final assistant prose from saved read_conversation pages."""
+import html, re, sys, pathlib, json
+out = {"human": [], "agents": [], "prose": []}
+for f in sys.argv[1:]:
+    t = pathlib.Path(f).read_text(encoding="utf-8")
+    for m in re.finditer(r'<turn n="(\d+)">(Human|Assistant): (.*?)</turn>', t, re.S):
+        n, who, body = int(m.group(1)), m.group(2), html.unescape(m.group(3))
+        if who == "Human":
+            out["human"].append((n, body))
+            continue
+        for a in re.finditer(r'<tool name="Agent">(.*?)</tool>', body, re.S):
+            ps = dict((k, v) for k, v in re.findall(r'<parameter name="([^"]+)">(.*?)</parameter>', a.group(1), re.S))
+            out["agents"].append((n, ps.get("description", ""), ps.get("subagent_type", ""), ps.get("prompt", "")))
+        tail = re.split(r'</tool>', body)[-1].strip()
+        if tail:
+            out["prose"].append((n, tail))
+print(json.dumps(out, ensure_ascii=False))

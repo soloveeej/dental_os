@@ -1,0 +1,14 @@
+import re, html, pathlib, sys, collections, shutil
+src = pathlib.Path(sys.argv[1]); name = sys.argv[2]
+dst = pathlib.Path("pages") / f"{name}.txt"; shutil.copy(src, dst)
+t = dst.read_text(encoding="utf-8")
+hdr = re.search(r'turns="([^"]+)"[^>]*?(prev_page_token="([^"]+)")?', t)
+print("turns", hdr.group(1), "| prev", re.search(r'prev_page_token="([^"]+)"', t).group(1) if 'prev_page_token' in t else None)
+for m in re.finditer(r'<turn n="(\d+)">(Human|Assistant): (.*?)</turn>', t, re.S):
+    n, who, body = int(m.group(1)), m.group(2), html.unescape(m.group(3))
+    if who == "Human":
+        print(f"HUMAN {n}: {body[:3000]!r}"); continue
+    tools = collections.Counter(re.findall(r'<tool name="([^"]+)">', body))
+    agents = [dict(re.findall(r'<parameter name="([^"]+)">(.*?)</parameter>', a, re.S)).get("description") for a in re.findall(r'<tool name="Agent">(.*?)</tool>', body, re.S)]
+    tail = re.split(r'</tool>', body)[-1].strip()
+    print(f"ASSIST {n}: {len(body)} chars, tools {sum(tools.values())}, agents {agents}, final prose {len(tail)} chars")

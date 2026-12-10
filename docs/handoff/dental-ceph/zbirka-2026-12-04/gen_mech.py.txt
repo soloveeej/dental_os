@@ -1,0 +1,117 @@
+"""Mechanical parts of the package: registry, open questions, unverified numbers, timeline, prompts, copies."""
+import html, json, re, shutil, subprocess, sys, pathlib, yaml
+
+EXP = pathlib.Path(sys.argv[1]); PACK = pathlib.Path(sys.argv[2]); REPO = pathlib.Path(sys.argv[3])
+PKG = REPO / "packages" / "dental-ceph"
+KB = PACK / "04-baza-znan"; MAT = PACK / "05-hotovi-materialy"
+for d in (KB, MAT, MAT / "repo-docs", MAT / "repo-docs" / "reviews"):
+    d.mkdir(parents=True, exist_ok=True)
+
+def fmt(v):
+    if isinstance(v, (list, tuple)): return "[" + ", ".join(fmt(x) for x in v) + "]"
+    if isinstance(v, float): return repr(v).replace(".", ",")
+    return str(v)
+
+reg = yaml.safe_load((PKG / "configs/decisions.yaml").read_text(encoding="utf-8"))
+MARK = {"in_force": "[ВИРІШЕНО]", "pending": "[ВИРІШЕНО] (ще не зроблено)", "info": "[ВИРІШЕНО] (лише довідка)"}
+
+# 1. decisions with marks (verbatim summaries from configs/decisions.yaml)
+out = ["# Реєстр рішень лікаря з позначками",
+       "",
+       "Згенеровано дослівно з `packages/dental-ceph/configs/decisions.yaml` (версія реєстру "
+       f"{reg['version']}; код 0.11.0.dev30). Позначка [ВИРІШЕНО] — рішення, яке лікар прийняв у чаті «ТРГ» "
+       "(дата — у дужках). `later_uk` — що з рішення відкладено на пізніший етап; `note_uk` — що змінили пізніші "
+       "рішення (тоді чинна версія — у пізнішому рішенні). Повний текст рішень — розділ «Рішення лікаря» в "
+       "`ceph-analysis.md` і план розробки (обидва — у теці 05).",
+       ""]
+for k, v in reg["decisions"].items():
+    title = v.get("title_uk")
+    head = f"- {MARK.get(v['status'], v['status'])} **{k}**" + (f" — {title}" if title else "") + f" ({v['date']}): {v['summary_uk']}"
+    out.append(head)
+    if v.get("note_uk"): out.append(f"  - пізніші зміни / примітка: {v['note_uk']}")
+    if v.get("later_uk"): out.append(f"  - відкладено: {v['later_uk']}")
+    if v.get("where_uk"): out.append(f"  - де: {v['where_uk']}")
+    if v.get("sets"):
+        out.append("  - встановило в конфігурації: " + "; ".join(f"`{kk}` = {fmt(vv)}" for kk, vv in v["sets"].items()))
+    if v.get("see"): out.append("  - пов'язані: " + ", ".join(v["see"]))
+out += ["", "## Рядки таблиці «Рішення лікаря 30.10» без номера", ""]
+for v in reg["unnumbered"]:
+    out.append(f"- {MARK.get(v['status'], v['status'])} **{v['title_uk']}** ({v['date']}): {v['summary_uk']}")
+    if v.get("later_uk"): out.append(f"  - відкладено: {v['later_uk']}")
+    if v.get("where_uk"): out.append(f"  - де: {v['where_uk']}")
+(KB / "reiestr-rishen.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+
+# 2. open questions
+out = ["# Відкриті питання (48) — що діє, поки немає відповіді",
+       "",
+       "Згенеровано дослівно з розділу `open` реєстру `configs/decisions.yaml`. «Що діє зараз» — моя тимчасова "
+       "поведінка за замовчуванням, лікар її не підтвердив, тому позначка [ПРОПОЗИЦІЯ]. Варіанти (а)/(б)/(в) і "
+       "мої рекомендації до Р-питань — у плані (розділ «Р. Етап 2») і в `docs/stage2.md`, «Питання до лікаря».",
+       ""]
+for k, v in reg["open"].items():
+    out.append(f"- **{k}** ({v['where_uk']}): {v['question_uk']}")
+    out.append(f"  - [ПРОПОЗИЦІЯ] діє зараз: {v['interim_uk']}")
+    if v.get("see"): out.append("  - пов'язані: " + ", ".join(v["see"]))
+(KB / "vidkryti-pytannia.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+
+# 3. unverified numbers with current values
+def get(d, dotted):
+    cur = d
+    for part in dotted.split("."):
+        if isinstance(cur, dict) and part in cur: cur = cur[part]
+        else: return "—"
+    return cur
+out = ["# Числа конфігурації без підтвердження ([ПЕРЕВІРИТИ])", "",
+       "Згенеровано з розділів `unconfirmed` файлів `configs/geometry.yaml` і `configs/uncertainty.yaml` "
+       "(0.11.0.dev30). `verify` — число не звірене з джерелом чи рішенням; `confirm_by_clinician` — чекає "
+       "підтвердження лікаря. Кожне таке число, коли бере участь у випадку, потрапляє в блок `assumptions` "
+       "результату. Пояснення до кожного — коментарі в самих файлах.", ""]
+for f in ("geometry.yaml", "uncertainty.yaml"):
+    d = yaml.safe_load((PKG / "configs" / f).read_text(encoding="utf-8"))
+    out += [f"## {f}", "", "| Ключ | Значення зараз | Позначка |", "| --- | --- | --- |"]
+    for k, flag in d["unconfirmed"].items():
+        out.append(f"| `{k}` | {fmt(get(d, k))} | [ПЕРЕВІРИТИ] `{flag}` |")
+    out += ["", f"Джерела чисел без позначки (`sources` у {f}):", ""]
+    for k, s in d.get("sources", {}).items():
+        items = s if isinstance(s, list) else [s]
+        out.append(f"- `{k}` — " + "; ".join(", ".join(f"{kk}: {fmt(vv)}" for kk, vv in it.items()) if isinstance(it, dict) else fmt(it) for it in items))
+    out.append("")
+(KB / "neperevireni-chysla.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+
+# 4. timeline from the note's "## Стан" bullets (headline in bold)
+note = (EXP / "note_2.md").read_text(encoding="utf-8")
+stan = note.split("## Стан", 1)[1].split("\n## ", 1)[0]
+out = ["# Хронологія роботи в чаті «ТРГ»", "",
+       "Заголовки пунктів розділу «Стан» нотатки `claude/ceph-analysis.md` (25.11.2026), дослівно; повний текст "
+       "кожного пункту — у `05-hotovi-materialy/ceph-analysis.md`.", ""]
+for line in stan.splitlines():
+    m = re.match(r"^(\s*)- (.*)$", line)
+    if not m: continue
+    indent, body = m.groups()
+    b = re.match(r"\*\*(.+?)\*\*(\s*\([^)]*\))?", body)
+    if b:
+        out.append(f"{indent}- {b.group(1)}{(b.group(2) or '')}")
+    else:
+        out.append(f"{indent}- {body.split('. ')[0][:400]}")
+(KB / "khronolohiia.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+
+# 5. copies of finished materials
+shutil.copy(EXP / "plan.md", MAT / "plan-rozrobky-Analiz-bokovoi-TRG.md")
+shutil.copy(EXP / "note_2.md", MAT / "ceph-analysis.md")
+for rel in ["configs/decisions.yaml", "docs/decisions.md", "docs/assumptions.md", "docs/stage2.md", "docs/audit_17_11.md",
+            "docs/risks.md", "docs/annotator.md", "docs/ear_rods.md", "docs/devices.md", "docs/primitives.md",
+            "docs/measurements.md", "docs/coverage.md", "README.md", "reference/README.md", "reference/spec/doubling.md"]:
+    src = PKG / rel
+    if src.exists():
+        dst = MAT / "repo-docs" / rel.replace("/", "__")
+        shutil.copy(src, dst)
+    else:
+        print("missing", rel)
+for f in sorted((PKG / "docs/reviews").glob("*.md")):
+    shutil.copy(f, MAT / "repo-docs" / "reviews" / f.name)
+# snapshot of the package as tracked in git (no untracked or private files)
+snap = MAT / "dental-ceph-0.11.0.dev30-snapshot.zip"
+subprocess.run(["git", "-C", str(REPO), "archive", "--format=zip", "-o", str(snap), "HEAD",
+                "packages/dental-ceph", "tests/test_ceph_reference_3d_contract.py", "CLAUDE.md", "docs/architecture.md",
+                "scripts/guard_private_files.py"], check=True)
+print("ok", sorted(p.name for p in KB.iterdir()), snap.stat().st_size)

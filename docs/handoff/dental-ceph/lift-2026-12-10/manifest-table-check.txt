@@ -1,0 +1,5 @@
+$ python3 build_handoff_manifest.py . <кеш>/dental-ceph-paket-2026-12-04.zip <кеш>/dental-ceph-paket origin/main     # origin/main = 8766beb
+47 files in the folder, 47 in the zip; only in the folder: []
+{'піднято': 2, 'вже був': 37, 'вже був, без останнього порожнього рядка': 4, 'вже був, під заголовком': 1, 'відрізняється': 2, 'не піднято': 1}
+$ diff <рядки, які щойно склав скрипт> <рядки таблиці «Файли пакета» в MANIFEST.md>
+однакові: 47 рядків

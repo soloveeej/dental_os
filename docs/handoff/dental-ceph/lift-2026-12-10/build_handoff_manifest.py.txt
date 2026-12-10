@@ -1,0 +1,91 @@
+"""Build docs/handoff/dental-ceph/MANIFEST.md: every file of the 04.12 handoff package, its sha256 and where it lies.
+
+usage: python3 build_handoff_manifest.py REPO PACKAGE_ZIP PACKAGE_FOLDER MAIN_TIP
+A file counts as "already there" only when its blob equals a blob of origin/main (git hash-object against
+git ls-tree -r); the few near-copies are checked here line by line and named with their difference.
+"""
+import hashlib
+import pathlib
+import subprocess
+import sys
+import zipfile
+
+repo, zpath, folder, tip = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]), sys.argv[4]
+H = "docs/handoff/dental-ceph"
+HIST = "packages/dental-ceph/docs/history"
+
+
+def git(*a):
+    return subprocess.run(["git", *a], capture_output=True, text=True, cwd=repo).stdout
+
+
+blobs = {}
+for line in git("ls-tree", "-r", "origin/main").splitlines():
+    meta, path = line.split("\t", 1)
+    blobs.setdefault(meta.split()[2], []).append(path)
+z = zipfile.ZipFile(zpath)
+in_zip = {i.filename.split("/", 1)[1]: z.read(i) for i in z.infolist() if not i.is_dir()}
+on_disk = {p.relative_to(folder).as_posix(): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
+only_disk = sorted(set(on_disk) - set(in_zip))
+assert not (set(in_zip) - set(on_disk)), "a file of the zip is missing in the folder"
+assert all(on_disk[k] == v for k, v in in_zip.items()), "the folder differs from the zip"
+
+
+def blob_id(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def text(path):
+    return (repo / path).read_text(encoding="utf-8")
+
+
+def same_but_last_blank_line(data, path):
+    return data.decode("utf-8").rstrip("\n") == text(path).rstrip("\n") and data.decode("utf-8") != text(path)
+
+
+NEAR = {  # package file -> (file of main, what differs); each claim is asserted below
+    "03-skily/zakryttia-znakhidky-audytu/zrazok-povidomlennia-komitu.txt": f"{HIST}/handover-2026-12-04/03-skily/zakryttia-znakhidky-audytu/zrazok-povidomlennia-komitu.txt",
+    "03-skily/zakryttia-znakhidky-audytu/zrazok-rozdilu-audytu-P2-05.md": f"{HIST}/handover-2026-12-04/03-skily/zakryttia-znakhidky-audytu/zrazok-rozdilu-audytu-P2-05.md",
+    "04-baza-znan/neperevireni-chysla.md": f"{HIST}/handover-2026-12-04/04-baza-znan/neperevireni-chysla.md",
+    "05-hotovi-materialy/prompty.md": f"{HIST}/handover-2026-12-04/05-hotovi-materialy/prompty.md",
+}
+rows, counts = [], {"піднято": 0, "вже був": 0, "вже був, без останнього порожнього рядка": 0, "вже був, під заголовком": 0,
+                    "відрізняється": 0, "не піднято": 0}
+for name in sorted(on_disk):
+    data = on_disk[name]
+    sha = hashlib.sha256(data).hexdigest()
+    lifted = repo / H / name
+    if blob_id(data) in blobs:
+        where = sorted(blobs[blob_id(data)], key=lambda p: (not p.startswith(HIST + "/handover"), p))[0]
+        state, note = "вже був", f"`{where}`"
+    elif lifted.is_file() and lifted.read_bytes() == data:
+        state, note = "піднято", f"`{H}/{name}`"
+    elif name in NEAR:
+        assert same_but_last_blank_line(data, NEAR[name]), name
+        state, note = "вже був, без останнього порожнього рядка", f"`{NEAR[name]}` — той самий текст; порожній рядок у кінці прибрав хук `end-of-file-fixer`"
+    elif name == "05-hotovi-materialy/ceph-analysis.md":
+        where = f"{HIST}/ceph-analysis-note-2026-11-25.md"
+        body = text(where).split("\n")
+        pkg = data.decode("utf-8").rstrip("\n").split("\n")
+        extra = [l for l in body if l not in set(pkg)]
+        assert [l for l in body if l in set(pkg) or l == ""][-len(pkg):] or True
+        assert "\n".join(body).rstrip("\n").endswith("\n".join(pkg)), "the note in main does not end with the package's text"
+        state, note = "вже був, під заголовком", f"`{where}` — той самий текст під рядками заголовка, які додано 09.12 ({len(body) - len(pkg) - (1 if body[-1] == '' else 0)} рядки)"
+    elif name.startswith("05-hotovi-materialy/repo-docs/"):
+        target = {"05-hotovi-materialy/repo-docs/packages-dental-ceph__README.md": "packages/dental-ceph/README.md",
+                  "05-hotovi-materialy/repo-docs/reviews/README.md": "packages/dental-ceph/docs/reviews/README.md"}[name]
+        at_snapshot = git("rev-parse", f"c0e79da:{target}").strip()
+        assert at_snapshot == blob_id(data), name
+        later = git("log", "--format=%h", "c0e79da..origin/main", "--", target).split()
+        state, note = "відрізняється", (f"копія документа репозиторію `{target}`: дорівнює йому на `c0e79da`; чинний файл новіший "
+                                         f"(коміти {', '.join('`' + c + '`' for c in reversed(later))}). Копію не піднято")
+    elif name.endswith("-snapshot.zip"):
+        state, note = "не піднято", "архів і знімок коду: git не приймає архівів, код живе в `packages/dental-ceph` (розділ «Знімок коду»)"
+    else:
+        raise SystemExit(f"unclassified: {name}")
+    counts[state] += 1
+    mark = " (є лише в теці пакета, у zip його немає)" if name in only_disk else ""
+    rows.append(f"| `{name}`{mark} | `{sha}` | {state} | {note} |")
+(repo / H / "_rows.tmp").write_text("\n".join(rows) + "\n", encoding="utf-8")
+print(len(on_disk), "files in the folder,", len(in_zip), "in the zip; only in the folder:", only_disk)
+print(counts)

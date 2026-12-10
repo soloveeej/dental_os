@@ -1,0 +1,107 @@
+"""Run every command the skills name, from the repository root, and write references/commands.md of each skill.
+
+usage: python3 run_skill_commands.py REPO_ROOT COMMIT RESULTS.json
+"""
+import json
+import pathlib
+import subprocess
+import sys
+import time
+
+repo, commit, results = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
+R = pathlib.Path(__file__).resolve().parents[1]
+T = R / "try"
+T.mkdir(exist_ok=True)
+MSG = R / "msg" / "ceph_history.txt"
+PAGE = R / "pages" / "turn_076_076.txt"
+K = 'p3_07 or review_b'
+OLD = '    return float(FIXED_MTIME) if prev is None else max(float(prev) + 1.0, float(FIXED_MTIME))'
+NEW_ = '    return float(FIXED_MTIME)'
+RUNS = [
+    # (skill, what for, command as typed from the repository root, timeout s)
+    ("ceph-module", "перші дії в новому чаті", "bash .claude/skills/ceph-module/scripts/first_check.sh", 120),
+    ("ceph-module", "конфігурація", f"bash .claude/skills/ceph-module/scripts/run_tests.sh config {T}/logs", 300),
+    ("ceph-module", "один файл тестів", f"bash .claude/skills/ceph-module/scripts/run_tests.sh quick packages/dental-ceph/tests/test_cli_docs.py {T}/logs", 600),
+    ("ceph-module", "версія в чотирьох місцях", "python3 .claude/skills/ceph-module/scripts/version_check.py", 60),
+    ("ceph-module", "повідомлення коміту", f"bash .claude/skills/ceph-module/scripts/commit_check.sh {MSG} ceph", 30),
+    ("ceph-module", "документи з конфігурації (після правки реєстру рішень); дерево має лишитися без змін",
+     "(cd packages/dental-ceph && uv run dentalceph docs | tail -3) && git status --short -- packages | head -5", 300),
+    ("ceph-module", "типовий цикл: фантом → вимір", f"uv run dentalceph phantom --out {T}/PHANTOM1_landmarks.json --sex M --age 30 --pairs --rotation 4 --tilt 2 && uv run dentalceph measure {T}/PHANTOM1_landmarks.json --out {T}/cases/ | tail -4 && ls {T}/cases/ceph/", 300),
+    ("ceph-module", "покриття частиною із замороженої копії (тут — 4 фантоми, щоб перевірити скрипт)",
+     f"rm -rf {T}/cov; bash .claude/skills/ceph-module/scripts/coverage_chunk.sh HEAD T 4 0 {T}/cov 1; rc=$?; git worktree remove --force {T}/cov/frozen_$(git rev-parse --short HEAD); echo \"копій після прибирання: $(git worktree list | wc -l)\"; exit $rc", 900),
+    ("ceph-module", "та сама частина покриття вдруге - відмова, код 2 (готову частину скрипт не перезаписує)",
+     f"bash .claude/skills/ceph-module/scripts/coverage_chunk.sh HEAD T 4 0 {T}/cov 1", 60, 2),
+    ("ceph-module", "сторож приватності на змінених і нових файлах", f"bash .claude/skills/ceph-module/scripts/run_tests.sh guard {T}/logs", 300),
+    ("ceph-module", "тести репозиторію", f"bash .claude/skills/ceph-module/scripts/run_tests.sh root {T}/logs", 900),
+    ("ceph-module", "увесь набір пакета (у роботі — у фоні; чекати на рядок exit= у журналі)",
+     f"bash .claude/skills/ceph-module/scripts/run_tests.sh package {T}/logs", 1500),
+    ("ceph-module", "чи дійшов пуш", "git fetch -q origin && git log origin/main -1 --format='%h %s' | cut -c1-80", 60),
+    ("dental-os-independent-review", "навмисні поломки списком замін (приклад із двох)",
+     f"python3 skills/dental-os-independent-review/scripts/mutate.py skills/dental-os-independent-review/scripts/mutations_example.json -- uv run pytest packages/dental-ceph/tests/test_audit_17_11.py -q -p no:cacheprovider -o addopts= --tb=no -x -k \"{K}\"", 900),
+    ("dental-os-independent-review", "повернути файли після перерваного прогону поломок (тут повертати нічого)",
+     "python3 skills/dental-os-independent-review/scripts/mutate.py --restore", 30),
+    ("dental-os-independent-review", "код пакета після поломок без змін", "git status --short -- packages/dental-ceph/src packages/dental-ceph/configs | wc -l && git worktree list", 30),
+    ("dental-os-audit-fix", "що лишилося з аудиту dental-ceph і чиє рішення", "bash skills/dental-os-audit-fix/scripts/audit_left.sh packages/dental-ceph", 30),
+    ("dental-os-audit-fix", "те саме для пакета, де запис аудиту — розділ файла стану", "bash skills/dental-os-audit-fix/scripts/audit_left.sh packages/dental-seg", 30),
+    ("dental-os-audit-fix", "пакет без запису аудиту й без заголовка про аудит - код 1", "bash skills/dental-os-audit-fix/scripts/audit_left.sh packages/dental-face", 30, 1),
+    ("dental-os-audit-fix", "поломка в копії пакета: лише тести знахідки - зловлено",
+     f"PY=uv bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-ceph src/dentalceph/filetime.py '{OLD}' '{NEW_}' tests/test_audit_17_11.py -o addopts= -k p3_07", 600),
+    ("dental-os-audit-fix", "нешкідлива заміна (пробіл у кінці першого рядка файла), лише тести знахідки - не зловлено, код 1: на копії ці тести проходять",
+     f"L=$(sed -n 1p packages/dental-ceph/src/dentalceph/filetime.py); PY=uv bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-ceph src/dentalceph/filetime.py \"$L\" \"$L \" tests/test_audit_17_11.py -o addopts= -k p3_07", 600, 1),
+    ("dental-os-audit-fix", "ПАСТКА: та сама нешкідлива заміна, але весь файл тестів - код 2, висновку немає (три тести читають корінь репозиторію, а копія лежить поза ним; до 10.12.2026 скрипт тут казав хибне CAUGHT з кодом 0)",
+     f"L=$(sed -n 1p packages/dental-ceph/src/dentalceph/filetime.py); PY=uv bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-ceph src/dentalceph/filetime.py \"$L\" \"$L \" tests/test_audit_17_11.py -o addopts=", 900, 2),
+    ("dental-os-audit-fix", "кілька поломок списком у робочому дереві (спершу прогін без поломок; файли відновлюються)",
+     f"python3 skills/dental-os-independent-review/scripts/mutate.py skills/dental-os-independent-review/scripts/mutations_example.json -- uv run pytest packages/dental-ceph/tests/test_audit_17_11.py -q -p no:cacheprovider -o addopts= --tb=no -x -k \"{K}\"", 900),
+    ("dental-os-audit-fix", "версія dental-ceph в усіх місцях", "python3 .claude/skills/ceph-module/scripts/version_check.py packages/dental-ceph", 60),
+    ("dental-os-audit-fix", "повідомлення коміту", f"bash .claude/skills/ceph-module/scripts/commit_check.sh {MSG} ceph", 30),
+    ("dental-os-handover", "сховище ходів з файлів і журналу сесії (скрипт чату «мрт»)", f"python3 -I skills/dental-os-handover/scripts/history_store.py {T}/turns | head -3", 300),
+    ("dental-os-handover", "усе з ходів окремими файлами", f"python3 -I skills/dental-os-handover/scripts/extract_all.py {T}/turns {T}/out_all && ls {T}/out_all", 300),
+    ("dental-os-handover", "перевірка тек скілів", "python3 skills/dental-os-handover/scripts/skill_lint.py skills/dental-os-* .claude/skills/*", 60),
+    ("dental-os-handover", "пакування скіла (скрипт чату «мрт»)", f"python3 skills/dental-os-handover/scripts/pack_skill.py .claude/skills/ceph-module {T}/dist_ceph_module --replace", 120),
+]
+only = sys.argv[sys.argv.index("--only") + 1:] if "--only" in sys.argv else None
+prev = {o["what"]: o for o in json.loads(results.read_text(encoding="utf-8"))} if results.exists() else {}
+out = []
+for run in RUNS:
+    skill, what, cmd, timeout = run[:4]
+    want = run[4] if len(run) > 4 else 0
+    if only is not None and what in prev and not any(s in what for s in only):
+        o = dict(prev[what]); o["skill"] = skill; o["want"] = want
+        out.append(o)
+        continue
+    t0 = time.time()
+    try:
+        r = subprocess.run(["bash", "-c", cmd], cwd=repo, capture_output=True, timeout=timeout)
+        rc, text = r.returncode, (r.stdout + r.stderr).decode("utf-8", errors="replace")
+    except subprocess.TimeoutExpired:
+        rc, text = -1, "timeout"
+    out.append({"skill": skill, "what": what, "cmd": cmd, "rc": rc, "want": want, "sec": round(time.time() - t0, 1), "out": text})
+    results.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"[{rc}] {round(time.time() - t0)}s {skill}: {what}", flush=True)
+
+
+def clip(text):
+    lines = [l[:170] for l in text.replace(str(T), "<тека>").replace(str(R), "<порятунок>").rstrip().splitlines()
+             if "UV_NATIVE_TLS" not in l]
+    return lines if len(lines) <= 14 else lines[:4] + ["…"] + lines[-9:]
+
+
+for skill, folder, name, title in (("ceph-module", ".claude/skills/ceph-module", "commands.md", "# Команди скіла з прикладом виводу"),
+                                   ("dental-os-audit-fix", "skills/dental-os-audit-fix", "trg-commands.md", "# Команди розділу «У dental-ceph» з прикладом виводу")):
+    L = [title, "",
+         f"Знімок на 10.12.2026, `main` @ `{commit}`; правду кажуть файли пакета. Кожну команду запущено з кореня клону",
+         "`dental_os` під час написання скіла; вивід скорочено. `<тека>` — тимчасова тека того запуску, `<порятунок>` —",
+         "робоча тека сесії (там лежали файл повідомлення коміту й сторінки історії). Числа у виводі — стан того дня.", ""]
+    if skill == "dental-os-audit-fix":
+        L += ["`break_and_test.sh` від 10.12.2026 (чат dental-seg) спершу проганяє ті самі тести на незміненій копії — рядок",
+              "`before the breakage: …` — і, якщо вони там не проходять, зупиняється з кодом 2; раніше на всьому файлі тестів",
+              "dental-ceph він казав хибне `CAUGHT`. Код виходу в заголовку кожного запуску — справжній, у дужках — очікуваний.", ""]
+    for o in out:
+        if o["skill"] != skill:
+            continue
+        cmd = o["cmd"].replace(str(T), "<тека>").replace(str(R), "<порятунок>")
+        L += [f"## {o['what']}", "", "```bash", cmd, "```", "", f"Код виходу {o['rc']}" + (f" (так і має бути: {o['want']})" if o.get('want', 0) else "") + f", {o['sec']} с. Вивід:", "", "```text"]
+        L += clip(o["out"]) or ["(порожньо)"]
+        L += ["```", ""]
+    (repo / folder / "references" / name).write_text("\n".join(L).rstrip("\n") + "\n", encoding="utf-8")
+print("failed:", [(o["skill"], o["what"], o["rc"]) for o in out if o["rc"] != o.get("want", 0)])

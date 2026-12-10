@@ -1,0 +1,54 @@
+"""Compare the code snapshot of the 04.12 handoff package with a commit of the repository, file by file.
+
+usage: python3 compare_snapshot.py REPO SNAPSHOT_ZIP MAIN_REF SNAPSHOT_COMMIT
+Reads the zip in memory (nothing is unpacked), compares every file with the blob of the same path at MAIN_REF
+(git blob ids) and, where they differ, with the blob at SNAPSHOT_COMMIT, the commit the snapshot was taken from.
+"""
+import hashlib
+import subprocess
+import sys
+import zipfile
+
+repo, zpath, main_ref, snap = sys.argv[1:5]
+
+
+def git(*a):
+    return subprocess.run(["git", *a], capture_output=True, text=True, cwd=repo).stdout
+
+
+def tree(ref):
+    out = {}
+    for line in git("ls-tree", "-r", ref).splitlines():
+        meta, path = line.split("\t", 1)
+        out[path] = meta.split()[2]
+    return out
+
+
+def blob_id(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+main, at_snap = tree(main_ref), tree(snap)
+z = zipfile.ZipFile(zpath)
+files = {i.filename: z.read(i) for i in z.infolist() if not i.is_dir()}
+tops = {n.split("/", 1)[0] for n in files}
+if len(tops) == 1 and all("/" in n for n in files) and next(iter(tops)) not in ("packages", "docs", "scripts", "tests"):
+    files = {n.split("/", 1)[1]: d for n, d in files.items()}  # one wrapping folder
+raw = open(zpath, "rb").read()
+print(f"snapshot: {len(raw)} bytes, sha256 {hashlib.sha256(raw).hexdigest()}")
+print(f"compared with {main_ref} = {git('rev-parse', '--short', main_ref).strip()}; snapshot commit {snap}")
+same = [n for n, d in files.items() if main.get(n) == blob_id(d)]
+differ = [n for n, d in files.items() if n in main and main[n] != blob_id(d)]
+absent = [n for n in files if n not in main]
+print(f"files {len(files)}: same as {main_ref} {len(same)}, differ {len(differ)}, absent in {main_ref} {len(absent)}")
+unexplained = 0
+for n in sorted(differ):
+    eq = at_snap.get(n) == blob_id(files[n])
+    later = git("log", "--format=%h", f"{snap}..{main_ref}", "--", n).split()
+    unexplained += not (eq and later)
+    print(f"  differs: {n}: equals {snap}: {'yes' if eq else 'NO'}; later commits: {' '.join(reversed(later)) or 'NONE'}")
+for n in sorted(absent):
+    unexplained += 1
+    print(f"  absent in {main_ref}: {n}")
+print("unexplained differences:", unexplained)
+sys.exit(1 if unexplained else 0)

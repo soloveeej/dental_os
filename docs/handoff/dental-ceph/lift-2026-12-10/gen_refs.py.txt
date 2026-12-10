@@ -1,0 +1,96 @@
+"""Generate the stamped references of the dental-ceph module skill from the repository: decisions.md, file-map.md.
+usage: python3 gen_refs.py REPO_ROOT SKILL_DIR COMMIT"""
+import pathlib, re, sys
+import yaml
+repo, skill, commit = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
+P = repo / "packages/dental-ceph"
+stamp = f"Знімок на 10.12.2026, `main` @ `{commit}`; правду кажуть файли пакета."
+def cut(s, n):
+    s = " ".join(str(s or "").split()).replace("|", "/")
+    return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+reg = yaml.safe_load((P / "configs/decisions.yaml").read_text(encoding="utf-8"))
+VERB = {"А": "a-v_2026-10-30.md", "Б": "a-v_2026-10-30.md", "В": "a-v_2026-10-30.md", "Ж": "zh_2026-10-30.md",
+        "З": "z_2026-10-30.md", "И": "y_2026-10-30.md", "І": "i_2026-10-31.md", "К": "k_2026-11-01.md",
+        "Л": "l_2026-11-01.md", "М": "m_2026-11-01.md", "Н": "n_2026-11-03.md", "О": "o_2026-11-03.md"}
+def verbatim(k):
+    if k.startswith("РЛ"): return "`user-messages.md`, хід 107"
+    if k in ("Р13", "Р14"): return "`user-decisions/r13-r14_2026-11-09.md`"
+    if k == "Р15": return "`user-decisions/r15_2026-11-11.md`"
+    if k in ("Р16", "Р17", "Р18"): return "`user-decisions/r16-r18_2026-11-13.md`"
+    if k in ("Р2", "Р3"): return "`user-messages.md`, хід 80"
+    if k.startswith("П"): return "`user-messages.md`, хід 76"
+    if k.startswith("ТЗ"): return "`tz-2026-10-29.md`"
+    return f"`user-decisions/{VERB[k[0]]}`" if k[0] in VERB else "—"
+L = ["# Рішення лікаря в модулі dental-ceph: серії, зміст, де причини", "", stamp, "",
+     "Джерело правди — `packages/dental-ceph/configs/decisions.yaml` (його перевіряє `dentalceph check-config`) і",
+     "згенерований з нього `docs/decisions.md`. Тут — скорочений знімок, щоб знати, що шукати. **Причини** кожного рішення —",
+     "у дослівних текстах лікаря: `packages/dental-ceph/docs/history/` (останній стовпець — файл у цій теці).", "",
+     "Стан: `in_force` — діє; `pending` — прийнято, ще не зроблено; `info` — без числа й коду.", "",
+     "## Прийняті", "", "| № | Дата | Стан | Що вирішено (скорочено) | Причини дослівно |", "| --- | --- | --- | --- | --- |"]
+for k, v in reg["decisions"].items():
+    d = str(v.get("date", ""))
+    L.append(f"| {k} | {d[8:10]}.{d[5:7]} | {v.get('status')} | {cut(v.get('summary_uk') or v.get('title_uk'), 230)} | {verbatim(k)} |")
+L += ["", "## Без номера (таблиця «Рішення лікаря 30.10»)", "", "| Назва | Стан | Що вирішено (скорочено) |", "| --- | --- | --- |"]
+for v in reg["unnumbered"]:
+    L.append(f"| {cut(v.get('title_uk'), 60)} | {v.get('status')} | {cut(v.get('summary_uk'), 230)} |")
+L += ["", "## Відкриті питання (що діє, доки немає рішення)", "", "| № | Питання (скорочено) | Що діє зараз |", "| --- | --- | --- |"]
+for k, v in reg["open"].items():
+    L.append(f"| {k} | {cut(v.get('question_uk'), 170)} | {cut(v.get('interim_uk'), 150)} |")
+L += ["", "Питання юристу (Ю), регуляторному консультантові (РГ) і знахідки аудиту — `docs/audit_17_11.md`, «Що лишилося»."]
+(skill / "references/decisions.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+
+def doc1(path):
+    t = path.read_text(encoding="utf-8", errors="replace")
+    m = re.match(r'\s*(?:#[^\n]*\n)*\s*(?:from __future__[^\n]*\n\s*)?(?:r|u)?"""(.*?)"""', t, re.S)
+    return cut(m.group(1).strip().split("\n\n")[0], 150) if m else ""
+def head1(path):
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("# "): return cut(line[2:], 110)
+    return ""
+M = ["# Карта файлів пакета dental-ceph", "", stamp, "",
+     "Шляхи — від `packages/dental-ceph/`. Опис модуля — перший абзац його docstring (як є, англійською чи українською).", "",
+     "## Код (`src/dentalceph/`)", "", "| Файл | Що в ньому |", "| --- | --- |"]
+for f in sorted((P / "src/dentalceph").glob("*.py")):
+    M.append(f"| `{f.name}` | {doc1(f)} |")
+for sub in sorted(d for d in (P / "src/dentalceph").iterdir() if d.is_dir() and d.name != "__pycache__"):
+    names = sorted(x.name for x in sub.iterdir() if x.is_file() and x.suffix != ".pyc")
+    M.append(f"| `{sub.name}/` | {cut(', '.join(names), 150)} |")
+M += ["", "## Конфігурація (`configs/`)", "", "| Шлях | Що |", "| --- | --- |"]
+for f in sorted((P / "configs").iterdir()):
+    if f.is_dir():
+        M.append(f"| `{f.name}/` | {cut(', '.join(sorted(x.name for x in f.iterdir())), 150)} |")
+    else:
+        block = []                                  # the file's opening comment up to its first sentence end
+        for l in f.read_text(encoding='utf-8').splitlines():
+            t = l.lstrip('# ').strip()
+            if not l.startswith('#') or not t:
+                break
+            block.append(t)
+            if t.endswith('.'):
+                break
+        M.append(f"| `{f.name}` | {cut(' '.join(block), 260)} |")
+M += ["", "## Документи (`docs/`)", "", "| Файл | Заголовок |", "| --- | --- |"]
+for f in sorted((P / "docs").glob("*.md")):
+    M.append(f"| `{f.name}` | {head1(f)} |")
+M += ["| `reviews/` | покажчик `README.md` і звіти незалежних оглядів дослівно |",
+      "| `history/` | архів чату «ТРГ»: ТЗ, рішення дослівно, хроніка, промпти оглядів, скрипти з тимчасової теки |"]
+M += ["", "## Тести (`tests/`) і друга реалізація (`reference/`)", "", "| Група | Файли |", "| --- | --- |"]
+tests = sorted(f.name for f in (P / "tests").glob("*.py"))
+groups = {"рішення серій (`test_decisions_*`)": [t for t in tests if t.startswith("test_decisions_")],
+          "огляди (`test_review_*`)": [t for t in tests if t.startswith("test_review_")],
+          "аудити (`test_audit_*`)": [t for t in tests if t.startswith("test_audit_")],
+          "друга реалізація (`test_reference_*`)": [t for t in tests if t.startswith("test_reference_")]}
+used = {t for g in groups.values() for t in g}
+groups["решта тестів"] = [t for t in tests if t.startswith("test_") and t not in used]
+groups["допоміжні"] = [t for t in tests if not t.startswith("test_")]
+for g, fs in groups.items():
+    M.append(f"| {g} | {cut(', '.join(fs), 420)} |")
+M.append(f"| `reference/` | {cut(', '.join(sorted(x.name for x in (P / 'reference').iterdir() if x.name != '__pycache__')), 200)}; "
+         f"`spec/` — {cut(', '.join(sorted(x.name for x in (P / 'reference/spec').iterdir())), 120)} |")
+M += ["", "## Поза пакетом", "",
+      "- `tests/test_ceph_reference_3d_contract.py` (корінь) — контракт блоку `reference_3d`; опис — `docs/architecture.md`.",
+      "- `scripts/guard_private_files.py` (корінь) — сторож приватності; `.pre-commit-config.yaml`.",
+      "- `skills/` (корінь) — вихідники скілів `dental-os-*`.",
+      "- Проєкт: `claude/ceph-analysis.md`, `claude/index.md`, `claude/audit-dental-ceph-2026-11-17*.md`."]
+(skill / "references/file-map.md").write_text("\n".join(M) + "\n", encoding="utf-8")
+print("decisions.md", len(L), "lines; file-map.md", len(M), "lines")
