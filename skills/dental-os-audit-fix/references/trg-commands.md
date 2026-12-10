@@ -1,11 +1,12 @@
 # Команди розділу «У dental-ceph» з прикладом виводу
 
-Знімок на 10.12.2026, `main` @ `3b40db2`; правду кажуть файли пакета. Кожну команду запущено з кореня клону
+Знімок на 10.12.2026, `main` @ `d76f6c0`; правду кажуть файли пакета. Кожну команду запущено з кореня клону
 `dental_os` під час написання скіла; вивід скорочено. `<тека>` — тимчасова тека того запуску, `<порятунок>` —
 робоча тека сесії (там лежали файл повідомлення коміту й сторінки історії). Числа у виводі — стан того дня.
-Три запуски `break_and_test.sh` нижче повторив 10.12.2026 чат dental-seg після зміни скрипта: тепер він спершу
-проганяє ті самі тести на незміненій копії (рядок `before the breakage: …`) і, якщо вони там не проходять,
-зупиняється з кодом 2. Вивід цих трьох розділів — із того повтору.
+
+`break_and_test.sh` від 10.12.2026 (чат dental-seg) спершу проганяє ті самі тести на незміненій копії — рядок
+`before the breakage: …` — і, якщо вони там не проходять, зупиняється з кодом 2; раніше на всьому файлі тестів
+dental-ceph він казав хибне `CAUGHT`. Код виходу в заголовку кожного запуску — справжній, у дужках — очікуваний.
 
 ## що лишилося з аудиту dental-ceph і чиє рішення
 
@@ -45,19 +46,32 @@ bash skills/dental-os-audit-fix/scripts/audit_left.sh packages/dental-seg
 packages/dental-seg/docs/STATUS.md:43:## The independent audit of 8.11.2026 (main @ eaad433): fixes from 12.11.2026
 ```
 
+## пакет без запису аудиту й без заголовка про аудит - код 1
+
+```bash
+bash skills/dental-os-audit-fix/scripts/audit_left.sh packages/dental-face
+```
+
+Код виходу 1 (так і має бути: 1), 0.0 с. Вивід:
+
+```text
+у packages/dental-face/docs окремого запису аудиту немає; заголовки файлів стану, де згадано аудит:
+(жодного) - звіт аудиту лежить у Проєкті: claude/audit-<пакет>-<дата>.md
+```
+
 ## поломка в копії пакета: лише тести знахідки - зловлено
 
 ```bash
 PY=uv bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-ceph src/dentalceph/filetime.py '    return float(FIXED_MTIME) if prev is None else max(float(prev) + 1.0, float(FIXED_MTIME))' '    return float(FIXED_MTIME)' tests/test_audit_17_11.py -o addopts= -k p3_07
 ```
 
-Код виходу 0, 2.3 с. Вивід:
+Код виходу 0, 1.7 с. Вивід:
 
 ```text
-before the breakage: 2 passed, 209 deselected in 1.09s
+before the breakage: 2 passed, 209 deselected in 0.69s
 =========================== short test summary info ============================
 FAILED tests/test_audit_17_11.py::test_p3_07_the_files_the_module_writes_carry_no_time_of_the_visit
-1 failed, 1 passed, 209 deselected in 0.53s
+1 failed, 1 passed, 209 deselected in 0.43s
 CAUGHT: with '    return float(FIXED_MTIME) if prev is None else max(float(prev) + 1.0, float(FIXED_MTIME))' -> '    return float(FIXED_MTIME)' in src/dentalceph/filetime
 ```
 
@@ -67,27 +81,27 @@ CAUGHT: with '    return float(FIXED_MTIME) if prev is None else max(float(prev)
 L=$(sed -n 1p packages/dental-ceph/src/dentalceph/filetime.py); PY=uv bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-ceph src/dentalceph/filetime.py "$L" "$L " tests/test_audit_17_11.py -o addopts= -k p3_07
 ```
 
-Код виходу 1, 1.9 с. Вивід:
+Код виходу 1 (так і має бути: 1), 1.6 с. Вивід:
 
 ```text
-before the breakage: 2 passed, 209 deselected in 0.82s
+before the breakage: 2 passed, 209 deselected in 0.68s
 ..                                                                       [100%]
-2 passed, 209 deselected in 0.46s
+2 passed, 209 deselected in 0.40s
 NOT CAUGHT: with '"""Час файлів, які модуль пише в знеособлені теки, — без дати (аудит 17.11, P3-07; огляд 25.11, № 3, № 12–14).' -> '"""Час файлів, які модуль пише в зне
 ```
 
-## ПАСТКА: та сама нешкідлива заміна, але весь файл тестів - код 2, висновку немає (три тести читають корінь репозиторію, а копія лежить поза ним)
+## ПАСТКА: та сама нешкідлива заміна, але весь файл тестів - код 2, висновку немає (три тести читають корінь репозиторію, а копія лежить поза ним; до 10.12.2026 скрипт тут казав хибне CAUGHT з кодом 0)
 
 ```bash
 L=$(sed -n 1p packages/dental-ceph/src/dentalceph/filetime.py); PY=uv bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-ceph src/dentalceph/filetime.py "$L" "$L " tests/test_audit_17_11.py -o addopts=
 ```
 
-Код виходу 2, 87.2 с. Вивід (до 10.12.2026 скрипт у цьому місці казав хибне `CAUGHT` з кодом 0):
+Код виходу 2 (так і має бути: 2), 72.9 с. Вивід:
 
 ```text
 FAILED tests/test_audit_17_11.py::test_p3_01_the_root_readme_names_the_current_version
 FAILED tests/test_audit_17_11.py::test_p3_02_python_and_test_dependencies_as_in_the_repository
-3 failed, 208 passed in 86.79s (0:01:26)
+3 failed, 208 passed in 72.49s (0:01:12)
 BEFORE the breakage these tests do not pass, or none of them ran (exit 1): nothing can be concluded
 ```
 
@@ -97,12 +111,12 @@ BEFORE the breakage these tests do not pass, or none of them ran (exit 1): nothi
 python3 skills/dental-os-independent-review/scripts/mutate.py skills/dental-os-independent-review/scripts/mutations_example.json -- uv run pytest packages/dental-ceph/tests/test_audit_17_11.py -q -p no:cacheprovider -o addopts= --tb=no -x -k "p3_07 or review_b"
 ```
 
-Код виходу 0, 2.6 с. Вивід:
+Код виходу 0, 3.0 с. Вивід:
 
 ```text
-базовий прогін: 8 passed, 203 deselected in 0.73s
-constant_time_again: CAUGHT 1 failed, 203 deselected in 0.38s
-atime_not_aligned: CAUGHT 1 failed, 203 deselected in 0.57s
+базовий прогін: 8 passed, 203 deselected in 0.82s
+constant_time_again: CAUGHT 1 failed, 203 deselected in 0.42s
+atime_not_aligned: CAUGHT 1 failed, 203 deselected in 0.59s
 разом 2: зловлено 2, не зловлено 0, шаблон не знайдено 0, помилок запуску 0; файли відновлено: так
 ```
 

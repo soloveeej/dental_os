@@ -1,4 +1,4 @@
-Знімок на 09.12.2026, `main` @ `a67450f`; правду кажуть файли пакета. Це дослівний зразок свого дня: хеші, назви тестів і числа в ньому старіють.
+Знімок на 10.12.2026, `main` @ `d76f6c0`; правду кажуть файли пакета. Це дослівний зразок свого дня: хеші, назви тестів і числа в ньому старіють.
 
 You are writing an INDEPENDENT second implementation of a small piece of geometry for a cephalometry package, from a written specification only. Independence is the whole point: a test will later compare your implementation with the package's main implementation on 10 000+ inputs, and any disagreement will be investigated. If you copy or peek at the main implementation, the check becomes worthless.
 

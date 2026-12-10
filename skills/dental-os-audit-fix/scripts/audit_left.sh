@@ -16,13 +16,16 @@ if [ -z "$files" ]; then
   echo "у $pkg/docs окремого запису аудиту немає; заголовки файлів стану, де згадано аудит:"
   found=1
   for f in "$pkg"/docs/STATUS.md "$pkg"/README.md "$pkg"/docs/plan.md "$pkg"/CLAUDE.md; do
-    [ -f "$f" ] && grep -n -i -E '^#+ .*(audit|аудит)' "$f" | sed "s#^#$f:#" && found=0
+    [ -f "$f" ] || continue
+    hits=$(grep -n -i -E '^#+ .*(audit|аудит)' "$f") || continue
+    echo "$hits" | sed "s#^#$f:#"; found=0
   done
   [ $found -eq 0 ] || echo "(жодного) - звіт аудиту лежить у Проєкті: claude/audit-<пакет>-<дата>.md"
   exit $found
 fi
 echo "== записи аудиту в $pkg:"; echo "$files"
-f=$(echo "$files" | grep '/docs/audit_' | tail -n 1); [ -n "$f" ] || f=$(echo "$files" | tail -n 1)
+# several records: the one committed last (names like audit_<day>_<month> do not sort by date)
+f=$(for x in $(echo "$files" | grep '/docs/audit_' || echo "$files"); do echo "$(git log -1 --format=%ct -- "$x" 2>/dev/null || echo 0) $x"; done | sort -n | tail -n 1 | cut -d' ' -f2-)
 echo "== розділи $f:"; grep -n '^## ' "$f"
 if grep -q '^## Що лишилося' "$f"; then
   echo; echo "== розділ «Що лишилося»:"

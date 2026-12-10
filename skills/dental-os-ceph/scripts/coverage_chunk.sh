@@ -1,6 +1,9 @@
 #!/bin/bash
 # Покриття 95 % інтервалів на фантомах — частиною, із замороженої копії коду (щоб правки під час прогону не
 # змішалися з результатом). Результати — поза git. Довгий прогін: дозвіл користувача з оцінкою годин.
+# Рахується КОМІТ: незакомічених змін коду й конфігурації (src/, configs/) копія не містить, тому з ними скрипт
+# відмовляє (спершу закоміть
+# локально; ALLOW_DIRTY=1 - якщо зміни справді не стосуються прогону). Наявну частину не перезаписує.
 # usage: coverage_chunk.sh COMMIT NAME N SEED OUT_DIR VARIANTS...
 #   COMMIT — коміт, на якому рахувати (HEAD); NAME — мітка частини (A, B, …); N — фантомів; SEED — зерно;
 #   OUT_DIR — тека результатів поза репозиторієм; VARIANTS — номери варіантів (dentalceph coverage --help)
@@ -13,8 +16,14 @@ commit=${1:?COMMIT}; name=${2:?NAME}; n=${3:?N}; seed=${4:?SEED}; out=${5:?OUT_D
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 mkdir -p "$out"; out=$(cd "$out" && pwd)
 sha=$(git -C "$ROOT" rev-parse --short "$commit") || exit 2
+dirty=$(git -C "$ROOT" status --short -- packages/dental-ceph/src packages/dental-ceph/configs | head -5)
+if [ -n "$dirty" ] && [ -z "${ALLOW_DIRTY:-}" ]; then
+  echo "у коді чи конфігурації пакета є незакомічені зміни - копія коміту $sha їх не містить:"; echo "$dirty"
+  echo "закоміть їх (локально, без пушу) і дай цей коміт, або ALLOW_DIRTY=1, якщо вони не стосуються прогону"; exit 2
+fi
+[ -e "$out/cov_$name.json" ] && { echo "частина $name уже є: $out/cov_$name.json - дай іншу назву або прибери файл сам"; exit 2; }
 copy="$out/frozen_$sha"
-[ -d "$copy" ] || git -C "$ROOT" worktree add --detach "$copy" "$sha" >/dev/null 2>&1 || { echo "не вдалося зробити копію $sha"; exit 2; }
+[ -d "$copy" ] || err=$(git -C "$ROOT" worktree add --detach "$copy" "$sha" 2>&1) || { echo "не вдалося зробити копію $sha: $err"; echo "(стара реєстрація копії: git worktree prune)"; exit 2; }
 echo "$sha" > "$out/frozen_commit.txt"
 prior=()
 [ -n "${PRIOR:-}" ] && prior=(--prior-file "$copy/packages/dental-ceph/$PRIOR")

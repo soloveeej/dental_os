@@ -1,6 +1,6 @@
 # Карта файлів пакета dental-ceph
 
-Знімок на 10.12.2026, `main` @ `3b40db2`; правду кажуть файли пакета.
+Знімок на 10.12.2026, `main` @ `d76f6c0`; правду кажуть файли пакета.
 
 Шляхи — від `packages/dental-ceph/`. Опис модуля — перший абзац його docstring (як є, англійською чи українською).
 
@@ -41,14 +41,14 @@
 | --- | --- |
 | `analyses/` | bjork_jarabak.yaml, incisors.yaml, legan_burstone.yaml, mvp.yaml, reference_3d.yaml, ricketts.yaml, service.yaml, steiner.yaml, tweed.yaml, vertical.… |
 | `datasets/` | aariz.yaml, isbi2015.yaml |
-| `decisions.yaml` | Реєстр рішень лікаря (аудит 17.11, P2-03 і P2-09). Джерело для docs/decisions.md (`dentalceph docs`); у хеш |
+| `decisions.yaml` | Реєстр рішень лікаря (аудит 17.11, P2-03 і P2-09). Джерело для docs/decisions.md (`dentalceph docs`); у хеш конфігурації не входить (числа не змінює, зерна Монте-Карло — теж), перевіряє його check-config. |
 | `devices/` | README.md |
 | `geometry.yaml` | Геометрія знімка: перевірки масштабу, проєкція, подвоєння двобічних структур, ротація голови. |
 | `landmarks.yaml` | Онтологія точок бокової ТРГ (dental-ceph). |
 | `norms/` | classic.yaml, riedel1952_mixed.yaml, ua_drachevska2022.yaml |
 | `priors/` | ar_synthetic.yaml |
 | `rules/` | interpretation.yaml, planner_limits.yaml |
-| `uncertainty.yaml` | Монте-Карло: похибка точок. До валідації моделі — з розкиду експертів ISBI (основне джерело) |
+| `uncertainty.yaml` | Монте-Карло: похибка точок. До валідації моделі — з розкиду експертів ISBI (основне джерело) і Aariz (нижня межа). Поки числа не пораховані на етапі 3, sigma_mm = null → інтервали не рахуються (у JSON позначка uncertainty_not_estimated). Для дослідів CLI має… |
 
 ## Документи (`docs/`)
 

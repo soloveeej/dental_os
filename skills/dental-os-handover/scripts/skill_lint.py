@@ -3,14 +3,20 @@
 
 usage: python3 skill_lint.py SKILL_DIR [SKILL_DIR ...]
 Перевіряє: SKILL.md є, frontmatter має name (= назва теки, починається з dental-os-) і description (одне речення);
-SKILL.md не довший за 200 рядків; у ньому немає того, що старіє (хеші комітів, «N passed», кількість тестів);
-кожен файл зі scripts/ і references/, названий у SKILL.md, існує; довідники мають штамп «Знімок на …»
-(крім дослівних запитів користувача request-*.md).
+SKILL.md не довший за 200 рядків; у ньому немає того, що старіє (хеші комітів, «N passed», кількість тестів,
+версія на кшталт 0.11.0.dev30); кожен названий у SKILL.md файл скіла існує — і як `scripts/…` чи `references/…`,
+і повним шляхом `skills/<скіл>/…` (шляхи з місцем для підстановки на кшталт <назва> пропускаються); кожен
+довідник (`references/*.md` і `*.txt`, крім дослівних запитів користувача request-*) має в перших шести рядках
+штамп «Знімок на ДД.ММ.РРРР, main @ <коміт>; … правду кажуть файли».
+Не перевіряє: чи працюють команди (їх запускають), чи правдивий зміст довідників, шляхи до файлів пакетів.
 """
 import pathlib
 import re
 import sys
 
+STAMP = re.compile(r"Знімок на \d{2}\.\d{2}\.\d{4}, `?main`? @ `?[0-9a-f]{7,40}`?[^\n]{0,160}правду кажуть файли")
+if len(sys.argv) < 2:
+    sys.exit(__doc__)
 bad = 0
 for d in map(pathlib.Path, sys.argv[1:]):
     notes = []
@@ -39,7 +45,8 @@ for d in map(pathlib.Path, sys.argv[1:]):
         notes.append(f"SKILL.md має {n} рядків (межа 200)")
     body = text[m.end():] if m else text
     for pat, what in ((r"\b[0-9a-f]{7,40}\b(?<![0-9]{7})", "схоже на хеш коміту"),
-                      (r"\b\d+\s+passed\b", "кількість тестів із виводу"), (r"\b\d{3,4}\s+тест", "кількість тестів")):
+                      (r"\b\d+\s+passed\b", "кількість тестів із виводу"), (r"\b\d{3,4}\s+тест", "кількість тестів"),
+                      (r"\b\d+\.\d+\.\d+\.dev\d+\b", "версія на цей день")):
         hit = [h for h in re.findall(pat, body) if not h.isdigit()] if "хеш" in what else re.findall(pat, body)
         if hit:
             notes.append(f"у SKILL.md {what}: {hit[:3]} — стан має жити у файлах стану")
@@ -48,11 +55,19 @@ for d in map(pathlib.Path, sys.argv[1:]):
             continue
         if not (d / rel).exists():
             notes.append(f"названо {rel}, а файлу немає")
-    for r in sorted((d / "references").glob("*.md")) if (d / "references").is_dir() else []:
+    # повні шляхи skills/<скіл>/... (так названо скрипти в командах): тека skills/ - та, де лежить сам скіл
+    for full in sorted(set(re.findall(r"skills/(dental-os-[a-z0-9-]+/[A-Za-z0-9_./-]+)", text))):
+        full = full.rstrip(".,;:)/")
+        if "runN" in full or not re.search(r"\.[a-z]{1,5}$", full):
+            continue
+        if (d.parent / full.split("/")[0]).is_dir() and not (d.parent / full).exists():
+            notes.append(f"названо skills/{full}, а файлу немає")
+    refs = sorted(list((d / "references").glob("*.md")) + list((d / "references").glob("*.txt"))) if (d / "references").is_dir() else []
+    for r in refs:
         if r.name.startswith("request-"):          # дослівний запит користувача — не знімок стану
             continue
-        if "німок на" not in r.read_text(encoding="utf-8")[:900]:
-            notes.append(f"{r.relative_to(d)} без штампа «Знімок на …»")
+        if not STAMP.search("\n".join(r.read_text(encoding="utf-8").splitlines()[:6])):
+            notes.append(f"{r.relative_to(d)} без штампа «Знімок на ДД.ММ.РРРР, main @ <коміт>; … правду кажуть файли»")
     print(f"{d.name}: {n} рядків; " + ("ок" if not notes else "; ".join(notes)))
     bad += bool(notes)
 sys.exit(1 if bad else 0)
