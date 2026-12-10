@@ -1,0 +1,25 @@
+$ git rev-parse --short HEAD
+60091c1
+$ { git diff --cached --name-only -z; git diff --name-only -z; } | tr '\0' '\n' | wc -l   # files staged or changed
+43
+$ <those files> | xargs -0 python3 scripts/guard_private_files.py
+exit: 0
+$ <those files> | xargs -0 uv run --no-sync pre-commit run --files
+check for added large files.......................................................Passed
+check for merge conflicts.........................................................Passed
+fix end of files..................................................................Passed
+block patient data, datasets, weights and identifier tables.......................Passed
+exit: 0
+$ git diff --cached --name-only | git check-ignore --no-index --stdin | wc -l   # staged paths the ignore rules refuse
+0
+$ python3 -I skills/dental-os-handover/scripts/secret_scan.py docs/handoff/dental-ct
+== e-mail: 2 distinct, in 2 files
+   …@unimore.it  | 2 distinct in 2 files: docs/handoff/dental-ct/rescue-2026-12-10/rebuilt-files/files/home/claude/ct-segmentation.md; docs/handoff/dental-ct/rescue-2026-12-10/working-notes/run-logs/skill-commands-heavy.txt
+== password: 1 distinct, in 1 files
+   password = …  | 1 distinct in 1 files: docs/handoff/dental-ct/rescue-2026-12-10/working-notes/build-scripts/make_archive_2.py
+exit: 1   (1 = something was found: read the two lines above)
+$ python3 personal_scan.py <patterns outside the repository> docs/handoff/dental-ct | <kinds: lines, files>
+   email: lines 46, files 42
+   owner-name: lines 6, files 4
+   phone: lines 51, files 9
+   sole-proprietor: lines 15, files 5

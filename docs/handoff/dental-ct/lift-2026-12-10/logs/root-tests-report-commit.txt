@@ -1,0 +1,10 @@
+$ git rev-parse --short HEAD   # the tree: this commit and the 43 staged files of the report commit
+60091c1
+$ uv run --no-sync pytest tests -q -p no:cacheprovider -rfEs
+........................................................................ [ 39%]
+........................................................................ [ 79%]
+.................s...................                                    [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_seg_photo_contract.py:128: dental-photo has no environment (CLAUDE.md rule 9)
+180 passed, 1 skipped, 128 warnings in 277.91s (0:04:37)
+exit: 0

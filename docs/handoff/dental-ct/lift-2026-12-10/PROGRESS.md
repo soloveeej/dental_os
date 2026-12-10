@@ -466,3 +466,32 @@ scratchpad/recover, scratchpad/skilltest.
   and manifest-rescue-archive.tsv rebuilt against the fixed base 5c0210b (TRIAGE_REF) -> build in lift/final8.
 - After it: root tests on that tree, commit, fetch, rebase, push, verify; then the final chat report (5 parts, the
   question a/b about the skills at the end).
+
+## 08:10 UTC 10.12 — third commit of the lift PUSHED: origin/main = 62eecb6
+- `root:` 62eecb6 (was f8358d0 before the rebase on 887ad3b - the ceph chat had pushed two commits in its own folders,
+  no conflict): 43 files, docs/handoff/dental-ct now holds 413 files. Push 887ad3b..62eecb6.
+- Checks on 60091c1 + the 43 files: guard exit 0; hooks pass and change nothing; .gitignore refuses none; the two
+  scanners find only what the first commit held; repository tests 180 passed, 1 skipped (lift/logs/root-tests-report-commit.txt).
+  verify_manifest.py . HEAD and . origin/main -> every row holds (lift/logs/push-and-verify-3.txt).
+- Repository tests on the pushed tree 62eecb6: started in the background -> lift/logs/root-tests-after-push.txt.
+- Project note claude/ct-segmentation.md written again (version 04eb3a0a... = sha256 of the file, updated_at
+  08:07:13Z): names 62eecb6, the report's path, the 46 cache files. claude/index.md NOT touched.
+- Skills NOT moved; the session's list of skills holds tmj-module and ceph-module only.
+- Left: read the result of the tests on 62eecb6; the final chat report in the five parts of the request with the
+  question a/b (apply the prepared skill move with the change of tests/test_ct_skills.py, or leave it to the
+  consolidated step) in a paragraph of its own at the end.
+
+## 08:25 UTC 10.12 — tests on the pushed tree pass; one more small commit for the report
+- Repository tests on origin/main @ 62eecb6: 180 passed, 1 skipped (lift/logs/root-tests-after-push.txt).
+- The report in the repository was written before its own commit existed: it called 62eecb6 "the next root:" and its
+  ready line for claude/index.md named 60091c1 as main after the lift. A consolidated step that reads the report from
+  the repository would copy a state one commit behind. So: a last `root:` commit - the corrected report
+  (lift/report/report-2026-12-10-b.md: 62eecb6, the output of its checks and push, the last commit named by a git
+  command, because a file cannot hold the hash of the commit that carries it), the four logs of the third commit,
+  and two programs of the lift that were only in the cache (assemble_more.py, facts.json).
+- Found while re-reading the scans: the DPIA export names the controller in full, with the patronymic; main before
+  the lift named the owner without it. The line is the document's own content and was not changed; the report and
+  the manifest say it exactly, and the chat report puts it to the user (placeholder at the tip on the user's word;
+  history is the user's decision, CLAUDE.md rule 10).
+- Phone-shaped matches of the personal scan in the folder: 55 inside sha256 or git ids, 5 are the digit alphabet in
+  code. E-mail: the commit trailer address, two addresses of the open dataset's authors (in main before), example.com.

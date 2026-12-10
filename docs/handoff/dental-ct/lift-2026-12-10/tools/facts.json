@@ -1,0 +1,116 @@
+{
+ "clone": "/home/claude/dental_os",
+ "plan": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/logs/plan.tsv",
+ "package": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/package/dental-ct-audit-17-11-package",
+ "archive": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/archive3/kt-chat-rescue-2026-12-10-v2",
+ "exports": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/docs-export",
+ "tools": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/build",
+ "stage": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/final9",
+ "venv_python": "/home/claude/dental_os/.venv/bin/python",
+ "session": "https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY",
+ "package_zip": {
+  "name": "dental-ct-audit-17-11-package.zip",
+  "bytes": "537 537",
+  "sha256": "e825e86c4ea83bfddbe98fde7966a311706b8c1693306da166aa0a583439a1b5"
+ },
+ "rescue_zip": {
+  "name": "kt-chat-rescue-2026-12-10-v2.zip",
+  "bytes": "12 541 898",
+  "sha256": "d737b2637c12c5db7742ff32d1131506b834cbe844c7dfaecb9c3ca0ce686675"
+ },
+ "main_at_package": "5eccc41",
+ "main_at_rescue": "bc268aa",
+ "skills_moved": false,
+ "outside": [
+  {
+   "name": "dental-ct-audit-17-11-package.zip",
+   "bytes": "537 537",
+   "sha256": "e825e86c4ea83bfddbe98fde7966a311706b8c1693306da166aa0a583439a1b5",
+   "what": "пакет перенесення від 04.12; розгорнутий тут"
+  },
+  {
+   "name": "kt-chat-rescue-2026-12-10.zip",
+   "bytes": "12 369 942",
+   "sha256": "e26c75ead39019ab7a1e41f4a7c089ef4b2e7dddbd8fe20137f7516eb091f44e",
+   "what": "перший архів порятунку від 10.12; його замінив другий"
+  },
+  {
+   "name": "kt-chat-rescue-2026-12-10-v2.zip",
+   "bytes": "12 541 898",
+   "sha256": "d737b2637c12c5db7742ff32d1131506b834cbe844c7dfaecb9c3ca0ce686675",
+   "what": "архів порятунку від 10.12; розібраний тут, поза git із нього лишилась сира історія"
+  },
+  {
+   "name": "dental-os-ct-module.skill",
+   "bytes": "37 801",
+   "sha256": "e851b8cb1b36174114de34ef1676076ab606298df8b63f9dd5d6b82c21549e79",
+   "what": "файл скіла, зібраний 10.12 з `main` @ `bc268aa` скриптом `skills/dental-os-handover/scripts/pack_skill.py`"
+  },
+  {
+   "name": "dental-os-stage-gate.skill",
+   "bytes": "37 280",
+   "sha256": "85332c2c6bcc3c58df3dcadd2a406ec4129f3389b8c15e3e63ee2430c5b8e26a",
+   "what": "те саме"
+  },
+  {
+   "name": "dental-os-independent-review.skill",
+   "bytes": "50 864",
+   "sha256": "b01d831e3041b0cb3f07d7a0a46ea1d4fc4304687b00130cb81399a22ff5be8b",
+   "what": "те саме; спільний скіл"
+  },
+  {
+   "name": "dental-os-handover.skill",
+   "bytes": "57 139",
+   "sha256": "24300fb772563064e6f66d9c1395da49bced1c81f1c8a69a4e0692a05b50b65c",
+   "what": "те саме; спільний скіл"
+  }
+ ],
+ "more_root": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/more-final3",
+ "more_files": {
+  "report-2026-12-10.md": "звіт про це підняття в порядку запиту, з готовими рядками для спільних файлів",
+  "cache-files-2026-12-10.sha256.txt": "перелік файлів кешу сесії, яких немає в git: sha256, розмір, шлях; клони й пробні дерева названо групами",
+  "lift-2026-12-10/cache-lifted.tsv": "короткий перелік файлів кешу поза архівом порятунку і що з кожним: піднято, вже в git, повідомлення коміту, інша версія",
+  "lift-2026-12-10/cache/rescue/build/values.json": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/build/values.json`)",
+  "lift-2026-12-10/cache/rescue/final2/texts-early.log": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/final2/texts-early.log`)",
+  "lift-2026-12-10/cache/rescue/final3/root-1.log": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/final3/root-1.log`)",
+  "lift-2026-12-10/cache/rescue/final3/static-1.log": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/final3/static-1.log`)",
+  "lift-2026-12-10/cache/rescue/final4/root-1.log": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/final4/root-1.log`)",
+  "lift-2026-12-10/cache/rescue/final4/static-1.log": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/final4/static-1.log`)",
+  "lift-2026-12-10/cache/rescue/inventory/repo_blobs.tsv": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/inventory/repo_blobs.tsv`)",
+  "lift-2026-12-10/cache/rescue/inventory/scratch_files.tsv": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/inventory/scratch_files.tsv`)",
+  "lift-2026-12-10/cache/rescue/mut_demo/log.jsonl": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/mut_demo/log.jsonl`)",
+  "lift-2026-12-10/cache/rescue/port.log": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/port.log`)",
+  "lift-2026-12-10/cache/rescue/report-draft.md": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/report-draft.md`)",
+  "lift-2026-12-10/cache/rescue/sandbox2.compare.txt": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox2.compare.txt`)",
+  "lift-2026-12-10/cache/rescue/sandbox2.seeds.txt": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox2.seeds.txt`)",
+  "lift-2026-12-10/cache/rescue/sandbox2.seg1.out": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox2.seg1.out`)",
+  "lift-2026-12-10/cache/rescue/sandbox2.seg2.out": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox2.seg2.out`)",
+  "lift-2026-12-10/cache/rescue/sandbox2.seg3.out": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox2.seg3.out`)",
+  "lift-2026-12-10/cache/rescue/sandbox_replay.py": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox_replay.py`)",
+  "lift-2026-12-10/cache/rescue/sandbox_run.out": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox_run.out`)",
+  "lift-2026-12-10/cache/rescue/show_replies.py": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/show_replies.py`)",
+  "lift-2026-12-10/cache/rescue/uv-sync.log": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/uv-sync.log`)",
+  "lift-2026-12-10/cache/skills/apply_shared_additions.py": "файл кешу сесії поза архівом порятунку (`<scratch>/skills/apply_shared_additions.py`)",
+  "lift-2026-12-10/prepared/README.md": "підготовлений і не застосований перенос двох скілів модуля в `.claude/skills/`: що він робить і що лишається зробити руками",
+  "lift-2026-12-10/prepared/prepared-skill-move.sh": "скрипт підготовленого переносу: два `git mv`, заміна назв і шляхів, зміна тесту; нічого не комітить",
+  "lift-2026-12-10/prepared/tests-test_ct_skills.py.diff": "зміна `tests/test_ct_skills.py`, яку застосовує скрипт переносу",
+  "lift-2026-12-10/prepared/trial-log.txt": "проба скрипта переносу на окремому дереві `main` @ `60091c1`: тести скілів, перевірка назв, ті самі тести без зміни тесту",
+  "lift-2026-12-10/PROGRESS.md": "робочі нотатки чату за 09-10.12 цілком, разом із цим підняттям; `rescue-2026-12-10/working-notes/PROGRESS.md` - їхній стан на час архіву"
+ },
+ "ref": "5c0210b",
+ "lift_logs": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/logs",
+ "lift_log_files": {
+  "plan.tsv": "план `triage.py`: рядок на кожен файл пакета й архіву - джерело обох таблиць",
+  "checks-commits-1-2.txt": "перевірки без запису перед першими двома комітами: сторож, гуки, `.gitignore`, два сканери",
+  "ct-static-rules.txt": "чотири файли тестів пакета, що читають документи, на дереві з обома комітами (підсумкового рядка pytest у журналі немає: 358 passed, 2 skipped - за рядками поступу)",
+  "root-tests-with-handoff.txt": "тести репозиторію, перший прогін: `main` @ `8766beb` і тека (374 файли)",
+  "root-tests-final.txt": "тести репозиторію на дереві перших двох комітів: `main` @ `5c0210b`, тека (378 файлів) і три документи пакета",
+  "push-and-verify-1.txt": "ребейз, пуш перших двох комітів і звірка таблиць з `origin/main`",
+  "checks-commit-3.txt": "перевірки без запису перед третім комітом (43 файли): сторож, гуки, `.gitignore`, два сканери",
+  "root-tests-report-commit.txt": "тести репозиторію на дереві третього коміту: `main` @ `60091c1` і 43 файли",
+  "push-and-verify-3.txt": "звірка таблиць із третім комітом, ребейз на `887ad3b`, пуш і звірка з `origin/main` @ `62eecb6`",
+  "root-tests-after-push.txt": "тести репозиторію на запушеному дереві `62eecb6`"
+ },
+ "cache_bullet": "- **Кеш сесії.** Із файлів кешу, яких не взяв архів порятунку, піднято 21 (`lift-2026-12-10/cache/`; що з кожним файлом короткого переліку - `lift-2026-12-10/cache-lifted.tsv`). Решту, чого немає в git, - 46 файлів - названо з sha256 у `cache-files-2026-12-10.sha256.txt`: ранні чернетки скілів, копії нотаток Проєкту, чотири сирі читання історії, оригінал скрипта з назвою міста, попередній стан робочих нотаток. Клони репозиторію, пробні дерева, згенеровані виходи фантома й розгорнуті архіви (51 тек, 70822 файлів) названо там групами: нового в них немає. Кеш зникає разом із сесією.",
+ "consolidated": "Готові рядки для спільних файлів - `claude/index.md`, кореневі `CLAUDE.md` і `README.md`, `docs/architecture.md`, `tests/test_ct_skills.py` - у `report-2026-12-10.md` цієї теки, розділ 5. Підготовлений і випробуваний перенос двох скілів модуля в `.claude/skills/` - `lift-2026-12-10/prepared/` (спершу його `README.md`)."
+}

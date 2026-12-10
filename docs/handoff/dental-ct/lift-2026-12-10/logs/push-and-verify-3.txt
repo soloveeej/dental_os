@@ -1,0 +1,49 @@
+$ git rev-parse --short HEAD
+f8358d0
+$ python3 docs/handoff/dental-ct/verify_manifest.py . HEAD
+HEAD: archive: commit-message 10; archive: draft 3; archive: dup 90; archive: empty 33; archive: git-history 7; archive: history 749; archive: ignored 3; archive: lift 326; archive: main 444; archive: main-eol 27; archive: version 121; вже був 213; копія документа репозиторію 1; повідомлення коміту 4; поза пакетом і архівом 53; піднято 33
+every row holds
+exit: 0
+$ git ls-tree -r --name-only HEAD docs/handoff/dental-ct | wc -l
+413
+$ git fetch origin
+From https://github.com/soloveeej/dental_os
+   60091c1..887ad3b  main       -> origin/main
+$ git rev-parse --short origin/main
+887ad3b
+$ git log --oneline HEAD..origin/main   # what others pushed since 60091c1
+887ad3b 10.12 09:59 root: docs/handoff/dental-ceph - two helper scripts of the lift that were still only in the session
+3eaa61e 10.12 09:57 root: docs/handoff/dental-ceph - the report of the lift, ready lines; a clean sample in ceph-module
+$ git diff --stat HEAD...origin/main | tail -3
+ .../lift-2026-12-10/fill_also_lifted.py.txt        |  45 ++++
+ docs/handoff/dental-ceph/report-2026-12-10.md      | 253 +++++++++++++++++++++
+ 6 files changed, 374 insertions(+), 8 deletions(-)
+$ git rebase origin/main
+Rebasing (1/1)[KSuccessfully rebased and updated refs/heads/main.
+exit: 0
+$ git log --oneline -3
+62eecb6 root: docs/handoff/dental-ct - the report of the lift, the cache list and the working files
+887ad3b root: docs/handoff/dental-ceph - two helper scripts of the lift that were still only in the session
+3eaa61e root: docs/handoff/dental-ceph - the report of the lift, ready lines; a clean sample in ceph-module
+$ git status --short | wc -l
+0
+$ python3 docs/handoff/dental-ct/verify_manifest.py . HEAD | tail -1
+every row holds
+$ git push origin HEAD:main
+To https://github.com/soloveeej/dental_os
+   887ad3b..62eecb6  HEAD -> main
+exit: 0
+$ git fetch origin && git rev-parse --short HEAD origin/main
+fatal: Needed a single revision
+$ python3 docs/handoff/dental-ct/verify_manifest.py . origin/main
+origin/main: archive: commit-message 10; archive: draft 3; archive: dup 90; archive: empty 33; archive: git-history 7; archive: history 749; archive: ignored 3; archive: lift 326; archive: main 444; archive: main-eol 27; archive: version 121; вже був 213; копія документа репозиторію 1; повідомлення коміту 4; поза пакетом і архівом 53; піднято 33
+every row holds
+exit: 0
+$ git ls-tree -r --name-only origin/main docs/handoff/dental-ct | wc -l
+413
+$ git rev-parse --short HEAD; git rev-parse --short origin/main
+62eecb6
+62eecb6
+$ git status --short | wc -l; git log origin/main..HEAD --oneline | wc -l
+0
+0
