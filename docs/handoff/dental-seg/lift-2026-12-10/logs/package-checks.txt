@@ -1,0 +1,76 @@
+$ bash skills/dental-os-seg/scripts/seg_tests.sh <log folder outside the repository> notorch docs      # in the fresh clone, main @ bc268aa with the files of the seg: commit in the tree
+
+== summary.txt
+notorch  exit 0  573 passed, 36 skipped, 1 deselected in 571.40s (0:09:31)
+docs     exit 0  all checks passed
+schema   exit 0  5 valid examples passed, 45 invalid examples caught on their own rule
+SEG_TESTS_DONE bc268aa + uncommitted changes - every suite run here passed: notorch docs
+
+== notorch.log  (uv run pytest -q -p no:cacheprovider packages/dental-seg/tests -m "not slow")
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+........................................................................ [ 11%]
+...............s.s..............................s....................... [ 23%]
+s........sss...........ss....ssss.s..s.......s.......................... [ 35%]
+............................................s.......s..............s.s.. [ 47%]
+.....s.............................................................s.ss. [ 59%]
+......................s................................................. [ 71%]
+........................................................................ [ 83%]
+.s..........................................ss........s................. [ 95%]
+.......................ss...                                             [100%]
+573 passed, 36 skipped, 1 deselected in 571.40s (0:09:31)
+
+== docs.log  (python3 -I docs/phase0/tools/build_docs.py, from packages/dental-seg)
+requirements: 204 (167 + 37 edge cases); status {'v1': 16, 'done': 16, 'partial': 22, 'open': 115, 'no_data': 32, 'assumed': 1, 'by_design': 1, 'blocked': 1}
+phases {0: 1, 1: 57, 2: 54, 3: 37, 4: 33, 5: 16, 6: 1, 7: 5}; priority {'MVP': 141, 'DEF': 63}; S 85, P 7
+risks: 24 hazards, 18 project risks; status {'open': 27, 'mitigated': 12, 'closed': 3}
+ids known: T 24, D/U 102, Q/C 28
+all checks passed
+
+== schema.log  (the schema self-test)
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+ok   I01_fdi19_in_labels__SCHEMA.json: labels/4: 19 is not a label code
+ok   I02_supernumerary_255_as_tooth__SCHEMA.json: teeth/1/code: 255 is not one of [11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38, 41, 42, 43, 44, 45, 46, 47, 48, 51, 52, 53, 5
+ok   I03_wrong_mesial_direction__R05.json: tooth 41: mesial_direction must be -x
+ok   I04_null_without_reason__R09.json: null field 'frame' has no reason
+ok   I05_reason_without_null__R09.json: null_reasons names non-null field 'centroid'
+ok   I06_mirror_in_transform__R10.json: to_canonical is not rigid (rotation must be orthonormal with determinant +1; scale is separate)
+ok   I07_position_vs_side_table__W06.json: tooth 41: position 9 differs from 1 under side table conv-1 (verified=True)
+ok   I08_tooth_from_other_jaw__R04.json: tooth 21 is not in the lower jaw
+ok   I09_date_in_output__R12.json: date or time in $.quality.flags[0].reason
+ok   I10_label_count_mismatch__R01.json: labels has 15 entries, mesh has 14 vertices
+ok   I11_tooth_on_complete_edentulous__R14.json: complete edentulism with teeth
+ok   I12_spee_on_upper_arch__R16.json: curve of Spee reported on an upper arch
+ok   I13_vibrating_line_claimed__SCHEMA.json: edentulous/vibrating_line: {'points': [[0, 0, 0], [1, 0, 0]], 'closed': False} is not of type 'null'
+ok   I14_primary_marked_permanent__R07.json: tooth 55: dentition must be primary
+ok   I15_v1_key_missing__SCHEMA.json: $: 'face_labels' is a required property
+ok   I16_tooth_id_not_in_instances__R03.json: instances uses undeclared tooth 2
+ok   I17_tooth_labels_disagree__R03.json: 1 vertexs of tooth 1 carry another code
+ok   I18_supernumerary_flag_missing__R08.json: tooth 211: supernumerary must be True
+ok   I19_object_vertices_not_99__R13.json: vertex 10: object vertex must carry 99 and no tooth instance
+ok   I20_absolute_path_reference__SCHEMA.json: teeth/0/crown_mesh: {'file': '/Users/clinic/scans/t41.ply', 'sha256': '0000000000000000000000000000000000000000000000000000000000000001'} is not valid under any of the given schema
+ok   I21_duplicate_tooth_code__R19.json: tooth code(s) [41] used by more than one tooth
+ok   I22_scale_folded_into_rotation__R10.json: to_canonical is not rigid (rotation must be orthonormal with determinant +1; scale is separate)
+ok   I23_shear_with_det_one__R10.json: to_canonical is not rigid (rotation must be orthonormal with determinant +1; scale is separate)
+ok   I24_face_label_disagrees__R03.json: 1 faces of tooth 1 carry another code
+ok   I25_deferred_without_reason__R20.json: tag deferred and meta.deferred_reason must go together
+ok   I26_scan_id_jaw_mismatch__R21.json: scan_id says upper, jaw says lower
+ok   I27_uncertain_orientation_unflagged__R22.json: orientation uncertain without flag orientation_uncertain
+ok   I28_compact_date_in_output__R12.json: date or time in $.quality.flags[0].reason
+ok   I29_digit_only_patient_id__SCHEMA.json: id_patient: '1234567' does not match '^(?=.*[A-Za-z])[A-Za-z0-9]{4,40}$'
+ok   I30_kennedy_iv_with_modification__R23.json: Kennedy class IV cannot have modification spaces
+ok   I31_no_teeth_without_flag__R14.json: no teeth on a non-edentulous arch without flag no_teeth_detected
+ok   I32_rescaled_flag_mismatch__R24.json: mesh.rescaled does not match units_detected
+ok   I33_rescale_unflagged__R24.json: rescaled scan without flag rescaled_units or units_declared
+ok   I34_date_after_underscore__R12.json: date or time in $.quality.flags[0].reason
+ok   I35_scanner_timestamp__R12.json: date or time in $.quality.flags[0].reason
+ok   I36_components_null_without_reason__R09.json: null field 'components' has no reason
+ok   I37_scene_type_null_without_reason__R09.json: null field 'scene_type' has no reason
+ok   I38_repairs_null_without_reason__R09.json: null field 'quality.repairs' has no reason
+ok   I39_second_route_flag_without_route__R25.json: flag second_route_disagrees without provenance.second_route
+ok   I40_second_route_disagrees_unflagged__R25.json: provenance.second_route.agrees and flag second_route_disagrees do not match
+ok   I41_second_route_agrees_but_flagged__R25.json: provenance.second_route.agrees and flag second_route_disagrees do not match
+ok   I42_second_route_null_without_reason__R09.json: null field 'second_route' has no reason
+ok   P01_lower_palatal_reference__R18.json: lower arch cannot use the palatal reference
+ok   P02_residual_over_threshold_not_flagged__R18.json: palatal_reference_low_confidence must be true
+ok   P03_bite_mirror__R10.json: bite_transform is not rigid (rotation must be orthonormal with determinant +1; scale is separate)
+5 valid examples passed, 45 invalid examples caught on their own rule

@@ -1,0 +1,73 @@
+== 1. before any change, at 8766beb: the three skills tests
+54 passed in 1.29s
+== 2. the bare move the request describes: git mv, and name = the folder's name
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+        exist, an exception will be added in the list of errors raised in
+FAILED tests/test_seg_skills.py::test_the_skill_keeps_the_rules[dental-os-seg]
+FAILED tests/test_seg_skills.py::test_the_skill_keeps_the_rules[dental-os-pod-run]
+FAILED tests/test_seg_skills.py::test_an_untouched_copy_keeps_the_rules - Fil...
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[a Python script that does not parse]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[a colon and a space in the description]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[a commit id]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[a key between name and description]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[a name outside dental-os-]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[a path that is not there]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[a reference without the stamp]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[a second SKILL.md]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[a shell script that does not parse]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[a test count]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[angle brackets in the description]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[another folder name]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[more than 200 lines]
+FAILED tests/test_seg_skills.py::test_each_rule_catches_its_breakage[no SKILL.md]
+17 failed, 37 passed in 0.78s
+== 3. what else the move takes: the paths and names in every live file that names the two skills
+   .claude/skills/seg-module/SKILL.md
+   .claude/skills/seg-module/references/commands.md
+   .claude/skills/seg-module/references/file-map.md
+   .claude/skills/seg-module/references/pitfalls.md
+   .claude/skills/seg-module/scripts/seg_state.sh
+   .claude/skills/seg-module/scripts/seg_tests.sh
+   .claude/skills/seg-pod-run/SKILL.md
+   .claude/skills/seg-pod-run/references/commands.md
+   .claude/skills/seg-pod-run/scripts/pod_results_check.py
+   README.md
+   packages/dental-seg/docs/STATUS.md
+   skills/dental-os-audit-fix/SKILL.md
+   skills/dental-os-ct-module/SKILL.md
+   skills/dental-os-independent-review/SKILL.md
+   skills/dental-os-stage-gate/SKILL.md
+   left in those places: 0 lines
+== 4. ... and the test itself
+edited tests/test_seg_skills.py: 8 fragments
+54 passed in 0.69s
+== 5. the shared lint (skills/dental-os-handover/scripts/skill_lint.py) on the two moved skills
+seg-module: 188 рядків; назва не починається з dental-os-
+seg-pod-run: 165 рядків; назва не починається з dental-os-
+   lint exit 1
+== 6. the guard on every file the trial touched
+   guard exit 0
+== 7. what the trial changed
+         7 M
+        17 R
+   M  README.md
+   M  packages/dental-seg/docs/STATUS.md
+   M  skills/dental-os-audit-fix/SKILL.md
+   M  skills/dental-os-ct-module/SKILL.md
+   M  skills/dental-os-independent-review/SKILL.md
+   M  skills/dental-os-stage-gate/SKILL.md
+   M  tests/test_seg_skills.py
+TRIAL DONE - nothing committed, nothing pushed
