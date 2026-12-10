@@ -9,7 +9,8 @@
 | Чат | «stl», чат розробки `packages/dental-seg` (01.11–10.12.2026); його сесія — `https://claude.ai/code/session_01FE4eWX8MSok5xqPjUmbvdK` |
 | Пакет | `dental-seg-paket.zip`: 245 721 байт, sha256 `0802bd20d0fdd69d4cb06a999f50d1bd2140310f56cebdeed8dda30a26d3bd96`, 30 файлів. Зібрано 04.12.2026 за запитом на вісім блоків (дослівно — `skills/dental-os-handover/references/request-2026-12-04.md`) |
 | `main` на момент збирання | останній коміт пакета dental-seg — `81c5cfd` (25.11.2026): так записано в `01-pasport.md`. Вершини `main` пакет не записав; за датами комітів це `5eccc41` (02.12.2026) |
-| Піднято | 10.12.2026 за запитом користувача від того ж дня. Текст запиту байт у байт лежить у `docs/handoff/dental-tmj-mri/request-2026-12-10.md` після рядка-коментаря (чати отримали той самий запит; sha256 вкладення цього чату — `4fe25c8647f2a2f32a311a5cf74b309aa1e0b17bc93b8a1ae2769e1e9e61e3ae`), тому тут його не повторено. Вміст порівняно з `main` @ `8766beb` |
+| Піднято | 10.12.2026 за запитом користувача від того ж дня. Текст запиту байт у байт лежить у `docs/handoff/dental-tmj-mri/request-2026-12-10.md` після рядка-коментаря (чати отримали той самий запит; sha256 вкладення цього чату — `4fe25c8647f2a2f32a311a5cf74b309aa1e0b17bc93b8a1ae2769e1e9e61e3ae`), тому тут його не повторено. Вміст порівняно з `main` @ `dd6cacd` |
+| Звіт | `report-2026-12-10.md` у цій теці: що не піднято й не перевірено, коміти, готові рядки для спільних файлів |
 | Як перевірити | `git fetch origin main && python3 docs/handoff/dental-seg/verify_manifest.py . origin/main` |
 
 ## Спершу прочитайте: що змінилося після 04.12
@@ -72,6 +73,7 @@
 
 | Файл | sha256 | Що це |
 |---|---|---|
+| `docs/handoff/dental-seg/report-2026-12-10.md` | `1f124e1c78bdd81d7808dcbab20ece5b003318ec06d08855eb587bc93b119b41` | звіт про підняття: що не піднято й не перевірено, коміти, готові рядки для спільних файлів, команди з виводом |
 | `docs/handoff/dental-seg/verify_manifest.py` | `ab3b0fedf367e26a86f76202539abf0281d387c0c39fd5f00d65813f193512f6` | звіряє цей маніфест із комітом: кожен рядок обох таблиць |
 | `docs/handoff/dental-seg/cache-files-2026-12-10.sha256.txt` | `af298e2eda4bd8d1b49b0cd4779662f9f5323c17a2b63916ef696df3ee3ef53c` | перелік файлів кешу сесії, що лишилися поза git: sha256, розмір, шлях (236 файлів) |
 | `docs/handoff/dental-seg/extra/scan.py` | `90b1792ef3d5bfc410a2e4150d95520245b3f0591c58ed29e0617dcb405f302e` | скрипт чату від 04.12: перелік записів журналу сесії (ним складали пакет) |
@@ -86,7 +88,7 @@
 | `docs/handoff/dental-seg/extra/hrecover.py` | `c0b687d2ea946b190a2ad9c37d7a14326d7a8daec5d52c0b8430f3f6b9cd7af3` | скрипт чату від 09.12: відновлення скриптів з історії чату (ним повернуто `docs/phase2/analysis_scripts/`) |
 | `docs/handoff/dental-seg/extra/build_index.py` | `30e432298d8c223dc4bded93c166b67b98c43aded614226dbca1306f479ed68b` | скрипт чату від 10.12: ним оновлено `claude/index.md` Проєкту; уже застосовано, вдруге не запускати |
 | `docs/handoff/dental-seg/lift-2026-12-10/README.md` | `c94c9edc6814de6ff32f0aa0307b8c1d449ad0c76568c0429aa39b7d7bd36135` | опис робочих файлів підняття 10.12 і що показала проба перенесення скілів |
-| `docs/handoff/dental-seg/lift-2026-12-10/tools/make_manifest.py` | `73bd2f0841bf41f83d9e69ace2446917b54134e047bc4b18f20195094ccd16db` | програма, що записала цей маніфест |
+| `docs/handoff/dental-seg/lift-2026-12-10/tools/make_manifest.py` | `d0fe405a5925f5a0ceb0fe42c8b40450e0b7727a32e63f693a3167f8ff548c21` | програма, що записала цей маніфест |
 | `docs/handoff/dental-seg/lift-2026-12-10/tools/pkg_compare.py` | `dbd04ba2e66d12892f3709d804b4e167b3931709fa06118d58e36a9645e5d705` | порівняння 30 файлів пакета з деревом `origin/main` за вмістом |
 | `docs/handoff/dental-seg/lift-2026-12-10/tools/make_cache_list.py` | `b668a4b24d9f8a01e851644c8ebf9bc195a10cd1b6739443d47c5736dd1b77ab` | програма, що записала перелік файлів кешу |
 | `docs/handoff/dental-seg/lift-2026-12-10/tools/compare_claude_docs.py` | `87cb215d1ac652ff41aeb541bfa668e97857780b91a3ec628154c0201f54dcfc` | порівняння експортів Claude Docs із документами пакета; читає лише репозиторій |

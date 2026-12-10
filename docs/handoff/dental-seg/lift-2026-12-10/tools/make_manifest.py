@@ -59,6 +59,7 @@ assert n == {"піднято": 15, "вже був": 13, "відрізняєть�
 
 # ---- table 2: lifted beside the package
 what = {
+    f"{HERE}/report-2026-12-10.md": "звіт про підняття: що не піднято й не перевірено, коміти, готові рядки для спільних файлів, команди з виводом",
     f"{HERE}/verify_manifest.py": "звіряє цей маніфест із комітом: кожен рядок обох таблиць",
     f"{HERE}/cache-files-2026-12-10.sha256.txt": "перелік файлів кешу сесії, що лишилися поза git: sha256, розмір, шлях (236 файлів)",
     f"{HERE}/extra/scan.py": "скрипт чату від 04.12: перелік записів журналу сесії (ним складали пакет)",
@@ -103,7 +104,7 @@ for name, k in (("teeth3ds_v1", 25), ("teeth3ds_v1_tta", 27), ("cand_b", 31), ("
         f"список сканів Teeth3DS+ лише з помилкою нумерації, який `run2-4/oracle.py` записав при повторному запуску 09.12 (рядків: {k})")
 on_disk = sorted(str(p.relative_to(repo)) for d in (repo / HERE / "extra", repo / HERE / "lift-2026-12-10", repo / HIST / "claude-docs", repo / HIST / "runs-2026-12-10")
                  for p in d.rglob("*") if p.is_file())
-on_disk += [f"{HERE}/verify_manifest.py", f"{HERE}/cache-files-2026-12-10.sha256.txt"]
+on_disk += [f"{HERE}/verify_manifest.py", f"{HERE}/cache-files-2026-12-10.sha256.txt", f"{HERE}/report-2026-12-10.md"]
 assert sorted(on_disk) == sorted(what), (sorted(set(on_disk) ^ set(what)))
 order = [k for k in what]
 rows2 = [f"| `{k}` | `{sha(repo / k)}` | {what[k]} |" for k in order]
@@ -135,6 +136,7 @@ text = f"""# Пакет перенесення чату розробки dental-
 | Пакет | `dental-seg-paket.zip`: {zip_len:,} байт, sha256 `{zip_sha}`, 30 файлів. Зібрано 04.12.2026 за запитом на вісім блоків (дослівно — `skills/dental-os-handover/references/request-2026-12-04.md`) |
 | `main` на момент збирання | останній коміт пакета dental-seg — `81c5cfd` (25.11.2026): так записано в `01-pasport.md`. Вершини `main` пакет не записав; за датами комітів це `5eccc41` (02.12.2026) |
 | Піднято | 10.12.2026 за запитом користувача від того ж дня. Текст запиту байт у байт лежить у `docs/handoff/dental-tmj-mri/request-2026-12-10.md` після рядка-коментаря (чати отримали той самий запит; sha256 вкладення цього чату — `{request_sha}`), тому тут його не повторено. Вміст порівняно з `main` @ `{ref_short}` |
+| Звіт | `report-2026-12-10.md` у цій теці: що не піднято й не перевірено, коміти, готові рядки для спільних файлів |
 | Як перевірити | `git fetch origin main && python3 docs/handoff/dental-seg/verify_manifest.py . origin/main` |
 
 ## Спершу прочитайте: що змінилося після 04.12
