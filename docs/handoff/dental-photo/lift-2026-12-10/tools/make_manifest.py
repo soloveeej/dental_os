@@ -67,13 +67,14 @@ EXTRA = [                                              # lifted on 10.12 beyond 
     (f"{DEST}/lift-2026-12-10/tools/outside.tsv", "рядки таблиці «Що лишилося поза git»"),
     (f"{DEST}/lift-2026-12-10/tools/make_cache_list.py", "програма, що склала `cache-outside-git-2026-12-10.tsv`"),
     (f"{DEST}/lift-2026-12-10/tools/move_photo_skills.sh",
-     "перенесення трьох скілів модуля в `.claude/skills/photo-*`: перевірене на пробній копії, не застосоване"),
+     "перенесення трьох скілів модуля в `.claude/skills/photo-*`: перевірене на пробних копіях і застосоване 10.12 (коміт `918b82f`)"),
 ]
 FIRST_RUN = ("packages/dental-photo/docs/evidence/archive-census-2026-11/q4_views.first-run.out.txt",
              "вихід першого прогону `q4_views.py` на теках фото (31.10), до порога `face_red_max`: лише кількості й гістограми; "
              "до цього — на комп'ютері клініки й у кеші сесії (той самий коміт `photo:`)")
 RUNS = "packages/dental-photo/docs/evidence/breaks-script-runs-2026-12-10"
-RUNS_NOTE = "журнали трьох прогонів скрипта `breaks_clean_run.sh` 09–10.12 і їхній опис (коміт `photo:` перед цим); до цього — лише в кеші сесії"
+RUNS_NOTE = ("журнали чотирьох прогонів скрипта `breaks_clean_run.sh` 09–10.12 і їхній опис; три перші до цього лежали лише в кеші "
+             "сесії, четвертий зроблено після перенесення скілів")
 
 
 def sha256(data: bytes) -> str:

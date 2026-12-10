@@ -18,7 +18,7 @@
 
 1. **Блоки 4, 6 і 7 мають наступників.** 09.12 базу знань, уроки й відкриті питання перенесено в `packages/dental-photo/docs/` (`knowledge-base.md`, `lessons.md`, `open-questions.md`) і доповнено: у базі знань новий розділ 4.13, уроків стало 42 замість 30, у відкритих питаннях додано пропозиції, на які лікар не відповів. Тут лежать тексти від 04.12.
 2. **Розділ «Чого я не бачу» в `00-zmist.md` застарів.** 09.12 бриф і відповіді на Q1–Q5 знайдено серед вкладень чату, усі ходи перечитано, скрипти Word-карток забрано з комп'ютера клініки. Тепер це `packages/dental-photo/docs/history/` (бриф, відповіді, усі повідомлення лікаря дослівно) і `packages/dental-photo/tools/archive_census/`.
-3. **Скіли.** `03-skily/` — десять скілів у вигляді від 04.12. Це запис, а не живі скіли: 09–10.12 їх зведено в три чинні й доповнення до двох спільних. Чинні двічі читав агент без контексту чату (`packages/dental-photo/docs/evidence/skills-fresh-agent-check-2026-12-10.md`). Що куди ввійшло — розділ «Скіли» нижче.
+3. **Скіли.** `03-skily/` — десять скілів у вигляді від 04.12. Це запис, а не живі скіли: 09–10.12 їх зведено в три чинні (`.claude/skills/photo-*`) й доповнення до двох спільних. Чинні двічі читав агент без контексту чату (`packages/dental-photo/docs/evidence/skills-fresh-agent-check-2026-12-10.md`). Що куди ввійшло — розділ «Скіли» нижче.
 4. **Стартове повідомлення.** `08-startove-povidomlennia.md` велить додавати файли пакета й називає стан на 04.12. Чинний текст — у кінці цього файла.
 5. **Скрипти перепису архіву.** У пакеті лежали версії `q4_views.py`, `q4_faces.py` і двох їхніх тестів, старіші за ті, якими рахували на комп'ютері клініки. У репозиторії — остаточні: `packages/dental-photo/tools/archive_census/`, sha256 звірено з комп'ютером клініки 09–10.12. Старих версій тут немає.
 6. **Назви файлів.** У пакеті вони були кирилицею (`04-БАЗА-ЗНАНЬ.md`), тут — латиницею (`04-baza-znan.md`). Посилання всередині блоків лишилися на старі назви; відповідність — у таблиці нижче.
@@ -70,32 +70,32 @@ git fetch origin main && python3 docs/handoff/dental-photo/verify_manifest.py . 
 
 У цій теці скілів немає, крім запису `03-skily/`. Чинні на 10.12.2026:
 
-| Скіл | Де зараз | Назва й місце після перенесення | Для чого |
+| Скіл | Де | До 10.12 | Для чого |
 |---|---|---|---|
-| `dental-os-photo` | `skills/dental-os-photo/` | `photo-module`, `.claude/skills/photo-module/` | робота з модулем: зміна, знахідки аудиту, контракт з платформою, стан |
-| `dental-os-photo-spec` | `skills/dental-os-photo-spec/` | `photo-spec`, `.claude/skills/photo-spec/` | правка специфікації в Claude Docs |
-| `dental-os-clinic-archive` | `skills/dental-os-clinic-archive/` | `photo-clinic-archive`, `.claude/skills/photo-clinic-archive/` | перепис архіву на комп'ютері клініки; список пацієнтів для тесту |
-| `dental-os-independent-review` | `skills/dental-os-independent-review/` | спільний, не переноситься цим чатом | незалежний огляд окремими агентами; цей чат додав `references/other-reviews.md` |
-| `dental-os-handover` | `skills/dental-os-handover/` | спільний, не переноситься цим чатом | опис чату й кешу, збереження в репозиторій, скіли; цей чат додав `scripts/heredoc_files.py` |
+| `photo-module` | `.claude/skills/photo-module/` | `skills/dental-os-photo/` | робота з модулем: зміна, знахідки аудиту, контракт з платформою, стан |
+| `photo-spec` | `.claude/skills/photo-spec/` | `skills/dental-os-photo-spec/` | правка специфікації в Claude Docs |
+| `photo-clinic-archive` | `.claude/skills/photo-clinic-archive/` | `skills/dental-os-clinic-archive/` | перепис архіву на комп'ютері клініки; список пацієнтів для тесту |
+| `dental-os-independent-review` | `skills/dental-os-independent-review/` | там само | спільний: незалежний огляд окремими агентами; цей чат додав `references/other-reviews.md` |
+| `dental-os-handover` | `skills/dental-os-handover/` | там само | спільний: опис чату й кешу, збереження в репозиторій, скіли; цей чат додав `scripts/heredoc_files.py` |
 
-**Три скіли модуля ще лежать у `skills/`.** Запит від 10.12 (крок 4) велить перенести їх `git mv` у `.claude/skills/photo-<назва>/`. Їхнє місце й назви тримає кореневий тест `tests/test_photo_skills.py`: після перенесення падають 22 його тести з 23. Той самий запит забороняє чатові змінювати `tests/` і кореневий `README.md`, тому перенесення чекає слова користувача або зведеного кроку.
+**Три скіли модуля перенесено 10.12** зі `skills/` у `.claude/skills/` (коміт `918b82f`; документи пакета фото пішли слідом — `025bd41`). Їхнє місце й назви тримав кореневий тест `tests/test_photo_skills.py`, а запит від 10.12 забороняв чатові змінювати `tests/` і кореневий `README.md`. Чат назвав суперечність і спитав; користувач відповів «так». Перенесення зроблено скриптом `lift-2026-12-10/tools/move_photo_skills.sh` разом із тестом і трьома рядками `README.md`. Чим перевірено — `lift-2026-12-10/README.md`.
 
-Перенесення готове й перевірене на пробній копії: `lift-2026-12-10/tools/move_photo_skills.sh` (запускати з кореня чистого клону; нічого не комітить). Що він робить і чим перевірено — `lift-2026-12-10/README.md`.
+Розділ «Skills» у `docs/architecture.md` ще каже, що скіли лежать у `skills/<назва>/`: це спільний файл, його оновить зведений крок.
 
 Куди ввійшов кожен скіл пакета:
 
 | Скіл пакета (04.12) | Чинне місце |
 |---|---|
-| `dental-photo-dev-cycle` | `skills/dental-os-photo/SKILL.md` |
-| `audit-fixes-with-breaks` | `skills/dental-os-photo/SKILL.md` («Робочий цикл») і `references/audit-findings.md`; `scripts/breaks_clean_run.sh`. Допоміжний `safe_edit.py` не перенесено: він лише перевіряв, що заміна знаходить своє місце рівно один раз |
-| `module-contract-change` | `skills/dental-os-photo/references/contract-change.md`; `scripts/refresh_photo_fixtures.py` (переписаний: відмовляється працювати, коли в теці фікстур є незакомічені зміни) |
-| `project-notes-update` | `skills/dental-os-photo/SKILL.md`, «Як завершувати роботу» |
-| `clinic-archive-census` | `skills/dental-os-clinic-archive/` |
-| `test-split-from-archive` | `skills/dental-os-clinic-archive/` (`SKILL.md`, `references/decisions.md`) |
+| `dental-photo-dev-cycle` | `.claude/skills/photo-module/SKILL.md` |
+| `audit-fixes-with-breaks` | `.claude/skills/photo-module/SKILL.md` («Робочий цикл») і `references/audit-findings.md`; `scripts/breaks_clean_run.sh`. Допоміжний `safe_edit.py` не перенесено: він лише перевіряв, що заміна знаходить своє місце рівно один раз |
+| `module-contract-change` | `.claude/skills/photo-module/references/contract-change.md`; `scripts/refresh_photo_fixtures.py` (переписаний: відмовляється працювати, коли в теці фікстур є незакомічені зміни) |
+| `project-notes-update` | `.claude/skills/photo-module/SKILL.md`, «Як завершувати роботу» |
+| `clinic-archive-census` | `.claude/skills/photo-clinic-archive/` |
+| `test-split-from-archive` | `.claude/skills/photo-clinic-archive/` (`SKILL.md`, `references/decisions.md`) |
 | `independent-verification` | `skills/dental-os-independent-review/`; `references/other-reviews.md`, розд. 1, 4, 5 |
 | `license-and-dataset-check` | `skills/dental-os-independent-review/references/other-reviews.md`, розд. 2 |
-| `resume-and-verify` | `skills/dental-os-photo/SKILL.md`, «Перші дії»; читання власного чату — `skills/dental-os-handover/` (його `scripts/heredoc_files.py` замінив два скрипти цього скіла) |
-| `spec-doc-update` | `skills/dental-os-photo-spec/` |
+| `resume-and-verify` | `.claude/skills/photo-module/SKILL.md`, «Перші дії»; читання власного чату — `skills/dental-os-handover/` (його `scripts/heredoc_files.py` замінив два скрипти цього скіла) |
+| `spec-doc-update` | `.claude/skills/photo-spec/` |
 
 ## Що лишилося поза git
 
@@ -105,7 +105,7 @@ git fetch origin main && python3 docs/handoff/dental-photo/verify_manifest.py . 
 |---|---|---|---|---|
 @@OUTSIDE_TABLE@@
 
-Скіл `dental-os-photo-spec` показано в чаті 10.12 карткою: у нього лише `SKILL.md`, окремого файла немає.
+Скіл специфікації (тоді `dental-os-photo-spec`, тепер `photo-spec`) показано в чаті вночі 10.12 карткою: у нього лише `SKILL.md`, окремого файла немає. Усі чотири файли `.skill` зібрано до перенесення; сесії з підключеним репозиторієм вони не потрібні — вона бере скіли з `.claude/skills/`.
 
 Решта кешу сесії — похідні файли: сторінки історії чату, робочі копії нотаток і скілів, пробні пакунки, запасні копії перед злиттями, вхідні файли для перевірки скриптів. Перелік із sha256 і причиною для кожного — `cache-outside-git-2026-12-10.tsv` (@@CACHE_ROWS@@). Кеш сесії зникне разом із сесією; унікального в ньому не лишилось.
 
@@ -119,7 +119,7 @@ git fetch origin main && python3 docs/handoff/dental-photo/verify_manifest.py . 
 Продовжуємо модуль аналізу стоматологічних фото — пакет packages/dental-photo у монорепо soloveeej/dental_os.
 
 1. Підключи репозиторій soloveeej/dental_os з правом запису. Якщо пушити не можеш — зупинись і скажи, патчів не роби.
-2. Прочитай CLAUDE.md і docs/architecture.md, потім скіл модуля фото і працюй за ним: .claude/skills/photo-module/SKILL.md, а якщо такої теки ще немає — skills/dental-os-photo/SKILL.md. Він називає файли стану, команди й порядок роботи.
+2. Прочитай CLAUDE.md і docs/architecture.md, потім скіл модуля фото .claude/skills/photo-module/SKILL.md і працюй за ним: він називає файли стану, команди й порядок роботи.
 3. Пакет перенесення чату розробки — docs/handoff/dental-photo/ (спершу MANIFEST.md). Zip із чату не потрібен.
 4. Покажи команди й числа: тести пакета, check-config.
 5. Нічого з того, що чекає мого рішення (packages/dental-photo/docs/open-questions.md), не починай і не обирай за мене.

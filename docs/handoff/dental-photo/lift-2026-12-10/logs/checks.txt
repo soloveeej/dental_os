@@ -68,3 +68,30 @@ photo-module: 183 рядків; назва не починається з dental
 - packages/dental-case/tests: nothing of dental-case changed
 - a third reading of the three skills by an agent without the chat's context
 - the content of photo-analysis-contracts.zip against the repository: the file is not in the session cache
+
+== 8. The move applied (10.12, after the user's "yes" at 10:13) - the fresh clone at main @ 62eecb6
+$ bash docs/handoff/dental-photo/lift-2026-12-10/tools/move_photo_skills.sh
+script exit 0; 26 files changed (one more row of the module skill's file map was then written by hand)
+$ uv run --no-sync pytest tests -q -p no:cacheprovider -rfEs
+181 passed, 128 warnings in 238.27s (0:03:58)
+$ cd packages/dental-photo && .venv/bin/python -m pytest -p no:cacheprovider      # on the final tree
+609 passed, 2 warnings in 77.77s (0:01:17)
+$ .venv/bin/photoanalysis check-config
+config ok
+$ python3 skills/dental-os-handover/scripts/skill_lint.py .claude/skills/photo-module .claude/skills/photo-spec .claude/skills/photo-clinic-archive skills/dental-os-independent-review skills/dental-os-handover
+photo-module: 183 рядків; ок / photo-spec: 163 рядків; ок / photo-clinic-archive: 151 рядків; ок / dental-os-independent-review: 187 рядків; ок / dental-os-handover: 171 рядків; ок
+$ git diff --cached --name-only -z | xargs -0 python3 scripts/guard_private_files.py                      # 31 files
+exit 0
+$ bash .claude/skills/photo-module/scripts/state.sh                                                        -> prints the state
+$ bash .claude/skills/photo-module/scripts/breaks_clean_run.sh <new folder outside the clone> HEAD X30 2
+baseline: 455 passed, 1 deselected, 2 warnings in 78.38s (0:01:18)
+SUMMARY {"total": 1, "caught": 1, "not_caught": 0, "redundant_as_expected": 0, "failed_expectations": []}
+run.py exit: 0
+caught by an error, not by a test of its own name: none
+$ uv run --no-sync python .claude/skills/photo-module/scripts/refresh_photo_fixtures.py
+4 fixtures written, 3 changed      (git diff: run_id, duration_ms and sha256 lines only; then git checkout -- packages/dental-case/tests/data/modules)
+$ git fetch origin && git rebase origin/main && uv run --no-sync pytest tests/test_photo_skills.py tests/test_seg_skills.py tests/test_ct_skills.py tests/test_guard_private_files.py tests/test_face_surfaces.py -q
+109 passed in 3.76s
+$ git push origin HEAD:main
+   d577b9a..025bd41  HEAD -> main        (918b82f root: the move; 025bd41 photo: the package documents)
+not run: mac_probe.sh and names_check.py on the clinic's computer (the same bytes at a new place in the repository)
