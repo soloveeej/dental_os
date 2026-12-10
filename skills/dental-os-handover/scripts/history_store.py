@@ -12,11 +12,20 @@ BEGINS with the page's own header is taken: a page shown again inside another ou
 numbers, cut, quoted) is not a page. Each page names its chat; when the saved pages come from
 more than one chat, name the one you want with --chat, otherwise nothing is written.
 
+A session can also keep its big tool results outside its projects folder, in one flat folder per
+session (seen on 10.12.2026: `/tmp/claude-tool-results/<id>/`), a big answer as `*.txt` and one a
+little over the limit of an inline answer as `*.json` (a list of text blocks). Such folders are read
+too: every `<temp>/claude-tool-results/*/` there is, and any folder named with --results. A session
+of that kind may keep no transcript at all - then a turn that came back inline is in no file: read
+it in the conversation, write a user's short turn into <out-dir> by hand (`<NNN>-H.txt`), and name
+the assistant turns that are missing from the store.
+
 A turn holds the text and the INPUT of every tool call (commands, written files, prompts given
 to agents). It holds no tool RESULT and no attachment.
 
-Usage: python3 -I history_store.py <out-dir> [--chat <id or part of it>] [--projects <dir>]
+Usage: python3 -I history_store.py <out-dir> [--chat <id or part of it>] [--projects <dir>] [--results <dir> ...]
   --projects defaults to ~/.claude/projects (every session found there is read).
+  --results  a folder that holds saved tool results directly (`*.txt`, `*.json`); may be given more than once.
 Exit 0 written, 1 no saved history or several chats and none chosen, 2 wrong arguments.
 """
 import glob
@@ -63,12 +72,15 @@ def strings(node):
 
 def main(argv: list[str]) -> int:
     args, chat_wanted, projects = [], None, Path(os.path.expanduser("~/.claude/projects"))
+    results = [Path(d) for d in sorted(glob.glob(os.path.join(os.environ.get("TMPDIR", "/tmp"), "claude-tool-results", "*")))]
     rest = argv[1:]
     while rest:
         a = rest.pop(0)
         if a in ("--chat", "--projects") and rest:
             value = rest.pop(0)
             chat_wanted, projects = (value, projects) if a == "--chat" else (chat_wanted, Path(value))
+        elif a == "--results" and rest:
+            results.append(Path(rest.pop(0)))
         else:
             args.append(a)
     if len(args) != 1 or args[0].startswith("--"):
@@ -76,10 +88,20 @@ def main(argv: list[str]) -> int:
         return 2
     out = Path(args[0])
     chats: dict = {}
-    for name in sorted(glob.glob(str(projects / "*" / "*" / "tool-results" / "*.txt"))):
+    saved = sorted(glob.glob(str(projects / "*" / "*" / "tool-results" / "*.txt")))
+    saved += sorted(str(p) for d in results if d.is_dir() for p in d.glob("*.txt"))
+    for name in saved:
         text = Path(name).read_text(encoding="utf-8", errors="replace")
         if text.lstrip().startswith("<chat url="):
             take(text, "file", chats)
+    for name in sorted(str(p) for d in results if d.is_dir() for p in d.glob("*.json")):
+        try:
+            blocks = json.loads(Path(name).read_text(encoding="utf-8", errors="replace"))
+        except ValueError:
+            continue
+        for text in strings(blocks):          # an answer saved as a list of text blocks
+            if text.lstrip().startswith("<chat url=") and '<turn n="' in text:
+                take(text, "file", chats)
     for name in sorted(glob.glob(str(projects / "*" / "*.jsonl"))):
         with open(name, encoding="utf-8") as fh:
             for line in fh:

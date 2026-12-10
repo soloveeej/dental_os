@@ -55,6 +55,9 @@ uv run pytest packages/dental-tmj-mri/tests
 | `.claude/skills/photo-module` | робота з модулем аналізу фото (`packages/dental-photo`): зміна, знахідки аудиту, контракт з платформою |
 | `.claude/skills/photo-spec` | правка специфікації модуля фото в Claude Docs |
 | `.claude/skills/photo-clinic-archive` | перепис архіву клініки на комп'ютері лікаря: назовні лише числа; список пацієнтів для тесту |
+| `skills/dental-os-case` | робота з платформою «Цифровий пацієнт» (`packages/dental-case`, `packages/dental-face`, `apps/patient-viewer`): стан, середовище, прогони тестів, зміна, коміти |
+| `skills/dental-os-case-lens` | лінза платформи через її цикл: специфікація, код, тести, поломки, кола огляду, прогони, запис |
+| `skills/dental-os-case-breakages` | навмисні поломки платформи: запис, проба в копії робочого дерева, прогін у свіжій копії коміту |
 | `skills/dental-os-independent-review` | незалежний огляд змін окремими агентами |
 | `skills/dental-os-handover` | передача чату: врятувати кеш сесії й зібрати скіли |
 
@@ -65,3 +68,4 @@ uv run pytest packages/dental-tmj-mri/tests
 Ті самі правила для трьох скілів модуля фото (і ще два: сім розділів у `SKILL.md`, кожен довідник і скрипт названо
 в `SKILL.md`) тримає `tests/test_photo_skills.py`.
 Для двох скілів dental-ct правила dental-seg і ці два тримає `tests/test_ct_skills.py`.
+Для трьох скілів платформи — `tests/test_case_skills.py`, тими самими правилами.
