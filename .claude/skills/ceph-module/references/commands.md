@@ -1,6 +1,6 @@
 # Команди скіла з прикладом виводу
 
-Знімок на 10.12.2026, `main` @ `aa95b09`; правду кажуть файли пакета. Кожну команду запущено з кореня клону
+Знімок на 10.12.2026, `main` @ `60091c1`; правду кажуть файли пакета. Кожну команду запущено з кореня клону
 `dental_os` під час написання скіла; вивід скорочено. `<тека>` — тимчасова тека того запуску, `<порятунок>` —
 робоча тека сесії (там лежали файл повідомлення коміту й сторінки історії). Числа у виводі — стан того дня.
 
@@ -10,13 +10,13 @@
 bash .claude/skills/ceph-module/scripts/first_check.sh
 ```
 
-Код виходу 0, 0.5 с. Вивід:
+Код виходу 0, 0.4 с. Вивід:
 
 ```text
 == репозиторій: /home/claude/dental_os_fresh
-## main...origin/main [behind 1]
-!! незакомічених чи неслідкованих файлів: 40 (показано до 8) — чужих змін не чіпай, спитай
-RM skills/dental-os-ceph/SKILL.md -> .claude/skills/ceph-module/SKILL.md
+## main...origin/main
+== позаду origin/main: 0; попереду: 0
+== stash: 0 | worktree: 1 | гілки: 1
 …
 docs/architecture.md
 packages/dental-ceph/README.md:8:## Стан: етап 1 з 5 завершено, етап 2 почато (25.11.2026)
@@ -209,8 +209,8 @@ exit=0
 git fetch -q origin && git log origin/main -1 --format='%h %s' | cut -c1-80
 ```
 
-Код виходу 0, 0.6 с. Вивід:
+Код виходу 0, 0.3 с. Вивід:
 
 ```text
-8766beb root: docs/handoff/dental-tmj-mri - the working files of the lift, at th
+60091c1 ct: docs - three documents point at docs/handoff/dental-ct (no code chan
 ```
