@@ -1,0 +1,36 @@
+# tree e0028c4b9d76 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at 114b92c
+# asked 33: tests/test_age_rules.py tests/test_age_rules_11_11.py tests/test_age_rules_12_11.py tests/test_analysis.py tests/test_anchor.py tests/test_anonymize.py tests/test_audit_17_11.py tests/test_audit_17_11_outputs.py tests/test_audit_17_11_places.py tests/test_audit_17_11_recheck.py tests/test_audit_17_11_verdicts.py tests/test_data_transfer_texts.py tests/test_datasets.py tests/test_deface.py tests/test_dentition.py tests/test_fetch.py tests/test_fusion.py tests/test_labels.py tests/test_metamorphic.py tests/test_nnunet_axes.py tests/test_nnunet_smoke.py tests/test_numbers_registered.py tests/test_orientation.py tests/test_packaging.py tests/test_pod_script.py tests/test_postprocess.py tests/test_predict_slabs.py tests/test_preprocess.py tests/test_report.py tests/test_runpod_script.py tests/test_schemas.py tests/test_traceability.py tests/test_v0_fixes.py
+tests/test_age_rules.py rc=0 127s maxrss_mb=1152 :: 80 passed in 126.92s (0:02:06)
+tests/test_age_rules_11_11.py rc=0 178s maxrss_mb=1200 :: 32 passed in 177.36s (0:02:57)
+tests/test_age_rules_12_11.py rc=0 135s maxrss_mb=1178 :: 7 passed in 134.71s (0:02:14)
+tests/test_analysis.py rc=0 88s maxrss_mb=3373 :: 9 passed in 86.84s (0:01:26)
+tests/test_anchor.py rc=0 18s maxrss_mb=446 :: 21 passed in 17.25s
+tests/test_anonymize.py rc=0 33s maxrss_mb=3405 :: 61 passed in 32.64s
+tests/test_audit_17_11.py rc=0 426s maxrss_mb=4594 :: 32 passed in 425.80s (0:07:05)
+tests/test_audit_17_11_outputs.py rc=0 81s maxrss_mb=3744 :: 21 passed in 70.08s (0:01:10)
+tests/test_audit_17_11_places.py rc=0 34s maxrss_mb=3382 :: 21 passed in 33.89s
+tests/test_audit_17_11_recheck.py rc=0 1043s maxrss_mb=3725 :: 28 passed in 1042.74s (0:17:22)
+tests/test_audit_17_11_verdicts.py rc=0 3s maxrss_mb=150 :: 7 passed in 3.11s
+tests/test_data_transfer_texts.py rc=0 11s maxrss_mb=55 :: 237 passed, 2 skipped in 9.99s
+tests/test_datasets.py rc=0 26s maxrss_mb=434 :: 16 passed in 25.98s
+tests/test_deface.py rc=0 36s maxrss_mb=1140 :: 43 passed in 35.61s
+tests/test_dentition.py rc=0 233s maxrss_mb=1351 :: 42 passed in 232.83s (0:03:52)
+tests/test_fetch.py rc=0 17s maxrss_mb=109 :: 30 passed in 16.38s
+tests/test_fusion.py rc=0 70s maxrss_mb=3375 :: 3 passed in 69.35s (0:01:09)
+tests/test_labels.py rc=0 0s maxrss_mb=46 :: 31 passed in 0.05s
+tests/test_metamorphic.py rc=0 112s maxrss_mb=3373 :: 14 passed in 111.51s (0:01:51)
+tests/test_nnunet_axes.py rc=0 2s maxrss_mb=46 :: 14 passed, 1 skipped in 0.99s
+tests/test_nnunet_smoke.py rc=0 3s maxrss_mb=332 :: 2 passed, 1 deselected in 2.85s
+tests/test_numbers_registered.py rc=0 3s maxrss_mb=206 :: 8 passed in 2.43s
+tests/test_orientation.py rc=0 64s maxrss_mb=1141 :: 25 passed in 63.87s (0:01:03)
+tests/test_packaging.py rc=0 1s maxrss_mb=46 :: 5 passed in 0.07s
+tests/test_pod_script.py rc=0 28s maxrss_mb=55 :: 69 passed in 27.63s
+tests/test_postprocess.py rc=0 64s maxrss_mb=3375 :: 7 passed in 63.75s (0:01:03)
+tests/test_predict_slabs.py rc=5 1s maxrss_mb=45 :: 1 skipped in 0.03s
+tests/test_preprocess.py rc=0 27s maxrss_mb=3407 :: 3 passed in 25.92s
+tests/test_report.py rc=0 43s maxrss_mb=3375 :: 1 passed in 42.39s
+tests/test_runpod_script.py rc=0 1s maxrss_mb=45 :: 4 passed in 0.18s
+tests/test_schemas.py rc=0 6s maxrss_mb=49 :: 2 passed in 6.01s
+tests/test_traceability.py rc=0 1s maxrss_mb=54 :: 2 passed in 0.44s
+tests/test_v0_fixes.py rc=0 301s maxrss_mb=3456 :: 111 passed in 299.99s (0:04:59)
+DONE 2026-12-10T04:31:42Z asked 33, run now 33
