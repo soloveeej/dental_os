@@ -29,7 +29,9 @@
 | `packages/dental-case/tests/data/modules/dental-photo/` | копії прикладу й прогонів фото для платформи; їхні sha256 — у `packages/dental-case/tests/data/modules/fixtures.json` |
 | `tests/test_anchor_contract.py`, `tests/test_seg_photo_contract.py`, `tests/test_case_contracts.py` | контракти фото з рештою репозиторію |
 | `scripts/guard_private_files.py` | сторож приватності |
-| `skills/dental-os-*/` | вихідники цих скілів |
+| `.claude/skills/photo-*/` | скіли модуля фото |
+| `skills/dental-os-*/` | спільні скіли й ті скіли інших модулів, яких ще не перенесено |
+| `.claude/skills/<тема>-*/` | перенесені скіли інших модулів (`tmj-module`, `ceph-module`) |
 
 ## У Проєкті claude.ai «Dental diagnostic and treatment planning OS»
 

@@ -8,7 +8,7 @@
 ## Стан із файлів (з кореня)
 
 ```bash
-bash skills/dental-os-photo/scripts/state.sh
+bash .claude/skills/photo-module/scripts/state.sh
 ```
 ```text
 HEAD 3fe69c5 on main;  origin/main 3fe69c5
@@ -122,9 +122,9 @@ requirements/sbom-2026-10-30.cdx.json: 28 components
 перелік пройдено трьома частинами (`packages/dental-photo/docs/evidence/breaks-2026-12-09/`).
 
 ```bash
-bash skills/dental-os-photo/scripts/breaks_clean_run.sh "$OUT/a" HEAD X30,Z01 2     # названі поломки
-bash skills/dental-os-photo/scripts/breaks_clean_run.sh "$OUT/c" HEAD combos 2      # лише комбінації надлишкових
-bash skills/dental-os-photo/scripts/breaks_clean_run.sh "$OUT/all" HEAD all 2       # увесь перелік і комбінації
+bash .claude/skills/photo-module/scripts/breaks_clean_run.sh "$OUT/a" HEAD X30,Z01 2     # названі поломки
+bash .claude/skills/photo-module/scripts/breaks_clean_run.sh "$OUT/c" HEAD combos 2      # лише комбінації надлишкових
+bash .claude/skills/photo-module/scripts/breaks_clean_run.sh "$OUT/all" HEAD all 2       # увесь перелік і комбінації
 ```
 ```text
 commit: a2b069792fedad3e6ab5f5ba48c51277c12b1eb3
@@ -182,7 +182,7 @@ uv run --no-sync pytest tests/test_anchor_contract.py tests/test_seg_photo_contr
 Фікстури платформи після зміни прикладу фото:
 
 ```bash
-uv run --no-sync python skills/dental-os-photo/scripts/refresh_photo_fixtures.py
+uv run --no-sync python .claude/skills/photo-module/scripts/refresh_photo_fixtures.py
 git diff packages/dental-case/tests/data/modules
 uv run --no-sync pytest -q packages/dental-case/tests/test_adapters.py tests/test_case_contracts.py   # швидка перевірка
 uv run --no-sync pytest -q packages/dental-case/tests -k "not every_combination"                      # повна, у фоні

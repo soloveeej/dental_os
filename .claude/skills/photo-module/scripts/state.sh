@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The state of the photo module, read from the files and from git - not from memory and not from this skill.
-# Run from anywhere inside a clone of dental_os:   bash skills/dental-os-photo/scripts/state.sh
+# Run from anywhere inside a clone of dental_os:   bash .claude/skills/photo-module/scripts/state.sh
 set -euo pipefail
 ROOT=$(git rev-parse --show-toplevel)
 P="$ROOT/packages/dental-photo"

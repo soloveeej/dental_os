@@ -52,9 +52,9 @@ uv run pytest packages/dental-tmj-mri/tests
 | `skills/dental-os-stage-gate` | етап через гейт: гілка WIP, мутанти автора, незалежний огляд, повторні перевірки, посадка в `main` |
 | `skills/dental-os-pod-run` | запуск пода dental-seg: пропозиція з годинами, архів коду, розбір архіву, що повернувся |
 | `skills/dental-os-audit-fix` | закриття знахідок незалежного аудиту модуля |
-| `skills/dental-os-photo` | робота з модулем аналізу фото (`packages/dental-photo`): зміна, знахідки аудиту, контракт з платформою |
-| `skills/dental-os-photo-spec` | правка специфікації модуля фото в Claude Docs |
-| `skills/dental-os-clinic-archive` | перепис архіву клініки на комп'ютері лікаря: назовні лише числа; список пацієнтів для тесту |
+| `.claude/skills/photo-module` | робота з модулем аналізу фото (`packages/dental-photo`): зміна, знахідки аудиту, контракт з платформою |
+| `.claude/skills/photo-spec` | правка специфікації модуля фото в Claude Docs |
+| `.claude/skills/photo-clinic-archive` | перепис архіву клініки на комп'ютері лікаря: назовні лише числа; список пацієнтів для тесту |
 | `skills/dental-os-independent-review` | незалежний огляд змін окремими агентами |
 | `skills/dental-os-handover` | передача чату: врятувати кеш сесії й зібрати скіли |
 

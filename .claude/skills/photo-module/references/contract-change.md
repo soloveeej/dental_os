@@ -24,7 +24,7 @@
    - адаптер `packages/dental-case/src/dentalcase/adapters.py`: нова версія читається, стара відхиляється, невідома —
      `unknown_format`;
    - побайтова копія схеми в `packages/dental-case/src/dentalcase/module_schemas/dental-photo/`;
-   - фікстури: `uv run --no-sync python skills/dental-os-photo/scripts/refresh_photo_fixtures.py`, прочитати
+   - фікстури: `uv run --no-sync python .claude/skills/photo-module/scripts/refresh_photo_fixtures.py`, прочитати
      `git diff packages/dental-case/tests/data/modules`, далі швидка перевірка
      `uv run --no-sync pytest -q packages/dental-case/tests/test_adapters.py tests/test_case_contracts.py` і повний
      прогін `uv run --no-sync pytest -q packages/dental-case/tests -k "not every_combination"` у фоні (10.12 —

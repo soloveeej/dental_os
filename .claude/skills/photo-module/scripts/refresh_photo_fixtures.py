@@ -5,7 +5,7 @@ example byte for byte, or `tests/test_case_contracts.py` and dental-case's own t
 `scripts/make_module_fixtures.py` rewrites the fixtures of every module; this script calls only its two functions for
 dental-photo and rewrites their sha256 in `fixtures.json`.
 
-    uv run --no-sync python skills/dental-os-photo/scripts/refresh_photo_fixtures.py [TMP_DIR]   # from the repository root
+    uv run --no-sync python .claude/skills/photo-module/scripts/refresh_photo_fixtures.py [TMP_DIR]   # from the repository root
     git diff packages/dental-case/tests/data/modules                                      # read every changed line
     uv run --no-sync pytest -q packages/dental-case/tests/test_adapters.py tests/test_case_contracts.py   # quick
     uv run --no-sync pytest -q packages/dental-case/tests -k "not every_combination"                      # full, long

@@ -1,6 +1,6 @@
 """The skills of the photo module keep the rules a skill has here (`docs/architecture.md`, Skills; root `README.md`).
 
-`skills/dental-os-photo`, `skills/dental-os-photo-spec` and `skills/dental-os-clinic-archive` tell a new chat how to
+`.claude/skills/photo-module`, `.claude/skills/photo-spec` and `.claude/skills/photo-clinic-archive` tell a new chat how to
 work on `packages/dental-photo`, on its specification and on the census of the clinic's archive. A skill rots
 silently: a file it names is renamed, a number of the moment creeps into `SKILL.md`, a reference loses its stamp, a
 script stops parsing. Each rule below therefore has a breakage that it must catch. The test reads the skills and
@@ -18,14 +18,14 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "packages" / "dental-photo"        # the skills write some of its paths from its own folder
-NAMES = ("dental-os-photo", "dental-os-photo-spec", "dental-os-clinic-archive")
-SKILLS = [ROOT / "skills" / name for name in NAMES]
+NAMES = ("photo-module", "photo-spec", "photo-clinic-archive")
+SKILLS = [ROOT / ".claude" / "skills" / name for name in NAMES]
 MAX_LINES = 200
 SECTIONS = ("Коли вмикати", "Перші дії", "Робочий цикл", "Правила й заборони", "Пастки", "Де лежить стан",
             "Як завершувати")                           # the seven parts the owner asked every SKILL.md to have
 STAMP = re.compile(r"Знімок на \d{2}\.\d{2}\.\d{4}, `?main`? @ `?[0-9a-f]{7,40}`?[^;\n]*; правду кажуть файли")
 # first folders of a path that lies in the repository: of its root, of the photo package, of a skill
-FIRST_FOLDERS = {"packages", "docs", "scripts", "skills", "tests", "apps", "references", "src", "tools", "config",
+FIRST_FOLDERS = {".claude", "packages", "docs", "scripts", "skills", "tests", "apps", "references", "src", "tools", "config",
                  "schemas", "api", "evaluation", "requirements", "docker", "training"}
 NOT_A_PATH = re.compile(r"[<>*{}$…]|(^|/)\.venv(/|$)|РРРР|ММ-ДД")      # a pattern, a variable, the environment
 
@@ -64,8 +64,8 @@ def problems(skill: pathlib.Path) -> list[str]:
         name, description = front.group(1).strip(), front.group(2).strip()
         if name != skill.name:
             bad.append(f"frontmatter name '{name}' is not the folder's name")
-        if not re.fullmatch(r"dental-os-[a-z0-9]+(-[a-z0-9]+)*", name) or len(name) > 64:
-            bad.append("the name must be dental-os-<topic> in kebab-case, at most 64 characters")
+        if not re.fullmatch(r"photo-[a-z0-9]+(-[a-z0-9]+)*", name) or len(name) > 64:
+            bad.append("the name must be photo-<topic> in kebab-case, at most 64 characters")
         if len(description) > 1024 or "<" in description or ">" in description:
             bad.append("the description must be at most 1024 characters without angle brackets")
     lines = text.splitlines()
@@ -112,12 +112,12 @@ def test_the_skill_keeps_the_rules(skill):
 
 def test_the_readme_names_the_three_skills():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert [n for n in NAMES if f"`skills/{n}`" not in text] == []
+    assert [n for n in NAMES if f"`.claude/skills/{n}`" not in text] == []
 
 
 def _copy(tmp_path):
-    dst = tmp_path / "dental-os-photo"
-    shutil.copytree(ROOT / "skills" / "dental-os-photo", dst, ignore=shutil.ignore_patterns("__pycache__"))
+    dst = tmp_path / "photo-module"
+    shutil.copytree(ROOT / ".claude" / "skills" / "photo-module", dst, ignore=shutil.ignore_patterns("__pycache__"))
     return dst
 
 
@@ -141,13 +141,13 @@ def test_an_untouched_copy_keeps_the_rules(tmp_path):
 
 STAMPED = "# Довідник\n\nЗнімок на 10.12.2026, `main` @ `0123abc`; правду кажуть файли.\n"
 BREAKAGES = {
-    "another folder name": (lambda s: s.rename(s.with_name("dental-os-other")), "is not the folder's name"),
-    "a name outside dental-os-": (lambda s: (_edit(s / "SKILL.md", "name: dental-os-photo", "name: photo-helper"),
-                                             s.rename(s.with_name("photo-helper"))), "must be dental-os-<topic>"),
+    "another folder name": (lambda s: s.rename(s.with_name("photo-other")), "is not the folder's name"),
+    "a name outside photo-": (lambda s: (_edit(s / "SKILL.md", "name: photo-module", "name: dental-os-helper"),
+                                             s.rename(s.with_name("dental-os-helper"))), "must be photo-<topic>"),
     "angle brackets in the description": (lambda s: _edit(s / "SKILL.md", "description: ", "description: <x> "),
                                           "without angle brackets"),
-    "a key between name and description": (lambda s: _edit(s / "SKILL.md", "name: dental-os-photo\n",
-                                                           "name: dental-os-photo\nstate: x\n"),
+    "a key between name and description": (lambda s: _edit(s / "SKILL.md", "name: photo-module\n",
+                                                           "name: photo-module\nstate: x\n"),
                                            "the frontmatter is not"),
     "more than 200 lines": (lambda s: _append(s / "SKILL.md", "\n" * 200), "more than 200"),
     "a section renamed away": (lambda s: _edit(s / "SKILL.md", "\n## Де лежить стан", "\n## Стан"),

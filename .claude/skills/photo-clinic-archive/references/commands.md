@@ -60,7 +60,7 @@ W="$NEW/робоча"; mkdir -p "$W/cv4" "$W/pylib" "$W/models" "$W/cascades"; c
 ```bash
 bash "$HOME/mnt/5.2/_Q4_перевірка_архіву/скрипти/mac_probe.sh"      # або вміст скрипта як команда device_bash
 sha256sum "$HOME/mnt/5.2/_Q4_перевірка_архіву/скрипти/"{mac_probe.sh,names_check.py} | cut -c1-16
-# у клоні: sha256sum skills/dental-os-clinic-archive/scripts/* | cut -c1-16 — має збігтися; ні — покласти чинні
+# у клоні: sha256sum .claude/skills/photo-clinic-archive/scripts/* | cut -c1-16 — має збігтися; ні — покласти чинні
 ```
 ```text
 == connected folders

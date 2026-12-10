@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run dental-photo's deliberate breaks from a clean copy of the package at one commit, after a baseline run.
 #
-#   bash skills/dental-os-photo/scripts/breaks_clean_run.sh OUT_DIR [COMMIT] [IDS|all|combos] [JOBS]
+#   bash .claude/skills/photo-module/scripts/breaks_clean_run.sh OUT_DIR [COMMIT] [IDS|all|combos] [JOBS]
 #
 #   OUT_DIR  a new or empty folder outside the repository for baseline.log, breaks.log, breaks.json and
 #            breaks.meta.txt (copy them into packages/dental-photo/docs/evidence/ with the commit they belong to)

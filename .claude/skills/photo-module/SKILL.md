@@ -1,16 +1,16 @@
 ---
-name: dental-os-photo
+name: photo-module
 description: Вмикай, коли я кажу «продовжуй модуль фото», «виправ у модулі фото», «закрий знахідки аудиту фото», «зміни контракт фото» або питаю про модуль фото «що потрібно від мене, щоб рухатись далі?» — робота з packages/dental-photo в репозиторії dental_os від першого читання стану до пушу й нотаток.
 ---
 
 # Робота з модулем аналізу фото (`packages/dental-photo`)
 
 Скіл каже, **як працювати**. Що вже зроблено, скільки тестів і які коміти — у файлах стану (розділ «Де лежить стан»)
-і у виводі `skills/dental-os-photo/scripts/state.sh`. Правила репозиторію — `CLAUDE.md` і `docs/architecture.md`; тут
+і у виводі `.claude/skills/photo-module/scripts/state.sh`. Правила репозиторію — `CLAUDE.md` і `docs/architecture.md`; тут
 вони не повторюються.
 
 **Шляхи й теки запуску.** Шляхи з `packages/…`, `skills/…`, `docs/…`, `tests/…` — від кореня клону `dental_os`;
-`references/…` — від теки цього скіла (у клоні — `skills/dental-os-photo/`). Команда з позначкою «у пакеті»
+`references/…` — від теки цього скіла (у клоні — `.claude/skills/photo-module/`). Команда з позначкою «у пакеті»
 запускається з `packages/dental-photo` (там власне середовище `.venv`, і шляхи в ній — від пакета); решта — з кореня
 клону. «Робоча тека сесії» — тека поза клоном, яку сесія дає для тимчасових файлів. Якщо клон старий і теки скіла
 немає — `git pull`; ті самі файли є поруч із цим `SKILL.md` у встановленому скілі; чинна версія — та, що в `main`.
@@ -22,10 +22,10 @@ description: Вмикай, коли я кажу «продовжуй модул�
 
 Не вмикати:
 
-- рахувати архів клініки чи складати список пацієнтів для тесту — `dental-os-clinic-archive`;
+- рахувати архів клініки чи складати список пацієнтів для тесту — `photo-clinic-archive`;
 - знахідки аудиту інших пакетів — їхні скіли й `dental-os-audit-fix`; для фото діє цикл Б цього скіла;
 - дати окремому агентові перевірити код, документ чи факти — `dental-os-independent-review`;
-- правити специфікацію в Claude Docs — `dental-os-photo-spec`;
+- правити специфікацію в Claude Docs — `photo-spec`;
 - врятувати кеш сесії, зібрати передачу чи скіли з чату — `dental-os-handover`;
 - інші пакети (`dental-seg`, `dental-ct`, `dental-ceph`, `dental-tmj-mri`, `dental-case`, `dental-face`): у них свої
   файли стану й свої чати; з цього скіла там годяться лише загальні кроки коміту й пушу.
@@ -40,7 +40,7 @@ description: Вмикай, коли я кажу «продовжуй модул�
 2. Прочитати правила: `CLAUDE.md`, `docs/architecture.md`; у Проєкті — «Правила для нотаток» у `claude/index.md`
    (інструмент `Projects`: читати — `project_read`, писати — `project_write`; якщо Проєкт недоступний — сказати
    мені, працювати з файлів репозиторію, а текст для нотатки наприкінці дати мені в чаті).
-3. Прочитати стан із файлів: `bash skills/dental-os-photo/scripts/state.sh`, далі розділ «Стан» у
+3. Прочитати стан із файлів: `bash .claude/skills/photo-module/scripts/state.sh`, далі розділ «Стан» у
    `packages/dental-photo/README.md`, `packages/dental-photo/docs/open-questions.md`, нотатку `claude/photo-analysis.md`.
    Якщо клон неповний (скрипт скаже `SHALLOW CLONE`) — `git fetch --unshallow origin`.
 4. Середовище. Пакет поза робочим простором uv, у нього власне: `cd packages/dental-photo && uv venv &&
@@ -79,7 +79,7 @@ description: Вмикай, коли я кажу «продовжуй модул�
    старий текст трапляється у своєму файлі рівно один раз (`packages/dental-photo/tests/test_mutation_catalog.py`).
 4. Виправлення; приклади перегенерувати; закомітити.
 5. Прогін поломок **з чистої копії**, з кореня клону:
-   `bash skills/dental-os-photo/scripts/breaks_clean_run.sh НОВА_ТЕКА_ПОЗА_КЛОНОМ HEAD ID1,ID2` (без третього
+   `bash .claude/skills/photo-module/scripts/breaks_clean_run.sh НОВА_ТЕКА_ПОЗА_КЛОНОМ HEAD ID1,ID2` (без третього
    аргументу — увесь перелік і комбінації; це близько години, тож у фоні з межею часу, більшою за годину). Якщо
    сесія такої межі не дає — частинами за ідентифікаторами і ще одна частина `combos`: комбінації надлишкових
    поломок без неї не запускаються. Останній рядок називає поломки, які спіймала помилка підготовки тесту, а не
@@ -94,7 +94,7 @@ description: Вмикай, коли я кажу «продовжуй модул�
 `photo:` (схема, `SCHEMA_VERSION`, приклади, ADR) → `root:` (`docs/architecture.md`, тести контрактів у `tests/`
 кореня) → `case:` (адаптер, копія схеми, фікстури) — і один пуш: між комітами тест контрактів у корені червоний, тому
 окремо вони не пушаться. Фікстури платформи оновлює, з кореня,
-`uv run --no-sync python skills/dental-os-photo/scripts/refresh_photo_fixtures.py` — і тоді, коли в прикладі змінився
+`uv run --no-sync python .claude/skills/photo-module/scripts/refresh_photo_fixtures.py` — і тоді, коли в прикладі змінився
 лише `config_sha256` (у `git diff` мають бути лише очікувані поля: варіанти-прогони щоразу дістають нові `run_id` і
 `duration_ms`). Після — швидка перевірка
 `uv run --no-sync pytest -q packages/dental-case/tests/test_adapters.py tests/test_case_contracts.py`; повний прогін
