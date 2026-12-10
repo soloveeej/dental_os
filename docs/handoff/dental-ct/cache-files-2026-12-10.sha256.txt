@@ -1,0 +1,102 @@
+# Files of the development chat's session cache that are not in git, 10.12.2026: sha256, bytes, path.
+# <scratch> is the scratchpad folder of the session (it expires with the session). Listed: every file whose content is
+# neither in origin/main nor in docs/handoff/dental-ct/. What the groups are is said in MANIFEST.md beside this file.
+# The files of the short list that went through the same questions as the archive are in lift-2026-12-10/cache-lifted.tsv.
+# Not listed file by file - clones, trial trees, generated outputs and unpacked archives (files, bytes):
+#   <scratch>/rescue/gitdemo/  23826 files, 424499843 bytes - a clone of the repository with trial worktrees (checks of the gate scripts)
+#   <scratch>/rescue/gitdemo2/  12035 files, 244304844 bytes - a bare trial server and clones of it (checks of the landing procedure)
+#   <scratch>/rescue/cmdrun2/  15139 files, 281752385 bytes - a throwaway server and a clone (the run of every documented command)
+#   <scratch>/rescue/sandbox/  401 files, 8519840 bytes - a trial tree of the package with generated outputs of the synthetic phantom
+#   <scratch>/rescue/sandbox2/  668 files, 17433823 bytes - the same, second run (the comparison of the platform fixtures)
+#   <scratch>/rescue/fakeproj/  164 files, 13387325 bytes - a made-up project folder for the checks of the handover scripts
+#   <scratch>/rescue/fake_site/  2 files, 264 bytes - a made-up page for the same checks
+#   <scratch>/rescue/attached-demo/  11 files, 93432 bytes - a made-up attachment folder for the same checks
+#   <scratch>/rescue/scan-test-2/  9 files, 866 bytes - made-up files for the check of the scanner
+#   <scratch>/rescue/gate-check/  43 files, 4990180 bytes - generated outputs of the synthetic phantom (checks of phantom_outputs.sh)
+#   <scratch>/rescue/gate-check3/  77 files, 8832472 bytes - the same
+#   <scratch>/rescue/gate-check4/  15 files, 3862 bytes - the same
+#   <scratch>/rescue/gate-check5/  73 files, 9855906 bytes - the same
+#   <scratch>/rescue/gate-check6/  5 files, 1715 bytes - the same
+#   <scratch>/rescue/gate-check7/  5 files, 1713 bytes - the same
+#   <scratch>/rescue/gate-check8/  5 files, 1713 bytes - the same
+#   <scratch>/rescue/gate-check9/  6 files, 1836 bytes - the same
+#   <scratch>/rescue/casefix/  59 files, 8581795 bytes - generated outputs of the synthetic phantom (the fixtures comparison)
+#   <scratch>/rescue/archive/  1074 files, 37592224 bytes - the unpacked first draft of the rescue archive (superseded)
+#   <scratch>/rescue/archive2/  1713 files, 56384728 bytes - the unpacked first rescue archive and its zip (superseded by the second)
+#   <scratch>/rescue/archive3/  1814 files, 56951437 bytes - the unpacked second rescue archive and its zip - file by file in manifest-rescue-archive.tsv
+#   <scratch>/rescue/history/  669 files, 27781816 bytes - the pages of the chat history as the history tool gave them (the archive's history-pages/)
+#   <scratch>/rescue/turns/  232 files, 12884617 bytes - the turns of the chat (the archive's history-turns/, with the four turns the archive left out)
+#   <scratch>/rescue/replay/  388 files, 3392396 bytes - an intermediate rebuild of the chat's files from history
+#   <scratch>/rescue/replay2/  522 files, 10337439 bytes - the same
+#   <scratch>/rescue/replay3/  522 files, 10337439 bytes - the same
+#   <scratch>/rescue/replay4/  522 files, 10337439 bytes - the same
+#   <scratch>/rescue/replay5/  522 files, 10337439 bytes - the same
+#   <scratch>/rescue/replay6/  570 files, 10414097 bytes - the same
+#   <scratch>/rescue/replay7/  570 files, 10414097 bytes - the same
+#   <scratch>/rescue/replay8/  570 files, 10414116 bytes - the same
+#   <scratch>/rescue/replay9/  570 files, 10414116 bytes - the last rebuild (the archive's rebuilt-files/)
+#   <scratch>/rescue/agent-check-1/  52 files, 326367 bytes - a copy of the skills as an agent read them
+#   <scratch>/rescue/agent-check-2/  55 files, 393580 bytes - the same
+#   <scratch>/rescue/agent-check-3/  54 files, 389923 bytes - the same
+#   <scratch>/rescue/agent-check-4/  55 files, 441941 bytes - the same
+#   <scratch>/rescue/skill-files-final/  114 files, 1073986 bytes - the export of main the four .skill files were packed from, and the files
+#   <scratch>/rescue/pack-trial-2/  2 files, 74210 bytes - trial .skill files
+#   <scratch>/rescue/skills-out-trial/  2 files, 51179 bytes - trial .skill files
+#   <scratch>/rescue/trial1/  79 files, 622655 bytes - a trial copy of skills/
+#   <scratch>/rescue/mainskill/  17 files, 113048 bytes - a copy of two shared skills
+#   <scratch>/rescue/planbuild/  82 files, 1477941 bytes - the build tree of the plan tables with every input (the archive's plan-tables-build-with-every-input/)
+#   <scratch>/rescue/trial-build/  123 files, 3957918 bytes - a trial of that build
+#   <scratch>/rescue/vb2/  102 files, 3660602 bytes - a trial of that build
+#   <scratch>/rescue/port/  48 files, 1543381 bytes - a trial of porting the hazards table edits
+#   <scratch>/rescue/try_p3/  13 files, 166707 bytes - its outputs
+#   <scratch>/rescue/planbuild-pruned/  13 files, 818787 bytes - the build tree without the two files the package test refuses
+#   <scratch>/rescue/__pycache__/  1 files, 14755 bytes - compiled Python
+#   <scratch>/skilltest/  1534 files, 19617299 bytes - the trial package of 04.12 and its runs
+#   <scratch>/package/  252 files, 1836061 bytes - the handover package of 04.12 and its zip - file by file in MANIFEST.md
+#   <scratch>/lift/  5423 files, 65196289 bytes - the working folder of the lift of 10.12: staging trees, a throwaway worktree with the prepared move of the skills, the raw Claude Docs exports (the same bytes lie in claude-docs/ under a stamp), the patterns of personal names the scan looked for; its programs and logs are in lift-2026-12-10/
+02b850867ce34bd1e76d98566c6b2ccf1065f6838ee29d20e3e84e175f2830da      45703  <scratch>/rescue/PROGRESS.md
+a0e1a7a59336b3daad0b79de49ddf735378683dd3f96f622f2d07fe35f6b358b      26098  <scratch>/rescue/_r113.txt
+deab89672b0a6b67bc0b7896dcccd28b0921fb8da48cbda32b53206af28c9ef6      16896  <scratch>/rescue/_r94.txt
+a605af0d88296cd08121400d1ec7620a733b8ad80d6006bfcbd1f0fb6a2f2d82      14478  <scratch>/rescue/_rbig1.txt
+a70bae240bed005bf7a59516e4bbbbee0d4be892ba311a233d390307b8cca747      13238  <scratch>/rescue/_rbig2.txt
+164b6d1598047a3d141af9abcd235918292614c3a49d0a08cfa21a09eb2cbe48       9639  <scratch>/rescue/build/assemble_history.py
+579200191234d340797c41518306fc78f43d90eabe748b3624830fcc42eb46c8      13947  <scratch>/rescue/build/history_README.md
+64a0b22e7ad03bf18ee135b8197622f1537bd9e6cbb5667a250560522515e811      61514  <scratch>/rescue/notes/claude__index.md.current.md
+fb95ffdd2bb6d86f2277401dfa910861e9f8cd98f89f87924eb07d3f43477137      13720  <scratch>/rescue/notes-out-dry/ct-segmentation.md
+b85ca77a14af535d514fc6559e6e0455c535697c57d9524e4b9740215c2c125f      93709  <scratch>/rescue/notes-out-dry/index.md
+a8b972c446060d57f92324ae9562e04f08cf99fe679bf7f397693eba402061c7      13956  <scratch>/rescue/notes-out-final/ct-segmentation.md
+2375e68df912db04c678a07c6c9fac919926970cb8490bda717c0f1e0265c1f1      94250  <scratch>/rescue/notes-out-final/index.md
+60db47cc0e922a1dacaa1b0fef701a8e0db19eb348f6dbdfdee40e59226c1259      12833  <scratch>/rescue/notes-out-trial/ct-segmentation.md
+dce6d4952883f7b94cc91f14795e7e57f802d7cf8e03a367ad96112c1f5258da      67381  <scratch>/rescue/notes-out-trial/index.md
+d476b092369e3e9d8c3b5bf0a32463aa04344d5265050e9506c62d6bcf2343d2      85424  <scratch>/rescue/notes2/claude__index.md.current.md
+d476b092369e3e9d8c3b5bf0a32463aa04344d5265050e9506c62d6bcf2343d2      85424  <scratch>/rescue/notes3/claude__index.md.current.md
+5808f2ace1aa12b02d3c796504026a38023e4ac5d3164fe4198ca9c626b33b1c       7215  <scratch>/skills/dental-os-chat-rescue/references/request-2026-12-09.md
+75f91fe4dff89a8de8e35040aa1b7ca82f2cf19223e7ef8da851caf357aa8709       2567  <scratch>/skills/dental-os-chat-rescue/scripts/cache_inventory.py
+27cf6b6d285fd7f2e32f087452c7b41c4cd098ba2ad1cf2b0d6c2d4dd745daf1      10740  <scratch>/skills/dental-os-chat-rescue/scripts/condense.py
+9ac88bee6b91db499cb4ae733b872d9cb6f7dc16803ab03299c70012440dfd7f       6805  <scratch>/skills/dental-os-chat-rescue/scripts/replay.py
+0e75c4a20180d8e8061e047469057b45eaacd26459073b5acedbb3d06e14e589       3115  <scratch>/skills/dental-os-chat-rescue/scripts/secret_scan.py
+ab97818f1fece654b52d6d0c7ca14c62bd79a9c093a51879462bd0434f53796a      19223  <scratch>/skills/dental-os-ct-module/SKILL.md
+1762393f8c048a66b1d6238b185cf5be6b0ade3ea63a857728cf53842fd20fde       8300  <scratch>/skills/dental-os-ct-module/references/commands.md
+0e53340174ab489ffba5fbebc6f10b9aa7481fb16cebf3c8ebac869e520e6726      11238  <scratch>/skills/dental-os-ct-module/references/decisions.md
+29213bbdf71a13a61e7515fa6764c74131b9b45e1149bc7c5c35d1883b3abc4a       6320  <scratch>/skills/dental-os-ct-module/references/file-map.md
+93c804478d763616b94d48ecd5dea302b135e071bcc3ab4e497a83daa69e5a8f       5466  <scratch>/skills/dental-os-ct-module/references/glossary.md
+b9e2231ea95b2beb4cf6cf2d6eabf7f7cd7048578dafd1ca84fd27873d9a3344       5610  <scratch>/skills/dental-os-ct-module/scripts/ct_fixtures.py
+b38b1022795c15731541d6186f5648d77503890e601edde9859046315be8fd84       3646  <scratch>/skills/dental-os-ct-module/scripts/outputs_compare.py
+9c86cf241c5ee237b6f61a8b31cc9f9a0c40dd967b6d70489fb55b567c86dda7       1262  <scratch>/skills/dental-os-ct-module/scripts/phantom_outputs.sh
+6ca4a5fab9c462424161b8676b3f2338a5fcd161e6d0cb765a70073b2d887d57       2527  <scratch>/skills/dental-os-ct-module/scripts/state.sh
+9f33f1e4ce5cb9c32043da418dbeade7018bc8ce275a7036c1613d7a80055fe0      16085  <scratch>/skills/dental-os-stage-gate/SKILL.md
+2ae0377ab8fe628530df9b5c29f0cc7deaec2f2c8c0ca52b7ffa22e90cd3fded       6129  <scratch>/skills/dental-os-stage-gate/references/commands.md
+df47619a2035634afcc21a09456c0bddaefd90ca9f68767133dec3e099dbb6dd       9688  <scratch>/skills/dental-os-stage-gate/references/decisions.md
+04c827d4b87d42a486e8abeff30d7b75717b50936f2ec8b5b81198b73f48bf84       5011  <scratch>/skills/dental-os-stage-gate/references/landing.md
+fe4a68688b369eabb707b8d270ac2533ca0a4314ac94ad91094efbc4accee8fc       1120  <scratch>/skills/dental-os-stage-gate/references/mutants-example.py
+77aabd15bba2708f76861f4f1c2bf4ad2d1d742bdf886350ff68d3de3e3808a3       5325  <scratch>/skills/dental-os-stage-gate/references/record-template.md
+2a8c08d8990edc83acd3bffc743b4a3ad33c3228005fb68fb83499e6df86cdac       2455  <scratch>/skills/dental-os-stage-gate/scripts/files.sh
+1905ba39eb32fd3b0396330401ccaf1b34952f3f7784597c8da63475e4885e55       4498  <scratch>/skills/dental-os-stage-gate/scripts/mutants_runner.py
+2c85738b01686f4537ace1755949d3d5f0a0375a5b4fd24b26a5a9308ebb8d62       1678  <scratch>/skills/dental-os-stage-gate/scripts/root_tests.sh
+58cdd9155fabe2d672fd0e549c001c57e7f728a819584a3e13621eaab20808ce       1577  <scratch>/skills/dental-os-stage-gate/scripts/sum_log.py
+f1690463cd51fd84350859ecc086090edc777a9d36c0da5e3c379c8728f91da4      17677  <scratch>/skills/handover-additions/SKILL.main.md
+919a1876a60a6b02c4cb47e43f8b8526dcc1d3be47812adeab3678b62e3aa1e2       7266  <scratch>/skills/handover-additions/references/rebuild-from-history.md
+0225aeaabb8be0b3780fbb10badfada0d20763d3060273cddab2bc97641760ed       9203  <scratch>/skills/handover-additions/scripts/replay_files.py
+0e75c4a20180d8e8061e047469057b45eaacd26459073b5acedbb3d06e14e589       3115  <scratch>/skills/handover-additions/scripts/secret_scan.py
+64913da1824cbede7057097cf4a1a2799da891a54a17442e37522968b3b5a891      16146  <scratch>/skills/review-additions/SKILL.main.md
+6f4dcb3be95a24dde1e2e85488abef27e162dce792a1dba2f0fc28bbb7a44fc0       7747  <scratch>/skills/review-additions/references/recheck-templates.md

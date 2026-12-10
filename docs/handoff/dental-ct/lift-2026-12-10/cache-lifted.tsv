@@ -1,0 +1,44 @@
+path in the cache	bytes	sha256	state	where
+rescue/assisted_replay.sh	2428	82c3a863293927cbecf894b31b721252d528588638f8eb48251b646858d08910	already in git	main: packages/dental-ct/docs/history/chat-scripts/assisted_replay.sh
+rescue/condense.py	10021	6fdbd2cb764e80d7834eccd2958bf4e7e89978439eccf8a2398f60e9be895387	another version	main: docs/handoff/dental-ct/rescue-2026-12-10/rebuilt-files/files/SCR/rescue/condense.py (0.96 of the lines in common)
+rescue/extract_pages.py	2918	0297f2eef31584ed0855c0a53e9000cac0010f25337b99c1bc7ff5364ab50225	another version	main: docs/handoff/dental-ct/rescue-2026-12-10/rebuilt-files/files/SCR/rescue/extract_pages.py (0.96 of the lines in common)
+rescue/planbuild-hazards-0511.py	143701	3d5be3eb0fece6ab7066338ebeb062d4b6dfb612ae116b051f73e1ac55300aa0	another version	main: packages/dental-ct/docs/ct-analysis/build/p3/hazards.py (0.99 of the lines in common)
+rescue/port_hazards.py	1993	95619d728b43c38d967d42db77b124c8d40fb59aad0ff8afc94cab4ac288e6ea	already in git	main: packages/dental-ct/docs/history/chat-scripts/port_hazards.py
+rescue/replay.py	6652	25f4c7b4f543a59821488122f278f7a4c59487fe9a282fc137e7138db8842199	already in git	main: docs/handoff/dental-ct/rescue-2026-12-10/rebuilt-files/files/SCR/rescue/replay.py
+rescue/sandbox_replay.py	8116	161f211e95f45d0283a7034c2ad2b835489cf386f2b5c3c477dd0f018349b0ff	lifted	cache/rescue/sandbox_replay.py
+rescue/show_replies.py	362	7b0bf4ecc62ef3c14d8d7ebf9ea33ee3ab0a30585017706ca37176d3b3174026	lifted	cache/rescue/show_replies.py
+rescue/report-draft.md	3906	8bfe9f8257b2688d23e58d19cafc26b0b53b07433ec9d9be2b680f6e31875629	lifted	cache/rescue/report-draft.md
+rescue/port.log	271	1e3662e914c19861889368176e3ba85dd4ffc15d1cdb7b1ec8ed5fec814c00be	lifted	cache/rescue/port.log
+rescue/uv-sync.log	3278	c0c43545e47e5cf72e2310e48229dff1d0314377e7140897f6c1b2d21bc094c4	lifted	cache/rescue/uv-sync.log
+rescue/sandbox2.compare.txt	6262	1ffb18fa130b813858a0378c2e5db82c2bd02c7618972bb9f5b6b48a722f97b4	lifted	cache/rescue/sandbox2.compare.txt
+rescue/sandbox2.seeds.txt	848	f44edca17c3764dd989451dbae098831b2e521bb4131f36699042b967ed0c34d	lifted	cache/rescue/sandbox2.seeds.txt
+rescue/sandbox2.seg1.out	94	1d8187923525af85a916d370cc9922d1549143b17d498682cc7561c75530be4e	lifted	cache/rescue/sandbox2.seg1.out
+rescue/sandbox2.seg2.out	73	00a1d31463a77fcb8e1d8e8c786f6d36d201b5526dbb702aaa603b5e6f53a269	lifted	cache/rescue/sandbox2.seg2.out
+rescue/sandbox2.seg3.out	93	1d54832f1228aba66d826c37131eb2e478a9f2f81a09107a5793afda584b6978	lifted	cache/rescue/sandbox2.seg3.out
+rescue/sandbox_run.out	102	b306b72433e7e4b264a10ca89cf31effd1d92c1d0df214da856ed6ec93fcd4ed	lifted	cache/rescue/sandbox_run.out
+rescue/msg-ct.txt	3917	c72fcfb03b475b43a3a51cda1e1836ac05eb2e95af8252dee06921f96ff790a8	commit message	08a6ec4
+rescue/msg-ct2.txt	1409	c35912294d88278b9c370a90f09a2ff331cd8c0dd0cccb199ed9ba7204381aa8	commit message	f4c2ab6
+rescue/msg-ct3.txt	1874	1b4bb2bb3a67162c150bf9fd61fe2328e1383073c2b2ab97016ad413d37e37a3	commit message	114b92c
+rescue/msg-ct4.txt	1297	f80ffce5d86882cf6cd89512b53443249cf81b79be93821ecd6245b6ee399120	commit message	c1a4b67
+rescue/msg-ct5.txt	962	021c8a89b249d3f4b134e9137082abb50b3de00282a5c8b3a517dba7a4f2e060	commit message	bc268aa
+rescue/msg-root.txt	4147	6bc34b3aa7b61944a0b449fcb728adbb530c5d14501ecdd4c21e4bf7366f203b	commit message	31125f8
+rescue/msg-root2.txt	4021	987b6744f57a0ef907ca28de91f6207d23a5615a1df1422705363b96616fb121	commit message	9633078
+rescue/msg-root3.txt	3895	b044c568e89ebb1edfa09e1847e7b0dc87dae3ea552fe3d44dac102b93ecefa6	commit message	c569a29
+rescue/msg-root4.txt	1730	9d6734670ead0541d30689c978ea6353a81211197e9d11b2db154aa90b15dca1	commit message	08414ec
+rescue/msg-root5.txt	1274	8233efe7a34d6e3ca770cb15cf88277643bc0f36c8bf9778982470fbb895f184	commit message	045b7fa
+rescue/build/values.json	1772	028f17f6a7c05f7e7cdbe0fcc244e528775901fd5aa74d69d33b862709c7c82f	lifted	cache/rescue/build/values.json
+rescue/final2/texts-early.log	304	bfef7608842261ce8782c4088d638d9fce0c4b55f68e5749e80aa55c030d6311	lifted	cache/rescue/final2/texts-early.log
+rescue/final3/root-1.log	1092	f2005cea931cf135cb61c5d58608808c667962c7826875193ed6a3f9fde31cc0	lifted	cache/rescue/final3/root-1.log
+rescue/final3/static-1.log	614	955ed67e26aa897f8e3de5c15816de28bd3ed5b728ea37cd145c12bac792b7d4	lifted	cache/rescue/final3/static-1.log
+rescue/final4/root-1.log	1092	4f70a45b5000290dac7aa1ff820583498a452e0547aad590b0191fb48b5f7ef5	lifted	cache/rescue/final4/root-1.log
+rescue/final4/static-1.log	614	c0c2ea1395f68f418a8ab7889dc0a35cd5a9de0875c19cb3456f2138a7e21b04	lifted	cache/rescue/final4/static-1.log
+rescue/mut_demo/log.jsonl	480	98d3fccca231c06c4baef9e4db17b9d22f29f8d94234cb4c839e9fef80a739bc	lifted	cache/rescue/mut_demo/log.jsonl
+rescue/inventory/scratch_files.tsv	53650	3333bca28876d78a365710e3d151d038106f08d1107ea5c61fd618d9ce8e5374	lifted	cache/rescue/inventory/scratch_files.tsv
+rescue/inventory/repo_blobs.tsv	127511	79d7f7906b41db064ab0d63893e9d68748a9d4721d28da915ea5f4d4b8b26838	lifted	cache/rescue/inventory/repo_blobs.tsv
+rescue/agent-reports-2a/01-check-four-skills-no-context.prompt.txt	4565	cae6f77a2434a09349c0abc8f359185b4aff4d60d80f2d33c502af77b9844081	already in git	main: docs/handoff/dental-ct/rescue-2026-12-10/working-notes/skill-check-agents/01-check-four-skills-no-context.prompt.txt
+rescue/agent-reports-2a/01-check-four-skills-no-context.report.md	17806	b58cf69dcfb3a39ee080939295e47c25cd3c16979ec116712f6af08f35c11474	already in git	main: packages/dental-ct/docs/history/session-2026-12-09/skill-check-round-1.report.md
+rescue/agent-reports-2a/02-second-check-of-four-skills.prompt.txt	4692	59396a167017d43ba517d1c6d40f106a497aa33ff92f54d4276d25d847733bb2	already in git	main: docs/handoff/dental-ct/rescue-2026-12-10/working-notes/skill-check-agents/02-second-check-of-four-skills.prompt.txt
+rescue/agent-reports-2a/03-check-skills-first-actions.prompt.txt	3447	a7fb27226196c15b150a98122cded12a00377f287f826387a754a1d2bdd97d7e	already in git	main: docs/handoff/dental-ct/rescue-2026-12-10/working-notes/skill-check-agents/03-check-skills-first-actions.prompt.txt
+rescue/agent-reports-2a/03-check-skills-first-actions.report.md	15361	40d14ac1ed30cd3ac2fdf1c45d69557aa7abf5bbf8bccea0bf11ba77f137af2c	already in git	main: packages/dental-ct/docs/history/session-2026-12-09/skill-check-round-2a.report.md
+rescue/agent-reports-2a/04-check-skills-rules-and-scripts.prompt.txt	3726	36bc3f2b12827c71499b4b719efde8b952243557a43dff89d1279bf16ff0d267	another version	main: docs/handoff/dental-ct/rescue-2026-12-10/working-notes/skill-check-agents/04-check-skills-rules-and-scripts.prompt.txt (0.93 of the lines in common)
+skills/apply_shared_additions.py	7563	e017e1a9302bdce15e9d269c5a45258b8ccbe406f14849195eaa7ce95c433372	lifted	cache/skills/apply_shared_additions.py

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The move of the two dental-ct skills to .claude/skills/ (step 4 of the request of 10.12.2026) - PREPARED, NOT APPLIED.
 # It changes tests/test_ct_skills.py and the root README.md, which that request leaves to the consolidated step.
-# Tried on a throwaway worktree of main @ 8766beb (trial-log.txt beside this file).  Run from the root of a clean clone:
+# Tried on a throwaway worktree of main @ 60091c1 (trial-log.txt beside this file).  Run from the root of a clean clone:
 #     bash docs/handoff/dental-ct/lift-2026-12-10/prepared/prepared-skill-move.sh
 # It stages the renames, rewrites the names and paths, applies the diff of the test and stops before any commit.
 set -euo pipefail

@@ -1,0 +1,2 @@
+{"id": "K0", "file": "src/dentalct/params.py", "tests": "tests/test_v0_fixes.py -k shape_and_geometry", "result": "SURVIVED", "summary": "2 passed, 109 deselected in 1.63s", "failed": []}
+{"id": "A1", "file": "src/dentalct/params.py", "tests": "tests/test_v0_fixes.py -k shape_and_geometry", "result": "killed", "summary": "1 failed, 109 deselected in 1.78s", "failed": ["FAILED tests/test_v0_fixes.py::test_protective_values_keep_their_shape_and_geometry[2-cannot be below 3]"]}

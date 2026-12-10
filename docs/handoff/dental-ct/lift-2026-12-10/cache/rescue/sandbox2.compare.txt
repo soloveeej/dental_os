@@ -1,0 +1,69 @@
+== comparison with the repository (first committed version 9674e5f, then HEAD)
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/coverage-map.csv  ~ coverage-map.csv
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase0-intake.md  ~ phase0-intake.md
+differs(first:159)  home/docs/ct-analysis/phase1-coverage.md  ~ phase1-coverage.md
+IDENTICAL(first)  home/docs/ct-analysis/phase2-architecture.md  ~ phase2-architecture.md
+differs(first:2)  home/docs/ct-analysis/phase2-requirements.csv  ~ phase2-requirements.csv
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase2-traceability.csv  ~ phase2-traceability.csv
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase3-breakage-tests.csv  ~ phase3-breakage-tests.csv
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase3-documents.csv  ~ phase3-documents.csv
+IDENTICAL(first)  home/docs/ct-analysis/phase3-hazards.csv  ~ phase3-hazards.csv
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase3-requirements-delta.csv  ~ phase3-requirements-delta.csv
+differs(first:20)  home/docs/ct-analysis/phase3-risk-regulatory.md  ~ phase3-risk-regulatory.md
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase3-sources.csv  ~ phase3-sources.csv
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase4-acceptance.csv  ~ phase4-acceptance.csv
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase4-annotation.csv  ~ phase4-annotation.csv
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase4-data-validation.md  ~ phase4-data-validation.md
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase4-datasets.csv  ~ phase4-datasets.csv
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase4-sets.csv  ~ phase4-sets.csv
+IDENTICAL(first) IDENTICAL(head)  home/docs/ct-analysis/phase4-sources.csv  ~ phase4-sources.csv
+differs(first:24)  scr/out_prev_0511/phase4-acceptance.csv  ~ phase4-acceptance.csv
+IDENTICAL(first) IDENTICAL(head)  scr/out_prev_0511/phase4-annotation.csv  ~ phase4-annotation.csv
+differs(first:666)  scr/out_prev_0511/phase4-data-validation.md  ~ phase4-data-validation.md
+differs(first:4)  scr/out_prev_0511/phase4-datasets.csv  ~ phase4-datasets.csv
+differs(first:20)  scr/out_prev_0511/phase4-sets.csv  ~ phase4-sets.csv
+differs(first:172)  scr/out_prev_0511/phase4-sources.csv  ~ phase4-sources.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p1/draft/coverage-map.csv  ~ coverage-map.csv
+differs(first:169)  scr/p1/draft/phase1-coverage.md  ~ phase1-coverage.md
+IDENTICAL(first) IDENTICAL(head)  scr/p1/out/coverage-map.csv  ~ coverage-map.csv
+differs(first:2)  scr/p2/out/requirements.csv  ~ phase2-requirements.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p2/out/traceability.csv  ~ phase2-traceability.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p3/out/csv/phase3-breakage-tests.csv  ~ phase3-breakage-tests.csv
+IDENTICAL(first)  scr/p3/out/csv/phase3-hazards.csv  ~ phase3-hazards.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p3/out/csv/phase3-requirements-delta.csv  ~ phase3-requirements-delta.csv
+differs(first:128)  scr/p3/out/draft/phase3-breakage-tests.csv  ~ phase3-breakage-tests.csv
+differs(first:14)  scr/p3/out/draft/phase3-documents.csv  ~ phase3-documents.csv
+differs(first:70)  scr/p3/out/draft/phase3-hazards.csv  ~ phase3-hazards.csv
+differs(first:62)  scr/p3/out/draft/phase3-requirements-delta.csv  ~ phase3-requirements-delta.csv
+differs(first:1110)  scr/p3/out/draft/phase3-risk-regulatory.md  ~ phase3-risk-regulatory.md
+differs(first:119)  scr/p3/out/draft/phase3-sources.csv  ~ phase3-sources.csv
+differs(first:82)  scr/p3/out/draft2/phase3-breakage-tests.csv  ~ phase3-breakage-tests.csv
+differs(first:6)  scr/p3/out/draft2/phase3-documents.csv  ~ phase3-documents.csv
+differs(first:48)  scr/p3/out/draft2/phase3-hazards.csv  ~ phase3-hazards.csv
+differs(first:16)  scr/p3/out/draft2/phase3-requirements-delta.csv  ~ phase3-requirements-delta.csv
+differs(first:654)  scr/p3/out/draft2/phase3-risk-regulatory.md  ~ phase3-risk-regulatory.md
+differs(first:97)  scr/p3/out/draft2/phase3-sources.csv  ~ phase3-sources.csv
+differs(first:9)  scr/p3/out/draft3/phase3-breakage-tests.csv  ~ phase3-breakage-tests.csv
+differs(first:2)  scr/p3/out/draft3/phase3-documents.csv  ~ phase3-documents.csv
+differs(first:10)  scr/p3/out/draft3/phase3-hazards.csv  ~ phase3-hazards.csv
+differs(first:6)  scr/p3/out/draft3/phase3-requirements-delta.csv  ~ phase3-requirements-delta.csv
+differs(first:75)  scr/p3/out/draft3/phase3-risk-regulatory.md  ~ phase3-risk-regulatory.md
+IDENTICAL(first) IDENTICAL(head)  scr/p3/out/draft3/phase3-sources.csv  ~ phase3-sources.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p3/out/final_check/phase3-breakage-tests.csv  ~ phase3-breakage-tests.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p3/out/final_check/phase3-documents.csv  ~ phase3-documents.csv
+IDENTICAL(first)  scr/p3/out/final_check/phase3-hazards.csv  ~ phase3-hazards.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p3/out/final_check/phase3-requirements-delta.csv  ~ phase3-requirements-delta.csv
+differs(first:24)  scr/p3/out/final_check/phase3-risk-regulatory.md  ~ phase3-risk-regulatory.md
+IDENTICAL(first) IDENTICAL(head)  scr/p3/out/final_check/phase3-sources.csv  ~ phase3-sources.csv
+differs(first:2)  scr/p3probe/base/phase2-requirements.csv  ~ phase2-requirements.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p4/draft_out/phase4-acceptance.csv  ~ phase4-acceptance.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p4/draft_out/phase4-annotation.csv  ~ phase4-annotation.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p4/draft_out/phase4-data-validation.md  ~ phase4-data-validation.md
+IDENTICAL(first) IDENTICAL(head)  scr/p4/draft_out/phase4-datasets.csv  ~ phase4-datasets.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p4/draft_out/phase4-sets.csv  ~ phase4-sets.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p4/draft_out/phase4-sources.csv  ~ phase4-sources.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p4/out/csv/phase4-acceptance.csv  ~ phase4-acceptance.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p4/out/csv/phase4-annotation.csv  ~ phase4-annotation.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p4/out/csv/phase4-datasets.csv  ~ phase4-datasets.csv
+IDENTICAL(first) IDENTICAL(head)  scr/p4/out/csv/phase4-sets.csv  ~ phase4-sets.csv
+DONE

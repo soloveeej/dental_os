@@ -1,0 +1,12 @@
+== seeds before phase 3 (turn 18)
+seeded  phase2-requirements.csv from the sandbox build /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/sandbox2/scr/p2/out/requirements.csv
+seeded  phase2-traceability.csv from the sandbox build /tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/sandbox2/scr/p2/out/traceability.csv
+seeded  phase2-architecture.md from the repository at 9674e5f
+kept    phase1-coverage.md (built by the replay)
+== seeds before phase 4 (turn 26)
+kept    phase3-risk-regulatory.md (built by the replay)
+kept    phase3-hazards.csv (built by the replay)
+kept    phase3-breakage-tests.csv (built by the replay)
+kept    phase3-requirements-delta.csv (built by the replay)
+kept    phase3-documents.csv (built by the replay)
+kept    phase3-sources.csv (built by the replay)

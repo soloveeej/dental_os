@@ -1,0 +1,13 @@
+# tree c332683fba36 tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python] at c1a4b67
+# asked 10: tests/test_anchor_contract.py tests/test_case_contracts.py tests/test_ceph_reference_3d_contract.py tests/test_ct_skills.py tests/test_face_surfaces.py tests/test_guard_private_files.py tests/test_photo_skills.py tests/test_seg_ct_fusion.py tests/test_seg_photo_contract.py tests/test_seg_skills.py
+tests/test_anchor_contract.py rc=0 5s :: 36 passed in 4.55s
+tests/test_case_contracts.py rc=0 277s :: 23 passed in 277.19s (0:04:37)
+tests/test_ceph_reference_3d_contract.py rc=0 5s :: 10 passed in 4.86s
+tests/test_ct_skills.py rc=0 0s :: 12 passed in 0.35s
+tests/test_face_surfaces.py rc=0 1s :: 3 passed in 0.71s
+tests/test_guard_private_files.py rc=0 3s :: 52 passed in 2.16s
+tests/test_photo_skills.py rc=0 0s :: 23 passed in 0.24s
+tests/test_seg_ct_fusion.py rc=0 37s :: 1 passed in 35.99s
+tests/test_seg_photo_contract.py rc=0 0s :: 1 passed, 1 skipped in 0.05s
+tests/test_seg_skills.py rc=0 1s :: 19 passed in 0.20s
+DONE 2026-12-10T04:55:08Z asked 10, run now 10

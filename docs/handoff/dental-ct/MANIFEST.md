@@ -299,7 +299,7 @@ git fetch origin main && python3 docs/handoff/dental-ct/verify_manifest.py . ori
 
 | Тека архіву | Що це | Файлів | Піднято звідси | Лежить у репозиторії | Є в git інакше | Інша версія, не піднято | Сира історія, не піднято | Не бере `.gitignore` | Порожні |
 |---|---|---|---|---|---|---|---|---|---|
-| `handover-package-2026-12-04/` | пакет від 04.12 цілком — ті самі 251 файл, що в таблиці «Файли пакета» | 251 | — | 245 | 5 | 1 | — | — | — |
+| `handover-package-2026-12-04/` | пакет від 04.12 цілком — ті самі 251 файл, що в таблиці «Файли пакета» | 251 | — | 246 | 4 | 1 | — | — | — |
 | `held-back-from-repository/` | 12 дослівних текстів і 2 файли збірки таблиць, яких до 10.12 не було в репозиторії, і пояснення до них | 15 | 10 | 5 | — | — | — | — | — |
 | `plan-tables-build-with-every-input/` | дерево збірки таблиць фаз 1–4 з усіма входами | 82 | — | 80 | — | 2 | — | — | — |
 | `chat-table-notes/` | таблиця всього, що було в чаті, по ходах — докладніша за `chat-table.md` | 6 | 6 | — | — | — | — | — | — |
@@ -310,7 +310,7 @@ git fetch origin main && python3 docs/handoff/dental-ct/verify_manifest.py . ori
 | `history-turns/` | кожен хід чату окремим файлом | 228 | — | — | — | — | 198 | — | 30 |
 | `history-pages/` | ті самі ходи сторінками інструмента історії | 160 | — | — | — | — | 160 | — | — |
 | (два файли в корені) | `README.md` і `EXCLUDED.txt` архіву | 2 | 2 | — | — | — | — | — | — |
-| **Разом** | | **1813** | **326** | **560** | **18** | **124** | **749** | **3** | **33** |
+| **Разом** | | **1813** | **326** | **561** | **17** | **124** | **749** | **3** | **33** |
 
 Стани в `manifest-rescue-archive.tsv`:
 - `lift` — піднято в `rescue-2026-12-10/`;
@@ -334,20 +334,55 @@ git fetch origin main && python3 docs/handoff/dental-ct/verify_manifest.py . ori
 | `docs/handoff/dental-ct/claude-docs/dpia-claude-docs-rev65-2026-12-10.md` | `9625c24c7cc91f87315008b2c897d039626007fb876b5700534999317b7963b1` | Claude Docs «DPIA: знімки КПКТ клініки для розробки dental-ct (DOC-26)», ревізія 65, експорт 10.12.2026 під рядком-штампом. Чернетка v0.3 від 05.11.2026, не підписана; називає контролера так, як його названо в документі; sha256 тексту без штампа `46e038308e6f5022f1a7a0586f8cfb35fe7ab55f2b698e28d7c96d4b80ac2dbf` |
 | `docs/handoff/dental-ct/reports/final-report-2026-12-10.md` | `701da38a26dce4faa0d25b2752ad2e71cac90fdda09549780401d4b33e79ad55` | звіт чату від 10.12.2026 за запитом від 09.12 (порятунок кешу, скіли), дослівно, під рядком-заголовком; sha256 тексту без штампа `079403ba41e5cd9273c14dfb2638022417dbb7e39cec996e0657da626e500edd` |
 | `docs/handoff/dental-ct/lift-2026-12-10/tools/inventory.py` | `4f8c7bf287df55a462578e1a389154f7cbd136d40ab6080f4621c7cf881fa951` | робочий файл підняття: перше порівняння теки з `origin/main` за вмістом (`git hash-object` проти `git ls-tree -r`) |
-| `docs/handoff/dental-ct/lift-2026-12-10/tools/triage.py` | `caf11b414d6b7646d57b90f1078263b84b66fde1b414e3b0c1b0af7a7ff5d59c` | робочий файл підняття: вирішує долю кожного файла пакета й архіву: порівняння з `origin/main` за вмістом, правила «версія файла репозиторію», стани обох таблиць; пише `plan.tsv` |
+| `docs/handoff/dental-ct/lift-2026-12-10/tools/triage.py` | `1a930744961f1f88a3378379f12f4359fae209a5ef1b6083b7729c58711aea0f` | робочий файл підняття: вирішує долю кожного файла пакета й архіву: порівняння з `origin/main` за вмістом, правила «версія файла репозиторію», стани обох таблиць; пише `plan.tsv` |
 | `docs/handoff/dental-ct/lift-2026-12-10/tools/stage.py` | `15d776d318b42a0b0f268abb3d6e3c792172054f1319d1140d2a8d33fc0e3c81` | робочий файл підняття: перша проба: копіює файли плану в окреме дерево, щоб перевірити назви, розміри й сторожа |
-| `docs/handoff/dental-ct/lift-2026-12-10/tools/build_manifest.py` | `310a54c00658563abcb0c295ac9669e7c05f4b5ff6eab0843f1b8682d56afcbb` | робочий файл підняття: складає цю теку й обидві таблиці з плану `triage.py` |
+| `docs/handoff/dental-ct/lift-2026-12-10/tools/build_manifest.py` | `c303f455154c123c682892637f8799d6f2e62976c9133a92e4ea1e964fcfe59b` | робочий файл підняття: складає цю теку й обидві таблиці з плану `triage.py` |
 | `docs/handoff/dental-ct/lift-2026-12-10/tools/package_rule_reading.py` | `b4e8811a06465626ffe4c100b96cc58ea52b5d2de1864c600c3078b6162d9ad7` | робочий файл підняття: читає файли правилом формулювань із тесту текстів пакета, не запускаючи й не змінюючи тест; з нього — розділ «Формулювання про дані» |
 | `docs/handoff/dental-ct/lift-2026-12-10/tools/personal_scan.py` | `203c74c8917295144a40ae231f695b7aafc89e508bd91d3e1c7a9960663cb237` | робочий файл підняття: рахує рядки з власними назвами, адресами й номерами за зразками з окремого файла; сам файл зразків не піднято - він і є переліком того, що шукали |
 | `docs/handoff/dental-ct/lift-2026-12-10/tools/decode_exports.py` | `40c463cb0b7a80f21606cf2d1df635e955ae7b9ba8f201472a5cf4f495ffc41f` | робочий файл підняття: розкодовує два експорти Claude Docs із відповіді конектора |
 | `docs/handoff/dental-ct/lift-2026-12-10/tools/artifact_vs_repo.py` | `50eed4d818b499f4b05df24408a3309a20356bf44136255d4da79c1fcfbe288b` | робочий файл підняття: порівнює опубліковану сторінку «Знеособлювач КПКТ» з `packages/dental-ct/tools/dicom-anonymizer.html` |
-| `docs/handoff/dental-ct/lift-2026-12-10/README.md` | `4d303d61cb77eb6d332bc1421b5c1b21f36046f9542b1ad007bc0ac89f9c2679` | опис теки з робочими файлами підняття |
+| `docs/handoff/dental-ct/lift-2026-12-10/tools/ct_pointer_edits.py` | `e6fa6ac8d5e8b7600cf52ce765c6a0062ed1d0e2bcb605057a2fb8f279f2d2c2` | робочий файл підняття: точні заміни в трьох документах `packages/dental-ct`, що вказують на цю теку (коміт `ct:`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/tools/note_update.py` | `18f63509ff27a9079350150285afeaeb132b16b5de0355d75da3b8681930f3bf` | робочий файл підняття: точні заміни в нотатці Проєкту `claude/ct-segmentation.md` |
+| `docs/handoff/dental-ct/lift-2026-12-10/tools/run_checks.sh` | `5c25f8a13c7d72100cca829dd34784689718f3fed717f939b610cc7e8cfda593` | робочий файл підняття: перевірки без запису: сторож, гуки коміту, правила `.gitignore`, два сканери |
+| `docs/handoff/dental-ct/lift-2026-12-10/tools/cache_pass.py` | `f396772839456d95071dfb61cb257b190ab36d653d3e7baf920413c0ba5fe447` | робочий файл підняття: кеш сесії поза архівом: що з нього піднято і перелік того, що лишилось тільки в кеші |
+| `docs/handoff/dental-ct/lift-2026-12-10/logs/plan.tsv` | `a01f75b29847c289c05108eaad1b9cabaf64311bf551a63e8d7727fecaa4ee22` | робочий файл підняття: план `triage.py`: рядок на кожен файл пакета й архіву - джерело обох таблиць |
+| `docs/handoff/dental-ct/lift-2026-12-10/logs/checks-commits-1-2.txt` | `54d50ff64a78dcf2211bc4dd5cf81aed993db3471c4cdd0ad24f73a921d3f50b` | робочий файл підняття: перевірки без запису перед першими двома комітами: сторож, гуки, `.gitignore`, два сканери |
+| `docs/handoff/dental-ct/lift-2026-12-10/logs/ct-static-rules.txt` | `c76224fb11b106a3e04f09618f8ac8049cb5e9073725888cd801b066a472e3a7` | робочий файл підняття: чотири файли тестів пакета, що читають документи, на дереві з обома комітами (підсумкового рядка pytest у журналі немає: 358 passed, 2 skipped - за рядками поступу) |
+| `docs/handoff/dental-ct/lift-2026-12-10/logs/root-tests-with-handoff.txt` | `fdcccd5471f9d9bae9dabd7f8fd20de5d93dc60c230d09c975a931db452492bf` | робочий файл підняття: тести репозиторію, перший прогін: `main` @ `8766beb` і тека (374 файли) |
+| `docs/handoff/dental-ct/lift-2026-12-10/logs/root-tests-final.txt` | `34ea784bed6678d01d83293ee9eb9ce72a44dc0d2be03719be857648396276d2` | робочий файл підняття: тести репозиторію на дереві перших двох комітів: `main` @ `5c0210b`, тека (378 файлів) і три документи пакета |
+| `docs/handoff/dental-ct/lift-2026-12-10/logs/push-and-verify-1.txt` | `dc46deb8c869681b6c82a518a5b37bdb97a171b2aa7967480997902067853bbc` | робочий файл підняття: ребейз, пуш перших двох комітів і звірка таблиць з `origin/main` |
+| `docs/handoff/dental-ct/lift-2026-12-10/README.md` | `f87ba31c4e147c53d374009b33b983d0fb0987b7f9758eb5a330077caa942f2d` | опис теки з робочими файлами підняття |
 | `docs/handoff/dental-ct/verify_manifest.py` | `1d7277ff214c909d31644814e6603b84185f674e6d5891523a403d98e22aa9d7` | перевірка обох таблиць проти коміту; написана для звірки після пушу |
-| `docs/handoff/dental-ct/lift-2026-12-10/prepared/README.md` | `afaf70a039dad33e50c613b831f22b0f3a5e2f644047901f8548960769d19976` | підготовлений і не застосований перенос двох скілів модуля в `.claude/skills/`: що він робить і що лишається зробити руками |
-| `docs/handoff/dental-ct/lift-2026-12-10/prepared/prepared-skill-move.sh` | `0ecca727800b9dbdc9e67319a17827132eb7c2abd58bd35480dffbe986b75766` | скрипт підготовленого переносу: два `git mv`, заміна назв і шляхів, зміна тесту; нічого не комітить |
+| `docs/handoff/dental-ct/report-2026-12-10.md` | `8fa31b15ef51c4bce725235df4d85a4b9dd6d1a7132a341d6676b079360ddf61` | звіт про це підняття в порядку запиту, з готовими рядками для спільних файлів |
+| `docs/handoff/dental-ct/cache-files-2026-12-10.sha256.txt` | `3f469219891e2d3355f394bbed37004a3a3114154b33003d76356d1463599250` | перелік файлів кешу сесії, яких немає в git: sha256, розмір, шлях; клони й пробні дерева названо групами |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache-lifted.tsv` | `e772823bbc4181435a0058e645c4054ca431a85bea3acf0d1e98a096e2a5aa20` | короткий перелік файлів кешу поза архівом порятунку і що з кожним: піднято, вже в git, повідомлення коміту, інша версія |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/build/values.json` | `028f17f6a7c05f7e7cdbe0fcc244e528775901fd5aa74d69d33b862709c7c82f` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/build/values.json`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/final2/texts-early.log` | `bfef7608842261ce8782c4088d638d9fce0c4b55f68e5749e80aa55c030d6311` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/final2/texts-early.log`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/final3/root-1.log` | `f2005cea931cf135cb61c5d58608808c667962c7826875193ed6a3f9fde31cc0` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/final3/root-1.log`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/final3/static-1.log` | `955ed67e26aa897f8e3de5c15816de28bd3ed5b728ea37cd145c12bac792b7d4` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/final3/static-1.log`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/final4/root-1.log` | `4f70a45b5000290dac7aa1ff820583498a452e0547aad590b0191fb48b5f7ef5` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/final4/root-1.log`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/final4/static-1.log` | `c0c2ea1395f68f418a8ab7889dc0a35cd5a9de0875c19cb3456f2138a7e21b04` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/final4/static-1.log`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/inventory/repo_blobs.tsv` | `79d7f7906b41db064ab0d63893e9d68748a9d4721d28da915ea5f4d4b8b26838` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/inventory/repo_blobs.tsv`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/inventory/scratch_files.tsv` | `3333bca28876d78a365710e3d151d038106f08d1107ea5c61fd618d9ce8e5374` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/inventory/scratch_files.tsv`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/mut_demo/log.jsonl` | `98d3fccca231c06c4baef9e4db17b9d22f29f8d94234cb4c839e9fef80a739bc` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/mut_demo/log.jsonl`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/port.log` | `1e3662e914c19861889368176e3ba85dd4ffc15d1cdb7b1ec8ed5fec814c00be` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/port.log`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/report-draft.md` | `8bfe9f8257b2688d23e58d19cafc26b0b53b07433ec9d9be2b680f6e31875629` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/report-draft.md`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/sandbox2.compare.txt` | `1ffb18fa130b813858a0378c2e5db82c2bd02c7618972bb9f5b6b48a722f97b4` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox2.compare.txt`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/sandbox2.seeds.txt` | `f44edca17c3764dd989451dbae098831b2e521bb4131f36699042b967ed0c34d` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox2.seeds.txt`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/sandbox2.seg1.out` | `1d8187923525af85a916d370cc9922d1549143b17d498682cc7561c75530be4e` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox2.seg1.out`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/sandbox2.seg2.out` | `00a1d31463a77fcb8e1d8e8c786f6d36d201b5526dbb702aaa603b5e6f53a269` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox2.seg2.out`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/sandbox2.seg3.out` | `1d54832f1228aba66d826c37131eb2e478a9f2f81a09107a5793afda584b6978` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox2.seg3.out`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/sandbox_replay.py` | `161f211e95f45d0283a7034c2ad2b835489cf386f2b5c3c477dd0f018349b0ff` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox_replay.py`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/sandbox_run.out` | `b306b72433e7e4b264a10ca89cf31effd1d92c1d0df214da856ed6ec93fcd4ed` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/sandbox_run.out`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/show_replies.py` | `7b0bf4ecc62ef3c14d8d7ebf9ea33ee3ab0a30585017706ca37176d3b3174026` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/show_replies.py`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/rescue/uv-sync.log` | `c0c43545e47e5cf72e2310e48229dff1d0314377e7140897f6c1b2d21bc094c4` | файл кешу сесії поза архівом порятунку (`<scratch>/rescue/uv-sync.log`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/cache/skills/apply_shared_additions.py` | `e017e1a9302bdce15e9d269c5a45258b8ccbe406f14849195eaa7ce95c433372` | файл кешу сесії поза архівом порятунку (`<scratch>/skills/apply_shared_additions.py`) |
+| `docs/handoff/dental-ct/lift-2026-12-10/prepared/README.md` | `acbf5061e8504e084b16cf38c543e39d0011d50d9d75cd618eea011dd9c56654` | підготовлений і не застосований перенос двох скілів модуля в `.claude/skills/`: що він робить і що лишається зробити руками |
+| `docs/handoff/dental-ct/lift-2026-12-10/prepared/prepared-skill-move.sh` | `0eccac920914a537c67163163ab1e4e28c886972e99cffef4491dac9102379ab` | скрипт підготовленого переносу: два `git mv`, заміна назв і шляхів, зміна тесту; нічого не комітить |
 | `docs/handoff/dental-ct/lift-2026-12-10/prepared/tests-test_ct_skills.py.diff` | `321b84169302e993851e37a241f743d0265b293886a00dea7817c53710bc3608` | зміна `tests/test_ct_skills.py`, яку застосовує скрипт переносу |
-| `docs/handoff/dental-ct/lift-2026-12-10/prepared/trial-log.txt` | `2317989d49c4098522abca32c3e8d87d9db84f87f8d38c0fddabc8c4abf05063` | проба скрипта переносу на окремому дереві `main` @ `8766beb`: тести скілів, перевірка назв |
-| `docs/handoff/dental-ct/manifest-rescue-archive.tsv` | `e49d3761b3e062538437f410ce48615ab35a8909c25b473875cb327888ecda44` | таблиця архіву порятунку, файл за файлом (розділ «Архів порятунку») |
+| `docs/handoff/dental-ct/lift-2026-12-10/prepared/trial-log.txt` | `30bb4d0c2a4500f9eb5cfd725200674148592516ecdbfd9fc9a7be793d134d03` | проба скрипта переносу на окремому дереві `main` @ `60091c1`: тести скілів, перевірка назв, ті самі тести без зміни тесту |
+| `docs/handoff/dental-ct/lift-2026-12-10/PROGRESS.md` | `46340bf0e0cb484643606f34a3c8be66dd46dff0428075e86f72704f8b8133bc` | робочі нотатки чату за 09-10.12 цілком, разом із цим підняттям; `rescue-2026-12-10/working-notes/PROGRESS.md` - їхній стан на час архіву |
+| `docs/handoff/dental-ct/manifest-rescue-archive.tsv` | `c1140d689ed1f5128c18310113db971fc6d03788fa2dfb25e89d36a7f8ecdd20` | таблиця архіву порятунку, файл за файлом (розділ «Архів порятунку») |
 
 Опублікований артефакт «Знеособлювач КПКТ» (`https://claude.ai/artifact/19bXfGy9mLZ4kyE6CSZEWx`) — це код: він живе в `packages/dental-ct/tools/dicom-anonymizer.html`, і копії тут немає. 10.12.2026 сторінка артефакта збігалася з файлом `main` знак у знак (28 984 знаки).
 
@@ -405,7 +440,8 @@ git fetch origin main && python3 docs/handoff/dental-ct/verify_manifest.py . ori
 | `dental-os-independent-review.skill` | 50 864 | `b01d831e3041b0cb3f07d7a0a46ea1d4fc4304687b00130cb81399a22ff5be8b` | те саме; спільний скіл |
 | `dental-os-handover.skill` | 57 139 | `24300fb772563064e6f66d9c1395da49bced1c81f1c8a69a4e0692a05b50b65c` | те саме; спільний скіл |
 
-- **Журнал сесії й робочі теки кешу.** У журналі можуть бути особисті дані; робочі теки — проміжні відновлення й пробні клони. Усе потрібне з них лежить тут або в `packages/dental-ct/docs/history/`.
+- **Кеш сесії.** Із файлів кешу, яких не взяв архів порятунку, піднято 21 (`lift-2026-12-10/cache/`; що з кожним файлом короткого переліку - `lift-2026-12-10/cache-lifted.tsv`). Решту, чого немає в git, - 46 файлів - названо з sha256 у `cache-files-2026-12-10.sha256.txt`: ранні чернетки скілів, копії нотаток Проєкту, чотири сирі читання історії, оригінал скрипта з назвою міста, попередній стан робочих нотаток. Клони репозиторію, пробні дерева, згенеровані виходи фантома й розгорнуті архіви (51 тек, 70822 файлів) названо там групами: нового в них немає. Кеш зникає разом із сесією.
+- **Журнал сесії.** У ньому можуть бути особисті дані; лежить у кеші сесії.
 
 Змінено під час підйому:
 - `docs/handoff/dental-ct/rescue-2026-12-10/working-notes/build-scripts/assemble_history.py` — назву міста клініки замінено на `[ПРИХОВАНО]` у двох рядках; решта дослівно
@@ -416,6 +452,10 @@ git fetch origin main && python3 docs/handoff/dental-ct/verify_manifest.py . ori
 - Знімок розділу «Стан» із пакета (`05-materialy/records/README-dental-ct-section-Stan-2026-11-26.md`) слово в слово лежить у README комітів `c2643df` і `8cd8ea9`; у `main` розділ той самий, крім рядка заголовка. Розбіжності немає.
 - Копій коду пакета репозиторію в пакеті перенесення немає. Усі 213 файлів пакета, що вже лежали в репозиторії (докази, записи гейтів, скрипти, чотири блоки), збігаються з `main` за вмістом.
 - Документ Claude Docs «Сегментація й аналіз КПКТ — план розробки» досі тримає розділ «Протокол даних клініки» в редакції від 28.10. У репозиторії цей протокол замінено (`packages/dental-ct/docs/data-protocol.md`); сам документ цей чат не змінював.
+
+## Зведеному кроку
+
+Готові рядки для спільних файлів - `claude/index.md`, кореневі `CLAUDE.md` і `README.md`, `docs/architecture.md`, `tests/test_ct_skills.py` - у `report-2026-12-10.md` цієї теки, розділ 5. Підготовлений і випробуваний перенос двох скілів модуля в `.claude/skills/` - `lift-2026-12-10/prepared/` (спершу його `README.md`).
 
 ## Чинне стартове повідомлення
 

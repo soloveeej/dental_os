@@ -24,6 +24,7 @@ from __future__ import annotations
 import collections
 import difflib
 import hashlib
+import os
 import pathlib
 import re
 import subprocess
@@ -31,6 +32,7 @@ import sys
 
 clone, package, archive, out = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4])
 out.mkdir(parents=True, exist_ok=True)
+REF = os.environ.get("TRIAGE_REF", "origin/main")      # the commit the content is compared with
 DEST = "docs/handoff/dental-ct"
 RESCUE = DEST + "/rescue-2026-12-10"
 RATIO = 0.6
@@ -60,7 +62,7 @@ def eol_fix(data: bytes) -> bytes:
 cur_blob: dict[str, list[str]] = collections.defaultdict(list)
 cur_name: dict[str, list[str]] = collections.defaultdict(list)
 cur_path: dict[str, str] = {}
-for rec in git("ls-tree", "-r", "-z", "origin/main").split(b"\0"):
+for rec in git("ls-tree", "-r", "-z", REF).split(b"\0"):
     if rec:
         meta, path = rec.split(b"\t", 1)
         p = path.decode()
@@ -69,7 +71,7 @@ for rec in git("ls-tree", "-r", "-z", "origin/main").split(b"\0"):
         cur_name[p.rsplit("/", 1)[-1]].append(p)
         cur_path[p] = b
 hist_blob: dict[str, str] = {}
-for line in git("rev-list", "--objects", "origin/main").decode("utf-8", "replace").splitlines():
+for line in git("rev-list", "--objects", REF).decode("utf-8", "replace").splitlines():
     sha, _, path = line.partition(" ")
     if path and sha not in hist_blob:
         hist_blob[sha] = path
@@ -90,7 +92,7 @@ def norm_message(text: str) -> str:
 
 
 messages: dict[str, str] = {}
-for rec in git("log", "origin/main", "--format=%H%x00%B%x01").decode("utf-8", "replace").split("\x01"):
+for rec in git("log", REF, "--format=%H%x00%B%x01").decode("utf-8", "replace").split("\x01"):
     rec = rec.strip("\n")
     if "\x00" in rec:
         h, body = rec.split("\x00", 1)
@@ -102,7 +104,7 @@ _text_cache: dict[str, list[str] | None] = {}
 def main_lines(path: str) -> list[str] | None:
     if path not in _text_cache:
         try:
-            _text_cache[path] = git("show", f"origin/main:{path}").decode("utf-8").splitlines()
+            _text_cache[path] = git("show", f"{REF}:{path}").decode("utf-8").splitlines()
         except UnicodeDecodeError:
             _text_cache[path] = None
     return _text_cache[path]
@@ -134,6 +136,7 @@ lifted_blob: dict[str, str] = {}          # blob (as lifted, after the end-of-fi
 lifted_name: dict[str, list[tuple[str, list[str]]]] = collections.defaultdict(list)
 package_sha: dict[str, tuple[str, str, str]] = {}     # sha256 -> (relpath, state, where)
 package_eol: dict[str, tuple[str, str, str]] = {}
+package_rel: dict[str, tuple[str, str, str]] = {}     # relpath -> (sha256, state, where)
 
 
 def decode(data: bytes) -> list[str] | None:
@@ -160,7 +163,7 @@ def common(data: bytes, name: str = "") -> tuple[str, str, str] | None:
     if name and data.strip():
         mine = ws_norm(data)
         for path in cur_name.get(name, []):
-            if ws_norm(git("show", f"origin/main:{path}")) == mine:
+            if ws_norm(git("show", f"{REF}:{path}")) == mine:
                 return "main-eol", path, "differs only in spaces at the ends of lines and the end of the file"
     return None
 
@@ -218,6 +221,7 @@ for p in sorted(q for q in package.rglob("*") if q.is_file()):
         row = ["package", rel, str(len(data)), sha, got[0], got[1], got[2]]
     rows.append(row)
     package_sha[sha] = (rel, row[4], row[5])
+    package_rel[rel] = (sha, row[4], row[5])
     package_eol[hashlib.sha256(eol_fix(data)).hexdigest()] = (rel, row[4], row[5])
 
 # --- the rescue archive ----------------------------------------------------------------------------------
@@ -263,14 +267,15 @@ for p in sorted(q for q in archive.rglob("*") if q.is_file()):
     if not data:
         rows.append(["archive", rel, size, sha, "empty", "", "an empty file"])
         continue
+    if rel.startswith("handover-package-2026-12-04/"):
+        tail = rel.split("/", 1)[1]
+        pk = package_rel.get(tail)
+        assert pk and pk[0] == sha, rel                           # the archive's copy of the package is the package
+        rows.append(["archive", rel, size, sha, "package", tail, f"package row: {pk[1]} {pk[2]}"])
+        continue
     got = common(data, p.name)
     if got is not None:
         rows.append(["archive", rel, size, sha, *got])
-        continue
-    if rel.startswith("handover-package-2026-12-04/"):
-        pk = package_sha.get(sha)
-        assert pk and pk[0] == rel.split("/", 1)[1], rel          # the archive's copy of the package is the package
-        rows.append(["archive", rel, size, sha, "package", pk[0], f"package row: {pk[1]} {pk[2]}"])
         continue
     pk = package_sha.get(sha) or package_eol.get(hashlib.sha256(eol_fix(data)).hexdigest())
     if pk:

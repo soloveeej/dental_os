@@ -1,0 +1,12 @@
+$ git rev-parse --short HEAD   # the same tree
+5c0210b
+$ uv run --no-sync pytest tests -q -p no:cacheprovider -rfEs
+........................................................................ [ 39%]
+........................................................................ [ 79%]
+.................s...................                                    [100%]
+tests/test_seg_ct_fusion.py: 48 warnings
+tests/test_seg_ct_fusion.py: 80 warnings
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_seg_photo_contract.py:128: dental-photo has no environment (CLAUDE.md rule 9)
+180 passed, 1 skipped, 128 warnings in 284.66s (0:04:44)
+exit: 0

@@ -81,9 +81,10 @@ def put(rel: str, data: bytes) -> str:
     return sha256(data)
 
 
-base = git("rev-parse", "--short", "origin/main").decode().strip()
+REF = F.get("ref") or "origin/main"                  # the commit the content was compared with (triage.py, TRIAGE_REF)
+base = git("rev-parse", "--short", REF).decode().strip()
 tree = {}
-for rec in git("ls-tree", "-r", "-z", "origin/main").split(b"\0"):
+for rec in git("ls-tree", "-r", "-z", REF).split(b"\0"):
     if rec:
         meta, path = rec.split(b"\t", 1)
         tree[path.decode()] = meta.split()[2].decode()
@@ -165,6 +166,10 @@ TOOLS = (
                          "піднято - він і є переліком того, що шукали"),
     ("decode_exports.py", "розкодовує два експорти Claude Docs із відповіді конектора"),
     ("artifact_vs_repo.py", "порівнює опубліковану сторінку «Знеособлювач КПКТ» з `packages/dental-ct/tools/dicom-anonymizer.html`"),
+    ("ct_pointer_edits.py", "точні заміни в трьох документах `packages/dental-ct`, що вказують на цю теку (коміт `ct:`)"),
+    ("note_update.py", "точні заміни в нотатці Проєкту `claude/ct-segmentation.md`"),
+    ("run_checks.sh", "перевірки без запису: сторож, гуки коміту, правила `.gitignore`, два сканери"),
+    ("cache_pass.py", "кеш сесії поза архівом: що з нього піднято і перелік того, що лишилось тільки в кеші"),
 )
 LIFT = f"{DEST}/lift-2026-12-10"
 lift_rows = []
@@ -177,12 +182,20 @@ for name, what in (F.get("lift_log_files") or {}).items():
     target = f"{LIFT}/logs/{name}"
     extra.append((target, put(target, (logs / name).read_bytes()), "робочий файл підняття: " + what))
     lift_rows.append(f"| `logs/{name}` | {what} |")
+more = F.get("more_files") or {}
+for rel_path, what in more.items():
+    if rel_path.startswith("lift-2026-12-10/") and not rel_path.startswith("lift-2026-12-10/cache/"):
+        lift_rows.append(f"| `{rel_path.split('/', 1)[1]}` | {what} |")
+n_cache = sum(1 for rel_path in more if rel_path.startswith("lift-2026-12-10/cache/"))
+if n_cache:
+    lift_rows.append(f"| `cache/` | {files(n_cache)} кешу сесії, яких не було ні в `main`, ні в архіві порятунку: під тими самими шляхами, що в "
+                     "кеші; рядок на кожен - `cache-lifted.tsv` |")
 lift_readme = f"""# Робочі файли підняття 10.12.2026
 
 Знімок на 10.12.2026, `main` @ `{base}`; правду кажуть файли. Тут те, чим чат «кт» складав `docs/handoff/dental-ct/`:
-програми, план і журнали перевірок. Це запис, а не інструменти для повторного запуску: програми читають теку пакета,
-теку архіву порятунку й журнал сесії, а їх у репозиторії немає. Перевірку таблиць проти коміту робить
-`../verify_manifest.py` - вона читає лише git.
+програми, план, журнали перевірок, підготовлений перенос скілів і файли кешу сесії, яких не взяв архів порятунку. Це
+запис, а не інструменти для повторного запуску: програми читають теку пакета, теку архіву порятунку й журнал сесії, а
+їх у репозиторії немає. Перевірку таблиць проти коміту робить `../verify_manifest.py` - вона читає лише git.
 
 | Файл | Що це |
 |---|---|
@@ -319,6 +332,9 @@ def flag_table() -> tuple[int, int, str]:
     return len(flagged), sum(int(n) for n, _ in flagged), "\n".join(f"| `{DEST}/{p}` | {n} |" for n, p in flagged)
 changed = "\n".join(f"- {c}" for c in changed_while_lifting)
 
+cache_bullet = (F["cache_bullet"] + "\n") if F.get("cache_bullet") else (
+    "- **Робочі теки кешу сесії** - проміжні відновлення й пробні клони. Усе потрібне з них лежить тут або в "
+    "`packages/dental-ct/docs/history/`.\n")
 consolidated = f"## Зведеному кроку\n\n{F['consolidated']}\n\n" if F.get("consolidated") else ""
 skills_moved = bool(F.get("skills_moved"))
 if skills_moved:
@@ -432,7 +448,7 @@ git fetch origin main && python3 {DEST}/verify_manifest.py . origin/main
 |---|---|---|---|
 {chr(10).join(outside_lines)}
 
-- **Журнал сесії й робочі теки кешу.** У журналі можуть бути особисті дані; робочі теки — проміжні відновлення й пробні клони. Усе потрібне з них лежить тут або в `packages/dental-ct/docs/history/`.
+{cache_bullet}- **Журнал сесії.** У ньому можуть бути особисті дані; лежить у кеші сесії.
 
 Змінено під час підйому:
 {changed}

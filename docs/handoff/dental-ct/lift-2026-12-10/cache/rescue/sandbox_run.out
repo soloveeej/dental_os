@@ -1,0 +1,6 @@
+('Bash', 'SKIP') 21
+('Bash', 'ok') 560
+('Bash', 'rc') 169
+('Edit', 'ok') 111
+('Write', 'ok') 104
+rc=0

@@ -1,0 +1,21 @@
+$ git fetch origin && git log --oneline HEAD..origin/main
+d1c5b9c ceph: docs - where the module skill and the handoff package lie now; the final report of the rescue
+b78ac3e root: skills/dental-os-ceph moves to .claude/skills/ceph-module; old name replaced in shared skills
+1c23ab9 root: docs/handoff/dental-ceph - the manifest of the chat's handoff package and what main lacked
+6a30c60 root: docs/handoff/dental-photo - the report of the lift, the ready lines for the shared files, the re
+$ git rebase origin/main
+Rebasing (1/2)Rebasing (2/2)[KSuccessfully rebased and updated refs/heads/main.
+$ git log --oneline -3
+60091c1 ct: docs - three documents point at docs/handoff/dental-ct (no code change)
+b2b8e74 root: docs/handoff/dental-ct - the handoff package of the dental-ct development chat and what else it 
+d1c5b9c ceph: docs - where the module skill and the handoff package lie now; the final report of the rescue
+$ git push origin HEAD:main
+To https://github.com/soloveeej/dental_os
+   d1c5b9c..60091c1  HEAD -> main
+exit: 0
+$ git fetch origin && git rev-parse --short origin/main HEAD
+fatal: Needed a single revision
+$ python3 docs/handoff/dental-ct/verify_manifest.py . origin/main
+origin/main: archive: commit-message 10; archive: draft 3; archive: dup 89; archive: empty 33; archive: git-history 8; archive: history 749; archive: ignored 3; archive: lift 326; archive: main 444; archive: main-eol 27; archive: version 121; вже був 213; копія документа репозиторію 1; повідомлення коміту 4; поза пакетом і архівом 18; піднято 33
+every row holds
+exit: 0

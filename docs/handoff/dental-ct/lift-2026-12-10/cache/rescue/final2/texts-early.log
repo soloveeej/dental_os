@@ -1,0 +1,4 @@
+# tree acc5cabf1751 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at 114b92c
+# asked 1: tests/test_data_transfer_texts.py
+tests/test_data_transfer_texts.py rc=0 161s maxrss_mb=54 :: 237 passed, 2 skipped in 10.04s
+DONE 2026-12-10T03:54:57Z asked 1, run now 1

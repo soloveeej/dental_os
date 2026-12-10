@@ -1,0 +1,92 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Using CPython 3.13.18 interpreter at: /usr/local/bin/python3
+Creating virtual environment at: .venv
+Resolved 150 packages in 14ms
+   Building dental-ceph @ file:///home/claude/dental_os/packages/dental-ceph
+   Building dental-face @ file:///home/claude/dental_os/packages/dental-face
+   Building dental-seg @ file:///home/claude/dental_os/packages/dental-seg
+   Building dental-case @ file:///home/claude/dental_os/packages/dental-case
+   Building dental-tmj-mri @ file:///home/claude/dental_os/packages/dental-tmj-mri
+   Building dental-ct @ file:///home/claude/dental_os/packages/dental-ct
+Downloading pygments (1.2MiB)
+Downloading simpleitk (50.3MiB)
+Downloading scipy (33.7MiB)
+Downloading matplotlib (9.4MiB)
+Downloading scikit-image (13.0MiB)
+Downloading fonttools (5.2MiB)
+Downloading networkx (2.0MiB)
+Downloading pillow (6.8MiB)
+Downloading kiwisolver (1.4MiB)
+Downloading nibabel (3.1MiB)
+Downloading numpy (15.9MiB)
+Downloading pydicom (2.3MiB)
+Downloading virtualenv (5.3MiB)
+ Downloaded pygments
+ Downloaded scikit-image
+ Downloaded pillow
+ Downloaded simpleitk
+ Downloaded virtualenv
+ Downloaded matplotlib
+ Downloaded fonttools
+ Downloaded nibabel
+ Downloaded kiwisolver
+ Downloaded numpy
+ Downloaded pydicom
+ Downloaded networkx
+ Downloaded scipy
+      Built dental-seg @ file:///home/claude/dental_os/packages/dental-seg
+      Built dental-ct @ file:///home/claude/dental_os/packages/dental-ct
+      Built dental-tmj-mri @ file:///home/claude/dental_os/packages/dental-tmj-mri
+      Built dental-face @ file:///home/claude/dental_os/packages/dental-face
+      Built dental-case @ file:///home/claude/dental_os/packages/dental-case
+      Built dental-ceph @ file:///home/claude/dental_os/packages/dental-ceph
+Prepared 47 packages in 3.93s
+Installed 47 packages in 38ms
+ + attrs==26.1.0
+ + cfgv==3.5.0
+ + contourpy==1.4.0
+ + cycler==0.12.1
+ + dental-case==0.1.0.dev0 (from file:///home/claude/dental_os/packages/dental-case)
+ + dental-ceph==0.11.0.dev30 (from file:///home/claude/dental_os/packages/dental-ceph)
+ + dental-ct==0.2.0.dev11 (from file:///home/claude/dental_os/packages/dental-ct)
+ + dental-face==0.1.0.dev1 (from file:///home/claude/dental_os/packages/dental-face)
+ + dental-seg==0.2.0.dev0 (from file:///home/claude/dental_os/packages/dental-seg)
+ + dental-tmj-mri==0.24.1 (from file:///home/claude/dental_os/packages/dental-tmj-mri)
+ + distlib==0.4.4
+ + fast-simplification==0.2.0
+ + filelock==4.2.7
+ + fonttools==4.68.0
+ + identify==2.6.20
+ + imageio==2.38.1
+ + iniconfig==2.3.1
+ + jsonschema==4.26.0
+ + jsonschema-specifications==2025.9.1
+ + kiwisolver==1.5.1
+ + lazy-loader==0.6
+ + matplotlib==3.11.2
+ + networkx==3.7
+ + nibabel==5.4.2
+ + nodeenv==1.12.0
+ + numpy==2.5.4
+ + packaging==26.3
+ + pillow==13.0.0
+ + platformdirs==4.14.3
+ + pluggy==1.7.0
+ + pre-commit==4.7.0
+ + pydicom==3.0.2
+ + pygments==2.21.0
+ + pyparsing==3.3.3
+ + pytest==9.2.0
+ + python-dateutil==4.0.0
+ + python-discovery==1.9.2
+ + pyyaml==6.0.3
+ + referencing==0.37.0
+ + rpds-py==2026.9.1
+ + scikit-image==0.26.0
+ + scipy==1.18.1
+ + simpleitk==2.5.7
+ + tifffile==2026.10.15
+ + trimesh==5.2.0
+ + tzdata==2026.6
+ + virtualenv==21.15.3
+rc=0
