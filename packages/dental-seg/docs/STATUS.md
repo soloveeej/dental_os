@@ -481,6 +481,9 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    - The independent-review skill is the repository's shared one (another module's chat wrote it the same day);
      dental-seg's experience was added to it, and the three skills of this package are held by the repository's
      `tests/test_seg_skills.py`.
+   - The skills were read three times by agents that had none of the chat's context (9–10.12.2026): their tasks
+     and reports are in `docs/history/reviews/2026-12-10-skills/`, what was fixed after each in
+     `docs/phase2/test_run.txt`. A fourth reading, after the last fixes, was not run.
    - The new builder's archive was tried end to end: built at 9f96fc4, extracted, the run 2-5 script on synthetic
      data from it - all 12 steps, exit 0 (`docs/phase2/test_run.txt`). It is a trial archive; the one to run stays
      the archive of 18.11 named in item 1.

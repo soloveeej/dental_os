@@ -342,4 +342,44 @@ Every major was fixed; each script was then run through the case it had been wro
 Minor remarks fixed where cheap (paths' convention, tools named, the rules section points to the numbered rules
 instead of restating them, state kept out of SKILL.md, stamps and samples refreshed). Left as they are: the
 package's own checks stay on `-m "not slow"`; `uv run` syncs the uv environment, as the root rules' commands do.
-A third reading after these fixes was not run.
+
+The skills read a third time, by a new agent on a fixed copy of seven skills' folders (the same prompt, its scope
+narrowed to the three skills of this package and this chat's lines in the shared review skill; 10.12.2026):
+0 blockers, 13 major, 51 minor. The three agents' tasks and reports are kept word for word in
+docs/history/reviews/2026-12-10-skills/. Every major was fixed; each script was run through the case it had
+been wrong in:
+- pod_results_check.py:
+  - an expected commit or code sha256 that could not be compared (no env.txt, no such line) passed in silence -
+    it is now "NOT compared" and exit 1;
+  - an archive with weights and no env.txt was taken for a models archive before the forbidden-kinds check, a
+    _FAILED one too - a models archive is now weights with neither env.txt nor run.log and no _FAILED in its name;
+  - whether a run reached its end had no criterion - the log's last step must be the packaging step, else exit 2
+    (on the 13 archives at hand: the six finished runs 0, the four stopped ones 2, the two models archives and
+    the old code archive 0);
+  - a trial run is named (SMOKE=1 in the log, no GPU in env.txt); a sums file that names the archive with a
+    folder is matched; a missing archive or sums file is a message, not a traceback
+  (tried on those 13, on the trial archive of 9.12 and on made-up archives, one per case).
+- seg_tests.sh: an early end (no log folder, a log folder inside the repository, not a clone) printed no marker,
+  so a wait for it never ended - every end now prints a SEG_TESTS_DONE line, and the skill waits on the console
+  file; "notorch" in a uv environment that has torch no longer passes (tried with a stand-in for uv); the header
+  says what the script changes (uv sync; the docs generator, which writes the same bytes when its data did not
+  change - `git status` showed no generated file after it).
+- the texts: which "Next step" item a bare «продовжуй» takes, and that it opens no new stage; one statement on
+  a schema change (a contract change, never pushed with a red repository suite) where two disagreed; the push is
+  no longer one line with the fetch and the rebase in the commands reference; with a pod's archive in hand the
+  check and the answer to the user come before the environment and the weights; what "passed" looks like for
+  each file compared in a results archive, and that the verdict is the product's own compare file - with real
+  lines of run 2-4 (skills/dental-os-pod-run/references/commands.md); a second audit of the package is told
+  apart by its number in the commit title; one commit and one message per finding, pushes in batches after a
+  full run; the shared review skill's first steps send a dental-seg review to
+  skills/dental-os-seg/references/review.md.
+- minor remarks fixed where cheap: review_packet.sh refuses a range without a common ancestor (tried in a
+  clone cut at one commit) and lists kinds in a fixed order; seg_state.sh checks a model's sha256 against its
+  own registry entry (tried with another model's file under the name); usage texts; samples.
+Left as they are, by choice: dated facts and identifiers in the pitfall tables of the SKILL.md files (they name
+the pitfalls); `-m "not slow"` as the default of the checks; no instruction for a machine without uv.
+All four checks on the tree with these fixes, by the reworked runner (skills/dental-os-seg/scripts/seg_tests.sh,
+10.12.2026, main @ d76f6c0 + the changes above): without torch 573 passed, 36 skipped, 1 deselected; with torch
+and the three models 613 passed, 3 deselected; the repository suite 167 passed, 1 skipped; build_docs.py all
+checks passed; the schema self-test 5 valid, 45 invalid caught. `git status` showed no generated file after it.
+A fourth reading after these fixes was not run.

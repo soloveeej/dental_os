@@ -11,6 +11,10 @@
   it stood until 9.12.2026; the note itself is now short and points here and to `docs/STATUS.md`.
 - **`docs/history/review-prompts.md`:** the five tasks given to independent reviewers in Phases 0 and 1, word for
   word, with what each review found.
+- **`docs/history/reviews/2026-12-10-skills/`:** the tasks and reports of the three agents that read the package's
+  skills (`skills/dental-os-seg`, `dental-os-pod-run`, `dental-os-audit-fix`) without the chat's context, word for
+  word - a chat's history keeps an agent's task and never its report. What was fixed after each reading is in
+  `docs/phase2/test_run.txt`.
 - **`docs/phase2/analysis_scripts/tools/build_pod_zip_old.py`:** the pod archive builder as it ran from 10.11.2026,
   kept as evidence of how the archives of runs 2-4 and 2-5 were made; `scripts/build_pod_archive.py` supersedes it.
 - **Tried:** an archive built by `scripts/build_pod_archive.py` at 9f96fc4, extracted, and the run 2-5 script on
