@@ -1,0 +1,97 @@
+"""Decide, for every file of the chat's archive, where it goes: already in origin/main, a version git's history holds,
+a working snapshot of repository code or of a repository document, a commit message that git holds, a reconstruction
+whose cache twin is lifted, an empty file, or a file to lift. Writes plan.tsv: path, bytes, sha256, kind, where, score.
+Run after classify.py and triage.py, from the working folder that holds the unpacked archive in zip/."""
+import collections, hashlib, pathlib, re, subprocess
+repo = pathlib.Path("/home/claude/lift/dental_os")
+root = pathlib.Path("zip")
+TOP = "dental-case-chat-cache-2026-12-10/"
+rows = [l.rstrip("\n").split("\t") for l in open("zip_triage.tsv", encoding="utf-8")]
+
+def lines(text: str) -> set:
+    return {s for s in (" ".join(l.split()) for l in text.splitlines()) if len(s) >= 14}
+
+GROUP = {"py": "code", "js": "code", "mjs": "code", "sh": "code", "csv": "data", "json": "data", "md": "doc", "txt": "doc",
+         "tsv": "doc", "out": "doc", "log": "doc"}
+corpus = collections.defaultdict(dict)
+listed = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "packages/dental-case", "packages/dental-face",
+                         "apps/patient-viewer", "tests", "docs", "skills", "scripts"], capture_output=True, check=True).stdout.split(b"\0")
+for raw in listed:
+    if not raw:
+        continue
+    rel = raw.decode("utf-8", "surrogateescape")
+    ext = rel.rsplit(".", 1)[-1] if "." in rel.rsplit("/", 1)[-1] else ""
+    p = repo / rel
+    if ext in GROUP and p.stat().st_size < 3_000_000:
+        g = "code" if rel.endswith((".py.txt", ".js.txt", ".mjs.txt", ".sh.txt")) else GROUP[ext]
+        corpus[g][rel] = lines(p.read_text(encoding="utf-8", errors="replace"))
+log = subprocess.run(["git", "-C", str(repo), "log", "--all", "--format=%h%x00%B%x01"], capture_output=True, text=True, check=True).stdout
+commits = {}
+for chunk in log.split("\x01"):
+    if "\x00" in chunk:
+        h, body = chunk.strip("\n").split("\x00", 1)
+        commits[h] = lines(body)
+
+def best(L: set, pool: dict):
+    top, score = "", 0.0
+    for rel, F in pool.items():
+        s = len(L & F) / len(L) if L else 0.0
+        if s > score:
+            top, score = rel, s
+    return top, score
+
+by_path = {r[0]: r for r in rows}
+plan = []
+for r in rows:
+    path, size, sha, blob, kind, where = r
+    rel = path[len(TOP):]
+    score = ""
+    if size == "0":
+        kind, where = "empty", ""
+    elif kind == "new":
+        name = rel.rsplit("/", 1)[-1]
+        ext = name.rsplit(".", 1)[-1] if "." in name else ""
+        text = (root / path).read_text(encoding="utf-8", errors="replace")
+        L = lines(text)
+        twin = None
+        m = re.match(r"rebuilt-from-history/files/tmp/([^/]+)/(.*)$", rel)
+        if m:
+            t = by_path.get(f"{TOP}scratch/{m.group(1)}/{m.group(2)}")
+            if t:
+                twin = t
+        is_msg = ext == "txt" and (name.startswith("msg") or "/commit" in rel or "/msgs/" in rel or name in ("case.txt", "viewer.txt", "root.txt"))
+        s_twin = 0.0
+        if twin and twin[2] != sha:
+            LT = lines((root / twin[0]).read_text(encoding="utf-8", errors="replace"))
+            s_twin = len(L & LT) / len(L) if L else 1.0
+        if twin and twin[2] == sha:
+            kind, where = "twin-same", twin[0][len(TOP):]
+        elif twin and s_twin >= 0.9:
+            kind, where, score = "twin-older", twin[0][len(TOP):], f"{s_twin:.2f}"
+        elif len(L) < 3:
+            kind, where = "lift", ""
+        elif is_msg:
+            top, s = best(L, commits)
+            score = f"{s:.2f}"
+            kind, where = ("commit-message", top) if s >= 0.9 else ("lift", "")
+        elif GROUP.get(ext) in ("code", "data"):
+            pool = {**corpus["code"], **corpus["data"]}
+            live = {k: v for k, v in pool.items() if "/docs/evidence/" not in k and not k.startswith("docs/")}
+            top, s = best(L, live)                      # the code of the packages first: a snapshot of it is named by it
+            if s < 0.5:
+                top, s = best(L, pool)                  # then the chat's own scripts kept in the evidence folders
+            score = f"{s:.2f}"
+            kind, where = ("code-snapshot", top) if s >= 0.5 else ("lift", top)
+        else:
+            top, s = best(L, corpus["doc"])
+            score = f"{s:.2f}"
+            kind, where = ("doc-copy", top) if s >= 0.9 else ("lift", top)
+    plan.append([rel, size, sha, kind, where, score])
+open("plan.tsv", "w", encoding="utf-8").write("".join("\t".join(x) + "\n" for x in plan))
+c = collections.Counter(x[3] for x in plan)
+print(dict(c))
+for k in ("lift",):
+    print("==", k)
+    for x in plan:
+        if x[3] == k:
+            print(f"  {x[5]:>4} {x[1]:>6} {x[0][:66]:66s} ~ {x[4][-44:]}")

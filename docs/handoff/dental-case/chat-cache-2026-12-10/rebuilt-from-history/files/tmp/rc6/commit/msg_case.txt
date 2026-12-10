@@ -1,0 +1,25 @@
+case: lens 6, endodontics and restorative dentistry - the inputs of a tooth's treatment, reviewed and checked three times (Д-235…Д-252)
+
+The endodontic and restorative lens (`endodontics`, E-1…E-7; docs/lenses/endodontics.md): the inventory of
+teeth as lens 1 gives it; the restorations (dental-ct's crowns, bridges and implants and the kind of its
+root-filling finding - its dense material in a crown is its restoration mark -, dental-seg's restoration of each
+tooth and the objects on it); dental-ct's root-canal filling finding (its kind, for a filling in the root its
+extent and its end against the apex, each with what it is and with dental-ct's own limit: a post is not told
+apart); the pulp from a label map with it (its volume, the end of the visible canal - below the resolution said
+with what it may be -, whether it was found: an experimental sign, from research mode alone); each tooth's root
+length from the mean of its apices, the roots counted, the apex with the count of its apices; the darker zone
+near the apex (research mode alone, experimental; from a jaw with no plane said with dental-ct's filter not
+applied); caries, a crown's visible defects, the number of canals and the working length not in v1. It diagnoses
+nothing and proposes no treatment; its draft list «немає затверджених правил».
+
+Case document 0.13.0. The findings contract: a listed value one of its words alone; `truth: true` (41 rows) and
+`none: true` (17 rows) - a truth value alone, none alone, neither with a unit - asked by the parser before
+dental-ct's units. Fixtures of dental-ct's own phantom with its pulp labelled, analysed in both modes
+(dental-ct/pulp/<mode>/analysis.json). Request ЗК-40 to dental-ct.
+
+Reviewed by a separate agent (R6-01…R6-13: 0 critical, 3 major, 10 minor), re-checked (RC6-01…RC6-05: 2 major,
+3 minor) and checked a third time (RC6C); each fix of the code held by a test and an entry of
+scripts/breakages_phase5.py (758 entries; lens 6's 109 new or changed).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWXJLUb18nZrxpkC4Y4

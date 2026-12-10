@@ -1,0 +1,40 @@
+"""Build the new claude/index.md from the current one (the mirror, checked to be the Project's version) and the facts
+of the platform chat's rescue. Usage: make_index.py <current index> <out> <facts.json>"""
+import json, pathlib, sys
+src, out, facts = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), json.loads(pathlib.Path(sys.argv[3]).read_text(encoding="utf-8"))
+t = src.read_text(encoding="utf-8")
+lines = t.split("\n")
+
+def one(pred, what):
+    hits = [i for i, l in enumerate(lines) if pred(l)]
+    assert len(hits) == 1, (what, len(hits))
+    return hits[0]
+
+# 1. the title line
+assert lines[0].startswith("# Карта проєкту") and lines[0].endswith(")")
+lines[0] = lines[0][:-1] + "; 10.12 — платформа «Цифровий пацієнт»: кеш чату розробки врятовано, докази в репозиторії, скіли `dental-os-case`, `-case-lens`, `-case-breakages`, нотатку скорочено)"
+# 2. the line of main's commits
+i = one(lambda l: l.startswith("Читати першим у новому чаті."), "main line")
+assert lines[i].endswith("`bc268aa`.")
+lines[i] = lines[i][:-1] + f"; після порятунку чату платформи «Цифровий пацієнт» і його скілів — `{facts['main']}`."
+# 3. the row of the platform's note
+i = one(lambda l: l.startswith("| `claude/patient-avatar.md` |"), "note row")
+lines[i] = ("| `claude/patient-avatar.md` | платформа «Цифровий пацієнт»: стан коротко — фази 0, 1а, 1б, 2 і 4 закриті (4 — на синтетичній голові), "
+            "ворота фази 3 чекають формативної перевірки з користувачем, фаза 5 «Лінзи»: лінзи 1–7 у `main`, далі лінза 8 (підготовка до "
+            "ортогнатичної хірургії); що чекає користувача, де що лежить, як продовжити (скіли `dental-os-case`, `dental-os-case-lens`, "
+            "`dental-os-case-breakages`). Довга нотатка стану на 07.12 — дослівно в репозиторії, "
+            "`packages/dental-case/docs/evidence/session-2026-12-10/project-note-2026-12-07.uk.md` | 10.12 |")
+# 4. the new section, before «Що лежить поза репозиторієм і проєктом»
+i = one(lambda l: l == "## Що лежить поза репозиторієм і проєктом", "outside heading")
+section = facts["section"].rstrip("\n").split("\n") + [""]
+lines[i:i] = section
+# 5. what lies outside: after the last bullet of that section (before «## Відомі неточності»)
+j = one(lambda l: l == "## Відомі неточності", "known heading")
+assert lines[j - 1] == "" and lines[j - 2].startswith("- ")
+lines[j - 1:j - 1] = facts["outside"]
+# 6. the user's open decisions: after the platform's bullet of 01.12-06.12
+k = one(lambda l: l.startswith("- Платформа (01.12–06.12):"), "open decisions bullet")
+lines[k + 1:k + 1] = [facts["open"]]
+new = "\n".join(lines)
+out.write_text(new, encoding="utf-8")
+print(len(t.encode()), "->", len(new.encode()), "bytes;", new.count("\n") - t.count("\n"), "lines added")

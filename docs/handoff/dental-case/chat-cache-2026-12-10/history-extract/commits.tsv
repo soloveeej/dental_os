@@ -1,0 +1,74 @@
+1	11	cd /home/claude/dental_os && echo "=== dry-run push (нічого не надсилає) ===" && git push --dry-run origin HEAD:refs/heads/zz-access-check 2>&1 | tail -8; echo "exit: ${PIPESTATUS[0]}"; echo; echo "=== files by package (count, lines of md) ===" && for p in packages/*; do echo "$p: $(git ls-files $p 
+5	37	cd /home/claude/dental_os && git commit -q -F - <<'EOF'
+5	51	cd /home/claude/dental_os && timeout 300 uv run pytest tests -q -p no:cacheprovider 2>&1 | tail -1 && git add docs/architecture.md && git commit -q -F - <<'EOF' && git -c push.negotiate=true push -q origin HEAD:main 2>&1 | tail -3; git log --oneline -3
+5	235	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F - <<'EOF'
+5	235	git add tests/test_case_contracts.py && git commit -q -F - <<'EOF'
+5	242	git add packages/dental-case && git commit -q -F - <<'EOF'
+5	325	cd /home/claude/dental_os && git commit -q -F - <<'EOF'
+5	349	cd /home/claude/dental_os && git commit -q -F - <<'EOF'
+5	352	git add docs/architecture.md && git commit -q -F - <<'EOF'
+9	6	cd /home/claude/dental_os && timeout 300 uv run pytest packages/dental-case/tests -q -p no:cacheprovider -k "not every_combination" 2>&1 | grep -v UV_NATIVE | tail -1 && git add -A packages/dental-case && timeout 300 uv run pre-commit run --files $(git diff --cached --name-only) 2>&1 | grep -v UV_NA
+9	13	git add -A packages/dental-case && timeout 300 uv run pre-commit run --files $(git diff --cached --name-only) 2>&1 | grep -v UV_NATIVE | grep -c Passed && git commit -q -F - <<'EOF'
+9	22	cd /home/claude/dental_os && git add -A packages/dental-case && timeout 300 uv run pre-commit run --files $(git diff --cached --name-only) 2>&1 | grep -v UV_NATIVE | grep -c Passed && git commit -q -F - <<'EOF'
+11	242	cd /home/claude/dental_os && git commit -q -F /tmp/msg_case.txt 2>&1 | tail -15; git log --oneline -1
+11	244	cd /home/claude/dental_os && git add packages/dental-case/src/dentalcase/intake.py && git commit -q -F /tmp/msg_case.txt 2>&1 | grep -v "^\[INFO\]" | tail -8; git log --oneline -2; git status --short
+11	246	git add docs/architecture.md && git commit -q -F /tmp/msg_root.txt 2>&1 | grep -v "^\[INFO\]" | tail -6; git log --oneline -3; git status --short
+11	306	cd /home/claude/dental_os && git reset -q --soft HEAD~1 && git restore --staged docs/architecture.md && git add packages/dental-case && git commit -q --amend -F /tmp/msg_case.txt 2>&1 | grep -v "^\[INFO\]" | tail -6; git add docs/architecture.md && git commit -q -F /tmp/msg_root.txt 2>&1 | grep -v "
+13	14	git add packages/dental-case && git status --short && git commit -q -F /tmp/msg_confirm.txt 2>&1 | grep -v "^\[INFO\]" | tail -5; git fetch -q origin && git rebase -q origin/main && git -c push.negotiate=true push origin HEAD:main 2>&1 | tail -2; git log --oneline -3
+13	46	git commit -q -F /tmp/msg_p2.txt 2>&1 | grep -v "^\[INFO\]" | tail -5; git fetch -q origin && git rebase -q origin/main && git -c push.negotiate=true push origin HEAD:main 2>&1 | tail -2; git log --oneline -2
+15	42	git add packages/dental-case/docs/decisions.md && git commit -q -F /tmp/msg_dec.txt 2>&1 | grep -v "^\[INFO\]\|Passed" | tail -3; git add CLAUDE.md && git commit -q -F /tmp/msg_claude.txt 2>&1 | grep -v "^\[INFO\]\|Passed" | tail -3; git fetch -q origin && git rebase -q origin/main && git -c push.ne
+15	79	git add packages/dental-case tests/test_case_contracts.py && git status --short && git commit -q -F /tmp/msg_s1.txt 2>&1 | grep -v "^\[INFO\]\|Passed" | tail -3; git fetch -q origin && git rebase -q origin/main && git -c push.negotiate=true push origin HEAD:main 2>&1 | tail -1; git log --oneline -2
+15	145	cd /home/claude/dental_os && git add packages/dental-case && git status --short && git commit -q -F - <<'EOF'
+15	280	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F - <<'EOF'
+15	280	git add docs/architecture.md && git commit -q -F - <<'EOF'
+15	311	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F - <<'EOF'
+15	539	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F - <<'EOF'
+15	539	git log --oneline -1; git add docs/architecture.md && git commit -q -F - <<'EOF'
+15	781	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F - <<'EOF'
+15	853	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F - <<'EOF'
+15	856	cd /home/claude/dental_os && git add docs/architecture.md && git commit -q -F - <<'EOF'
+15	960	cd /home/claude/dental_os && .venv/bin/python scripts/guard_private_files.py $(git diff --name-only) ; echo "guard exit=$?"; git add packages/dental-case && git commit -q -F - <<'EOF'
+15	993	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F - <<'EOF'
+15	1006	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F - <<'EOF'
+15	1010	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F - <<'EOF'
+15	1043	cd /home/claude/dental_os && DENTAL_CASE_PHASE2_CACHE=/tmp/p2c6 timeout 3000 .venv/bin/python -m pytest packages/dental-case/tests -q -p no:cacheprovider -k "not every_combination" 2>&1 | tail -1 && .venv/bin/python scripts/guard_private_files.py $(git diff --name-only); echo "guard exit=$?"; git ad
+15	1076	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F - <<'EOF'
+15	1111	cd /home/claude/dental_os && .venv/bin/python scripts/guard_private_files.py packages/dental-case/docs/phase3.md packages/dental-case/docs/STATUS.md; echo "guard exit=$?"; .venv/bin/python -m pytest packages/dental-case/tests/test_privacy.py packages/dental-case/tests/test_package.py -q -p no:cachep
+15	1190	cd /home/claude/dental_os && .venv/bin/python scripts/guard_private_files.py packages/dental-case/docs/phase3.md packages/dental-case/docs/decisions.md; echo "guard=$?"; git add packages/dental-case/docs && git commit -q -F - <<'EOF'
+15	1475	cd /home/claude/dental_os && git add packages/dental-case && git status --short | grep -v "^??" | grep -v "^A \|^M " ; git diff --cached --stat | tail -3 && git commit -q -F /tmp/p3tools/msg_case.txt && git log --oneline -1
+15	1476	cd /home/claude/dental_os && git add apps/patient-viewer && git diff --cached --stat | tail -2 && git commit -q -F /tmp/p3tools/msg_viewer.txt && git add CLAUDE.md docs/architecture.md && git commit -q -F /tmp/p3tools/msg_root.txt && git log --oneline -4 && git status --short | head
+15	1581	git add packages/dental-case && git commit -q -F /tmp/p3tools/msg_case2.txt && git add apps/patient-viewer && git commit -q -F /tmp/p3tools/msg_viewer2.txt && git fetch -q origin && git rebase -q origin/main && git -c push.negotiate=true push -q origin HEAD:main 2>&1 | tail -2; git log --oneline -3;
+15	2022	git add packages/dental-case && git commit -q -F /tmp/p3tools/msg_case3.txt && git log --oneline -1 && git status --short | head
+15	2023	git add apps/patient-viewer && git commit -q -F /tmp/p3tools/msg_viewer3.txt && cat > /tmp/p3tools/msg_root3.txt <<'EOF'
+15	2023	git add tests/test_case_contracts.py && git commit -q -F /tmp/p3tools/msg_root3.txt && git log --oneline -4 && git status --short | wc -l
+15	2073	git add apps/patient-viewer/tests/browser_check.py apps/patient-viewer/tests/test_in_browser.py && git commit -q -F /tmp/p3tools/msg_viewer4.txt && git add packages/dental-case/scripts/breakages_phase3.py && git commit -q -F /tmp/p3tools/msg_case4.txt && git add docs/architecture.md && git commit -q
+15	2165	git add packages/dental-case/docs/gates/phase-3.md packages/dental-case/docs/STATUS.md packages/dental-case/docs/decisions.md packages/dental-case/docs/hazards.csv packages/dental-case/docs/requirements.csv && git commit -q -F /tmp/p3tools/msg_gate3.txt && git log --oneline -2 && git status --short
+15	2166	cd /home/claude/dental_os && tail -c 50 packages/dental-case/docs/decisions.md | od -c | tail -2 && git add packages/dental-case/docs/decisions.md && git commit -q -F /tmp/p3tools/msg_gate3.txt && git log --oneline -2 && git status --short
+18	170	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F /tmp/p4scratch/msgs/case3.txt 2>&1 | tail -8; git add apps/patient-viewer && git commit -q -F /tmp/p4scratch/msgs/viewer2.txt 2>&1 | tail -8; git add scripts/guard_private_files.py tests/test_face_surfaces.py tests/test_gu
+18	422	cd /home/claude/dental_os && git add packages/dental-case/scripts/breakages_phase4.py packages/dental-case/tests/test_faces.py && git commit -q -F /tmp/p4scratch/msgs/case_gate_a.txt && git log --oneline -1 && git fetch -q origin && git status -sb | head -1 && git rebase -q origin/main && git -c pus
+18	483	git add packages/dental-case/tests/test_faces.py && git commit -q -F /tmp/p4scratch/msgs/case_gate_b.txt && git fetch -q origin && git rebase -q origin/main && git -c push.negotiate=true push -q origin HEAD:main && git log --oneline -3 && git rev-parse --short origin/main; rm -rf /tmp/wt_pt /tmp/wtc
+18	1205	sed -i 's/(D-138:/(Д-138:/; s/(D-139)/(Д-139)/' /tmp/msg_gate4.txt; git commit -q -F /tmp/msg_gate4.txt && git log --oneline -1 && git status --short | head -5
+18	1538	git commit -q -F /tmp/p4scratch/msg_case.txt && git log --oneline -1 && git status --short | head
+18	1569	git commit -q -F /tmp/p4scratch/msg_case2.txt && git log --oneline -1
+18	1631	git commit -q -F /tmp/p4scratch/msg_viewer.txt && git log --oneline -3 && cp /tmp/p4scratch/test_in_browser_full.py apps/patient-viewer/tests/test_in_browser.py && git status --short | head
+18	2274	cd /home/claude/dental_os && ps -eo args | grep -E "pytest|browser_check" | grep -v grep | head -3; git add packages/dental-case && git status --short | head -30 && timeout 300 git commit -q -F /tmp/p4scratch/msg_case_lens2.txt && git log --oneline -1
+18	2275	cd /home/claude/dental_os && git diff --stat packages/dental-case | tail -3; git diff packages/dental-case | head -20; git add packages/dental-case && timeout 300 git commit -q -F /tmp/p4scratch/msg_case_lens2.txt && git log --oneline -1
+18	2276	cd /home/claude/dental_os && git add apps/patient-viewer && git status --short | head; timeout 300 git commit -q -F /tmp/p4scratch/msg_viewer_lens2.txt; git log --oneline -3; git status --short | head -5
+18	2277	cd /home/claude/dental_os && git diff apps/patient-viewer | head -12; git add apps/patient-viewer && timeout 300 git commit -q -F /tmp/p4scratch/msg_viewer_lens2.txt; git log --oneline -3; git status --short | head -5
+18	2633	cd /home/claude/dental_os && git commit -q -F /tmp/p4scratch/commit/case.txt 2>&1 | tail -15; git status --short | head -5; git log --oneline -2
+18	2634	cd /home/claude/dental_os && git add apps/patient-viewer/tests/test_in_browser.py && git commit -q -F /tmp/p4scratch/commit/viewer.txt 2>&1 | tail -6; git status --short | head -3; git log --oneline -3; git fetch -q origin && git merge-base --is-ancestor origin/main HEAD && echo "fast-forward ok" &&
+18	3009	cd /home/claude/dental_os && git add packages/dental-case && git status --short | head -30 && git commit -q -F /tmp/p4scratch/commit4/case.txt; echo "commit exit $?"; git status --short | head -10
+18	3010	cd /home/claude/dental_os && git add apps/patient-viewer && git commit -q -F /tmp/p4scratch/commit4/viewer.txt; echo "viewer commit exit $?"; git add tests/test_case_contracts.py && git commit -q -F /tmp/p4scratch/commit4/root.txt; echo "root commit exit $?"; git status --short | head; git log --one
+18	3099	cd /home/claude/dental_os && git add packages/dental-case/docs/STATUS.md && git commit -q -F - <<'EOF'
+18	3482	git commit -q -F /tmp/rc5g/msg_case.txt && git log --oneline -1
+18	3484	cd /home/claude/dental_os && git add packages/dental-case && git commit -q -F /tmp/rc5g/msg_case.txt && git log --oneline -1 && git status --short
+18	3485	git commit -q -F /tmp/rc5g/msg_viewer.txt && git log --oneline -3 && git status --short
+18	3487	git add apps/patient-viewer/tests/test_in_browser.py && git commit -q -F /tmp/rc5g/msg_viewer.txt && git log --oneline -3 && git status --short
+18	3516	git add packages/dental-case/docs/STATUS.md && git commit -q -F /tmp/rc5g/msg_record.txt && git log --oneline -1 && git fetch -q origin && git merge-base --is-ancestor origin/main HEAD && git -c push.negotiate=true push -q origin HEAD:main && git log --oneline -1 origin/main
+18	3955	cd /home/claude/dental_os && git branch --show-current && git add packages/dental-case && git status --short | head -30 && git commit -q -F /tmp/rc6/commit/msg_case.txt; echo "commit exit $?"; git status --short | head; git log --oneline -2
+18	3956	cd /home/claude/dental_os && git diff --stat packages/dental-case/tests/test_findings.py; git diff packages/dental-case/tests/test_findings.py | tail -5; git add packages/dental-case && git commit -q -F /tmp/rc6/commit/msg_case.txt; echo "commit exit $?"; git log --oneline -2; git status --short
+18	3957	cd /home/claude/dental_os && git add apps/patient-viewer/tests/test_in_browser.py && git commit -q -F /tmp/rc6/commit/msg_viewer.txt; echo "viewer exit $?"; git add tests/test_case_contracts.py && git commit -q -F /tmp/rc6/commit/msg_root.txt; echo "root exit $?"; git status --short; git log --oneli
+18	4008	cd /home/claude/dental_os && git add packages/dental-case/docs/STATUS.md && git commit -q -F /tmp/rc6/commit/msg_record.txt; git status --short | head -5; git log --oneline -2
+18	4532	cd /home/claude/dental_os && git commit -q -F /tmp/l7/rc/msg_case.txt 2>&1 | tail -15; git log --oneline -1; git status --short | head
+18	4533	cd /home/claude/dental_os && git add apps/patient-viewer && git commit -q -F /tmp/l7/rc/msg_viewer.txt 2>&1 | grep -v "^\[INFO\]\|^\[WARNING\]" | tail -6; git add tests/test_case_contracts.py && git commit -q -F /tmp/l7/rc/msg_root.txt 2>&1 | grep -v "^\[INFO\]\|^\[WARNING\]" | tail -6; git log --on
+18	4559	cd /home/claude/dental_os && git add packages/dental-case/docs/STATUS.md && git commit -q -F /tmp/l7/rc/msg_record.txt 2>&1 | grep -v "^\[INFO\]\|^\[WARNING\]" | tail -5; git status --short | head -5; git fetch -q origin && git merge-base --is-ancestor origin/main HEAD && git -c push.negotiate=true 

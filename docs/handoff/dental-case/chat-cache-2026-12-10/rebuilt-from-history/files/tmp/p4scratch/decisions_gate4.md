@@ -1,0 +1,11 @@
+
+## 2026-12-05 — phase 4: the final runs, the checks before the gate, the gate
+
+The final runs, on `0b34a71` (the code of the phase with every fix of the re-check, in fresh copies made by `git
+archive`): FINAL_RUNS_LINE. The checks before the gate (brief, section 13) found no gap in the code; the gate record
+(`docs/gates/phase-4.md`) says what holds each.
+
+| No. | Decision | Why |
+| --- | --- | --- |
+| Д-138 | **The number of the gate's second criterion** («registration on synthetic data with a known transform ≤ [PARAM] mm»; answered under the instruction of 30.11, as the like number of phase 2 was): the registration is dental-face's, and its error at the synthetic head's known transform is measured and recorded on the final code (`docs/gates/phase-4.md`), held by the tests' own bounds (status `test`): the planted teeth points within 0.15 mm of the scan's own (the head's surface noise is 0.05 mm), through dental-ct's fusion within 0.5 mm of the CBCT's (its 0.7 mm grid), the upper face of the rest scan within 2 mm of the CBCT's through a forehead's fit. No number bounds dental-face's accuracy on people: every bound of a fit stays a pending parameter (eleven, none set) | A bound on a module's accuracy without a source would be an invented threshold (brief rule 4); a test bound says only that the synthetic head, whose truth is known, comes out where it was put. Phase 2's answer was the same in kind (the platform's arithmetic held to the module's own numbers; the module's error reported, not judged) |
+| Д-139 | **The gate is closed on the synthetic head; the user's own test scans wait for the user's decision** (brief 8: «реальні скани — мої власні тестові, за моїм рішенням»). Not run - no decision was given and no scan of a person was read (rule 9; section 10: a face scan stays on the clinic computer, never in a chat or on a pod). When the user decides to run them, it is the user who runs `dentalface import --ids` on the clinic computer; their findings become decisions and fixes | Under the instruction of 30.11 a gate closes on its criteria, the independent review and its re-check; a check only the user can make is not replaced, it waits (as the formative check of phase 3 does, Д-87). Nothing of phase 5 depends on the user's own scans |

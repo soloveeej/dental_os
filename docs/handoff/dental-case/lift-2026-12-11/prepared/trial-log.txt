@@ -1,0 +1,42 @@
+tree: main @ 91f24b9 with the three skills moved to .claude/skills/case-* and renamed in their texts; tests/ and README.md not changed
+
+$ python3 -I skills/dental-os-handover/scripts/skill_lint.py .claude/skills/case-module .claude/skills/case-lens .claude/skills/case-breakages
+case-module: 199 рядків; ок
+case-lens: 148 рядків; ок
+case-breakages: 180 рядків; ок
+exit: 0
+
+$ bash -n / ast.parse on every script of the three skills
+ok .claude/skills/case-module/scripts/run_tests.sh
+ok .claude/skills/case-module/scripts/state.sh
+ok .claude/skills/case-breakages/scripts/bk_changed.py
+ok .claude/skills/case-breakages/scripts/bk_fresh_run.py
+ok .claude/skills/case-breakages/scripts/bk_lib.py
+ok .claude/skills/case-breakages/scripts/bk_stale.py
+ok .claude/skills/case-breakages/scripts/bk_try.py
+ok .claude/skills/case-lens/scripts/lens_list.py
+
+$ bash .claude/skills/case-module/scripts/state.sh | head -12
+exit: 0
+== git (/home/claude/lift/dental_os)
+branch: main   HEAD: 91f24b9 root: docs/handoff/dental-photo - the report: the session lists the three moved skills from the next t
+origin/main as last fetched: 91f24b9 root: docs/handoff/dental-photo - the report: the session lists the three moved sk
+ahead of it: 0   behind it: 0   (run 'git fetch origin' first for today's truth)
+uncommitted files: 26   stashes: 0   worktrees: 1
+RM skills/dental-os-case-breakages/SKILL.md -> .claude/skills/case-breakages/SKILL.md
+RM skills/dental-os-case-breakages/references/commands.md -> .claude/skills/case-breakages/references/commands.md
+RM skills/dental-os-case-breakages/references/entry-format.md -> .claude/skills/case-breakages/references/entry-format.md
+R  skills/dental-os-case-breakages/scripts/bk_changed.py -> .claude/skills/case-breakages/scripts/bk_changed.py
+R  skills/dental-os-case-breakages/scripts/bk_fresh_run.py -> .claude/skills/case-breakages/scripts/bk_fresh_run.py
+R  skills/dental-os-case-breakages/scripts/bk_lib.py -> .claude/skills/case-breakages/scripts/bk_lib.py
+R  skills/dental-os-case-breakages/scripts/bk_stale.py -> .claude/skills/case-breakages/scripts/bk_stale.py
+
+$ python3 -I .claude/skills/case-lens/scripts/lens_list.py | tail -3
+exit: 0
+prosthodontics 0.1.0: questions P-1…P-6 (6); breakage entries on its file: 30
+surgery 0.1.0: questions S-1…S-6 (6); breakage entries on its file: 16
+every lens is whole
+
+$ python3 -I .claude/skills/case-breakages/scripts/bk_stale.py breakages_phase5.py | tail -2
+exit: 0
+0 of 830 stale

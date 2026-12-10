@@ -1,0 +1,57 @@
+"""Classify the files of the chat's scratch folders: where each one goes. Prints a summary; with --tsv writes rows."""
+import hashlib, pathlib, re, sys
+
+ROOTS = [pathlib.Path("/tmp/p4scratch"), pathlib.Path("/tmp/rc5g"), pathlib.Path("/tmp/tools7")]
+SNAPSHOT = re.compile(r"(_before_|^orig_|^findings_v2\.py$|^lenses_new\.py$|^new_m\.py$|^faces_head\.py$|^bk5_head\.py$"
+                      r"|^test_faces_with_queue_test\.py$|^test_in_browser_full\.py$|^viewer_check\.mjs$|^old_script\.py$)")
+REVIEW = re.compile(r"^(review|recheck|check)[0-9A-Za-z_]*\.md$")
+MSG = re.compile(r"^(msg|msgs|commit|commit4)")
+
+
+def kind(root, p):
+    rel = p.relative_to(root)
+    top, name = rel.parts[0], p.name
+    if top == "fresh_c0":
+        return "tree-copy"
+    if top == "second_face":
+        return "generated-face"
+    if SNAPSHOT.search(name):
+        return "snapshot"
+    if REVIEW.match(name):
+        return "review"
+    if MSG.match(top) or MSG.match(name):
+        return "commit-message"
+    if p.suffix in (".py", ".sh", ".mjs"):
+        return "script"
+    if name == "PROGRESS.md":
+        return "journal"
+    if p.suffix in (".txt", ".out", ".log"):
+        return "run-log"
+    if p.suffix in (".md", ".csv", ".json"):
+        return "draft"
+    return "other"
+
+
+rows = []
+for root in ROOTS:
+    for p in sorted(root.rglob("*")):
+        if p.is_file():
+            k = kind(root, p)
+            rows.append((k, p.stat().st_size, str(p)))
+if "--tsv" in sys.argv:
+    out = pathlib.Path(sys.argv[sys.argv.index("--tsv") + 1])
+    with out.open("w", encoding="utf-8") as fh:
+        for k, size, path in rows:
+            sha = hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest() if k != "tree-copy" else "-"
+            fh.write(f"{k}\t{size}\t{sha}\t{path}\n")
+summary = {}
+for k, size, _ in rows:
+    n, s = summary.get(k, (0, 0))
+    summary[k] = (n + 1, s + size)
+for k, (n, s) in sorted(summary.items()):
+    print(f"{k:16} {n:5} files {s/1024:9.1f} KB")
+if "--list" in sys.argv:
+    want = sys.argv[sys.argv.index("--list") + 1]
+    for k, size, path in rows:
+        if k == want:
+            print(f"{size:8} {path}")

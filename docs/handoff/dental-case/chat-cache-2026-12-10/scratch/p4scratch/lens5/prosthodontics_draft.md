@@ -1,0 +1,19 @@
+# Lens specification — prosthodontics: the diagnostic inputs of a prosthesis (DRAFT, scratch)
+
+Brief 6: «Ортопедична стоматологія (ортопедія). Дефекти зубних рядів і можливі опори, оклюзійна площина,
+міжальвеолярна відстань, стан опорних зубів і коренів, препаровані зуби й межі препарування, зв'язок зі станом СНЩС
+і з цільовим станом.»
+
+The lens gives these as the modules give them: it designs no prosthesis, chooses no abutment, path of insertion,
+clasp, connector or material, and judges no tooth fit to bear one; it measures nothing and compares nothing with a
+number of its own. Points, lines and maps (a margin's points, an axis, a survey line, an undercut map, a landmark's
+geometry, an implant's centroid) are never values: said as given or not.
+
+| No. | Question | Findings (module: keys) | Not assessed when | Norm |
+| --- | --- | --- | --- | --- |
+| P-1 | Defects of the dental arches and possible abutments | dental-ct: inventory (missing, third molars absent, teeth left unnumbered), its restorations - crowns by the tooth they sit on, bridges by their abutments as it names them, implants (length, diameter: as measured from its segmentation; their place by no tooth number - `touches_teeth`) -, an implant site's state (I-1's); dental-seg: edentulous state, Kennedy class as it estimates it (class, modifications, its assumptions as its words, the clinician's override), saddles, ridge crest line and profile, surveying (path of insertion, survey line, undercut maps: given or not), denture landmarks (names given), vibrating line (its reason: not derivable from a scan), per tooth its restoration (pontic, implant crown, …) and objects; "possible abutments": no module names them (not in v1) - the clinician reads the teeth beside a defect by their numbers | data missing, blocks, declarations; the gates of lens 4 (a site's quadrant, a numbering check's jaw, unnumbered teeth) | none |
+| P-2 | Occlusal plane | dental-seg: the arch's functional and anatomical occlusal planes (given or not); dental-ct: each tooth's crown tip's distance to its jaw's occlusal plane (`tip_to_occlusal_plane_mm`: a tooth above or below the plane - an antagonist grown into a gap is read here); dental-ceph: the functional occlusal plane's angles (SN, FH, palatal and mandibular planes) - every cephalogram value only from a study in habitual occlusion (Д-174); dental-photo: the occlusal cant against the interpupillary line | as usual; the cephalogram's mandible state | dental-ceph's own norms where it gives them (shown as its) |
+| P-3 | Interalveolar distance | not in v1: no module measures the distance between the ridges in occlusion (it needs both jaws registered in habitual occlusion - a new requirement); the vertical relation the modules give - dental-ceph's lower anterior face height ratio, dental-photo's facial thirds - shown as given, never as the interalveolar distance | as P-2 | as P-2 |
+| P-4 | State of abutment teeth and roots | dental-ct per tooth: root length, crown length, crown-root ratio, root length in bone, CEJ to crest, bone support (%), number of roots, its verdicts short root and bone loss as they stand, a crown dental-ct finds on it; dental-seg per tooth: restoration; the sign near a root's apex: research mode only (dental-ct's own reason in clinical mode) | as usual; a tooth's own marks (no CEJ, a crowned tooth) | dental-ct's parameters, pending |
+| P-5 | Prepared teeth and preparation margins | dental-seg per tooth: restoration `prepared` as given; its preparation - the margin (each segment visible, obscured or interpolated: counted, never its points), the insertion axis, the undercut and reduction maps - given or not, with its own reason (its code: not implemented in this version) | as usual | none |
+| P-6 | Link with the TMJ and with the target state | dental-tmj-mri's findings as lens 1 shows them (disc, effusion, osseous, condyle mobility); the target state: not in v1 | as lens 1 | as lens 1 |

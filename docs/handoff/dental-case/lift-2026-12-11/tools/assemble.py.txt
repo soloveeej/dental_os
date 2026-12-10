@@ -1,0 +1,250 @@
+"""Lay out docs/handoff/dental-case/ in the clone and write its manifest.
+
+Reads plan.tsv and zip_rows.tsv (classify.py, triage.py and plan.py made them from the unpacked archive in zip/),
+the working folder of the rescue of 10.12.2026 and this folder. Writes, under docs/handoff/dental-case/ of the clone:
+  chat-cache-2026-12-10/...   the archive's files that are lifted (a code file gets .txt added)
+  rescue-2026-12-10/...       working notes, tables, last logs and tools of the rescue of 10.12.2026
+  lift-2026-12-11/...         the tools of this lift and the prepared move of the skills
+  manifest.tsv, MANIFEST.md   one row per file of the archive, and the rows of the other lifted files
+A text file is written the way the repository's end-of-file hook would leave it (it ends with one line end); where
+that changed the bytes both sha256 are recorded. The folder is laid out anew at every run; nothing else is touched.
+
+usage: python3 -I assemble.py            (from the working folder; paths are the constants below)
+"""
+import collections
+import hashlib
+import pathlib
+import re
+import shutil
+import subprocess
+
+REPO = pathlib.Path("/home/claude/lift/dental_os")
+HERE = "docs/handoff/dental-case"
+H = REPO / HERE
+ZIP = pathlib.Path("zip/dental-case-chat-cache-2026-12-10")
+RESCUE = pathlib.Path("/home/claude/handover-case")
+WORK = pathlib.Path(".")
+EVID = "packages/dental-case/docs/evidence/session-2026-12-10/"
+CODE = (".py", ".js", ".mjs", ".sh")
+KEEP = ("verify_manifest.py", "report-2026-12-11.md")             # written by hand, kept across runs
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def fixed(data: bytes) -> bytes:
+    """The bytes the end-of-file hook would leave: one line end at the end of a file that is not empty."""
+    return data.rstrip(b"\r\n") + b"\n" if data.strip(b"\r\n") else data
+
+
+def git(*args) -> str:
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True).stdout
+
+
+base = git("rev-parse", "--short", "HEAD").strip()
+tracked = {}
+for rec in git("ls-tree", "-r", "-z", "HEAD").split("\0"):
+    if rec:
+        meta, path = rec.split("\t", 1)
+        tracked[path] = meta.split()[2]
+
+# ---- lay the folder out anew, keeping the two files written by hand
+kept = {name: (H / name).read_bytes() for name in KEEP if (H / name).is_file()}
+if H.exists():
+    shutil.rmtree(H)
+H.mkdir(parents=True)
+for name, data in kept.items():
+    (H / name).write_bytes(data)
+
+
+def put(target: str, data: bytes) -> str:
+    assert re.fullmatch(r"[A-Za-z0-9._/-]+", target), target
+    p = H / target
+    assert not p.exists(), target
+    p.parent.mkdir(parents=True, exist_ok=True)
+    out = fixed(data)
+    p.write_bytes(out)
+    return sha(out)
+
+
+# ---- the archive's files
+blob_of = {}
+for line in open("zip_rows.tsv", encoding="utf-8"):
+    path, _size, _sha, blob, _where = line.rstrip("\n").split("\t")
+    blob_of[path.split("/", 1)[1]] = blob
+rows = []                                    # rel, bytes, sha256, blob, kind, where, score, sha256 in the repository
+lifted_by_sha = {}
+draft_of = {}                                # a lifted draft -> the repository document nearest to it and the share
+for line in open("plan.tsv", encoding="utf-8"):
+    rel, size, s, kind, where, score = line.rstrip("\n").split("\t")
+    name = rel.rsplit("/", 1)[-1]
+    repo_sha = ""
+    if kind == "lift" and name in ("index-orig.md", "claude-index-current.md"):
+        kind, where = "project-note-copy", "claude/index.md"
+    elif kind == "lift" and "_before_" in name:
+        kind = "snapshot-by-name"
+    if kind == "lift":
+        if score and float(score) >= 0.3 and where.startswith("packages/"):
+            draft_of[rel] = (where, score)
+        if s in lifted_by_sha:               # the same bytes twice in the archive: lifted once
+            kind, where, repo_sha = "lifted-as", *lifted_by_sha[s]
+        else:
+            target = "chat-cache-2026-12-10/" + rel + (".txt" if rel.endswith(CODE) else "")
+            repo_sha = put(target, (ZIP / rel).read_bytes())
+            where = f"{HERE}/{target}"
+            lifted_by_sha[s] = (where, repo_sha)
+        score = ""
+    elif kind == "same":
+        assert tracked[where] == blob_of[rel], rel
+        repo_sha = s
+    elif kind == "same-text":
+        repo_sha = sha((REPO / where).read_bytes())
+    elif kind in ("doc-copy", "code-snapshot", "snapshot-by-name", "in-history"):
+        assert where in tracked, (rel, where)
+    rows.append([rel, size, s, blob_of[rel], kind, where, score, repo_sha])
+by = {r[0]: r for r in rows}
+assert len(rows) == 652 and all(r[5] in by for r in rows if r[4].startswith("twin-"))
+
+# ---- the other files: of the rescue of 10.12 and of this lift
+extra = []                                   # path in the repository, sha256 there, sha256 of the source, what it is
+
+
+def lift(target: str, source: pathlib.Path, what: str) -> None:
+    data = source.read_bytes()
+    extra.append([f"{HERE}/{target}", put(target, data), sha(data), what])
+
+
+lift("rescue-2026-12-10/NOTES.md", RESCUE / "NOTES.md",
+     "робочі нотатки порятунку чату 10.12.2026 (англійською): що зроблено крок за кроком, уроки з тексту чату")
+lift("rescue-2026-12-10/facts.json", RESCUE / "facts.json",
+     "рядки цього чату для `claude/index.md`, як їх складено 10.12 (у Проєкт не записано; чинні — у звіті, розд. 5)")
+lift("rescue-2026-12-10/session-cache-files.tsv", RESCUE / "cache-files.tsv",
+     "перелік усіх 2671 файлів кешу сесії на 10.12: sha256, байти, шлях у сесії")
+lift("rescue-2026-12-10/evidence-rows.tsv", RESCUE / "evidence-rows.tsv",
+     "доля кожного файла кешу й історії під час порятунку 10.12: збережено (куди) чи ні (чому)")
+lift("rescue-2026-12-10/pairs.tsv", RESCUE / "pairs.tsv",
+     "які файли, надіслані користувачу в чаті, є якими документами репозиторію")
+for p in sorted((RESCUE / "logs").glob("dental_case_*.log")) + [RESCUE / "logs/case_fast.txt"]:
+    data = p.read_bytes()
+    if data and hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() not in set(tracked.values()):
+        suite = p.name[len("dental_case_"):].split(".")[0]
+        what = ("набір пакета, зупинений разом із сесією на 34 % (10.12, перший запуск)" if p.name == "case_fast.txt"
+                else f"останній прогін набору `{suite}` скриптом `run_tests.sh` 10.12: "
+                     + ("повний вивід pytest" if p.name.endswith(".full.log") else "підсумок скрипта"))
+        lift(f"rescue-2026-12-10/logs/{p.name}", p, what)
+for name in ("classify.py", "assemble.py", "make_index.py"):
+    lift(f"rescue-2026-12-10/tools/{name}.txt", RESCUE / "tools" / name, "інструмент порятунку 10.12, як його запущено")
+for name, what in (("classify.py", "крок 1: чи є вміст файла архіву в `origin/main`"),
+                   ("triage.py", "крок 2: версія з історії git, той самий текст чи нове"),
+                   ("plan.py", "крок 3: двійник, повідомлення коміту, знімок коду, копія документа чи підняти"),
+                   ("assemble.py", "крок 4: розкласти теку й написати маніфест"),
+                   ("rename_skills.py", "заміна назв і шляхів трьох скілів у їхніх текстах (перенесення, підготовлене й не застосоване)")):
+    lift(f"lift-2026-12-11/tools/{name}.txt", WORK / name, f"інструмент цього підняття — {what}")
+for name, what in (("README.md", "перенесення трьох скілів у `.claude/skills/case-*`: підготовлено, не застосовано — чому, що в ньому, проба, готові рядки"),
+                   ("trial-log.txt", "проба скілів з нового місця: lint, розбір скриптів, три скрипти скілів"),
+                   ("trial-pytest-extract.txt", "тести репозиторію на дереві з перенесенням без зміни тесту")):
+    lift(f"lift-2026-12-11/prepared/{name}", WORK / "prepared" / name, what)
+
+# ---- manifest.tsv
+(H / "manifest.tsv").write_text(
+    "path in the archive\tbytes\tsha256 in the archive\tgit blob\tkind\twhere\tscore\tsha256 in the repository\n"
+    + "".join("\t".join(r) + "\n" for r in rows)
+    + "".join(f"(not of the archive)\t\t{src}\t\textra\t{path}\t\t{s}\n" for path, s, src, _what in extra), encoding="utf-8")
+
+
+# ---- MANIFEST.md
+def what_is(rel: str) -> str:
+    note, share = draft_of.get(rel, ("", ""))
+    m = re.search(r"turn_(\d+)", rel)
+    if rel == "README.txt":
+        return "опис архіву: що в ньому і що в нього не взято"
+    if rel.startswith("history-extract/human/"):
+        return f"повідомлення користувача, хід {int(m.group(1))}"
+    if rel.startswith("history-extract/prose/"):
+        return f"що асистент написав у ході {int(m.group(1))}: текст без викликів інструментів"
+    if rel.startswith("history-extract/said/"):
+        return f"що асистент сказав у ході {int(m.group(1))}: текст між викликами інструментів"
+    if rel.startswith("history-extract/"):
+        return {"INDEX.tsv": "покажчик ходів чату: хто, обсяг, які інструменти", "commits.tsv": "коміти, які чат робив, за ходами",
+                "writes.tsv": "файли, які чат записував, за ходами"}[rel.rsplit("/", 1)[-1]]
+    if rel.startswith("rebuilt-from-history/") and rel.count("/") == 1:
+        return {"index.tsv": "покажчик відновлених з історії файлів: як кожен відновлено",
+                "repository-files.tsv": "файли репозиторію, які чат записував (їх тримає git)",
+                "unresolved.tsv": "записи, яких не вдалося відновити"}[rel.rsplit("/", 1)[-1]]
+    lead = "відновлено з історії чату; " if rel.startswith("rebuilt-from-history/") else ""
+    if note:
+        return f"{lead}чернетка або рання версія `{note}` (частка її рядків у ньому — {share})"
+    name = rel.rsplit("/", 1)[-1]
+    if "note" in name or "patient-avatar" in name or "patient_avatar" in name:
+        return f"{lead}чернетка або рання версія нотатки Проєкту `claude/patient-avatar.md`"
+    if name.startswith("msg") or name == "trailer.txt":
+        return f"{lead}чернетка повідомлення коміту (остаточне тримає git)"
+    return f"{lead}робочий файл чату"
+
+
+def fate(r, depth=0):
+    rel, size, s, blob, kind, where, score, repo_sha = r
+    if kind == "lift":
+        both = "" if repo_sha == s else f"; у репозиторії файл закінчується одним кінцем рядка (гук), його sha256 `{repo_sha}`"
+        return "lifted", f"піднято — {what_is(rel)}{both}", f"`{where}`"
+    if kind == "lifted-as":
+        return "lifted", "піднято один раз: ті самі байти, що в іншого файла архіву", f"`{where}`"
+    if kind == "same":
+        return "there", "вже був: той самий вміст", f"`{where}`"
+    if kind == "same-text":
+        return "there", f"вже був: той самий текст, інші лише кінці рядків чи пробіли в кінці; sha256 файла репозиторію `{repo_sha}`", f"`{where}`"
+    if kind == "empty":
+        return "not", "не піднято: порожній файл (0 байтів)", "—"
+    if kind == "in-history":
+        return "not", f"не піднято: точна версія файла репозиторію, яку тримає історія git (blob `{blob[:12]}`; правило 7)", f"`{where}`"
+    if kind == "project-note-copy":
+        return "not", "не піднято: копія спільної нотатки Проєкту на день, коли чат її читав; чинна — у Проєкті", "`claude/index.md` (Проєкт)"
+    if kind in ("code-snapshot", "snapshot-by-name"):
+        return "not", (f"не піднято: робочий знімок файла репозиторію до пізніших правок (частка його рядків у чинному файлі — {score}; "
+                       "правило 7); пізніша версія — в `main`"), f"`{where}`"
+    if kind == "doc-copy":
+        return "not", f"не піднято: текст уже лежить у документі репозиторію (частка рядків — {score}; правило 7)", f"`{where}`"
+    if kind == "commit-message":
+        return "not", f"не піднято: текст повідомлення коміту, його тримає git (частка рядків — {score})", f"коміт `{where}`"
+    assert kind in ("twin-same", "twin-older") and depth == 0, r
+    g, what, wh = fate(by[where], 1)
+    lead = (f"ті самі байти, що у файла кешу `{where}`" if kind == "twin-same"
+            else f"відновлена з історії раніша версія файла кешу `{where}` (частка її рядків у ньому — {score})")
+    return ("there" if g in ("there", "lifted") else "not"), f"{lead}; той — {what}", wh
+
+
+groups = collections.defaultdict(list)
+for r in rows:
+    g, what, where = fate(r)
+    groups[g].append((r[0], r[2], what, where))
+kinds = collections.Counter(r[4] for r in rows)
+n_lift_files = kinds["lift"]
+
+
+def table(title, items, c3, c4):
+    out = [f"## {title} ({len(items)})\n", f"| Файл архіву | sha256 в архіві | {c3} | {c4} |", "|---|---|---|---|"]
+    out += [f"| `{a}` | `{b}` | {c} | {d} |" for a, b, c, d in items]
+    return "\n".join(out) + "\n\n"
+
+
+head = (WORK / "manifest_head.md").read_text(encoding="utf-8").format(
+    EVID=EVID, base=base, total=len(rows), there=len(groups["there"]), lifted=len(groups["lifted"]),
+    lift_files=n_lift_files, not_lifted=len(groups["not"]), extra=len(extra),
+    same=kinds["same"], same_text=kinds["same-text"],
+    twins_there=len(groups["there"]) - kinds["same"] - kinds["same-text"],
+    twins_not=sum(1 for r in rows if r[4].startswith("twin-")) - (len(groups["there"]) - kinds["same"] - kinds["same-text"]),
+    snapshots=kinds["code-snapshot"] + kinds["snapshot-by-name"], in_history=kinds["in-history"],
+    doc_copies=kinds["doc-copy"], messages=kinds["commit-message"], empty=kinds["empty"], index_copies=kinds["project-note-copy"])
+also = ["## Поза архівом: що ще піднято (%d)\n" % len(extra), "| Файл у репозиторії | sha256 | Що це |", "|---|---|---|"]
+also += [f"| `{path}` | `{s}` | {what}" + ("" if s == src else f"; sha256 до гука `{src}`") + " |" for path, s, src, what in extra]
+body = ("\n".join(also) + "\n\n" + table("Файли архіву: піднято", groups["lifted"], "Що з ним", "Куди")
+        + table("Файли архіву: вже лежали в origin/main", groups["there"], "Що з ним", "Де")
+        + table("Файли архіву: не піднято", groups["not"], "Чому", "Де лежить чинне"))
+(H / "MANIFEST.md").write_text(head + body.rstrip("\n") + "\n", encoding="utf-8")
+print("main at assembling:", base)
+print({g: len(v) for g, v in groups.items()}, "lifted files of the archive:", n_lift_files, "other lifted files:", len(extra))
+print(dict(kinds))
+print("files in the folder:", sum(1 for p in H.rglob("*") if p.is_file()), "bytes:", sum(p.stat().st_size for p in H.rglob("*") if p.is_file()))
+print("changed by the end-of-file rule:", sum(1 for r in rows if r[4] == "lift" and r[7] != r[2]), "of the archive,",
+      sum(1 for e in extra if e[1] != e[2]), "of the others")

@@ -1,0 +1,13 @@
+viewer: the surgery lens's page test, and a draft list item with its question's words (lens 7)
+
+Each item of a lens's draft list - a module verdict, a clinician's entry - is shown with its question's words beside
+its code, so the brief's words beside the canal stand by an enabled relation too (R7-04, Д-262). The surgery lens's
+page test on the demo case: its six questions in both languages, the canal's words beside S-4, what it cannot assess in
+the glossary's words beside each code (the canal's uncertainty band among them, and on lens 4's I-1 and I-2), a third
+molar's angle with what it is and its second molar, a lesion named only where the lens says it cannot assess one - in
+both languages (R7-08) -, no coordinate; the verdict test asserts the question's words in the draft list.
+
+Before this commit: __VIEWER__.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWXJLUb18nZrxpkC4Y4

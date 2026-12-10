@@ -1,0 +1,21 @@
+"""Rename the three platform skills inside the texts that name them. Longest name first; a path keeps its tail.
+Prints every changed line pair count per file; changes nothing outside the files given."""
+import pathlib, re, sys
+PAIRS = [("dental-os-case-breakages", "case-breakages"), ("dental-os-case-lens", "case-lens"), ("dental-os-case", "case-module")]
+def rename(text: str) -> str:
+    for old, new in PAIRS:
+        # a path first: skills/<old> -> .claude/skills/<new> (not when already under .claude/)
+        text = re.sub(rf"(?<![\w./-])skills/{re.escape(old)}(?![a-z0-9-])", f".claude/skills/{new}", text)
+        text = re.sub(rf"(?<![\w-]){re.escape(old)}(?![a-z0-9-])", new, text)
+    return text
+total = 0
+for name in sys.argv[1:]:
+    p = pathlib.Path(name)
+    old = p.read_text(encoding="utf-8")
+    new = rename(old)
+    if new != old:
+        n = sum(1 for a, b in zip(old.splitlines(), new.splitlines()) if a != b)
+        total += n
+        p.write_text(new, encoding="utf-8")
+        print(f"{n:4d} lines  {name}")
+print("lines changed:", total)

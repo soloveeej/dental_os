@@ -1,0 +1,22 @@
+"""stale_entries.py ROOT SCRIPT: list the entries of a breakages script whose old text is not found exactly once in its
+file under ROOT (the name, the file, the count)."""
+import pathlib, sys
+
+root, script = pathlib.Path(sys.argv[1]), sys.argv[2]
+src = root / "packages/dental-case/scripts" / script
+text = src.read_text(encoding="utf-8")
+end = next(text.index(k) for k in ("\nARGS = ", "\nCHECK = ") if k in text)
+saved = sys.argv
+sys.argv = [str(src), str(root)]
+ns = {}
+exec(compile(text[:end], script, "exec"), ns)
+sys.argv = saved
+SRC = root / "packages/dental-case/src/dentalcase"
+bad = 0
+for name, f, old, new, tests in ns["M"]:
+    p = root / f if "/" in f else SRC / f
+    n = p.read_text(encoding="utf-8").count(old)
+    if n != 1:
+        bad += 1
+        print(f"{n} | {f} | {name}")
+print(f"{bad} of {len(ns['M'])} stale", file=sys.stderr)

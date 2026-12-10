@@ -1,0 +1,12 @@
+viewer: lens 2 - the aligner lens on the page, one lens asked for at a time
+
+The page asks the server for the chosen lens alone (`/api/lenses?lens=<id>`), which records it alone as shown, and
+drops a late answer - a success or a failure - for a lens no longer chosen. A pair of teeth is written by its module's
+two numbers (`fdi=17-16`); a result in a scan's frame is shown, in every group of its values and in the list of
+results, on the scan links of its jaws, each with its level and reasons - never its CBCT study's own link -, and each
+tooth it shows that its registration marks with its marks, its move between the studies and its level (brief 4.4).
+
+Tests: RUNS_VIEWER.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWXJLUb18nZrxpkC4Y4

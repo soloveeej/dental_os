@@ -1,0 +1,12 @@
+case: phase 4 gate - closed on the synthetic head; the user's own test scans wait for the user's decision
+
+The final runs in fresh copies of the phase's code: the package suite 806 passed, dental-face 253, the viewer
+27, the repository tests 122 and 2 skipped in the copy (124 in the working tree); the breakages of phase 4 286
+of 286 (282 on 0b34a71, the four others on 5fbd444 after two tests and two rewritten entries), of phase 3 206
+of 206, of phase 2 190 of 190, of 1b 51 of 51 and of 1a 12 of 12. The gate's number answered under the
+standing instruction (D-138: the tests' bounds at the synthetic head's known transform, measured); the user's
+own test scans not run (D-139). The phase 1 scripts take 3600 s per entry: the suite grew from 251 tests at
+phase 1b's gate to 806, and one entry of 1b runs some 28 minutes on two cores.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWXJLUb18nZrxpkC4Y4

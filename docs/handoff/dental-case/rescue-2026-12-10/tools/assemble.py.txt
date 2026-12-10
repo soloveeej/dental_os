@@ -1,0 +1,95 @@
+"""Assemble the evidence folder of the chat's rescue in the working folder (nothing is written into the clone).
+
+Sources: the scratch folders of the session (classify.py says the kind of each file) and the files rebuilt from the
+chat's history (replay/files, out/agents). A file whose bytes are already a blob of HEAD in the clone is skipped.
+"""
+import hashlib, pathlib, shutil, subprocess, sys
+
+W = pathlib.Path("/home/claude/handover-case")
+OUT = W / "evidence"
+REPO = pathlib.Path("/home/claude/dental_os")
+sys.path.insert(0, str(W / "tools"))
+import classify  # noqa: E402
+
+blobs = set(line.split()[2] for line in subprocess.run(["git", "-C", str(REPO), "ls-tree", "-r", "HEAD"],
+                                                      capture_output=True, text=True, check=True).stdout.splitlines())
+
+
+def blob_id(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def put(src: pathlib.Path, dst: pathlib.Path, rows, origin, note=""):
+    data = src.read_bytes()
+    if blob_id(data) in blobs:
+        rows.append((origin, "already in the repository with the same bytes", str(src), "-", len(data),
+                     hashlib.sha256(data).hexdigest(), note))
+        return
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        rows.append((origin, "not text: left out", str(src), "-", len(data), hashlib.sha256(data).hexdigest(), note))
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if not data.endswith(b"\n") and data:
+        data += b"\n"          # the repository's end-of-file hook would add it; said in the README
+    dst.write_bytes(data)
+    rows.append((origin, "saved", str(src), str(dst.relative_to(OUT)), len(data), hashlib.sha256(data).hexdigest(), note))
+
+
+if OUT.exists():
+    shutil.rmtree(OUT)
+rows = []
+in_cache = set()
+for root in classify.ROOTS:
+    for p in sorted(root.rglob("*")):
+        if not p.is_file():
+            continue
+        k = classify.kind(root, p)
+        rel = pathlib.Path(root.name) / p.relative_to(root)
+        in_cache.add(str(p))
+        if k == "review":
+            put(p, OUT / "reviews" / p.name, rows, "cache", k)
+        elif k == "journal":
+            put(p, OUT / "run-logs" / "PROGRESS-phase4-5.md", rows, "cache", k)
+        elif k == "run-log":
+            put(p, OUT / "run-logs" / rel, rows, "cache", k)
+        elif k == "script":
+            put(p, OUT / "chat-scripts" / "cache" / (str(rel) + ".txt"), rows, "cache", k)
+        else:
+            rows.append(("cache", f"not saved here ({k})", str(p), "-", p.stat().st_size, "-", k))
+
+# rebuilt from the history: only what the cache no longer holds
+index = (W / "replay" / "index.tsv").read_text(encoding="utf-8").splitlines()[1:]
+for line in index:
+    cols = line.split("\t")
+    path = cols[0]
+    if path in in_cache or path.startswith("OUT/"):
+        continue
+    src = W / "replay" / "files" / path.lstrip("/")
+    if not src.is_file():
+        rows.append(("history", "rebuilt file not found", path, "-", 0, "-", ""))
+        continue
+    name = pathlib.PurePosixPath(path).name
+    note = f"turns {cols[9]}-{cols[10]}; writes {cols[1]}, edits applied {cols[2]}, heredocs {cols[5]}; shell commands not replayed in turns: {cols[8] or '-'}"
+    if name.endswith("_prompt.md") or name == "PROMPT.md":
+        tag = path.strip("/").replace("/", "__")
+        put(src, OUT / "reviews" / "prompts-from-history" / tag, rows, "history", note)
+    elif pathlib.PurePosixPath(path).suffix in (".py", ".sh", ".js", ".mjs", ".json", ".yaml"):
+        put(src, OUT / "chat-scripts" / "from-history" / (path.lstrip("/") + ".txt"), rows, "history", note)
+    else:
+        rows.append(("history", "not saved here (draft, note or commit message)", path, "-", src.stat().st_size, "-", note))
+
+for p in sorted((W / "out" / "agents").glob("*.md")):
+    put(p, OUT / "reviews" / "prompts-from-history" / p.name, rows, "history", "the prompt of an Agent or SendMessage call, as the history holds it")
+
+with (W / "evidence-rows.tsv").open("w", encoding="utf-8") as fh:
+    fh.write("origin\twhat\tsource\tsaved_as\tbytes\tsha256\tnote\n")
+    for r in rows:
+        fh.write("\t".join(str(x) for x in r) + "\n")
+count = {}
+for r in rows:
+    count[(r[0], r[1].split(" (")[0])] = count.get((r[0], r[1].split(" (")[0]), 0) + 1
+for k, v in sorted(count.items()):
+    print(v, k)
+print(subprocess.run(["du", "-sh", str(OUT)], capture_output=True, text=True).stdout.strip())

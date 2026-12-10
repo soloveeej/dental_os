@@ -1,0 +1,31 @@
+case: phase 5 lens 2 - the aligner lens, the diagnostic inputs of dental-plan, with its review and re-checks fixed
+
+The aligner lens (docs/lenses/aligners.md, A-1…A-5; Д-177) gives the inputs of dental-plan as the modules give them
+and plans nothing: dental-seg's crown per tooth (its parts given or not with its own null reasons, its gingival margin,
+restoration and eruption, the flags it puts on a tooth, the objects it relates to a tooth - attached or covering - and
+those it relates to none, a tooth it gives no number with its crown at its arch, its contacts: an empty list is no
+value, ЗК-24), dental-ct's interdental table per pair of neighbouring teeth (a jaw with no entry said, ЗК-27), the
+roots, apices, axes, centres of resistance and CEJ of its planner file in a scan's frame (a point said as given or not,
+never its coordinates; the tooth's own marks with every value; ЗК-25), its envelope (not assessed until its margin is
+approved and the tooth reviewed), the types of movement not in v1. The planner's coefficients and limits per aligner
+are no findings (Д-3).
+
+Case document 0.9.0 (0.8 an earlier schema): a pair of teeth (`tooth_pair`, two different numbers of one module's
+namespace; the parser and the check refuse any other), the planner file's kind in the contract. In every lens: a value
+in a scan's frame is shown only where the registration it rests on stands, its scan's jaw is placed through that
+registration's own CBCT and its tooth is placed by it - else held and counted with its codes (`link_not_ready`,
+`tooth_not_registered`); each tooth so shown carries its registration's marks and move; a finding without a value is
+said with its module's reasons, never counted; a number dental-ct withholds is never shown, a planner file's by its
+analysis's, its fusion's quadrants and its own marks. One lens is shown at a time: `GET /api/lenses?lens=<id>` records
+the lens chosen alone as shown to that person (an entry on another lens is refused); the case schema takes an entry on
+every lens.
+
+Its independent review (R5A-01…R5A-15: one critical - a second CBCT's planner file shown under a scan another CBCT's
+pair placed -, six major, eight minor), the re-check of its fixes (RC5A-01…RC5A-08: two major, six minor) and a third
+check, each finding fixed and held by a test and a deliberate breakage: Д-180…LAST_D. Requests ЗК-25…ЗК-27 to the
+modules (not sent, Р-8). scripts/breakages_phase5.py: N_ENTRIES entries (texts found, syntax holds).
+
+Tests: RUNS_CASE.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FE4eWXJLUb18nZrxpkC4Y4

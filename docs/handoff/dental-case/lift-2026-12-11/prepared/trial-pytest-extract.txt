@@ -1,0 +1,35 @@
+tree: main @ 91f24b9 with the three skills moved to .claude/skills/case-* and renamed in their texts; tests/ and README.md not changed
+
+$ uv run --no-sync pytest tests -q -rs -p no:cacheprovider        (11.12.2026, the fresh clone; packages/dental-photo/.venv built)
+
+the failed tests (the headers of their sections in the log), all of tests/test_case_skills.py:
+  test_the_skill_keeps_the_rules[dental-os-case]
+  test_the_skill_keeps_the_rules[dental-os-case-lens]
+  test_the_skill_keeps_the_rules[dental-os-case-breakages]
+  test_an_untouched_copy_keeps_the_rules[dental-os-case]
+  test_an_untouched_copy_keeps_the_rules[dental-os-case-lens]
+  test_an_untouched_copy_keeps_the_rules[dental-os-case-breakages]
+  test_each_rule_catches_its_breakage[a commit id]
+  test_each_rule_catches_its_breakage[a description YAML would refuse]
+  test_each_rule_catches_its_breakage[a part of SKILL.md gone]
+  test_each_rule_catches_its_breakage[a path that is not there]
+  test_each_rule_catches_its_breakage[a reference SKILL.md does not name]
+  test_each_rule_catches_its_breakage[a reference without the stamp]
+  test_each_rule_catches_its_breakage[a script SKILL.md does not name]
+  test_each_rule_catches_its_breakage[a script that does not parse]
+  test_each_rule_catches_its_breakage[a test count]
+
+their errors, each once:
+  E       FileNotFoundError: [Errno 2] No such file or directory: '/home/claude/lift/dental_os/skills/dental-os-case'
+  E       FileNotFoundError: [Errno 2] No such file or directory: '/home/claude/lift/dental_os/skills/dental-os-case-breakages'
+  E       FileNotFoundError: [Errno 2] No such file or directory: '/home/claude/lift/dental_os/skills/dental-os-case-breakages/SKILL.md'
+  E       FileNotFoundError: [Errno 2] No such file or directory: '/home/claude/lift/dental_os/skills/dental-os-case-lens'
+  E       FileNotFoundError: [Errno 2] No such file or directory: '/home/claude/lift/dental_os/skills/dental-os-case-lens/SKILL.md'
+  E       FileNotFoundError: [Errno 2] No such file or directory: '/home/claude/lift/dental_os/skills/dental-os-case/SKILL.md'
+
+the last lines of the log:
+  -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+  15 failed, 185 passed, 128 warnings in 253.51s (0:04:13)
+  exit=1
+
+no test was skipped (the log has no SKIPPED line)
