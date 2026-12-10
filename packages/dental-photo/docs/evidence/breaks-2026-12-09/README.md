@@ -45,7 +45,7 @@
 ## Як повторити
 
 ```bash
-bash skills/dental-os-photo/scripts/breaks_clean_run.sh /тека/поза/репозиторієм <коміт> all 2
+bash .claude/skills/photo-module/scripts/breaks_clean_run.sh /тека/поза/репозиторієм <коміт> all 2
 ```
 
 Скрипт сам робить чисту копію й базовий прогін; на машині без межі часу — одним запуском, з комбінаціями.

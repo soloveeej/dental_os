@@ -21,15 +21,16 @@
 на цьому дереві: 150 зі 152 спіймано, дві надлишкові — як записано в переліку, три комбінації спіймано
 (`docs/evidence/breaks-2026-12-09/`).
 
-10.12.2026 — три скіли модуля в корені репозиторію (`skills/dental-os-photo`, `skills/dental-os-photo-spec`,
-`skills/dental-os-clinic-archive`); що з їхніх команд запущено, а що ні — `docs/evidence/skill-commands-run-2026-12-10.md`;
+10.12.2026 — три скіли модуля в корені репозиторію (`.claude/skills/photo-module`, `.claude/skills/photo-spec`,
+`.claude/skills/photo-clinic-archive`); що з їхніх команд запущено, а що ні — `docs/evidence/skill-commands-run-2026-12-10.md`;
 дві перевірки скілів агентами без контексту чату — `docs/evidence/skills-fresh-agent-check-2026-12-10.md`. Код пакета
 й далі не мінявся.
 
 Того ж дня пакет передачі чату розробки від 04.12 розгорнуто в текстові файли в корені репозиторію:
 `docs/handoff/dental-photo/` (читати з `MANIFEST.md`: що з пакета вже було в репозиторії, що застаріло після 04.12).
-Архів із чату більше не потрібен. Журнали трьох прогонів скрипта `breaks_clean_run.sh` —
-`docs/evidence/breaks-script-runs-2026-12-10/`.
+Архів із чату більше не потрібен. Журнали чотирьох прогонів скрипта `breaks_clean_run.sh` —
+`docs/evidence/breaks-script-runs-2026-12-10/`. Того ж дня три скіли модуля перенесено зі `skills/dental-os-*` у
+`.claude/skills/photo-*`: сесія з підключеним репозиторієм бере їх звідти сама.
 
 0.3.0 — контракти з рештою репозиторію (аудит P2-01…P2-04; запити платформи ЗК-10…ЗК-12):
 
@@ -62,11 +63,11 @@ P1-14 (перелік поломок), P2-13, P2-15, P3-07, P3-08, P3-11, P3-12 
 
 Деталі: рішення з причинами — `docs/knowledge-base.md`; відкриті питання за тим, хто вирішує, — `docs/open-questions.md`;
 уроки — `docs/lessons.md`; бриф і слова лікаря дослівно — `docs/history/`. Нотатка Проєкту `claude/photo-analysis.md` —
-короткий покажчик. Як працювати з пакетом у новому чаті — скіл `skills/dental-os-photo/` у корені репозиторію.
+короткий покажчик. Як працювати з пакетом у новому чаті — скіл `.claude/skills/photo-module/` у корені репозиторію.
 
 Перевірка: `.venv/bin/python -m pytest` (усі тести), `.venv/bin/photoanalysis check-config`,
 `.venv/bin/python tests/mutations/run.py` (кожна поломка з переліку має ловитися тестами; увесь перелік — близько
-години на 2 CPU; з чистої копії — `skills/dental-os-photo/scripts/breaks_clean_run.sh` у корені репозиторію), у
+години на 2 CPU; з чистої копії — `.claude/skills/photo-module/scripts/breaks_clean_run.sh` у корені репозиторію), у
 корені — `uv run pytest tests/test_anchor_contract.py tests/test_seg_photo_contract.py tests/test_case_contracts.py`.
 Прогін 25.11.2026 на 0.3.0 (Python 3.13) — у нотатці Проєкту й повідомленні коміту; його журнали не збереглись.
 Повторні прогони й усі журнали відтоді — `docs/evidence/` (README теки каже, що запускалось, а що ні).

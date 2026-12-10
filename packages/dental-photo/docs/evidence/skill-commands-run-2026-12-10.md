@@ -74,5 +74,21 @@
 | перевірка скілів агентом без контексту | два кола: перше — власне завдання; друге — за `skills/dental-os-handover/references/checker-prompt.md`; третього не було | `skills-fresh-agent-check-2026-12-10.md` |
 | шаблони `skills/dental-os-independent-review/references/other-reviews.md`, розд. 1 і 2 (документ, факти) | **ні** (10.12) | це кістяк завдань, які спрацювали 30.10 (`docs/history/agent-prompts/`) |
 
+## Після перенесення скілів у `.claude/skills/` (10.12.2026, ранок)
+
+Того ранку три скіли модуля перенесено: `skills/dental-os-photo` → `.claude/skills/photo-module`,
+`skills/dental-os-photo-spec` → `.claude/skills/photo-spec`, `skills/dental-os-clinic-archive` →
+`.claude/skills/photo-clinic-archive`. Таблиці вище називають команди так, як вони запускались до цього. З нового місця
+запущено:
+
+| Команда | Запущено | Результат |
+| --- | --- | --- |
+| `bash .claude/skills/photo-module/scripts/state.sh` | так | друкує стан, як і раніше |
+| `bash .claude/skills/photo-module/scripts/breaks_clean_run.sh ТЕКА HEAD X30 2` | так | базовий `455 passed`; 1 з 1 спіймано; чиста копія прибрана; журнал — `breaks-script-runs-2026-12-10/x30-from-new-place/` |
+| `uv run --no-sync python .claude/skills/photo-module/scripts/refresh_photo_fixtures.py` | так | `4 fixtures written, 3 changed`: лише `run_id`, `duration_ms` і рядки sha256; файли повернуто `git checkout` |
+| `uv run --no-sync pytest tests/test_photo_skills.py` | так | `23 passed` на перенесених скілах |
+| `python3 skills/dental-os-handover/scripts/skill_lint.py .claude/skills/photo-module .claude/skills/photo-spec .claude/skills/photo-clinic-archive` | так | три рядки «ок» |
+| `mac_probe.sh` і `names_check.py` на комп'ютері клініки | **ні** | скрипти ті самі байт у байт, змінилось лише місце в репозиторії; копії на комп'ютері клініки не чіпались |
+
 Моє виправлення `history_store.py` (читати й відповіді з назвою `toolu_*.txt`) у репозиторій не пішло: чат «мрт»
 того ж вечора виправив те саме по-своєму, його версія чинна.

@@ -1,0 +1,8 @@
+commit: 62eecb66b3255a3767a3550904e7f2a8b69b5d0d
+package tree: 09be009deb79e4a22462e620661fe1b5c08d3e66
+python: Python 3.13.18;  jobs: 2;  ids: X30
+started: 2026-12-10T08:14:55Z
+baseline: 455 passed, 1 deselected, 2 warnings in 78.38s (0:01:18)
+finished: 2026-12-10T08:16:31Z
+run.py exit: 0
+caught by an error, not by a test of its own name: none
