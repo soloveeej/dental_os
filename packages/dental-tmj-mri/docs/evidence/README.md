@@ -13,12 +13,20 @@ them. The texts are as they were found; only what the list below names was left 
 | `session-2026-12-09/inventory.uk.md` | What the development chat and its session held on 2026-12-09, whether it was already kept, and where it went (Ukrainian) | The rescue of that day | this file |
 | `session-2026-12-09/cache-files.sha256.txt` | Every file of the session's cache: sha256, size, path | the same | the inventory |
 | `session-2026-12-09/inputs-vs-attachments.txt` | The user's four attachments compared with their copies in `docs/inputs/`: identical | the same | `docs/inputs/` (the header of each copy calls it verbatim) |
-| `session-2026-12-09/skill-commands-run.txt` | Every command the skills of `skills/dental-os-*` name, run on 2026-12-09, with its exit code and the end of its output (the first `find` of the handover skill, which ended with 1 on unreadable folders, was replaced by the form after it). The scripts are those of that day; they were corrected on 2026-12-10 | the same | `skills/dental-os-tmj-mri/references/commands.md` |
+| `session-2026-12-09/skill-commands-run.txt` | Every command the skills of `skills/dental-os-*` name, run on 2026-12-09, with its exit code and the end of its output (the first `find` of the handover skill, which ended with 1 on unreadable folders, was replaced by the form after it). The scripts are those of that day; they were corrected on 2026-12-10 | the same | `.claude/skills/tmj-module/references/commands.md` |
 | `session-2026-12-09/skill-check-2026-12-10.md` | The skills read twice by an agent that had only their folders: what it found, what was changed, the commands run with the corrected scripts, what was not run | The end of the same rescue, 2026-12-10 | `docs/gates/audit-2026-11-18.md`, the last section |
 | `session-2026-12-09/skill-check-round-1.prompt.txt`, `skill-check-round-1.report.md`, `skill-check-round-2.prompt.txt`, `skill-check-round-2.report.md` | The prompt given to each of the two agents and the report it handed back, as the session's records held them | the same | `skill-check-2026-12-10.md` |
 | `session-2026-12-09/skill-commands-run-2026-12-10.txt` | The light commands of the corrected skills with their exit codes | the same | `skill-check-2026-12-10.md` |
 | `session-2026-12-09/decisions-vs-history-2026-12-10.txt` | The user's eight decision messages of 2026-11-05 (evening) … 2026-11-10, read from the chat history on 2026-12-10, compared with their copies in `docs/inputs/`: six identical; two had the same words in another layout and were restored | the same | `docs/gates/audit-2026-11-18.md`, the last section; the headers of `docs/inputs/decisions-2026-11-05b.md` and `decisions-2026-11-08d.md` |
 | `session-2026-12-09/patch-archive-vs-main.txt` | The last patch archive compared with the commits on `main` | the same | `docs/gates/audit-2026-11-18.md`, step 1 |
+| `session-2026-12-09/mutation-run-2026-12-09.txt` | The console output of the whole mutation set run on 2026-12-09 (`tests/mutation/run.py`, its journal written outside the repository with `--journal`): the baseline, one line for each of the 611 breaks, the total — caught 610 of 611, open 1. The rows of that journal equal those of `tests/mutation/journal.jsonl` | The session's cache, lifted on 2026-12-10 | `docs/gates/audit-2026-11-18.md`, the checks of 2026-12-09 |
+
+Since 2026-12-10 the skill of this module lies in `.claude/skills/tmj-module/` (until then
+`skills/dental-os-tmj-mri/`); the records above name the paths of their day. The handoff package of
+the development chat (2026-12-04) is unpacked in the root `docs/handoff/dental-tmj-mri/`; its
+`MANIFEST.md` maps every file of the package to its place in the repository. The two Claude Docs
+documents of the module, as exported on 2026-12-10, are in `docs/inputs/`
+(`answers-claude-docs-rev56-2026-12-10.md`, `plan-claude-docs-rev12-2026-12-10.md`).
 
 ## What is not here, and why
 
