@@ -1,0 +1,8 @@
+$ uv run --no-sync pytest tests -q -p no:cacheprovider -rfEs
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_seg_photo_contract.py:128: dental-photo has no environment (CLAUDE.md rule 9)
+167 passed, 1 skipped in 284.89s (0:04:44)
+
+real	4m45.733s
+user	4m23.060s
+sys	0m19.600s

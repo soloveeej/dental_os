@@ -1,0 +1,22 @@
+### 2026-12-10 02:01:22 EET tree: main @ 31125f8 + staged changes; tree object 6072fd12ec6c44cf39205c428f1caced57f25ce0
+### 1. package tests
+$ uv run --no-sync pytest packages/dental-tmj-mri/tests -q -p no:cacheprovider -rfEs
+656 passed in 150.06s (0:02:30)
+exit 0
+### 2. gate
+$ uv run --no-sync tmjmri rules-check
+provisional values: pb_line_landmark, angle_uncertainty_deg, angle_uncertainty_deg_aspect_assumed, cross_series_margin_min, cross_series_overlap_min_voxels, apex_tolerance_mm, translation_min_mm, disc_motion_min_mm, jma_tolerance_mm
+provisional rules: DCS-04, DCS-05, PD-01
+disabled rules: jma_comparison
+sha256: 2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b
+$ uv lock --check
+Resolved 150 packages in 3ms
+privacy guard on the package (222 files): exit 0
+exit 0
+### 3. repository tests
+$ uv run --no-sync pytest tests -q -p no:cacheprovider -rfEs
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_seg_photo_contract.py:128: dental-photo has no environment (CLAUDE.md rule 9)
+179 passed, 1 skipped in 285.37s (0:04:45)
+exit 0
+### done 02:08:40

@@ -87,10 +87,27 @@ git fetch origin main && python3 docs/handoff/dental-tmj-mri/verify_manifest.py 
 | `docs/handoff/dental-tmj-mri/extra/q13.py` | `f91ae45f9c776b076502bee984b6fd54418f90dc9a9672c00d9c93ab9d5dc775` | одноразовий скрипт чату: уставив у нотатку `claude/tmj-mri.md` 13 питань огляду 18.11 українською. Уже застосований; повторно не запускати |
 | `docs/handoff/dental-tmj-mri/request-2026-12-10.md` | `62e91fc03db80f7d6dc84aa9c5423dff59b367156ce62c11654479b2aee97a0c` | запит користувача від 10.12.2026 дослівно, під рядком-заголовком: правила, за якими складено цю теку |
 | `docs/handoff/dental-tmj-mri/verify_manifest.py` | `6386cd92c8363b0e534b820af6e7c353ced944b99f5feb60a7bafbaa32943696` | перевірка цього маніфесту проти коміту; написана 10.12.2026 для звірки після пушу |
-| `docs/handoff/dental-tmj-mri/report-2026-12-10.md` | `3262cac491aa98b15c278a7efd530aa741b6286003a24f398f8a4bcbf8ee761a` | звіт про підняття в порядку, який задає запит, і готові рядки для спільних файлів — для зведеного кроку |
+| `docs/handoff/dental-tmj-mri/report-2026-12-10.md` | `f5b44352d203b8fe5b338aaa9c2b2ff3d4cf42a4baa6fcbb21f3798becdb2624` | звіт про підняття в порядку, який задає запит, і готові рядки для спільних файлів — для зведеного кроку |
 | `packages/dental-tmj-mri/docs/inputs/answers-claude-docs-rev56-2026-12-10.md` | `bd5897a45769b50254ebd7b8ea86619a107b64548cedb3a29a36083e128477e4` | Claude Docs «Відповіді на 7 питань — модуль МРТ СНЩС», ревізія 56, експорт у Markdown 10.12.2026, під заголовком-коментарем |
 | `packages/dental-tmj-mri/docs/inputs/plan-claude-docs-rev12-2026-12-10.md` | `5d8bdc0619283d9b473bd17f286ebef8cc8b86718f79deee572399924e304d77` | Claude Docs «МРТ СНЩС — план розробки системи аналізу (DC/TMD)», ревізія 12, експорт 10.12.2026. План від 29.10, застарів 31.10; чинний — `docs/plan.md` пакета |
 | `packages/dental-tmj-mri/docs/evidence/session-2026-12-09/mutation-run-2026-12-09.txt` | `5a0944cb241df1f3911df2b5f9e84a6e646d17810e3a66635f8ae32555789801` | вивід повного мутаційного набору 09.12.2026: зловлено 610 із 611, відкрита одна — P12 |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/README.md` | `aee009336722b38af4fbd7e51b3ebf4ee4302efe7b474c19e00f644f17c41801` | опис теки робочих файлів підняття |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/checks-main-08a6ec4.txt` | `6128d37fad60f673f187ee1ce7ab1199709c2ecc47a77a2dc3f6801b679a4f98` | перший прогін: тести пакета й gate; кореневі тести зупинено (exit 143), бо дерево ще мінялося |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/checks-main-31125f8.txt` | `411e105da505c3ea61ced487df7d58146a64ae79b18b755786353eab4bf20423` | прогін, на який спираються три нічні коміти: тести пакета, gate, кореневі тести |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/env.txt` | `a801146e7802964b8050507096e85fa9856b0ecc990bf11502bf8a96455172eb` | збирання середовища свіжого клону |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/root-tests-main-08a6ec4-tree-in-flux.txt` | `e9e68f95bc51dd7fd11d5eee3d03d95d1f72fdd3e5a44a899c49989907e77741` | кореневі тести, під час яких дерево мінялося; на це число ніщо не спирається |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/root-tests-main-bc268aa.txt` | `651cecec686f10acfba7577781b6b7c78bd429a509324e90e466b5d4f6a41532` | кореневі тести вранці, перед комітом звіту |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/note/note-pairs-2.json` | `ebf1eb628a8ff31391843fac1559d14bb94b5246b3922089a716d0caa57eb46f` | пара заміни в нотатці: ніч, знахідка про запас коробки |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/note/note-pairs-3.json` | `36e4c8290755e4aa5c1d60612e1ded1c5699ec47c6f16a54d765a78b901935b6` | пари замін у нотатці: ранок |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/note/note-pairs.json` | `f6da709298c0f1585b7201c955f3f3cccbf42c9d7f39ee91019203f61d95aec5` | пари замін у нотатці: ніч, перший запис |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/last_export.py` | `323418fc9c3c4c5a9eeef6cd8a832a63b9aa41abbd3740b454c0776ab181fbfa` | дістає експорт Claude Docs із запису сесії, не передруковуючи base64 |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/make_inputs.py` | `097c281ff205966ba6327405626bcd2c068d3b5c664d90e8c972b4a53dbefd14` | записує експорти Claude Docs під заголовком у `docs/inputs/` пакета |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/make_manifest.py` | `41d1a69dee904ef49925750901158b148224294860ae37e887e425d7e01e5fab` | програма, що склала цей маніфест |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/manifest_template.md` | `e58b05fa1e29cfd79a856bb842526a6184ef433d34214348738ece98ca859ebd` | шаблон цього маніфесту |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/note_pairs.py` | `2b67b143c52dd75c925a265e2fac8e1958da4dd701d430db79eb439a230f5287` | складає пари замін для нотатки `claude/tmj-mri.md` |
+| `docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/outside.tsv` | `808933509a2a118647c8c4152642560c253566024de573ac122f317668f2ba24` | перелік архівів поза git із шляхами в кеші сесії — вхід програми |
+
+Тека `lift-2026-12-10/` — робочі файли самого підняття: програми, що склали цей маніфест і записали експорти, пари замін для нотатки Проєкту, журнали прогонів. Це запис, а не інструменти для повторного запуску; опис — у її `README.md`.
 
 Незапушених комітів, гілок і stash у клоні сесії не було.
 
