@@ -1,0 +1,135 @@
+sentences: old 621, new 549, same in order 526
+--- replace old[45:46] new[45:46]
+  OLD: знеособлені NIfTI або DICOM без приватних тегів, мітки у їхньому форматі, і обов'язково техтеги серій (виробник, модель, поле, TR/TE, жиропригнічення, товщина, крок).
+  NEW: знеособлені NIfTI або DICOM без приватних тегів, мітки у їхньому форматі, і обов'язково техтеги серій (виробник, модель, поле, TR/TE, жиропригнічення, товщина, крок, PixelSpacing і Rows/Columns кожної серії — уточнення 7, п.
+--- replace old[109:110] new[109:111]
+  OLD: Код і docs/ — приватний GitHub-репозиторій dental-tmj-mri за конвенціями aligner-seg і dental-ct;
+  NEW: Код і docs/ — монорепо soloveeej/dental_os, пакет packages/dental-tmj-mri (уточнення 6, п.
+  NEW: модуль dental-tmj-mri за конвенціями aligner-seg і dental-ct ;
+--- replace old[125:126] new[126:130]
+  OLD: ≥ 0,95 (б) Випіт і мозок effusion (RDC 3 рівні + Larheim 4 рівні), marrow (норма / набряк / склероз / набряк + склероз → «підозра на остеонекроз») Validation Project, Radiopaedia, еталони Larheim 2001 κ ≥ 0,64 для випоту;
+  NEW: ≥ 0,95;
+  NEW: DDwoR, позначені normal або ddwr, ≤ 2 %, верхня межа ≤ 5 %, на пацієнта, за консенсусним або хірургічним еталоном (уточнення 4, п.
+  NEW: уточнення 5, п.
+  NEW: 3) (б) Випіт і мозок effusion (RDC 3 рівні + Larheim 4 рівні), marrow (норма / набряк / склероз / набряк + склероз → «підозра на остеонекроз») Validation Project, Radiopaedia, еталони Larheim 2001 κ ≥ 0,64 для випоту;
+--- replace old[139:140] new[143:144]
+  OLD: ◦ DC/TMD Axis I:
+  NEW: DC/TMD Axis I:
+--- replace old[141:142] new[145:146]
+  OLD: ◦ Zebris JMA / аксіографія / кондилографія:
+  NEW: Zebris JMA / аксіографія / кондилографія:
+--- replace old[143:144] new[147:148]
+  OLD: ◦ ЕМГ:
+  NEW: ЕМГ:
+--- replace old[145:146] new[149:150]
+  OLD: ◦ гнатографія:
+  NEW: гнатографія:
+--- replace old[217:218] new[221:222]
+  OLD: Pullinger, Hollender, Solberg, Petersson, J Prosthet Dent 1985;53:706–713 (DOI) — формула і межі на безсимптомній вибірці;
+  NEW: Pullinger, Hollender, Solberg, Petersson, J Prosthet Dent 1985;53:706–713 (DOI90029-0 )) — формула і межі на безсимптомній вибірці;
+--- replace old[219:220] new[223:224]
+  OLD: Pullinger, Solberg, Hollender, Guichet, J Prosthet Dent 1986;55:723–729 (DOI) — застосування до підгруп ТМД.
+  NEW: Pullinger, Solberg, Hollender, Guichet, J Prosthet Dent 1986;55:723–729 (DOI90450-6 )) — застосування до підгруп ТМД.
+--- replace old[252:253] new[256:259]
+  OLD: двосторонні котушки — розрізати серію за позицією Позиція рота токени open/closed, OM/CM, offen/geschlossen, відкр/закр порядок AcquisitionTime (закритий зазвичай перший) + детектор транслації виростка Геометрія (0028,0030) PixelSpacing, (0018,0050) SliceThickness, (0018,0088) SpacingBetweenSlices — Multi-frame Enhanced MR (Philips, частково GE/Siemens) розгортати через dcm2niix, зберігати JSON-sidecar;
+  NEW: двосторонні котушки — розрізати серію за позицією;
+  NEW: для NIfTI знак X — лише в підтвердженому scanner-просторі (уточнення 9, п.
+  NEW: 1) Позиція рота токени open/closed, OM/CM, offen/geschlossen, відкр/закр порядок AcquisitionTime (закритий зазвичай перший) + детектор транслації виростка Геометрія (0028,0030) PixelSpacing, (0018,0050) SliceThickness, (0018,0088) SpacingBetweenSlices — Multi-frame Enhanced MR (Philips, частково GE/Siemens) розгортати через dcm2niix, зберігати JSON-sidecar;
+--- replace old[268:269] new[274:275]
+  OLD: кожен суглоб обрізати до стандартного вікна навколо виростка після детекції.
+  NEW: кожен суглоб обрізати до стандартної коробки 50 × 50 × 40 мм, прив'язаної до скроневої кістки (уточнення 4, п.
+--- replace old[315:316] new[321:322]
+  OLD: Rammelsberg 1997 визначає вертикаль як перпендикуляр до франкфуртської площини (DOI).
+  NEW: Rammelsberg 1997 визначає вертикаль як перпендикуляр до франкфуртської площини (DOI90248-1 )).
+--- replace old[471:472] new[477:479]
+  OLD: якщо розмір пікселя невідомий — зображення придатне лише для класифікації і кутів, усі міліметрові виходи mm_unavailable, і такі зображення не входять у тестовий набір для метрик у мм.
+  NEW: якщо розмір пікселя невідомий — зображення придатне лише для класифікації і кутів (передача в хмару — лише за умов уточнення 4, п.
+  NEW: 3), усі міліметрові виходи mm_unavailable , і такі зображення не входять у тестовий набір для метрик у мм.
+--- replace old[474:475] new[481:482]
+  OLD: Мінімальний перелік небезпек:
+  NEW: Мінімальний перелік небезпек (остаточні рівні S1–S4 і нова H8 — уточнення 4, п.
+--- replace old[489:490] new[496:498]
+  OLD: Коробка ≈ 50 × 50 × 40 мм на суглоб.
+  NEW: Коробка ≈ 50 × 50 × 40 мм на суглоб (передньо-задній × верхньо-нижній × ліво-правий;
+  NEW: прив'язка, запас і покриття 2D-серій — уточнення 4, п.
+--- delete old[541:621] new[549:549]
+  OLD: Джерела Звірено за PubMed/PMC (повні тексти Ahmad 2009, Schiffman 2014, Ahmad & Schiffman 2015;
+  OLD: анотації Larheim 2001a/b, Pullinger 1985–87, Mallya 2022) і за відкритими сторінками наборів.
+  OLD: Ahmad M, Hollender L, Anderson Q, et al.
+  OLD: RDC/TMD:
+  OLD: development of image analysis criteria and examiner reliability for image analysis.
+  OLD: Oral Surg Oral Med Oral Pathol Oral Radiol Endod 2009;107:844–860.
+  OLD: DOI · PMC3139469 Schiffman E, Ohrbach R, Truelove E, et al.
+  OLD: Diagnostic Criteria for TMD (DC/TMD) for clinical and research applications.
+  OLD: J Oral Facial Pain Headache 2014;28:6–27.
+  OLD: DOI · PMC4478082 Peck CC, Goulet JP, Lobbezoo F, et al.
+  OLD: Expanding the taxonomy of the DC/TMD.
+  OLD: J Oral Rehabil 2014.
+  OLD: PMC4520529 Ahmad M, Schiffman EL.
+  OLD: Temporomandibular joint disorders and orofacial pain.
+  OLD: Dent Clin North Am 2016;60:105–124.
+  OLD: DOI · PMC6762033 Larheim TA, Westesson PL, Sano T.
+  OLD: MR grading of TMJ fluid.
+  OLD: Int J Oral Maxillofac Surg 2001;30:104–112.
+  OLD: DOI Larheim TA, Katzberg RW, Westesson PL, Tallents RH, Moss ME.
+  OLD: MR evidence of TMJ fluid and condyle marrow alterations in asymptomatic volunteers and patients.
+  OLD: Int J Oral Maxillofac Surg 2001;30:113–117.
+  OLD: DOI Pullinger AG, Hollender L, Solberg WK, Petersson A.
+  OLD: A tomographic study of mandibular condyle position in an asymptomatic population.
+  OLD: J Prosthet Dent 1985;53:706–713.
+  OLD: DOI Pullinger AG, Solberg WK, Hollender L, Guichet D.
+  OLD: Tomographic analysis of mandibular condyle position in diagnostic subgroups of TMD.
+  OLD: J Prosthet Dent 1986;55:723–729.
+  OLD: DOI Pullinger AG, Solberg WK, Hollender L, Petersson A.
+  OLD: Relationship of mandibular condylar position to dental occlusion factors in an asymptomatic population.
+  OLD: Am J Orthod Dentofacial Orthop 1987;91:200–206.
+  OLD: DOI Mallya SM, Ahmad M, Cohen JR, Kaspo G, Ramesh A.
+  OLD: Recommendations for imaging of the TMJ.
+  OLD: Position statement AAOMR/AAOP.
+  OLD: Oral Surg Oral Med Oral Pathol Oral Radiol 2022;134:639–648.
+  OLD: DOI Lee C, et al.
+  OLD: Anatomically consistent TMJ disc segmentation via semantic anchoring and clinical priors (TISC).
+  OLD: arXiv 2606.21177, 2026.
+  OLD: arXiv Yu et al.
+  OLD: Deep learning-based automated diagnosis of TMJ anterior disc displacement.
+  OLD: 2024.
+  OLD: PMC11671476 Lee et al.
+  OLD: Advantages of deep learning with CNN in detecting disc displacement of the TMJ in MRI.
+  OLD: Sci Rep 2022.
+  OLD: PMC9256683 Ito S, et al.
+  OLD: Automated segmentation of articular disc of the TMJ on MRI using deep learning.
+  OLD: Sci Rep 2022.
+  OLD: PMC8741780 MRI sequences for TMJ ADD with surgical reference, Shanghai Ninth People's Hospital.
+  OLD: PMC7930691 MRI-based deep learning classification for screening TMJ DJD, 2026.
+  OLD: PMC13513506 TMJ assessment in MRI using AI tools:
+  OLD: systematic review.
+  OLD: Dentomaxillofac Radiol 2024/2025.
+  OLD: OUP SynthRAD2025 dataset.
+  OLD: Grand Challenge · Zenodo IXI dataset.
+  OLD: brain-development.org Radiopaedia, case:
+  OLD: bilateral ADD with reduction.
+  OLD: radiopaedia.org Постанова КМУ від 10.06.2026 № 759 «Про затвердження Технічного регламенту щодо медичних виробів» — огляд HSA · MedPlatforma Drace JE, Enzmann DR.
+  OLD: Defining the normal temporomandibular joint:
+  OLD: closed-, partially open-, and open-mouth MR imaging of asymptomatic subjects.
+  OLD: Radiology 1990;177:67–71.
+  OLD: DOI Rammelsberg P, Pospiech PR, Jäger L, et al.
+  OLD: Variability of disk position in asymptomatic volunteers and patients with internal derangements of the TMJ.
+  OLD: Oral Surg Oral Med Oral Pathol Oral Radiol Endod 1997;83:393–399.
+  OLD: DOI Orsini MG, Kuboki T, Terada S, et al.
+  OLD: Clinical predictability of temporomandibular joint disc displacement.
+  OLD: J Dent Res 1999;78:650–660.
+  OLD: DOI Shaefer JR, Riley CJ, Caruso P, Keith D.
+  OLD: Analysis of criteria for MRI diagnosis of TMJ disc displacement and arthralgia.
+  OLD: Int J Dent 2012;2012:283163.
+  OLD: DOI · PMC3523517 Tanaka T, Morimoto Y, Masumi S, Tominaga K, Ohba T.
+  OLD: Utility of frequency-selective fat saturation T2-weighted MR images for the detection of joint effusion in the TMJ.
+  OLD: Dentomaxillofac Radiol 2002;31:305–312.
+  OLD: DOI Xu Y, et al.
+  OLD: Reconstructed MR image-based effusion volume assessment for TMJ arthralgia.
+  OLD: J Oral Rehabil 2023.
+  OLD: DOI Intra- and inter-examination reproducibility of T2 mapping for TMJ assessment at 3.0 T.
+  OLD: Sci Rep 2022.
+  OLD: DOI Clinical outcomes after arthrocentesis and stabilization splint therapy in unilateral TMJ internal derangement.
+  OLD: Maxillofac Plast Reconstr Surg 2024.
+  OLD: DOI Effusion in MRI of the TMJ (Japanese, 2003), OSTI record.
+  OLD: OSTI

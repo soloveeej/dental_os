@@ -20,13 +20,20 @@ them. The texts are as they were found; only what the list below names was left 
 | `session-2026-12-09/decisions-vs-history-2026-12-10.txt` | The user's eight decision messages of 2026-11-05 (evening) … 2026-11-10, read from the chat history on 2026-12-10, compared with their copies in `docs/inputs/`: six identical; two had the same words in another layout and were restored | the same | `docs/gates/audit-2026-11-18.md`, the last section; the headers of `docs/inputs/decisions-2026-11-05b.md` and `decisions-2026-11-08d.md` |
 | `session-2026-12-09/patch-archive-vs-main.txt` | The last patch archive compared with the commits on `main` | the same | `docs/gates/audit-2026-11-18.md`, step 1 |
 | `session-2026-12-09/mutation-run-2026-12-09.txt` | The console output of the whole mutation set run on 2026-12-09 (`tests/mutation/run.py`, its journal written outside the repository with `--journal`): the baseline, one line for each of the 611 breaks, the total — caught 610 of 611, open 1. The rows of that journal equal those of `tests/mutation/journal.jsonl` | The session's cache, lifted on 2026-12-10 | `docs/gates/audit-2026-11-18.md`, the checks of 2026-12-09 |
+| `session-2026-12-10/compare-notes.md` | The working notes of the comparison of the answers document (Claude Docs, revision 56) with the module, as written on 2026-12-10 while reading: each of «Уточнення 4» … «Уточнення 11» against its chat message, its decision record and the code, then the code checks and the corrections of the second pass. Where the notes and the record differ, the record is right | The session's cache, lifted on 2026-12-11 | `docs/answers-vs-module-2026-12-10.uk.md`, section 5 |
+| `session-2026-12-10/count_rows.py`, `count-rows-output.txt` | The program that counts the rows of that record by verdict, and its output: 135 rows — 90 the same, 10 the same but recorded as our reading or as a proposal, 30 where the module differs or lacks the rule, 5 outside the package or for the future; the rows of each question | Written on 2026-12-11 from the program the session ran inline on 2026-12-10; run on the committed record | the summary of the record; `docs/gates/audit-2026-11-18.md`, the paragraph of the comparison |
+| `session-2026-12-10/early_diff.py`, `early-diff-output.txt` | The program that compares, sentence by sentence, the part of the document before «Уточнення 4» with `docs/inputs/answers-2026-11-03.md`, and its output: of 549 sentences 526 stand the same in the same order; the others are cross-references to the later sections and traces of the export | The program as run on 2026-12-10, from the session's cache; the output of its run of 2026-12-11 | the record, section 4 |
+| `session-2026-12-10/checks-main-a54757c.txt` | The log of the checks before the commit of the comparison (`5b66892`): the package's tests, `tmjmri rules-check`, the lock, the guard, the repository's tests | The session's cache, lifted on 2026-12-11 | `docs/gates/audit-2026-11-18.md`, the paragraph of the comparison |
 
 Since 2026-12-10 the skill of this module lies in `.claude/skills/tmj-module/` (until then
 `skills/dental-os-tmj-mri/`); the records above name the paths of their day. The handoff package of
 the development chat (2026-12-04) is unpacked in the root `docs/handoff/dental-tmj-mri/`; its
 `MANIFEST.md` maps every file of the package to its place in the repository. The two Claude Docs
 documents of the module, as exported on 2026-12-10, are in `docs/inputs/`
-(`answers-claude-docs-rev56-2026-12-10.md`, `plan-claude-docs-rev12-2026-12-10.md`).
+(`answers-claude-docs-rev56-2026-12-10.md`, `plan-claude-docs-rev12-2026-12-10.md`). The first of them was
+compared with the module on 2026-12-10: `docs/answers-vs-module-2026-12-10.uk.md`. The working files of
+the lifts of 10 and 11 December are in `docs/handoff/dental-tmj-mri/lift-2026-12-10/` and
+`lift-2026-12-11/` of the repository's root.
 
 ## What is not here, and why
 
