@@ -17,10 +17,10 @@
 | `cd packages/dental-photo && uv venv --python 3.13 && uv pip install -e ".[dev,api]"`; `uv sync --all-packages` | так | обидва середовища створено; без `--python` команда не запускалась |
 | `.venv/bin/python -m pytest`; `.venv/bin/photoanalysis check-config` (у пакеті) | так, востаннє 10.12 перед комітом | `609 passed`; `config ok` |
 | `scripts/make_examples.py`, `scripts/make_consumer_schema.py`, `scripts/make_sbom.py LOCK SBOM` (у пакеті) | так | файли переписано без відмінностей від закомічених |
-| `bash skills/dental-os-photo/scripts/breaks_clean_run.sh ТЕКА HEAD X30,Z01 2` | так | базовий прогін `455 passed`; 2 з 2 спіймано; чиста копія прибрана |
+| `bash skills/dental-os-photo/scripts/breaks_clean_run.sh ТЕКА HEAD X30,Z01 2` | так | базовий прогін `455 passed`; 2 з 2 спіймано; чиста копія прибрана; журнал — `breaks-script-runs-2026-12-10/x30-z01/` |
 | той самий скрипт з неіснуючим комітом, з непорожньою текою, з текою всередині репозиторію, без батьківської теки | так | відмова з поясненням, код 2, нічого не створено |
-| `breaks_clean_run.sh ТЕКА HEAD combos 2` (лише комбінації; режим додано 10.12 після другого кола перевірки) | так | базовий `455 passed`; 3 з 3 спіймано |
-| `breaks_clean_run.sh ТЕКА HEAD A5,X30 2` | так | 2 з 2 спіймано; останній рядок: `caught by an error, not by a test of its own name: A5` |
+| `breaks_clean_run.sh ТЕКА HEAD combos 2` (лише комбінації; режим додано 10.12 після другого кола перевірки) | так | базовий `455 passed`; 3 з 3 спіймано; журнал — `breaks-script-runs-2026-12-10/combos/` |
+| `breaks_clean_run.sh ТЕКА HEAD A5,X30 2` | так | 2 з 2 спіймано; останній рядок: `caught by an error, not by a test of its own name: A5`; журнал — `breaks-script-runs-2026-12-10/a5-x30/` |
 | `breaks_clean_run.sh ТЕКА HEAD all` (увесь перелік однією командою) | **ні** | двогодинна межа фонового завдання; увесь перелік пройдено трьома частинами тим самим `run.py` — `breaks-2026-12-09/` |
 | `.venv/bin/python tests/mutations/run.py --only … -j 2 --out …` (у пакеті) | так | частини A і B прогону 09.12 |
 | `uv run --no-sync python skills/dental-os-photo/scripts/refresh_photo_fixtures.py` | так, востаннє після останньої правки скрипта | три варіанти дістали нові `run_id` і `duration_ms` (інших змін немає); файли повернуто `git checkout`; з незакоміченими змінами в теці фікстур скрипт відмовляється стартувати |

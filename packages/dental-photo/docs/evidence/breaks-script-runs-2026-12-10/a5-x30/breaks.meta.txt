@@ -1,0 +1,8 @@
+commit: f4b0537983b057fcfe1335b2a6561a3c7e008ca0
+package tree: e2594b1f08ae49cc4bd14b1400e096a22d80cfc5
+python: Python 3.13.18;  jobs: 2;  ids: A5,X30
+started: 2026-12-09T23:43:02Z
+baseline: 455 passed, 1 deselected, 2 warnings in 94.18s (0:01:34)
+finished: 2026-12-09T23:44:58Z
+run.py exit: 0
+caught by an error, not by a test of its own name: A5

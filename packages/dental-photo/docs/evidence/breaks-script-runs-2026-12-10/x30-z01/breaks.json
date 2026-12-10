@@ -1,0 +1,31 @@
+{
+ "summary": {
+  "total": 2,
+  "caught": 2,
+  "not_caught": 0,
+  "redundant_as_expected": 0,
+  "failed_expectations": []
+ },
+ "results": [
+  {
+   "ids": [
+    "X30"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_what_dental_seg_withheld_is_not_used[kw0-refused: primary_permanent_ambiguous]",
+   "seconds": 23,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "Z01"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/api/test_api_role_table.py::test_a_case_id_that_is_not_a_pseudonym_is_refused[Ivanenko_P]",
+   "seconds": 71,
+   "expected": "caught",
+   "ok": true
+  }
+ ]
+}

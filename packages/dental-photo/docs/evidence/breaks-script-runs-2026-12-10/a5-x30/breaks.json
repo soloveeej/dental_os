@@ -1,0 +1,31 @@
+{
+ "summary": {
+  "total": 2,
+  "caught": 2,
+  "not_caught": 0,
+  "redundant_as_expected": 0,
+  "failed_expectations": []
+ },
+ "results": [
+  {
+   "ids": [
+    "A5"
+   ],
+   "status": "caught",
+   "detail": "1 passed, 1 deselected, 1 warning, 1 error in 3.66s",
+   "seconds": 4,
+   "expected": "caught",
+   "ok": true
+  },
+  {
+   "ids": [
+    "X30"
+   ],
+   "status": "caught",
+   "detail": "FAILED tests/stl/test_seg2.py::test_what_dental_seg_withheld_is_not_used[kw0-refused: primary_permanent_ambiguous]",
+   "seconds": 20,
+   "expected": "caught",
+   "ok": true
+  }
+ ]
+}

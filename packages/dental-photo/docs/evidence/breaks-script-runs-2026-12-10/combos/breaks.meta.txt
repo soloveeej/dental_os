@@ -1,0 +1,8 @@
+commit: f4b0537983b057fcfe1335b2a6561a3c7e008ca0
+package tree: e2594b1f08ae49cc4bd14b1400e096a22d80cfc5
+python: Python 3.13.18;  jobs: 2;  ids: combos
+started: 2026-12-09T23:40:30Z
+baseline: 455 passed, 1 deselected, 2 warnings in 91.47s (0:01:31)
+finished: 2026-12-09T23:43:01Z
+run.py exit: 0
+caught by an error, not by a test of its own name: none
