@@ -9,24 +9,32 @@ their sha256 in fixtures.json is updated (every other entry stays as it is).
     python3 ct_fixtures.py <WT> <OUT> [--update]        (<OUT>: a new or empty folder)
 
 Run it through phantom_outputs.sh (lock, PYTHONPATH, DENTALCT_CONFIG).  A tree without packages/dental-case takes
-the generator of another tree: GENERATOR_WT=<tree with it>.
-At the end it names committed dental-ct fixtures it did NOT make: then the generator has changed and this script
-must follow it - exit status 3, and --update is refused.
+the generator of another tree: GENERATOR_WT=<tree with it> (then --update is refused: there is nothing to update).
+
+The first commands (phantom, the two modes, the blocked run) are a COPY of the generator's own lines in generate();
+the copy is compared with those lines at every run.  The script follows the generator only while (a) that copy is
+the same and (b) every committed dental-ct fixture is made.  If either fails it says so, exits with 3 and refuses
+--update: bring the copy below in line with the generator first.
 Exit status: 0 made (and updated, with --update); 1 <OUT> is not empty or a step of the generator failed;
-2 wrong arguments or no generator; 3 a committed dental-ct fixture was not made.
+2 wrong arguments or options, no generator, or the generator lacks what this script calls; 3 see above.
 """
 import importlib.util
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
 from pathlib import Path
 
-if len(sys.argv) < 3:
-    print(__doc__)
+named = [a for a in sys.argv[1:] if not a.startswith("-")]
+options = [a for a in sys.argv[1:] if a.startswith("-")]
+if len(named) != 2 or any(o != "--update" for o in options):
+    print(("unknown option: " + ", ".join(o for o in options if o != "--update") + "\n\n" if len(named) == 2 else "")
+          + __doc__)
     sys.exit(2)
-WT, OUT = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+UPDATE = "--update" in options
+WT, OUT = Path(named[0]).resolve(), Path(named[1]).resolve()
 if OUT.exists() and any(OUT.iterdir()):
     print(f"{OUT} is not empty: name a new folder for the outputs (this script deletes nothing)")
     sys.exit(1)
@@ -35,6 +43,9 @@ if not GEN.is_file():          # a tree without dental-case: the generator of an
     if not os.environ.get("GENERATOR_WT"):
         print(f"no {GEN}: set GENERATOR_WT to a tree that has packages/dental-case")
         sys.exit(2)
+    if UPDATE:
+        print(f"--update refused before the run: {WT} has no packages/dental-case, so it has no fixtures to update")
+        sys.exit(2)
     GEN = Path(os.environ["GENERATOR_WT"]) / "packages/dental-case/scripts/make_module_fixtures.py"
     if not GEN.is_file():
         print(f"no generator at {GEN}")
@@ -42,6 +53,30 @@ if not GEN.is_file():          # a tree without dental-case: the generator of an
 spec = importlib.util.spec_from_file_location("mmf", GEN)
 mmf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mmf)
+lacking = [name for name in ("run", "record", "made_out") if not hasattr(mmf, name)]
+if lacking:
+    print(f"the generator {GEN} has no {', '.join(lacking)}: it has changed, and this script must follow it")
+    sys.exit(2)
+
+
+def first_commands(text: str, end: str) -> str:
+    """The lines from `ct = work / "ct"` up to the line that starts with `end`, without indent, comments, blank lines
+    and white space - the generator's first dental-ct commands, or this script's copy of them."""
+    kept, on = [], False
+    for line in text.splitlines():
+        s = line.strip()
+        on = on or s.startswith('ct = work / "ct"')
+        if on and re.match(end, s):
+            break
+        if on and s and not s.startswith("#"):
+            kept.append(s.replace("mmf.", ""))
+    return re.sub(r"\s+", "", "".join(kept))
+
+
+theirs = first_commands(GEN.read_text(encoding="utf-8"), r"ct_\w+\(made, work\)")
+mine = first_commands(Path(__file__).read_text(encoding="utf-8"), r"steps = ")
+DRIFT = not theirs or theirs != mine
+
 OUT.mkdir(parents=True, exist_ok=True)
 mmf.made_out[0] = OUT
 made = []
@@ -80,11 +115,13 @@ with tempfile.TemporaryDirectory() as tmp:
         getattr(mmf, name)(made, work)
     print("generator steps run:", ", ".join(steps) or "none")
 for m in made:
+    if not m["file"].endswith(".json"):
+        print(m["file"])
+        continue
     d = json.loads((OUT / m["file"]).read_text(encoding="utf-8"))
     print(m["file"], d.get("schema_version"), d.get("coordinate_system") or d.get("status"))
 
-fx = (GEN.parents[1] / "tests/data/modules")
-index_file = fx / "fixtures.json"
+index_file = GEN.parents[1] / "tests/data/modules/fixtures.json"
 by = {m["file"]: m for m in made}
 missed = []
 if index_file.is_file():
@@ -96,11 +133,17 @@ if index_file.is_file():
     else:
         print("every committed dental-ct fixture was made:",
               sum(1 for e in index["files"] if e["file"].startswith("dental-ct/")))
-if missed:
-    if "--update" in sys.argv:
-        print("--update refused: the committed fixtures would be updated only in part")
+else:
+    print(f"no {index_file}: whether every committed dental-ct fixture was made is NOT checked")
+if DRIFT:
+    print("NOT THE GENERATOR'S COMMANDS: the first dental-ct commands of generate() in", GEN,
+          "are not the ones copied into this script (from `ct = work / \"ct\"` to the first ct_* step):",
+          "the outputs above may not be what the generator makes - compare the two and bring the copy in line")
+if missed or DRIFT:
+    if UPDATE:
+        print("--update refused: this script no longer follows the generator")
     sys.exit(3)
-if "--update" in sys.argv:
+if UPDATE:
     fx = WT / "packages/dental-case/tests/data/modules"
     index = json.loads((fx / "fixtures.json").read_text(encoding="utf-8"))
     for e in index["files"]:

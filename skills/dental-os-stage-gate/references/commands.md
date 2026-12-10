@@ -1,23 +1,28 @@
 # Команди гейту з прикладом виводу
 
-Знімок на 10.12.2026, `main` @ `8c36fd3`; правду кажуть файли. Вивід — із прогонів 09–10.12.2026 у хмарній сесії
+Знімок на 10.12.2026, `main` @ `f4c2ab6`; правду кажуть файли. Вивід — із прогонів 09–10.12.2026 у хмарній сесії
 (CPU, 8 ГБ пам'яті, без torch); числа у виводі — приклад вигляду, а не стан. Увесь журнал тих прогонів —
 `packages/dental-ct/docs/history/session-2026-12-09/`.
 
-Усі команди — з кореня клону. `AUDIT_DIR` — робоча тека етапу в робочій теці сесії; у ній лежить замок `pytest.lock`.
+Усі команди — з кореня клону. `AUDIT_DIR` — тека журналів етапу в робочій теці сесії (поза клоном). Замок один на
+клон: `.venv/pytest.lock` (інший — `PYTEST_LOCK=<файл>`); його беруть усі скрипти цього скіла й скіла модуля.
 
 ## 1. Гілка WIP у власному дереві
 
 ```bash
-git worktree add ../wt_<етап> -b wip/<пакет>-<етап> origin/main
+git worktree add --no-track ../wt_<етап> -b wip/<пакет>-<етап> origin/main
 git worktree list
+git -C ../wt_<етап> push origin HEAD:wip/<пакет>-<етап>          # незавершене — комітом WIP у гілку на GitHub
 ```
 
 ```text
-branch 'wip/dental-ct-demo' set up to track 'origin/main'.
-…/dental_os  08a6ec4 [main]
-…/wt_demo    08a6ec4 [wip/dental-ct-demo]
+Preparing worktree (new branch 'wip/dental-ct-demo')
+…/dental_os  f4c2ab6 [main]
+…/wt_demo    f4c2ab6 [wip/dental-ct-demo]
 ```
+
+Без `--no-track` гілка стежила б за `origin/main` (`## wip/…...origin/main`), і голий `git pull` у її дереві тягнув
+би `main`. З ним голий `git push` відповідає `The current branch … has no upstream branch` — пуш завжди з назвою гілки.
 
 Чи тести беруть код саме цього дерева:
 `PYTHONPATH=<дерево>/packages/dental-ct/src .venv/bin/python -c 'import dentalct; print(dentalct.__file__)'`
@@ -34,31 +39,37 @@ python3 -I skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR/full-1.log
 ```
 
 ```text
-# tree 10fb54426ea2 packages/dental-ct at 31125f8
-tests/test_v0_fixes.py rc=0 186s maxrss_mb=3455 :: 111 passed in 185.76s (0:03:05)
-tests/test_predict_slabs.py rc=5 0s maxrss_mb=44 :: 1 skipped in 0.01s
-DONE 2026-12-10T00:42:45Z asked 4, run now 4
-static-1.log [tree 10fb54426ea2 packages/dental-ct at 31125f8] files=4 {'passed': 358, 'skipped': 2} test time 3.3 min bad: []
+# tree f7e0bc24cb31 packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at f4c2ab6
+# asked 2: tests/test_data_transfer_texts.py tests/test_numbers_registered.py
+tests/test_data_transfer_texts.py rc=0 11s maxrss_mb=54 :: 237 passed, 2 skipped in 10.44s
+tests/test_numbers_registered.py rc=0 4s maxrss_mb=209 :: 8 passed in 3.55s
+DONE 2026-12-10T02:54:42Z asked 2, run now 2
+f.log [tree f7e0bc24cb31 packages/dental-ct mark=[not slow] … at f4c2ab6] files=3 {'passed': 247, 'skipped': 2} test time 0.2 min bad: []
 ```
 
 | Що бачиш | Що це означає |
 |---|---|
-| `# tree <хеш> … at <коміт>` | стан дерева, якому належить журнал: хеш вмісту всіх файлів, які git веде або додав би |
-| `the log is of another state of the tree`, код 3 | дерево змінилось після початку журналу (правка, ребейз, новий файл): назви новий журнал, старий лишається доказом свого стану |
+| `# tree <хеш> <пакет> mark=[…] env=[…] python=[…] at <коміт>` | стан дерева (хеш вмісту всіх файлів, які git веде або додав би) і налаштування, яким належить журнал |
+| `# asked N: <файли>` | що просив кожен виклик: за цим `sum_log.py` бачить файли без результату |
+| `the log is of another state of the tree or of other settings`, код 3 | дерево змінилось після початку журналу (правка, ребейз, новий файл) або інші пакет, `MARK`, `EXTRA_ENV`, Python: назви новий журнал, старий лишається доказом свого стану |
+| `TREE CHANGED … during or after <файл>`, код 3 | дерево змінилось під час прогону: журнал не описує одного стану й більше не продовжується — прогін заново, у новий журнал |
 | `DONE … asked N, run now M` | виклик закінчився; `run now 0` — усі названі файли вже були в журналі на цьому стані |
 | `rc=5` | у файлі нічого не відібрано (усе пропущено чи відсіяно `-m "not slow"`): не падіння |
-| `FAILED: <файли>`, код 1 | файл упав; останні рядки його виводу — `<журнал>.<файл>.fail` |
-| код 2 | хибні аргументи, немає такого дерева або немає Python у `.venv` клону |
-| `sum_log.py` — код 1 | у журналі є файл, що впав (`bad: [...]`); файл, запущений двічі, рахується за останнім рядком |
-| `sum_log.py` — код 2, `NOT FINISHED` | журнал без рядка `DONE`: прогін обірвано — та сама команда ще раз, пройдені файли не повторяться |
+| `FAILED: <файли>`, код 1 | файл упав; останні рядки його виводу — `<журнал>.<файл>.fail` (пройшов наступного разу на тому самому стані — `.fail.then-passed`: тест нестійкий або заважало середовище) |
+| код 2 | хибний виклик: немає такого дерева чи файла тестів (файли — від теки пакета, `tests/test_x.py`; у `root_tests.sh` — від кореня), немає Python у `.venv` клону, журнал у самому дереві або в кореневій теці (не задано `AUDIT_DIR`) |
+| `sum_log.py` — код 1 | у журналі є файл, що впав (`bad: [...]`), зокрема `rc=0` без підсумкового рядка; файл, запущений двічі, рахується за останнім рядком |
+| `sum_log.py` — код 2, `NOT FINISHED` / `TREE CHANGED` / `NOT READ` | журнал не закінчено: немає `DONE` або запитаний файл не має результату — та сама команда ще раз; дерево змінилось — новий журнал; журналу немає — результату немає |
 
 - Код береться з дерева, названого першим аргументом: `src` усіх його пакетів стоять першими в `PYTHONPATH`, тож і
   споживач (`PKG=dental-case`) імпортує dental-ct того самого дерева. Python — із `.venv` клону, де лежать скрипти;
   інший — `REPO=<клон>` або `VENV_PY=<python>`.
-- Решта змінних (час на файл, позначка `-m`, додаткові змінні для тестів) — у шапці `scripts/files.sh`. Повільні
-  тести: `MARK=slow`.
-- Тести з torch — `bash skills/dental-os-stage-gate/scripts/torch_pytest.sh <тека пакета> <аргументи pytest>`: під
-  тим самим замком; код 3 і рядок `no torch in the system Python … NOT run` — «не запускалось».
+- Решта змінних (час на файл, позначка `-m`, додаткові змінні для тестів) — у шапці `scripts/files.sh`.
+- Повільний сухий прогін — лише коли torch і nnU-Net стоять у самому venv, у новий журнал і з більшим часом на
+  файл (близько 35 хв): `MARK=slow FILE_TIMEOUT=5400 bash …/files.sh <дерево> <новий журнал> tests/test_nnunet_smoke.py`.
+  Без torch він дає `rc=0 … 1 skipped`: тест пропущено, тобто «не запускалось».
+- Тести з torch, коли він є лише в системному Python, —
+  `bash skills/dental-os-stage-gate/scripts/torch_pytest.sh <тека пакета> <аргументи pytest>`: під тим самим замком;
+  код 13 і рядок `… the tests were NOT run` — «не запускалось»; 12 — хибний виклик; решта — коди pytest.
 
 ## 3. Мутанти автора
 
@@ -69,15 +80,22 @@ PKG_DIR=… python3 skills/dental-os-stage-gate/scripts/mutants_runner.py <сп�
 ```
 
 ```text
-K0 SURVIVED 2 passed, 109 deselected in 1.49s
-A1 killed 1 failed, 109 deselected in 1.13s
+K0 SURVIVED 2 passed, 109 deselected in 1.90s (control)
+A1 killed 1 failed, 109 deselected in 1.40s
+run 2: killed 1, SURVIVED 1 (controls 1), not applied or broke 0
 ```
 
-- `K0 SURVIVED` — так і має бути: контрольний мутант нічого не змінює. Будь-який інший `SURVIVED` — тест або
-  записане пояснення, чому зміна рівнозначна. K0 не пройшов — копії бракує чогось, що читає тест (копіюються теки
-  пакета й файли його верхнього рівня): доти жоден `killed` нічого не доводить.
-- `rc=N` — прогін зламався сам (нічого не зібрано, помилка імпорту): це не «спіймано», виправ список.
-- `NOT APPLIED` — старий текст трапляється в файлі не рівно раз.
+- Контрольний мутант — той, чий номер починається з `K0` (або перелік `CONTROL = {…}` у списку). `K0 SURVIVED` —
+  так і має бути: він нічого не змінює. Будь-який інший `SURVIVED` — тест або записане пояснення, чому зміна
+  рівнозначна. Контрольний не пройшов (`CONTROL DID NOT SURVIVE`) — копії бракує чогось, що читає тест: у копію
+  йдуть теки пакета `src`, `tests`, `configs`, `scripts`, `docs`, `tools` і файли його верхнього рівня. Доти жоден
+  `killed` нічого не доводить.
+- `rc=N` — прогін зламався сам (нічого не зібрано, помилка імпорту; 124 — вийшов час, `MUTANT_TIMEOUT`): це не
+  «спіймано», виправ список; кінець виводу — у рядку журналу.
+- `NOT APPLIED` — немає такого файла або старий текст трапляється в ньому не рівно раз.
+- Коди раннера: 0 — усі запитані мутанти дали `killed` чи `SURVIVED` і контрольні пройшли (вцілілих читай у
+  підсумку); 1 — мутант не ліг, прогін зламався або контрольний не пройшов; 2 — хибний виклик, зокрема номер, якого
+  немає в списку.
 - Журнал — `<тека>/log.jsonl`, рядок на мутант; другий прогін у ту саму теку дописує свої рядки. Копії пакета
   раннер тримає в `<тека>/copies/` і прибирає сам.
 - Для іншого пакета: `PKG_DIR` — його тека, `CONFIG_ENV=` (порожньо), якщо пакет не має змінної з текою конфігурації.

@@ -3,21 +3,37 @@
 
 The history keeps the INPUT of every tool call, so a file that lived only in a folder of an earlier
 container can be rebuilt: this script replays, in order, every Write call, every Edit call and every
-`cat > file <<EOF` of a shell command. `tool_calls.py files` and `extract_all.py` give each version of a
-file as it was written; this one applies the later edits and appends too and lays the files out by path.
+heredoc a shell command wrote into a file (`cat > f <<EOF`, `cat <<EOF > f`, `tee [-a] f <<EOF`).
+`tool_calls.py files` and `extract_all.py` give each version of a file as it was written; this one
+applies the later edits and appends too and lays the files out by path.
 
-Limits. A file changed by a script, `sed -i`, `cp` or `mv` is rebuilt WITHOUT that change: the index
-names the turns of such commands, so the text may be older than the file's last version. A file whose
-first version was never written in the history (a file of the repository, a generated file, a file an
-agent wrote) is not rebuilt. The history marks the end of a call with the words `</parameter>` and
-`</tool>`; a written file that holds the same words can be cut there.
+Limits - the history holds what was ASKED, never what came back:
+- A call the tool refused is replayed as if it had worked. Only one refusal can be told from the input:
+  an Edit whose old text occurs more than once without replace_all is NOT applied (the tool refuses it)
+  and is counted in `edits_not_unique`. A Write the tool refused (the file was there and had not been
+  read) becomes the file's text all the same.
+- A file changed by a script, `sed -i`, `cp`, `mv`, `rm`, `git checkout` or a formatter is rebuilt
+  WITHOUT that change: the index names the turns of such commands, so the text may be older than the
+  file's last version - or the file may have been deleted.
+- A heredoc with an unquoted word (`<<EOF`) is expanded by the shell; here its body is kept as written.
+  Such heredocs with `$` or a backtick in the body are counted in `heredocs_expanded`.
+- The target of a heredoc may be a variable (`cat > "$OUT/x.md" <<EOF`): it is resolved from the
+  assignments earlier in the same command (`OUT=...;`); when that fails, the body is kept under
+  <out-dir>/unresolved/ and listed in unresolved.tsv - nothing is dropped without a line.
+- A file whose first version was never written in the history (a file of the repository, a generated
+  file, a file an agent wrote) is not rebuilt; one first seen in an append (`>>`) has only what was
+  appended (`starts_with_append`). The history marks the end of a call with the words `</parameter>`
+  and `</tool>`; a written file that holds the same words can be cut there.
 
 Writes only into <out-dir>, which must not exist yet or be empty:
-  <out-dir>/files/<path>    the rebuilt files (the session's working-folder prefix shortened to SCR/)
-  <out-dir>/index.tsv       path, writes, edits applied, edits failed, heredocs, turns of the shell
-                            commands that name the file and were not replayed, first and last turn,
-                            sha256, bytes
-  <out-dir>/bash/t<turn>.sh every shell command of the turn, whole
+  <out-dir>/files/<path>          the rebuilt files (the session's working-folder prefix shortened to SCR/)
+  <out-dir>/index.tsv             path, writes, edits applied / failed / not unique, heredocs and how many of
+                                  them the shell expanded, starts_with_append, turns of the shell commands that
+                                  name the file and were not replayed, first and last turn, sha256, bytes
+  <out-dir>/repository-files.tsv  the files of the repository the chat wrote or edited (not rebuilt: git has them)
+  <out-dir>/unresolved.tsv, unresolved/   heredocs whose target could not be worked out (the body as written;
+                                  shell_expanded = 1: the shell filled in its `$` names, so the file differed)
+  <out-dir>/bash/t<turn>.sh       every shell command of the turn, whole
 
 Usage: python3 -I replay_files.py <turns-dir> <out-dir> [--repo <clone>]
   --repo: files under this path are the repository's own and are not rebuilt (default /home/claude/dental_os;
@@ -35,9 +51,14 @@ PARAM_OPEN = re.compile(r'<parameter name="([^"]+)">')
 PARAM_END = re.compile(r'</parameter>\n?(?=<parameter name="|</tool>)')
 TOOL_CLOSE = "</tool>"
 SCR = re.compile(r"^/tmp/claude-\d+/[^/]+/[0-9a-f-]{36}/scratchpad/")
-HEREDOC = re.compile(r"cat\s*(>>?)\s*(\S+)\s*<<-?\s*'?\"?(\w+)'?\"?[^\n]*\n(.*?)\n\3\b", re.S)
+HERE = re.compile(r"<<(-?)[ \t]*(\\?)(['\"]?)(\w+)\3")
+CAT_TO = re.compile(r"\bcat[ \t]*(?:<<-?[ \t]*\\?['\"]?\w+['\"]?[ \t]*)?(>>?)[ \t]*([^\s<>|&;]+)")
+TEE_TO = re.compile(r"\btee[ \t]+(-a[ \t]+)?([^\s<>|&;-][^\s<>|&;]*)")
+ASSIGN = re.compile(r"(?:^|[\s;&(])(?:export[ \t]+)?([A-Za-z_]\w*)=(\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|)]*)")
+VAR = re.compile(r"\$\{?([A-Za-z_]\w*)\}?")
 CD = re.compile(r"^\s*cd\s+(\S+)\s*(?:&&|;|\n)")
-MUTATORS = ("sed -i", "write_text", ".write(", "cp ", "mv ", "> ", "tee ", "open(")
+MUTATORS = ("sed -i", "write_text", ".write(", "cp ", "mv ", "rm ", "> ", "tee ", "open(", "git checkout", "git restore",
+            "git stash", "patch ", "ruff ", "black ", "truncate ")
 
 
 def parse_turn(body: str) -> list:
@@ -70,6 +91,45 @@ def parse_turn(body: str) -> list:
         pos = p
 
 
+def heredocs(cmd: str) -> list:
+    """The heredocs of a shell command that go into a file: (append?, target as written, body, expanded by the
+    shell?, the command text before the heredoc).  A heredoc fed to a program (`python3 - <<EOF`) is not one."""
+    found, lines, i = [], cmd.split("\n"), 0
+    while i < len(lines):
+        m = HERE.search(lines[i])
+        if not m:
+            i += 1
+            continue
+        tabs, quoted, word = m.group(1), bool(m.group(2) or m.group(3)), m.group(4)
+        j, body = i + 1, []
+        while j < len(lines) and (lines[j].lstrip("\t") if tabs else lines[j]) != word:
+            body.append(lines[j].lstrip("\t") if tabs else lines[j])
+            j += 1
+        text = "\n".join(body) + "\n" if body else ""
+        to = CAT_TO.search(lines[i])
+        tee = None if to else TEE_TO.search(lines[i])
+        if to or tee:
+            append = (to.group(1) == ">>") if to else bool(tee.group(1))
+            target = (to.group(2) if to else tee.group(2)).strip("\"'")
+            expanded = not quoted and ("$" in text or "`" in text)
+            found.append((append, target, text, expanded, "\n".join(lines[:i + 1])))
+        i = j + 1
+    return found
+
+
+def resolve(target: str, before: str) -> str:
+    """`$VAR/x` with the value VAR was given earlier in the same command; unchanged when it was given none."""
+    values = {}
+    for m in ASSIGN.finditer(before):
+        values[m.group(1)] = m.group(2).strip("\"'")
+    for _ in range(5):
+        new = VAR.sub(lambda m: values.get(m.group(1), m.group(0)), target)
+        if new == target:
+            break
+        target = new
+    return target
+
+
 def main(argv: list[str]) -> int:
     args, repo = [], "/home/claude/dental_os"
     rest = argv[1:]
@@ -93,7 +153,10 @@ def main(argv: list[str]) -> int:
 
     def short(path: str) -> str:
         path = SCR.sub("SCR/", path)
-        return path.replace(repo, "REPO/").replace("/mnt/user-data/outputs/", "OUT/")
+        for prefix, name in ((repo, "REPO/"), ("/mnt/user-data/outputs/", "OUT/")):
+            if path.startswith(prefix):
+                return name + path[len(prefix):]
+        return path
 
     turns = {}
     for path in sorted(store.glob("*-[HA].txt")):
@@ -102,11 +165,11 @@ def main(argv: list[str]) -> int:
     if not turns:
         print(f"no turn file in {store}: build it with history_store.py")
         return 1
-    state, info, bash = {}, {}, {}
+    state, info, bash, unresolved = {}, {}, {}, []
 
     def rec(path):
-        return info.setdefault(path, {"writes": 0, "edits": 0, "failed": 0, "heredocs": 0, "bash": [],
-                                      "first": None, "last": None})
+        return info.setdefault(path, {"writes": 0, "edits": 0, "failed": 0, "not_unique": 0, "heredocs": 0,
+                                      "expanded": 0, "append_first": 0, "bash": [], "first": None, "last": None})
 
     def touch(path, n):
         r = rec(path)
@@ -127,9 +190,12 @@ def main(argv: list[str]) -> int:
             elif name == "Edit" and "file_path" in p:
                 path = short(p["file_path"])
                 old, new = p.get("old_string", ""), p.get("new_string", "")
-                if path in state and old and old in state[path]:
-                    count = -1 if str(p.get("replace_all", "")).lower() == "true" else 1
-                    state[path] = state[path].replace(old, new, count)
+                every = str(p.get("replace_all", "")).lower() == "true"
+                if path in state and old and state[path].count(old) > 1 and not every:
+                    rec(path)["not_unique"] += 1             # the tool refuses such an edit: nothing changed
+                    touch(path, n)
+                elif path in state and old and old in state[path]:
+                    state[path] = state[path].replace(old, new, -1 if every else 1)
                     rec(path)["edits"] += 1
                     touch(path, n)
                 elif path in state:
@@ -141,26 +207,32 @@ def main(argv: list[str]) -> int:
                 cd = CD.match(cmd)
                 base = cd.group(1) if cd else None
                 done = set()
-                for hm in HEREDOC.finditer(cmd):
-                    target = hm.group(2).strip("\"'")
-                    if target.startswith("$") or target == "/dev/null":
+                for append, written, text, expanded, before in heredocs(cmd):
+                    target = resolve(written, before)
+                    if target == "/dev/null":
+                        continue
+                    if "$" in target or "`" in target:
+                        unresolved.append((n, written, text, expanded))
                         continue
                     if not target.startswith("/") and base and base.startswith("/"):
                         target = base.rstrip("/") + "/" + target
                     path = short(target)
-                    if hm.group(1) == ">>" and path in state:
-                        state[path] = state[path] + hm.group(4) + "\n"
+                    if append and path in state:
+                        state[path] = state[path] + text
                     else:
-                        state[path] = hm.group(4) + "\n"
+                        if append:
+                            rec(path)["append_first"] = 1
+                        state[path] = text
                     rec(path)["heredocs"] += 1
+                    rec(path)["expanded"] += int(expanded)
                     touch(path, n)
                     done.add(path)
                 if any(k in cmd for k in MUTATORS):
                     for path in list(state):
-                        if path in done or path.startswith("REPO/"):
+                        if path in done:
                             continue
                         base_name = path.rsplit("/", 1)[-1]
-                        if len(base_name) > 5 and re.search(r"(?<![\w.-])" + re.escape(base_name) + r"(?![\w-])", cmd):
+                        if len(base_name) > 2 and re.search(r"(?<![\w.-])" + re.escape(base_name) + r"(?![\w-])", cmd):
                             if n not in rec(path)["bash"]:
                                 rec(path)["bash"].append(n)
         if cmds:
@@ -170,9 +242,13 @@ def main(argv: list[str]) -> int:
     (out / "bash").mkdir(exist_ok=True)
     for n, text in bash.items():
         (out / "bash" / f"t{n:03d}.sh").write_text(text, encoding="utf-8")
-    rows, base = [], (out / "files").resolve()
+    rows, repo_rows, base = [], [], (out / "files").resolve()
     for path in sorted(state):
+        r = info[path]
+        named = ",".join(map(str, r["bash"])) or "-"
         if path.startswith("REPO/"):
+            repo_rows.append("\t".join(map(str, (path, r["writes"], r["edits"], r["failed"], r["not_unique"],
+                                                 r["heredocs"], named, r["first"], r["last"]))))
             continue
         target = (base / path.lstrip("/")).resolve()
         if not target.is_relative_to(base):          # a recorded path with `..` in it: kept inside the out folder
@@ -180,19 +256,34 @@ def main(argv: list[str]) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         data = state[path].encode("utf-8")
         target.write_bytes(data)
-        r = info[path]
-        rows.append("\t".join(map(str, (path, r["writes"], r["edits"], r["failed"], r["heredocs"],
-                                        ",".join(map(str, r["bash"])) or "-", r["first"], r["last"],
+        rows.append("\t".join(map(str, (path, r["writes"], r["edits"], r["failed"], r["not_unique"], r["heredocs"],
+                                        r["expanded"], r["append_first"], named, r["first"], r["last"],
                                         hashlib.sha256(data).hexdigest(), len(data)))))
     (out / "index.tsv").write_text(
-        "path\twrites\tedits_applied\tedits_failed\theredocs\tbash_turns_not_replayed\tfirst_turn\tlast_turn\tsha256\tbytes\n"
-        + "".join(row + "\n" for row in rows), encoding="utf-8")
-    skipped = sum(1 for p in state if p.startswith("REPO/"))
+        "path\twrites\tedits_applied\tedits_failed\tedits_not_unique\theredocs\theredocs_expanded\tstarts_with_append\t"
+        "bash_turns_not_replayed\tfirst_turn\tlast_turn\tsha256\tbytes\n" + "".join(row + "\n" for row in rows),
+        encoding="utf-8")
+    (out / "repository-files.tsv").write_text(
+        "path\twrites\tedits_applied\tedits_failed\tedits_not_unique\theredocs\tbash_turns_not_replayed\tfirst_turn\t"
+        "last_turn\n" + "".join(row + "\n" for row in repo_rows), encoding="utf-8")
+    lines = []
+    for k, (n, written, text, expanded) in enumerate(unresolved, 1):
+        name = f"t{n:03d}-{k:03d}-" + re.sub(r"[^A-Za-z0-9._-]+", "_", written)[-80:]
+        (out / "unresolved").mkdir(exist_ok=True)
+        (out / "unresolved" / name).write_text(text, encoding="utf-8")
+        lines.append(f"{n}\t{written}\tunresolved/{name}\t{len(text.encode('utf-8'))}\t{int(expanded)}\n")
+    (out / "unresolved.tsv").write_text("turn\ttarget_as_written\tbody_kept_in\tbytes\tshell_expanded\n" + "".join(lines),
+                                        encoding="utf-8")
     missing = [n for n in range(min(turns), max(turns) + 1) if n not in turns]
+    own = [p for p in info if not p.startswith("REPO/")]
     print(f"turns read: {len(turns)} ({min(turns)} to {max(turns)}); missing: {missing or 'none'}")
-    print(f"files rebuilt: {len(rows)} (repository files skipped: {skipped}); "
-          f"with failed edits: {sum(1 for p in info if not p.startswith('REPO/') and info[p]['failed'])}; "
-          f"named by shell commands not replayed: {sum(1 for p in info if not p.startswith('REPO/') and info[p]['bash'])}")
+    print(f"files rebuilt: {len(rows)} (repository files, listed and not rebuilt: {len(repo_rows)}); "
+          f"with failed edits: {sum(1 for p in own if info[p]['failed'])}; "
+          f"with edits the tool would have refused: {sum(1 for p in own if info[p]['not_unique'])}; "
+          f"named by shell commands not replayed: {sum(1 for p in own if info[p]['bash'])}")
+    print(f"heredocs the shell expanded: {sum(info[p]['expanded'] for p in own)}; "
+          f"files first seen in an append: {sum(info[p]['append_first'] for p in own)}; "
+          f"heredocs with a target not worked out: {len(unresolved)} (unresolved.tsv)")
     return 0 if rows else 1
 
 

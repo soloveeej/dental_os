@@ -1,6 +1,6 @@
 # Огляд етапу на малій машині й повторні перевірки тим самим рецензентом
 
-Знімок на 10.12.2026, `main` @ `8c36fd3`; правду кажуть файли. Зібрано з оглядів етапів аудиту dental-ct
+Знімок на 10.12.2026, `main` @ `f4c2ab6`; правду кажуть файли. Зібрано з оглядів етапів аудиту dental-ct
 (18–26.11.2026): шість етапів, до п'яти повторних перевірок на етап. Дослівні завдання —
 `packages/dental-ct/docs/history/review-prompts/`; звіти рецензентів — `packages/dental-ct/docs/reviews/evidence/`.
 
@@ -43,8 +43,11 @@ N+1. Privacy (repository rule 4): no raw file names, dates or patient identifier
 ## Report
 Write the report to <your folder>/report.md and return it as your final message: 1. verdict in two lines
 (ready for main or not); 2. findings, most severe first (blocker / should-fix / minor; evidence; a concrete fix);
-3. a per-finding table; 4. mutants: id, change, tests run, killed / survived; 5. commands run with their summary
-lines; what you did not run and why.
+3. a per-finding table; 4. mutants: id, change, tests run, killed / survived - and leave them as a list file
+<your folder>/mutants.py in the form `M = [(id, file relative to the package, old text, new text, [pytest
+arguments]), ...]`, the old text occurring exactly once, so the author can run them again; run a control mutant
+(an equivalent change) first - if its tests do not pass, the copy lacks something and no "killed" counts;
+5. commands run with their summary lines; what you did not run and why.
 ```
 
 Що підставити (приклад — dental-ct):
@@ -54,7 +57,8 @@ lines; what you did not run and why.
 | `<path>`, `<wip branch>` | дерево й гілка етапу: `../wt_<етап>`, `wip/dental-ct-<етап>` (скіл `dental-os-stage-gate`, розд. 3, крок 1) |
 | `<base>` | основа гілки: `git merge-base origin/main wip/dental-ct-<етап>`; якщо гілка стоїть на попередньому етапі — його вершина |
 | `<your folder>` | нова тека рецензента в робочій теці сесії, напр. `<робоча тека сесії>/gate/review-<етап>` |
-| `<lock file>` | `$AUDIT_DIR/pytest.lock` автора — той самий файл, абсолютним шляхом |
+| `<lock file>` | замок, який беруть скрипти гейту автора: `<клон>/.venv/pytest.lock`, абсолютним шляхом (його друкує `skills/dental-os-ct-module/scripts/state.sh`; автор задав `PYTEST_LOCK` — той файл) |
+| `<reviewed point>` (розд. 2) | вершина гілки на момент попереднього запуску рецензента; тримай її у файлі в робочій теці, не в записі гейту |
 | `<CONFIG VAR>`, `<venv python>` | для dental-ct `DENTALCT_CONFIG`; Python — `.venv/bin/python` клону, абсолютним шляхом |
 
 Рівні в завданні — blocker / should-fix / minor. У записі гейту суттєві (blocker і should-fix) дістають номери з
