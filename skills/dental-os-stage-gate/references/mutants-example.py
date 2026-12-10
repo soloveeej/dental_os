@@ -1,5 +1,6 @@
-"""A list for scripts/mutants_runner.py - the form, with two real mutants of dental-ct (run 09.12.2026 on main
-a2b0697: K0 SURVIVED as a control must, A1 killed).
+"""A list for scripts/mutants_runner.py - the form, with two real mutants of dental-ct.
+Знімок на 10.12.2026, `main` @ `8c36fd3`; правду кажуть файли: the old text of each mutant must still occur in
+its file exactly once (run 09-10.12.2026: K0 SURVIVED as a control must, A1 killed).
 
     PKG_DIR=/home/claude/dental_os/packages/dental-ct AUDIT_DIR=<scratch> \
         python3 <skill>/scripts/mutants_runner.py <this file> <out dir>

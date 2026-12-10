@@ -6,12 +6,17 @@ description: Вмикай, коли я пишу «продовжуй модул�
 # Робота з модулем КПКТ (`packages/dental-ct`, імпорт `dentalct`)
 
 Модуль сегментує й аналізує КПКТ для ортодонтичної клініки: знеособлення, передбачення, аналіз, злиття зі сканом,
-звіт, файли для планувальника. Модель не навчена; виходи v0 для клінічних рішень не використовуються.
+звіт, файли для планувальника. Чи навчена модель і чи можна користуватись виходами, каже README пакета («Стан»).
 
 Цей файл каже, **як працювати**. Що зроблено й що відкрито, кажуть файли стану (розділ 6) і `state.sh`.
 
-Усі команди — з кореня клону `dental_os`. Скрипти й довідники скіла лежать і в репозиторії,
-`skills/dental-os-ct-module/`; якщо в клоні цієї теки немає, візьми їх із теки самого скіла.
+Домовленості цього файла:
+- Команди — з кореня клону `dental_os`. Скрипти й довідники скіла лежать у репозиторії, `skills/dental-os-ct-module/`:
+  чинна та копія, що в `main`. Підключений скіл відрізняється від неї — працюй за `main` і скажи про це користувачу.
+  Інші скіли `dental-os-*`, названі тут, лежать там само: не підключено — читай `skills/<назва>/SKILL.md` у клоні.
+- «Робоча тека сесії» — тимчасова тека поза клоном, яку дає сесія; `AUDIT_DIR` — її підтека для цієї роботи
+  (абсолютний шлях), у ній лежать замок `pytest.lock` і журнали. Скрипти беруть Python із `.venv` клону, а код — з
+  дерева, яке названо першим аргументом.
 
 ## 1. Коли вмикати й коли ні
 
@@ -22,7 +27,7 @@ description: Вмикай, коли я пишу «продовжуй модул�
 - для інших пакетів — у кожного свої правила й файли стану (`CLAUDE.md`, п. 1);
 - щоб провести зміну через гейт (гілка WIP, мутанти, огляд, посадка) — `dental-os-stage-gate`;
 - для знахідок аудиту списком — `dental-os-audit-fix`;
-- для пода dental-seg — `dental-os-pod-run`; под dental-ct зараз не запускають (розд. 4), його кроки — README
+- для пода dental-seg — `dental-os-pod-run`; чи можна запускати под dental-ct — розд. 4, його кроки — README
   пакета, «Тренування на RunPod»;
 - для огляду окремим агентом — `dental-os-independent-review`;
 - щоб урятувати кеш сесії чи передати чат — `dental-os-handover`.
@@ -36,7 +41,9 @@ description: Вмикай, коли я пишу «продовжуй модул�
    git switch -q main && git fetch -q origin main && git merge -q --ff-only origin/main
    git push --dry-run origin main          # чи є право запису
    ```
-   Права немає — зупинись і передай користувачу причину дослівно з відповіді інструмента.
+   Права немає — зупинись і передай користувачу причину дослівно з відповіді інструмента. У клоні є незакомічене
+   чи незапушене (`git status --short`, `git log --oneline origin/main..HEAD`) — нічого не зливай і не перемикай:
+   це робота попередньої сесії, спершу збережи її (скіл `dental-os-handover`).
 2. **Прочитай правила:** кореневі `CLAUDE.md` і `docs/architecture.md`; «Правила для нотаток» у нотатці Проєкту
    `claude/index.md` (інструмент `Projects`: `project_read`).
 3. **Прочитай стан:** нотатка `claude/ct-segmentation.md` (`project_read`), потім
@@ -44,8 +51,10 @@ description: Вмикай, коли я пишу «продовжуй модул�
    bash skills/dental-os-ct-module/scripts/state.sh
    ```
    і те, на що він вказує: розділ «Стан» у `packages/dental-ct/README.md`, розділи «Відкрите після етапу» в
-   `packages/dental-ct/docs/reviews/*.md`. Інструмента `Projects` немає — скажи це користувачу; стан кажуть ті самі
-   файли й `packages/dental-ct/docs/history/README.md`.
+   `packages/dental-ct/docs/reviews/*.md`. Інструмента `Projects` немає — скажи це користувачу. Нотатки тоді читай
+   з копії лише для читання (`/mnt/project/claude_<назва>.md`, якщо сесія її має), стан — із тих самих файлів і
+   `packages/dental-ct/docs/history/README.md`; «коміт з нотатки» — останній коміт пакета у виводі `state.sh`.
+   Записати нотатку така сесія не може: скажи це у звіті, щоб її оновив чат з інструментом.
 4. **Підніми середовище й перевір конфігурацію:**
    ```bash
    uv sync --all-packages
@@ -58,51 +67,61 @@ description: Вмикай, коли я пишу «продовжуй модул�
    (`git log --oneline <коміт з нотатки>..origin/main -- packages/dental-ct`); які питання чекають на нього (Л-…,
    питання етапів); що можна робити без його рішень.
 6. **Далі працюй у тому самому ході:** у повідомленні названо роботу або є рішення — виконуй (розд. 3). Лише
-   «продовжуй» — нового етапу сам не відкривай: наступні кроки й хто їх вирішує називають README («Стан», «Ще за
-   аудитом») і `packages/dental-ct/docs/history/handover-2026-12-04/07-vidkryti-pytannia.md`, розд. 7.5. Крок, що
-   чекає рішення користувача, не починай: дай питання з варіантами й рекомендацією й зупинись.
+   «продовжуй» — нічого нового не починай: наступні кроки й хто їх вирішує називають README («Стан», «Ще за
+   аудитом») і `packages/dental-ct/docs/history/handover-2026-12-04/07-vidkryti-pytannia.md`, розд. 7.5 (знімок
+   на 04.12; розходяться — правий README). Кожен крок там чекає рішення користувача: дай питання з варіантами й
+   рекомендацією й зупинись. Крок, який README називає зробленим без рішень, — роби.
 
 ## 3. Робочий цикл зміни
 
 1. **Код і тест разом.** Кожна відмова, блок чи перевірка отримує тест, що падає без неї. Число, яке впливає на
    результат, — у `packages/dental-ct/configs/thresholds.yaml` (стан `pending`, джерело або `verify`, стартове
    значення закріплене в `packages/dental-ct/src/dentalct/params.py`); причина «не оцінено» — у
-   `packages/dental-ct/configs/reasons.yaml`, потім `packages/dental-ct/tools/schemas/make_schemas.py`.
+   `packages/dental-ct/configs/reasons.yaml` і `packages/dental-ct/tools/schemas/reasons.py` (тест тримає їх
+   однаковими), потім схеми наново — за `packages/dental-ct/tools/schemas/README.md`.
 2. **Статичні правила — після будь-якої зміни коду,** навіть якщо файл не твій:
    ```bash
-   export AUDIT_DIR=<робоча тека сесії>            # там замок pytest.lock
-   bash skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/static.log" \
+   export AUDIT_DIR=<робоча тека сесії>/ct && mkdir -p "$AUDIT_DIR"
+   bash skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/static-1.log" \
         tests/test_v0_fixes.py tests/test_numbers_registered.py tests/test_data_transfer_texts.py tests/test_traceability.py
    ```
+   Журнал належить одному станові дерева: після кожної зміни бери нову назву (`static-2.log` …). Той самий журнал
+   на зміненому дереві скрипт не продовжить (код 3); на незміненому — продовжить обірваний прогін.
 3. **Зачеплені файли тестів — по одному, під замком** (той самий `files.sh` з назвами файлів). Два pytest одночасно
    не вміщаються в пам'ять.
 4. **Перед комітом — увесь набір і тести репозиторію,** у фоні, з журналом, який продовжується після обриву:
    ```bash
-   bash skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/ct-full.log"
-   bash skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root.log"
-   python3 -I skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR/ct-full.log"
+   bash skills/dental-os-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/ct-full-1.log"
+   bash skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-1.log"
+   python3 -I skills/dental-os-stage-gate/scripts/sum_log.py "$AUDIT_DIR/ct-full-1.log" "$AUDIT_DIR/root-1.log"
    ```
-   Поки набір іде, дерева не змінюй (ні правок, ні `git stash`, ні перемикання гілок).
+   Поки набір іде, дерева не змінюй (ні правок, ні `git stash`, ні перемикання гілок). Коди скриптів: 0 — пройшло,
+   1 — файл упав, 3 — дерево змінилось; `sum_log.py`: 2 — журнал обірвано.
 5. **Якщо зміна може змінити виходи** — порівняй виходи фантома до і після, в одному середовищі:
    ```bash
    bash skills/dental-os-ct-module/scripts/phantom_outputs.sh <дерево до> "$AUDIT_DIR/out_before"
    bash skills/dental-os-ct-module/scripts/phantom_outputs.sh "$PWD" "$AUDIT_DIR/out_after"
    python3 -I skills/dental-os-ct-module/scripts/outputs_compare.py "$AUDIT_DIR/out_before" "$AUDIT_DIR/out_after" --by-key
    ```
+   `<дерево до>` — дерево базового коміту: `git worktree add --detach ../wt_before origin/main`. Теки виходів — нові.
    Рефакторинг — жодної різниці. Навмисна зміна — різняться лише очікувані ключі; запиши їх у запис зміни.
    `phantom_outputs.sh` запускає `scripts/ct_fixtures.py` (кроки генератора платформи з кодом названого дерева) і
-   каже, якщо зроблено не всі закомічені фікстури; які саме ключі змінились — `scripts/what_changed.py <до> <після>`.
+   каже, якщо зроблено не всі закомічені фікстури; які зуби й пари змінились в аналізі —
+   `python3 -I skills/dental-os-ct-module/scripts/what_changed.py "$AUDIT_DIR/out_before" "$AUDIT_DIR/out_after"`.
    Змінився контракт чи фікстури платформи — `phantom_outputs.sh "$PWD" <тека> --update`, окремий коміт `case:` і
    тести `packages/dental-case/tests`.
 6. **Зміна, що стосується безпеки пацієнта, приватності чи висновків,** іде через гейт: `dental-os-stage-gate`.
 7. **Коміт і пуш:**
    ```bash
-   git add packages/dental-ct && python3 scripts/guard_private_files.py $(git diff --cached --name-only)
-   git commit -q -F <файл з повідомленням>     # префікс ct:, англійською; впав гук кінця файла — git add і ще раз
-   # гуків у клоні немає (не було pre-commit install): uv run --no-sync pre-commit run --files $(git diff --cached --name-only)
-   git fetch -q origin main && git rebase -q origin/main && git push -q origin main && git log --oneline -1 origin/main
+   git add packages/dental-ct
+   git diff --cached --name-only -z | xargs -0 -r python3 scripts/guard_private_files.py; echo "guard exit $?"
+   git commit -q -F <файл з повідомленням>     # префікс ct:, англійською; гук виправив файл — git add і ще раз
+   git fetch -q origin main && git log --oneline HEAD..origin/main      # що запушили інші чати
+   git rebase -q origin/main
+   bash skills/dental-os-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-2.log"   # якщо ребейз приніс чужі коміти: новий журнал
+   git push -q origin main && git fetch -q origin main && git log --oneline -1 origin/main
    ```
-   Після ребейзу на чужі коміти — ще раз `root_tests.sh`.
+   Останній рядок має показати твій коміт. Пуш відхилено — хтось запушив раніше: `fetch`, `rebase`, тести, пуш ще раз.
 8. **Запиши зроблене** — розділ 7.
 
 Команди з прикладом виводу — `references/commands.md`. Рішення з причинами — `references/decisions.md`.
@@ -120,15 +139,20 @@ description: Вмикай, коли я пишу «продовжуй модул�
 | Нотатки: спершу прочитати чинну версію; про збій запису сказати одразу | `claude/index.md`, «Правила для нотаток» |
 
 Чого у файлах немає:
-- **Не обирай за лікаря.** Клінічний вибір, поріг, норма — питання з варіантами (а)/(б)/(в), наслідком кожного й
-  рекомендацією. Коротке «так» затверджує лише те, на що в ньому є відповідь.
-- **Продуктовий под не запускати:** немає списку S-INT, фаза 4 не затверджена, запис про дозвіл набору не заповнено.
-  Чи це ще так — `state.sh` і README, «Стан».
+- **Питання лікареві — з варіантами** (саме правило «не вигадуй» — `CLAUDE.md`, п. 6): варіанти (а)/(б)/(в),
+  наслідок кожного, рекомендація. Коротке «так» затверджує лише те, на що в ньому є відповідь.
+- **Рішення користувача записуй дослівно, з датою:** у записі зміни, яка його виконує
+  (`packages/dental-ct/docs/reviews/`, «Що треба було зробити»), у README («Стан») і в нотатці Проєкту. Поріг стає `approved` лише за правилами README
+  («Пороги й статуси»).
+- **Продуктовий под не запускати,** доки README («Стан»: етап 5 і «Ще за аудитом») називає відкритими його умови
+  (P1-09: список S-INT, затвердження фази 4, запис про дозвіл набору в `packages/dental-ct/docs/licences.md`).
+  Кожен запуск пода — лише з дозволу користувача й з оцінкою годин (`CLAUDE.md`, п. 7).
 - **Тест текстів пакета не послаблюй.** `packages/dental-ct/tests/test_data_transfer_texts.py` читає кожен текст
   пакета. Якщо новий документ його не проходить — виправ текст або не клади документ у пакет; виняток у тесті —
   рішення користувача.
 - **Таблиці плану змінюй у `packages/dental-ct/docs/ct-analysis/build/`,** а не в CSV; план ризиків — лише окремим
-  кроком.
+  кроком. Таблиці, вхід яких лежить поза репозиторієм (каже `state.sh`, «plan sources»), без рішення користувача
+  про цей вхід не чіпай.
 - **Скрипт від користувача, якого в чаті немає** (напр. `export_check.py`), не вигадуй: попроси файл або вивід.
 
 ## 5. Пастки цього модуля
@@ -139,12 +163,13 @@ description: Вмикай, коли я пишу «продовжуй модул�
 | Фонова задача зупинилась посеред набору | ліміт фону 2 години, також коли вона лише чекає замка | той самий `files.sh` з тим самим журналом: пройдені файли не повторюються |
 | «No space left», тести падають миттєво | тимчасові теки pytest; самоперевірка сухого прогону — 4,6 ГБ за раз | `df -h /`; видали власні тимчасові теки; `--basetemp` у теку, яку чистиш |
 | pytest не друкує підсумку | `-q` двічі: `addopts` пакета вже має `-q` | завжди `-o addopts=` |
+| `files.sh` відмовив: `the log is of another state of the tree` | дерево змінилось після початку журналу | нова назва журналу; на незміненому дереві та сама команда продовжує обірваний прогін |
 | Тест проходить, а зміни «не видно» | імпортується інше дерево (editable-інсталяція) | `PYTHONPATH=<дерево>/packages/dental-ct/src DENTALCT_CONFIG=<дерево>/packages/dental-ct/configs`; перевір `dentalct.__file__` |
 | `test_predict_slabs.py` skipped, `test_nnunet_smoke.py` rc=5 | у venv немає torch; повільний тест відібрано `-m "not slow"` | це не падіння; з torch — `torch_pytest.sh` (stage-gate); у звіті «не запускалось», якщо torch немає |
 | Фікстури платформи «змінились» без зміни коду | числа злиття залежать від середовища (4-й знак) | порівнюй «до» і «після» в одному середовищі, не із закоміченими |
 | `test_data_transfer_texts.py` падає після нового документа | формулювання про дані клініки; тест читає кожен текст пакета | розділ 4; `packages/dental-ct/docs/history/README.md`, «Чого тут немає» |
 | `test_v0_fixes.py` падає на новому рядку | число в порівнянні чи коді аналізу поза реєстром | реєстр порогів або `# numeric: <правдива причина>` |
-| `test_traceability.py` падає | у тесті названо новий ID вимоги чи небезпеки | `python packages/dental-ct/scripts/traceability.py` (без `--check` переписує CSV) |
+| `test_traceability.py` падає | у тесті названо новий ID вимоги чи небезпеки, а таблицю не оновлено | `.venv/bin/python -I packages/dental-ct/scripts/traceability.py` — переписує таблицю; з `--check` лише порівнює |
 | Хеш із нотатки чи запису не знаходиться | історію `main` переписано 13.11.2026; або клон мілкий | `docs/history-rewrite-map.txt`; `git fetch --unshallow` |
 | Пуш відхилено | інші чати пушать у `main` | `git fetch`, `git rebase origin/main`, тести репозиторію ще раз |
 
@@ -156,7 +181,7 @@ description: Вмикай, коли я пишу «продовжуй модул�
 | Що зроблено й що далі | `packages/dental-ct/README.md`, розділ «Стан» |
 | Етапи аудиту: огляд, мутанти, прогони, «Відкрите після етапу» | `packages/dental-ct/docs/reviews/*.md`, докази — `packages/dental-ct/docs/reviews/evidence/` |
 | Специфікація фаз 0–4, її стан і відкриті питання OQ | `packages/dental-ct/docs/ct-analysis/README.md` і документи фаз |
-| Рішення лікаря Л-1…Л-8 | нотатка Проєкту `claude/audit-dental-ct-2026-11-17-part3.md`, розділ 9 |
+| Рішення лікаря Л-1…Л-8 з варіантами | нотатка Проєкту `claude/audit-dental-ct-2026-11-17-part3.md`, розділ 9; у репозиторії — `packages/dental-ct/docs/history/handover-2026-12-04/07-vidkryti-pytannia.md`, розд. 7.1 (знімок на 04.12) |
 | Що було в чаті розробки: рішення, відповіді, завдання рецензентам | `packages/dental-ct/docs/history/` |
 | Коротко для нового чату | нотатки Проєкту `claude/ct-segmentation.md`, `claude/ct-analysis.md`; рядок у `claude/index.md` |
 | Карта файлів, словник, рішення | `references/file-map.md`, `references/glossary.md`, `references/decisions.md` |

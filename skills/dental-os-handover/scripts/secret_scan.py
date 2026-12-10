@@ -5,7 +5,10 @@ one example path - never the matched text in full (an e-mail address is shown, s
 It finds layouts, not meaning: a clean result does not prove there is no patient data.  Read what you save.
 The repository's own guard (scripts/guard_private_files.py) stays the judge of what may enter git.
 
-usage: python3 -I secret_scan.py <folder or file> [...]        exit status 1 when something was found
+usage: python3 -I secret_scan.py <folder or file> [...]
+Exit status: 0 nothing found in what was read; 1 something was found; 2 no argument, or a named folder or file is
+not there (then nothing is said about it - a missing folder is not a clean one).  A file over 50 MB is not read
+and is named.
 """
 import re
 import sys
@@ -26,32 +29,47 @@ RULES = {
 }
 PUBLIC_MAIL = re.compile(r"noreply@anthropic\.com|@example\.(?:com|org)|git@github\.com|@users\.noreply\.github\.com")
 SKIP = {".venv", "venv", "node_modules", "__pycache__", ".git"}
+HEX = set("0123456789abcdefABCDEF")
 
 
 def main() -> int:
-    hits = {}
+    if len(sys.argv) < 2:
+        print(__doc__)
+        return 2
+    missing = [arg for arg in sys.argv[1:] if not Path(arg).exists()]
+    if missing:
+        print("not there, so not scanned:", ", ".join(missing))
+        return 2
+    hits, read, too_big = {}, 0, []
     for arg in sys.argv[1:]:
         root = Path(arg)
         paths = [root] if root.is_file() else sorted(p for p in root.rglob("*") if p.is_file())
         for p in paths:
-            if set(p.parts) & SKIP or p.stat().st_size > 50_000_000:
+            if set(p.parts) & SKIP:
                 continue
+            if p.stat().st_size > 50_000_000:
+                too_big.append(str(p))
+                continue
+            read += 1
             text = p.read_text(encoding="utf-8", errors="replace")
             for kind, rx in RULES.items():
                 for m in rx.finditer(text):
                     s = m.group(0)
                     if kind == "e-mail" and PUBLIC_MAIL.search(s):
                         continue
-                    if kind == "phone" and s == "0123456789":          # the digits of an alphabet, not a number
-                        continue
+                    if kind == "phone" and (s == "0123456789" or text[max(m.start() - 1, 0):m.start()] in HEX
+                                            or text[m.end():m.end() + 1] in HEX):
+                        continue                 # the digits of an alphabet or of a hash, not a number
                     shown = s if kind == "e-mail" else s[:4] + "…"
                     hits.setdefault(kind, {}).setdefault(shown, set()).add(str(p))
     for kind, found in hits.items():
         print(f"== {kind}: {len(found)} distinct, {sum(len(v) for v in found.values())} file hits")
         for shown, files in list(found.items())[:15]:
             print(f"   {shown}  | {len(files)} files, e.g. {sorted(files)[0]}")
+    for name in too_big:
+        print("not read (over 50 MB):", name)
     if not hits:
-        print("nothing found")
+        print(f"nothing found in {read} files")
     return 1 if hits else 0
 
 

@@ -15,12 +15,18 @@ One JSON line per mutant in <out dir>/log.jsonl:
   "rc=N"     - the run itself broke (no tests collected, a collection error): neither; fix the list and run again
 
 Each pytest takes the shared lock itself, so the runner can be queued behind a test run.
+The copy holds the package's own folders (src, tests, configs, scripts, docs, tools) and the files at its top; a
+test that reads something else of the repository fails in every copy, the control's too - so run the control first:
+if K0 does not survive, the copy lacks something and no "killed" of that list means anything.
+log.jsonl is appended to: a second run into the same <out dir> adds its lines after the first one's.
 Environment:
-  PKG_DIR     the package directory in the tree under test, e.g. /home/claude/dental_os/packages/dental-ct (required)
-  AUDIT_DIR   the scratch folder holding pytest.lock (required)
-  VENV_PY     python of the repository's .venv (default /home/claude/dental_os/.venv/bin/python)
+  PKG_DIR     the package directory in the tree under test, e.g. <tree>/packages/dental-ct (required)
+  AUDIT_DIR   the session's working folder holding pytest.lock (required)
+  VENV_PY     python of the repository's .venv (default: .venv of the clone this script lies in, else of
+              /home/claude/dental_os)
   CONFIG_ENV  the package's variable naming its configs folder (default DENTALCT_CONFIG; empty for none)
   MARK        pytest -m (default "not slow")
+Exit status: 0 the list was run (read the results); 2 wrong arguments or environment.
 Keep the list and log.jsonl as the stage's evidence:
 packages/<pkg>/docs/reviews/evidence/<date>-<stage>/author-mutants-<round>.py and .jsonl
 """
@@ -32,8 +38,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-if len(sys.argv) < 3:
-    sys.exit(__doc__)
+if len(sys.argv) < 3 or not os.environ.get("PKG_DIR") or not os.environ.get("AUDIT_DIR"):
+    print(__doc__)
+    sys.exit(2)
 sys.dont_write_bytecode = True          # the list is imported: leave no __pycache__ beside it
 spec = importlib.util.spec_from_file_location("mutants_list", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
@@ -42,9 +49,27 @@ M = mod.M
 OUT = Path(sys.argv[2]).resolve()
 ONLY = set(sys.argv[3:])
 
-PKG = Path(os.environ["PKG_DIR"])
-PY = os.environ.get("VENV_PY", "/home/claude/dental_os/.venv/bin/python")
-LOCK = str(Path(os.environ["AUDIT_DIR"]) / "pytest.lock")
+PKG = Path(os.environ["PKG_DIR"]).resolve()
+if not (PKG / "pyproject.toml").is_file():
+    print(f"PKG_DIR is not a package directory: {PKG}")
+    sys.exit(2)
+
+
+def default_python() -> str:
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / ".git").exists() and (parent / ".venv/bin/python").exists():
+            return str(parent / ".venv/bin/python")
+    return "/home/claude/dental_os/.venv/bin/python"
+
+
+PY = os.environ.get("VENV_PY") or default_python()
+if not Path(PY).exists():
+    print(f"no Python at {PY}: set VENV_PY")
+    sys.exit(2)
+AUDIT = Path(os.environ["AUDIT_DIR"]).resolve()
+AUDIT.mkdir(parents=True, exist_ok=True)
+LOCK = str(AUDIT / "pytest.lock")
 CONFIG_ENV = os.environ.get("CONFIG_ENV", "DENTALCT_CONFIG")
 MARK = os.environ.get("MARK", "not slow")
 
@@ -61,7 +86,9 @@ for mid, f, a, b, tests in M:
     for sub in ("src", "tests", "configs", "scripts", "docs", "tools"):
         if (PKG / sub).exists():
             shutil.copytree(PKG / sub, d / sub, ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy(PKG / "pyproject.toml", d / "pyproject.toml")
+    for top in PKG.iterdir():                   # pyproject.toml, README.md and the other files at the package's top
+        if top.is_file():
+            shutil.copy(top, d / top.name)
     p = d / f
     s = p.read_text(encoding="utf-8")
     if s.count(a) != 1:

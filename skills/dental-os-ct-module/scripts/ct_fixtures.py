@@ -11,7 +11,9 @@ their sha256 in fixtures.json is updated (every other entry stays as it is).
 Run it through phantom_outputs.sh (lock, PYTHONPATH, DENTALCT_CONFIG).  A tree without packages/dental-case takes
 the generator of another tree: GENERATOR_WT=<tree with it>.
 At the end it names committed dental-ct fixtures it did NOT make: then the generator has changed and this script
-must follow it.
+must follow it - exit status 3, and --update is refused.
+Exit status: 0 made (and updated, with --update); 1 <OUT> is not empty or a step of the generator failed;
+2 wrong arguments or no generator; 3 a committed dental-ct fixture was not made.
 """
 import importlib.util
 import json
@@ -21,15 +23,25 @@ import sys
 import tempfile
 from pathlib import Path
 
+if len(sys.argv) < 3:
+    print(__doc__)
+    sys.exit(2)
 WT, OUT = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+if OUT.exists() and any(OUT.iterdir()):
+    print(f"{OUT} is not empty: name a new folder for the outputs (this script deletes nothing)")
+    sys.exit(1)
 GEN = WT / "packages/dental-case/scripts/make_module_fixtures.py"
 if not GEN.is_file():          # a tree without dental-case: the generator of another tree
+    if not os.environ.get("GENERATOR_WT"):
+        print(f"no {GEN}: set GENERATOR_WT to a tree that has packages/dental-case")
+        sys.exit(2)
     GEN = Path(os.environ["GENERATOR_WT"]) / "packages/dental-case/scripts/make_module_fixtures.py"
+    if not GEN.is_file():
+        print(f"no generator at {GEN}")
+        sys.exit(2)
 spec = importlib.util.spec_from_file_location("mmf", GEN)
 mmf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mmf)
-if OUT.exists() and any(OUT.iterdir()):
-    sys.exit(f"{OUT} is not empty: name a new folder for the outputs (this script deletes nothing)")
 OUT.mkdir(parents=True, exist_ok=True)
 mmf.made_out[0] = OUT
 made = []
@@ -74,15 +86,20 @@ for m in made:
 fx = (GEN.parents[1] / "tests/data/modules")
 index_file = fx / "fixtures.json"
 by = {m["file"]: m for m in made}
+missed = []
 if index_file.is_file():
     index = json.loads(index_file.read_text(encoding="utf-8"))
     missed = [e["file"] for e in index["files"] if e["file"].startswith("dental-ct/") and e["file"] not in by]
     if missed:
-        print("WARNING: committed dental-ct fixtures this script did not make (the generator has changed):",
+        print("NOT MADE: committed dental-ct fixtures this script did not make (the generator has changed):",
               ", ".join(missed))
     else:
         print("every committed dental-ct fixture was made:",
               sum(1 for e in index["files"] if e["file"].startswith("dental-ct/")))
+if missed:
+    if "--update" in sys.argv:
+        print("--update refused: the committed fixtures would be updated only in part")
+    sys.exit(3)
 if "--update" in sys.argv:
     fx = WT / "packages/dental-case/tests/data/modules"
     index = json.loads((fx / "fixtures.json").read_text(encoding="utf-8"))

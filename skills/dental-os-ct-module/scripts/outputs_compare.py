@@ -9,6 +9,8 @@ What names the configuration itself is left out: provenance.parameters and the h
 the event id of a confirmation (…/confirmed_by/event), which every run makes anew.
 A refactor that must change no result: exit status 0 means every JSON is the same.
 A change that must change results: read --by-key and check that ONLY the expected keys differ.
+Exit status: 0 every JSON is the same; 1 a JSON differs or is missing on one side; 2 wrong arguments or no JSON at all
+in one of the folders (then nothing was compared).
 Generate both sets in the same environment: the fusion's numbers differ in the 4th decimal between environments
 (seen 09.12.2026: the committed platform fixtures against a fresh run of the same code).
 """
@@ -17,12 +19,22 @@ import json
 import sys
 from pathlib import Path
 
-args = [a for a in sys.argv[1:] if not a.startswith("--")]
-if len(args) < 2:
-    sys.exit(__doc__)
+argv, args, SHOW, BY_KEY = sys.argv[1:], [], 0, False
+while argv:
+    a = argv.pop(0)
+    if a == "--by-key":
+        BY_KEY = True
+    elif a == "--show" and argv and argv[0].isdigit():
+        SHOW, BY_KEY = int(argv.pop(0)), True
+    elif a.startswith("--"):
+        print(f"unknown option {a}\n\n{__doc__}")
+        sys.exit(2)
+    else:
+        args.append(a)
+if len(args) != 2:
+    print(__doc__)
+    sys.exit(2)
 A, B = Path(args[0]), Path(args[1])
-BY_KEY = "--by-key" in sys.argv or "--show" in sys.argv
-SHOW = int(sys.argv[sys.argv.index("--show") + 1]) if "--show" in sys.argv else 0
 
 
 def leaves(x, path=()):
@@ -44,6 +56,10 @@ def leaves(x, path=()):
 
 files_a = {p.relative_to(A) for p in A.rglob("*.json")}
 files_b = {p.relative_to(B) for p in B.rglob("*.json")}
+for folder, found in ((A, files_a), (B, files_b)):
+    if not found - {Path("fixtures.json")}:
+        print(f"no JSON under {folder}: nothing was compared")
+        sys.exit(2)
 bad = 0
 for rel in sorted(files_a | files_b):
     if rel.name == "fixtures.json":

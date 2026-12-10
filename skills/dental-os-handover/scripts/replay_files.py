@@ -20,7 +20,8 @@ Writes only into <out-dir>, which must not exist yet or be empty:
   <out-dir>/bash/t<turn>.sh every shell command of the turn, whole
 
 Usage: python3 -I replay_files.py <turns-dir> <out-dir> [--repo <clone>]
-  --repo: files under this path are the repository's own and are not rebuilt (default /home/claude/dental_os).
+  --repo: files under this path are the repository's own and are not rebuilt (default /home/claude/dental_os;
+          a file of another worktree of the repository is rebuilt like a file of the session).
 Exit 0 rebuilt, 1 nothing to rebuild or <out-dir> is not empty, 2 wrong arguments.
 The rebuilt texts are the chat's own: read them before they go anywhere a privacy rule applies.
 """
@@ -169,11 +170,13 @@ def main(argv: list[str]) -> int:
     (out / "bash").mkdir(exist_ok=True)
     for n, text in bash.items():
         (out / "bash" / f"t{n:03d}.sh").write_text(text, encoding="utf-8")
-    rows = []
+    rows, base = [], (out / "files").resolve()
     for path in sorted(state):
         if path.startswith("REPO/"):
             continue
-        target = out / "files" / path.lstrip("/")
+        target = (base / path.lstrip("/")).resolve()
+        if not target.is_relative_to(base):          # a recorded path with `..` in it: kept inside the out folder
+            target = base / "_outside" / re.sub(r"[^A-Za-z0-9._-]+", "_", path)[-150:]
         target.parent.mkdir(parents=True, exist_ok=True)
         data = state[path].encode("utf-8")
         target.write_bytes(data)
