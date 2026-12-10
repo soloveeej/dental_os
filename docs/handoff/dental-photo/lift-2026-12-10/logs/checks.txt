@@ -1,0 +1,70 @@
+Checks of the lift of 10.12.2026 (chat "photo"), as they were run. Times are Kyiv time. Session clone: a fresh clone of origin/main.
+
+== 1. Access and the starting point (07:58)
+$ git clone <origin> && git push --dry-run origin HEAD:refs/heads/zz-access-check-photo
+ * [new branch]      HEAD -> zz-access-check-photo          (a dry run: nothing was pushed)
+origin/main at the start: bc268aa; at the push: 8766beb (two commits of the tmj chat in between, none in this chat's folders)
+the old clone of the session: clean, no unpushed commits, no stash, one branch (main @ 31125f8)
+
+== 2. The package of 04.12
+zip: dental-photo-handoff-2026-12-04.zip, 274095 bytes, sha256 ef7151b269aa2ff1cc7c2cd100fb61417827e360ba3af12835b1cd07fdd667dd
+zip entries 60, files in the unpacked folder 60, mismatches between the two by sha256: 0
+by content (git hash-object against git ls-tree -r origin/main): 32 of 60 already in main
+
+== 3. The photo package (commit ae9856b)
+$ cd packages/dental-photo && uv venv --python 3.13 && uv pip install -e ".[dev,api]" && .venv/bin/python -m pytest -p no:cacheprovider
+609 passed, 2 warnings in 73.55s (0:01:13)
+(run again after the first-run file was added:)
+609 passed, 2 warnings in 74.27s (0:01:14)
+$ .venv/bin/photoanalysis check-config
+config ok: <clone>/packages/dental-photo/config sha256=4bb7b5a1db04b06f5131647e7ec5ce681f702e99c54c2f683a72f259584af69b
+$ python3 skills/dental-os-clinic-archive/scripts/names_check.py <the first-run output of q4_views.py>
+lines 174, with a path 0, with a name-like pair 0, distinct words 50 (Cyrillic 0, once-only 40) -> counts only, as far as this check sees
+
+== 4. The handoff folder (commit dd6cacd)
+$ git diff --cached --name-only -z | xargs -0 python3 scripts/guard_private_files.py      # the 35 files of the folder
+exit 0
+$ uv run --no-sync pytest tests -q -p no:cacheprovider -rfEs                             # main @ 8766beb + ae9856b + the staged folder
+181 passed, 128 warnings in 248.65s (0:04:08)
+$ python3 docs/handoff/dental-photo/verify_manifest.py . HEAD                            # before the push
+HEAD: піднято 22; в історії 1; вже був 32; відрізняється 4; під штампом 1; поза пакетом 26
+every row holds
+$ git diff --name-only -z origin/main..HEAD | xargs -0 python3 scripts/guard_private_files.py   # the 53 files of both commits
+exit 0
+$ git fetch origin && git push origin HEAD:main
+   8766beb..dd6cacd  HEAD -> main
+$ git fetch origin main && python3 docs/handoff/dental-photo/verify_manifest.py . origin/main    # origin/main = dd6cacd
+origin/main: піднято 22; в історії 1; вже був 32; відрізняється 4; під штампом 1; поза пакетом 26
+every row holds
+exit 0
+
+== 5. The verifier itself (a trial copy; never pushed)
+four rows of MANIFEST.md made wrong on purpose: a lifted file's sha256, the sha256 of the specification's text, the path of a file said to differ, the sha256 of a file beyond the package
+$ python3 docs/handoff/dental-photo/verify_manifest.py . HEAD
+ROWS THAT DO NOT HOLD: (the four rows, each named)
+exit 1
+
+== 6. The move of the three skills - on trial copies only, not applied
+$ git mv skills/dental-os-photo .claude/skills/photo-module (and the other two), nothing else changed   # main @ bc268aa
+tests/test_photo_skills.py tests/test_seg_skills.py tests/test_ct_skills.py: 22 failed, 32 passed      (all 22 in tests/test_photo_skills.py)
+$ bash docs/handoff/dental-photo/lift-2026-12-10/tools/move_photo_skills.sh                          # a clean copy of dd6cacd
+script exit 0
+26 files changed, 64 insertions(+), 58 deletions(-)
+$ python -m pytest tests/test_photo_skills.py tests/test_seg_skills.py tests/test_ct_skills.py -q
+54 passed in 1.42s
+$ python -m pytest tests -q                                                                            # the same copy
+181 passed, 128 warnings in 236.13s (0:03:56)
+(the same on the copy of bc268aa + the photo: commit, before the folder existed:)
+181 passed, 128 warnings in 246.22s (0:04:06)
+$ git diff --cached --name-only -z | xargs -0 python3 scripts/guard_private_files.py
+exit 0
+$ bash .claude/skills/photo-module/scripts/state.sh        -> prints the state from the new place
+$ python3 skills/dental-os-handover/scripts/pack_skill.py .claude/skills/photo-module <dir>   -> photo-module.skill, 33228 bytes
+$ python3 skills/dental-os-handover/scripts/skill_lint.py .claude/skills/photo-module .claude/skills/photo-spec .claude/skills/photo-clinic-archive
+photo-module: 183 рядків; назва не починається з dental-os-     (the same remark for the other two; the linter belongs to the shared skill)
+
+== 7. Not run
+- breaks_clean_run.sh and refresh_photo_fixtures.py from the new place of the skill
+- packages/dental-case/tests: nothing of dental-case changed
+- a third reading of the three skills by an agent without the chat's context
+- the content of photo-analysis-contracts.zip against the repository: the file is not in the session cache

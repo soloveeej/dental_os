@@ -10,6 +10,7 @@
 | Пакет | `dental-photo-handoff-2026-12-04.zip`: 274 095 байт, sha256 `ef7151b269aa2ff1cc7c2cd100fb61417827e360ba3af12835b1cd07fdd667dd`, 60 файлів. Зібрано 04.12.2026 за запитом на вісім блоків (дослівно — `packages/dental-photo/docs/history/request-handoff-2026-12-04.md`) |
 | `main` на момент збирання | `c0e79da` (02.12.2026); останній коміт модуля тоді — `799975a` (25.11.2026). Так записано в самому пакеті (`00-zmist.md`, `08-startove-povidomlennia.md`) |
 | Піднято | 10.12.2026 за запитом від 10.12. Той самий текст запиту отримав чат «мрт», він лежить у `docs/handoff/dental-tmj-mri/request-2026-12-10.md`; другої копії тут немає. Вміст порівняно з `main` @ `8766beb` |
+| Звіт | `report-2026-12-10.md` у цій теці: що не піднято й чому, коміти, числа, скіли, готові рядки для спільних файлів |
 
 ## Спершу прочитайте: що змінилося після 04.12
 
@@ -121,9 +122,11 @@ git fetch origin main && python3 docs/handoff/dental-photo/verify_manifest.py . 
 | `docs/handoff/dental-photo/extra/make_index2.py` | `f498f94b6b06412608e9e035c9236ac69a60725b1d6ac37f13046b3728ec5cc6` | одноразовий скрипт чату: 10.12 вніс рядки чату «фото» в нотатку `claude/index.md`. Уже застосований; повторно не запускати |
 | `docs/handoff/dental-photo/cache-outside-git-2026-12-10.tsv` | `2c9a6d8ef5f9066b259474b3ab382031b09e22efd04dde6a1a517c9368aecbe5` | перелік файлів кешу сесії, вмісту яких немає в репозиторії: місце, шлях, байти, sha256, причина |
 | `docs/handoff/dental-photo/verify_manifest.py` | `17c06ed86e19d735750759863749e20a10f892b83053f4af5ecc8a37d611a91e` | перевірка цього маніфесту проти коміту; написана 10.12 для звірки після пушу |
-| `docs/handoff/dental-photo/lift-2026-12-10/README.md` | `60738af530d19c6761a339f283dbd3f010fd7d3450f27e95d8fa2ec7dc511b2a` | робочі файли цього підняття: що є що |
-| `docs/handoff/dental-photo/lift-2026-12-10/tools/make_manifest.py` | `eb43d96d2f3816c3281742d84a5f8a49b79b83e5931b3822145e27f5ad13601f` | програма, що склала цей файл |
-| `docs/handoff/dental-photo/lift-2026-12-10/tools/manifest_template.md` | `50019a953b5d71e7d3ac5f92ba50afb29d60a9c9878623866cb5c441eafc7078` | текст цього файла без таблиць |
+| `docs/handoff/dental-photo/report-2026-12-10.md` | `eae12a99bb6a10132b845d1f6acc4f4f304fda4c1192050e5cc9ccef9b8b7d40` | звіт про це підняття в порядку, який задає запит, з готовими рядками для спільних файлів (додано другим комітом `root:`) |
+| `docs/handoff/dental-photo/lift-2026-12-10/README.md` | `0ae620ff4c0951b7e6e862ed3b0acd72a264899f7e7789d9d045a9b299a9d1a4` | робочі файли цього підняття: що є що |
+| `docs/handoff/dental-photo/lift-2026-12-10/logs/checks.txt` | `b80df4dc38582691a0c866910d8d85219e7b71943cc6fdf379727b150ea04619` | команди перевірок цього підняття і їхній вивід (додано другим комітом `root:`) |
+| `docs/handoff/dental-photo/lift-2026-12-10/tools/make_manifest.py` | `cdf87fa3fdf3e12d84764a3fa7819c848650a15b0751ead341d6f51d7902f32d` | програма, що склала цей файл |
+| `docs/handoff/dental-photo/lift-2026-12-10/tools/manifest_template.md` | `316c1428a6f0b9c36d81e74779ca01ba81a6f138d2e18b7fe191e4d25880f86b` | текст цього файла без таблиць |
 | `docs/handoff/dental-photo/lift-2026-12-10/tools/outside.tsv` | `e8fc0dfa54ec4b244770d1904fa12266b0385320b40f8951e4ac9119dbcd98b2` | рядки таблиці «Що лишилося поза git» |
 | `docs/handoff/dental-photo/lift-2026-12-10/tools/make_cache_list.py` | `45c828576a9eb90cd22632ab3a11ae0cd4dfe8eece2844e1f86fef84b97fc0c1` | програма, що склала `cache-outside-git-2026-12-10.tsv` |
 | `docs/handoff/dental-photo/lift-2026-12-10/tools/move_photo_skills.sh` | `1c39a1c983c735338faf69f6aa76748caa7fd6e322f18b20cb7b93cffd15e437` | перенесення трьох скілів модуля в `.claude/skills/photo-*`: перевірене на пробній копії, не застосоване |
