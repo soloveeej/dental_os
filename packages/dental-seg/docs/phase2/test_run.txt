@@ -383,3 +383,10 @@ All four checks on the tree with these fixes, by the reworked runner (skills/den
 and the three models 613 passed, 3 deselected; the repository suite 167 passed, 1 skipped; build_docs.py all
 checks passed; the schema self-test 5 valid, 45 invalid caught. `git status` showed no generated file after it.
 A fourth reading after these fixes was not run.
+
+After packing: the session's skill validator (quick_validate.py of the session's skill-creator skill) refused
+dental-os-seg.skill - "Invalid YAML in frontmatter". Its description held a colon followed by a space, brought in
+by the rewrite after the second reading; the packer, the shared linter and tests/test_seg_skills.py read the
+frontmatter by pattern and had passed it. The description is reworded; the test now refuses a description that is
+not a plain YAML scalar, and a breakage for that rule is caught (tests/test_seg_skills.py: 19 passed); the
+frontmatter of every SKILL.md in the repository parses with a YAML parser (12 of 12).
