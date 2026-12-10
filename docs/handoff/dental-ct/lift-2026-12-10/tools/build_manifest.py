@@ -174,6 +174,8 @@ TOOLS = (
     ("assemble_more.py", "збирає файли останніх кроків (звіт, файли кешу, підготовлений перенос, нотатки) і пише факти для "
                          "`build_manifest.py`"),
     ("facts.json", "факти, з якими `build_manifest.py` склав теку востаннє: шляхи кешу сесії, архіви з sha256, описи файлів"),
+    ("skill_text_edits.py", "перенос скілів, правки руками після скрипта переносу: точні заміни у двох скілах і в README "
+                            "архіву чату"),
 )
 LIFT = f"{DEST}/lift-2026-12-10"
 lift_rows = []
@@ -197,7 +199,8 @@ if n_cache:
 lift_readme = f"""# Робочі файли підняття 10.12.2026
 
 Знімок на 10.12.2026, `main` @ `{base}`; правду кажуть файли. Тут те, чим чат «кт» складав `docs/handoff/dental-ct/`:
-програми, план, журнали перевірок, підготовлений перенос скілів і файли кешу сесії, яких не взяв архів порятунку. Це
+програми, план, журнали перевірок, перенос скілів (підготовлений і застосований 10.12) і файли кешу сесії, яких не
+взяв архів порятунку. Це
 запис, а не інструменти для повторного запуску: програми читають теку пакета, теку архіву порятунку й журнал сесії, а
 їх у репозиторії немає. Перевірку таблиць проти коміту робить `../verify_manifest.py` - вона читає лише git.
 
@@ -229,6 +232,24 @@ def resolved(state: str, where: str, note: str) -> tuple[str, str, str, str]:
     return state, where, "", note
 
 
+MOVED = (("skills/dental-os-ct-module/", ".claude/skills/ct-module/"),
+         ("skills/dental-os-stage-gate/", ".claude/skills/ct-stage-gate/"))
+
+
+def after_the_move(state: str, where: str, repo: str, note: str) -> tuple[str, str]:
+    """The plan compares with the base commit, where the two skills of the module lay in skills/.  A row that points at
+    one of their files as at another version, or as at the file whose earlier content it is, gets the place the file
+    has after the move of 10.12.2026; the note keeps the place of the plan."""
+    if not F.get("skills_moved"):
+        return where, note
+    for old, new in MOVED:
+        if where.startswith(old):
+            assert not repo, ("a row with a sha256 in the repository points into a moved folder", where)
+            sep = "; " if note else ""
+            return new + where[len(old):], f"{note}{sep}the place after the move of the skills on 10.12.2026 (was {where})"
+    return where, note
+
+
 tsv = ["relpath\tbytes\tsha256\tstate\twhere\trepo_sha256\tnote"]
 arc_count: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
 arc_bytes: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
@@ -245,6 +266,7 @@ for source, rel, size, sha, state, where, note in rows:
         state, where, repo = st, wh, rs
     else:
         state, where, repo, note = resolved(state, where, note)
+    where, note = after_the_move(state, where, repo, note)
     top = rel.split("/", 1)[0] if "/" in rel else "(два файли в корені)"
     arc_count[top][state] += 1
     arc_bytes[top][state] += int(size)

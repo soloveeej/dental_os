@@ -1,0 +1,25 @@
+# Read-only checks on the files of the two commits of the skills' move (root: 2c5c925, ct: 8be2def), on top of main @ a2b7dea.
+$ git log --oneline -2
+8be2def ct: docs - the package's two documents name the module's skills at their new place
+2c5c925 root: the two dental-ct skills move to .claude/skills/ct-module and .claude/skills/ct-stage-gate
+$ git diff --name-only --no-renames --diff-filter=AM a2b7dea HEAD | wc -l   # files these commits add or change
+29
+$ <those files> | xargs -0 python3 scripts/guard_private_files.py
+exit: 0
+$ <those files> | xargs -0 uv run --no-sync pre-commit run --files
+check for added large files.......................................................Passed
+check for merge conflicts.........................................................Passed
+fix end of files..................................................................Passed
+block patient data, datasets, weights and identifier tables.......................Passed
+exit: 0
+$ git diff --name-only --no-renames --diff-filter=AM a2b7dea HEAD | git check-ignore --no-index --stdin | wc -l   # paths the ignore rules refuse
+0
+$ git grep -n -e dental-os-ct-module -e dental-os-stage-gate -- skills .claude tests README.md CLAUDE.md docs/architecture.md   # the old names in live files
+.claude/skills/ct-module/references/new-chat.md:55:`dental-os-ct-module` і лежав у `skills/`):
+(the one line left says what the skill was called before 10.12.2026)
+$ <venv python> -m pytest tests/test_ct_skills.py tests/test_seg_skills.py tests/test_photo_skills.py tests/test_case_skills.py tests/test_guard_private_files.py -q -p no:cacheprovider
+125 passed in 3.31s
+$ python3 skills/dental-os-handover/scripts/skill_lint.py .claude/skills/ct-module .claude/skills/ct-stage-gate
+ct-module: 199 рядків; ок
+ct-stage-gate: 172 рядків; ок
+exit: 0

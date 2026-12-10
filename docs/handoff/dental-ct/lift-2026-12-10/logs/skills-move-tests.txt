@@ -1,0 +1,17 @@
+$ git rev-parse --short HEAD   # the tree: this commit and the staged move of the two skills (28 files)
+a54757c
+$ bash .claude/skills/ct-module/scripts/state.sh | tail -5
+exit: 0
+== where the open questions are written (this script does not list them)
+packages/dental-ct/README.md: «Стан», «Ще за аудитом»
+packages/dental-ct/docs/reviews/*.md: «Відкрите після етапу» (lines above)
+packages/dental-ct/docs/history/README.md: «Відкрите»; packages/dental-ct/docs/history/handover-2026-12-04/07-vidkryti-pytannia.md: Л-1…Л-8 with options (as of 04.12.2026)
+Project notes: claude/ct-segmentation.md; claude/audit-dental-ct-2026-11-17-part3.md, section 9
+$ bash .claude/skills/ct-stage-gate/scripts/files.sh "$PWD" "$AUDIT_DIR/static-1.log" tests/test_v0_fixes.py tests/test_numbers_registered.py tests/test_data_transfer_texts.py tests/test_traceability.py
+exit: 0
+$ bash .claude/skills/ct-stage-gate/scripts/root_tests.sh "$PWD" "$AUDIT_DIR/root-1.log"
+exit: 0
+$ python3 -I .claude/skills/ct-stage-gate/scripts/sum_log.py "$AUDIT_DIR/static-1.log" "$AUDIT_DIR/root-1.log"
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/move-audit/static-1.log [tree 38ecaa70331f packages/dental-ct mark=[not slow] env=[] python=[/home/claude/dental_os/.venv/bin/python] at a54757c] files=4 {'passed': 358, 'skipped': 2} test time 4.4 min bad: [] 
+/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/move-audit/root-1.log [tree 38ecaa70331f tests of the repository env=[] python=[/home/claude/dental_os/.venv/bin/python] at a54757c] files=10 {'passed': 182, 'skipped': 1} test time 5.0 min bad: [] 
+exit: 0

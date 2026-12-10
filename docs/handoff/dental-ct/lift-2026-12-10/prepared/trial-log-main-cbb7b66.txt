@@ -1,0 +1,19 @@
+# The prepared move of the two dental-ct skills, tried again on a throwaway worktree after the photo chat moved its skills. Nothing of it is in main.
+$ git rev-parse --short HEAD
+cbb7b66
+$ bash docs/handoff/dental-ct/lift-2026-12-10/prepared/prepared-skill-move.sh
+staged; nothing committed.  Read by hand before committing (README.md beside this script, section «Що лишається зробити руками»).
+exit: 0
+$ git status --short | cut -c1-2 | sort | uniq -c
+      6 M 
+     22 R 
+$ <venv python> -m pytest tests/test_ct_skills.py tests/test_seg_skills.py tests/test_photo_skills.py tests/test_guard_private_files.py -q -p no:cacheprovider
+........................................................................ [ 67%]
+...................................                                      [100%]
+107 passed in 3.19s
+$ python3 skills/dental-os-handover/scripts/skill_lint.py .claude/skills/ct-module .claude/skills/ct-stage-gate
+ct-module: 199 рядків; ок
+ct-stage-gate: 172 рядків; ок
+exit: 0
+$ grep -rn -e dental-os-ct-module -e dental-os-stage-gate README.md .claude/skills skills/dental-os-independent-review packages/dental-ct/README.md packages/dental-ct/docs/history/README.md tests/test_ct_skills.py | wc -l
+0

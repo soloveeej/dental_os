@@ -495,3 +495,46 @@ scratchpad/recover, scratchpad/skilltest.
   history is the user's decision, CLAUDE.md rule 10).
 - Phone-shaped matches of the personal scan in the folder: 55 inside sha256 or git ids, 5 are the digit alphabet in
   code. E-mail: the commit trailer address, two addresses of the open dataset's authors (in main before), example.com.
+
+## 08:35 UTC 10.12 — the lift is finished: four commits, the last is d577b9a
+- `root:` d577b9a pushed (3148418..d577b9a; rebased over one more commit of the ceph chat, no conflict): 11 files -
+  the corrected report, four logs of the third commit, assemble_more.py and facts.json, the rows for them. The
+  folder holds 419 files; verify_manifest.py . origin/main -> every row holds (also on cbb7b66 later).
+- Tests: repository tests on 62eecb6 + the 11 files 180 passed, 1 skipped; on the pushed tree d577b9a the same
+  (lift/logs/root-tests-commit-4.txt, root-tests-after-push-4.txt; push log lift/logs/push-and-verify-4.txt -
+  these three and checks-commit-4.txt are in the cache only; their output is in the commit message and the chat report).
+- Project note claude/ct-segmentation.md, third write of the lift: version 4bb377e6... = sha256 of the file; names
+  d577b9a and the open point about the controller's full name in the DPIA export. claude/index.md NOT touched.
+- After my push the photo chat moved its own skills to .claude/skills/photo-* and changed its own test
+  tests/test_photo_skills.py and rows of the root README.md (918b82f); origin/main = cbb7b66. The clone was
+  fast-forwarded to it. The prepared move of the two dental-ct skills was tried again on a throwaway worktree of
+  cbb7b66 (lift/trial-move-3): 22 renames, 6 files changed, skills and guard tests 107 passed, lint ok
+  (lift/logs/trial-move-on-cbb7b66.txt). Still NOT applied: waits for the user's word (a) or the consolidated step (b).
+- Open with the user: (a)/(b) for the skills; whether the controller's full name stays in the DPIA export.
+
+## 09:10 UTC 10.12 — the user answered yes: the two skills of the module moved (local commits, not pushed yet)
+- The user's "так" at 10:44 Kyiv answered the question at the end of the report: apply the prepared move with the
+  change of tests/test_ct_skills.py and of two rows of the root README.md. The question about the controller's full
+  name in the DPIA export is NOT answered: the export stays as it is, the point stays open.
+- Applied on main @ a54757c by docs/handoff/dental-ct/lift-2026-12-10/prepared/prepared-skill-move.sh (22 renames,
+  6 files changed), then by hand (lift/build/skill_text_edits.py): both SKILL.md and references/new-chat.md say
+  where a session reads the skill from; the history README says where the sources of the four skills lie.
+- tests/test_ct_skills.py: beyond the prepared diff one more check - a path under .claude/ that SKILL.md names
+  exists (the borrowed rule of tests/test_seg_skills.py does not read paths under .claude/) - and its breakage.
+- The session listed ct-module and ct-stage-gate as available as soon as the folders were in the working tree.
+- Checks on a54757c + the move: lint ok, scripts parse, state.sh exit 0, skills+guard tests 108 passed, package
+  document tests by files.sh from the new place 358 passed / 2 skipped, repository tests by root_tests.sh 182
+  passed / 1 skipped (lift/logs/skills-move-checks.txt, skills-move-tests.txt, skills-move-static-1.log, -root-1.log).
+- Rebase on a2b7dea (the platform chat pushed three skills and tests/test_case_skills.py at 10:54): its test takes
+  own_problems() of tests/test_ct_skills.py, so with the name rule inside that function six of its tests failed.
+  Fix: the two dental-ct-only rules are in ct_problems(); own_problems() is as in main. One mention of the gate
+  skill in skills/dental-os-case-breakages/SKILL.md rewritten to the new name. Skills tests of four modules and the
+  guard: 125 passed (lift/logs/checks-commit-skills.txt).
+- Local commits on a2b7dea: root: 2c5c925 (27 files), ct: 8be2def (2 package documents). NOT pushed: the manifest
+  rows that point at the moved files must change in the same push (verify_manifest.py would fail on origin/main
+  otherwise), so the third commit - docs/handoff/dental-ct after the move - goes with them.
+- The third commit: build_manifest.py gives the 8 rows that point into the moved folders their new place
+  (after_the_move), facts: skills_moved; the report rewritten in place (lift/report/report-2026-12-10-c.md);
+  prepared/ becomes the record of the applied move (lift/prepared3); the logs of the fourth commit and of the move.
+- Then: repository tests on the final tree -> commit -> fetch, rebase (hashes change -> rebuild the third commit)
+  -> push -> verify -> the Project note (skills, how to continue) -> the chat report.

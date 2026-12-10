@@ -5,7 +5,7 @@
  "archive": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/rescue/archive3/kt-chat-rescue-2026-12-10-v2",
  "exports": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/docs-export",
  "tools": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/build",
- "stage": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/final9",
+ "stage": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/final10",
  "venv_python": "/home/claude/dental_os/.venv/bin/python",
  "session": "https://claude.ai/code/session_01FE4eWYQ43Tc4E1EbsbrmYY",
  "package_zip": {
@@ -20,7 +20,7 @@
  },
  "main_at_package": "5eccc41",
  "main_at_rescue": "bc268aa",
- "skills_moved": false,
+ "skills_moved": true,
  "outside": [
   {
    "name": "dental-ct-audit-17-11-package.zip",
@@ -44,28 +44,28 @@
    "name": "dental-os-ct-module.skill",
    "bytes": "37 801",
    "sha256": "e851b8cb1b36174114de34ef1676076ab606298df8b63f9dd5d6b82c21549e79",
-   "what": "файл скіла, зібраний 10.12 з `main` @ `bc268aa` скриптом `skills/dental-os-handover/scripts/pack_skill.py`"
+   "what": "файл скіла під старою назвою, зібраний 10.12 з `main` @ `bc268aa` скриптом `skills/dental-os-handover/scripts/pack_skill.py`; після переносу скілів застарів"
   },
   {
    "name": "dental-os-stage-gate.skill",
    "bytes": "37 280",
    "sha256": "85332c2c6bcc3c58df3dcadd2a406ec4129f3389b8c15e3e63ee2430c5b8e26a",
-   "what": "те саме"
+   "what": "те саме: стара назва, після переносу скілів застарів"
   },
   {
    "name": "dental-os-independent-review.skill",
    "bytes": "50 864",
    "sha256": "b01d831e3041b0cb3f07d7a0a46ea1d4fc4304687b00130cb81399a22ff5be8b",
-   "what": "те саме; спільний скіл"
+   "what": "спільний скіл, зібраний 10.12 з `main` @ `bc268aa` тим самим скриптом; рядки про dental-ct у ньому називають два скіли модуля за старими назвами"
   },
   {
    "name": "dental-os-handover.skill",
    "bytes": "57 139",
    "sha256": "24300fb772563064e6f66d9c1395da49bced1c81f1c8a69a4e0692a05b50b65c",
-   "what": "те саме; спільний скіл"
+   "what": "спільний скіл, зібраний 10.12 з `main` @ `bc268aa` тим самим скриптом"
   }
  ],
- "more_root": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/more-final3",
+ "more_root": "/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/lift/more-final4",
  "more_files": {
   "report-2026-12-10.md": "звіт про це підняття в порядку запиту, з готовими рядками для спільних файлів",
   "cache-files-2026-12-10.sha256.txt": "перелік файлів кешу сесії, яких немає в git: sha256, розмір, шлях; клони й пробні дерева названо групами",
@@ -91,10 +91,11 @@
   "lift-2026-12-10/cache/rescue/show_replies.py": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/show_replies.py`)",
   "lift-2026-12-10/cache/rescue/uv-sync.log": "файл кешу сесії поза архівом порятунку (`<scratch>/rescue/uv-sync.log`)",
   "lift-2026-12-10/cache/skills/apply_shared_additions.py": "файл кешу сесії поза архівом порятунку (`<scratch>/skills/apply_shared_additions.py`)",
-  "lift-2026-12-10/prepared/README.md": "підготовлений і не застосований перенос двох скілів модуля в `.claude/skills/`: що він робить і що лишається зробити руками",
-  "lift-2026-12-10/prepared/prepared-skill-move.sh": "скрипт підготовленого переносу: два `git mv`, заміна назв і шляхів, зміна тесту; нічого не комітить",
-  "lift-2026-12-10/prepared/tests-test_ct_skills.py.diff": "зміна `tests/test_ct_skills.py`, яку застосовує скрипт переносу",
+  "lift-2026-12-10/prepared/README.md": "перенос двох скілів модуля в `.claude/skills/`, підготовлений і застосований 10.12 на слово користувача: що зробив скрипт, що зроблено руками, що лишилось зведеному кроку",
+  "lift-2026-12-10/prepared/prepared-skill-move.sh": "скрипт переносу, як його запущено: два `git mv`, заміна назв і шляхів, зміна тесту; нічого не комітить",
+  "lift-2026-12-10/prepared/tests-test_ct_skills.py.diff": "зміна `tests/test_ct_skills.py`, яку застосував скрипт переносу",
   "lift-2026-12-10/prepared/trial-log.txt": "проба скрипта переносу на окремому дереві `main` @ `60091c1`: тести скілів, перевірка назв, ті самі тести без зміни тесту",
+  "lift-2026-12-10/prepared/trial-log-main-cbb7b66.txt": "проба скрипта переносу ще раз, на окремому дереві `main` @ `cbb7b66`, після переносу скілів чату «фото»",
   "lift-2026-12-10/PROGRESS.md": "робочі нотатки чату за 09-10.12 цілком, разом із цим підняттям; `rescue-2026-12-10/working-notes/PROGRESS.md` - їхній стан на час архіву"
  },
  "ref": "5c0210b",
@@ -109,8 +110,17 @@
   "checks-commit-3.txt": "перевірки без запису перед третім комітом (43 файли): сторож, гуки, `.gitignore`, два сканери",
   "root-tests-report-commit.txt": "тести репозиторію на дереві третього коміту: `main` @ `60091c1` і 43 файли",
   "push-and-verify-3.txt": "звірка таблиць із третім комітом, ребейз на `887ad3b`, пуш і звірка з `origin/main` @ `62eecb6`",
-  "root-tests-after-push.txt": "тести репозиторію на запушеному дереві `62eecb6`"
+  "root-tests-after-push.txt": "тести репозиторію на запушеному дереві `62eecb6`",
+  "checks-commit-4.txt": "перевірки без запису перед четвертим комітом (11 файлів): сторож, гуки, `.gitignore`, два сканери",
+  "root-tests-commit-4.txt": "тести репозиторію на дереві четвертого коміту: `main` @ `62eecb6` і 11 файлів",
+  "push-and-verify-4.txt": "звірка таблиць із четвертим комітом, ребейз на `3148418`, пуш і звірка з `origin/main` @ `d577b9a`",
+  "root-tests-after-push-4.txt": "тести репозиторію на запушеному дереві `d577b9a`",
+  "skills-move-checks.txt": "перенос скілів: лінт двох скілів, розбір їхніх скриптів, тести скілів і сторожа на дереві з переносом (`main` @ `a54757c` і 28 файлів)",
+  "skills-move-tests.txt": "перенос скілів: `state.sh`, тести документів пакета й тести репозиторію скриптами гейту з нового місця, на тому самому дереві",
+  "skills-move-static-1.log": "журнал `files.sh` того прогону: чотири файли тестів пакета, що читають документи",
+  "skills-move-root-1.log": "журнал `root_tests.sh` того прогону: тести репозиторію",
+  "checks-commit-skills.txt": "перевірки без запису на файлах двох комітів переносу (`2c5c925`, `8be2def`) після ребейзу на `a2b7dea`: сторож, гуки, `.gitignore`, старі назви в живих файлах, тести скілів, лінт"
  },
  "cache_bullet": "- **Кеш сесії.** Із файлів кешу, яких не взяв архів порятунку, піднято 21 (`lift-2026-12-10/cache/`; що з кожним файлом короткого переліку - `lift-2026-12-10/cache-lifted.tsv`). Решту, чого немає в git, - 46 файлів - названо з sha256 у `cache-files-2026-12-10.sha256.txt`: ранні чернетки скілів, копії нотаток Проєкту, чотири сирі читання історії, оригінал скрипта з назвою міста, попередній стан робочих нотаток. Клони репозиторію, пробні дерева, згенеровані виходи фантома й розгорнуті архіви (51 тек, 70822 файлів) названо там групами: нового в них немає. Кеш зникає разом із сесією.",
- "consolidated": "Готові рядки для спільних файлів - `claude/index.md`, кореневі `CLAUDE.md` і `README.md`, `docs/architecture.md`, `tests/test_ct_skills.py` - у `report-2026-12-10.md` цієї теки, розділ 5. Підготовлений і випробуваний перенос двох скілів модуля в `.claude/skills/` - `lift-2026-12-10/prepared/` (спершу його `README.md`)."
+ "consolidated": "Готові рядки для спільних файлів - `claude/index.md`, кореневий `CLAUDE.md`, `docs/architecture.md`, речення для кореневого `README.md` - у `report-2026-12-10.md` цієї теки, розділ 5. Два скіли модуля перенесено в `.claude/skills/` 10.12 на слово користувача, разом зі зміною `tests/test_ct_skills.py` і двох рядків кореневого `README.md`; запис переносу й те, що після нього лишилось зведеному кроку, - `lift-2026-12-10/prepared/` (спершу його `README.md`)."
 }

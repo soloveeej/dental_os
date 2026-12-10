@@ -1,0 +1,40 @@
+$ git rev-parse --short HEAD
+8435682
+$ python3 docs/handoff/dental-ct/verify_manifest.py . HEAD
+HEAD: archive: commit-message 10; archive: draft 3; archive: dup 90; archive: empty 33; archive: git-history 7; archive: history 749; archive: ignored 3; archive: lift 326; archive: main 444; archive: main-eol 27; archive: version 121; вже був 213; копія документа репозиторію 1; повідомлення коміту 4; поза пакетом і архівом 59; піднято 33
+every row holds
+exit: 0
+$ git ls-tree -r --name-only HEAD docs/handoff/dental-ct | wc -l
+419
+$ git fetch origin
+From https://github.com/soloveeej/dental_os
+   62eecb6..3148418  main       -> origin/main
+$ git log --oneline HEAD..origin/main   # pushed by others since 62eecb6
+3148418 10.12 10:14 root: docs/handoff/dental-ceph - the report: the session lists the moved skill from the next turn
+$ git diff --name-only HEAD...origin/main   # their files
+docs/handoff/dental-ceph/MANIFEST.md
+docs/handoff/dental-ceph/report-2026-12-10.md
+$ git rebase origin/main
+Rebasing (1/1)[KSuccessfully rebased and updated refs/heads/main.
+exit: 0
+$ git log --oneline -2
+d577b9a root: docs/handoff/dental-ct - the report names its commit; the last logs and two programs of the lift
+3148418 root: docs/handoff/dental-ceph - the report: the session lists the moved skill from the next turn
+$ python3 docs/handoff/dental-ct/verify_manifest.py . HEAD | tail -1
+every row holds
+$ git push origin HEAD:main
+To https://github.com/soloveeej/dental_os
+   3148418..d577b9a  HEAD -> main
+exit: 0
+$ git fetch origin; git rev-parse --short HEAD; git rev-parse --short origin/main
+d577b9a
+d577b9a
+$ python3 docs/handoff/dental-ct/verify_manifest.py . origin/main
+origin/main: archive: commit-message 10; archive: draft 3; archive: dup 90; archive: empty 33; archive: git-history 7; archive: history 749; archive: ignored 3; archive: lift 326; archive: main 444; archive: main-eol 27; archive: version 121; вже був 213; копія документа репозиторію 1; повідомлення коміту 4; поза пакетом і архівом 59; піднято 33
+every row holds
+exit: 0
+$ git ls-tree -r --name-only origin/main docs/handoff/dental-ct | wc -l
+419
+$ git status --short | wc -l; git log origin/main..HEAD --oneline | wc -l
+0
+0

@@ -1,0 +1,27 @@
+$ git rev-parse --short HEAD   # the tree: this commit and the staged move of the two skills
+a54757c
+$ git status --short | cut -c1-2 | sort | uniq -c
+      6 M 
+     22 R 
+$ python3 skills/dental-os-handover/scripts/skill_lint.py .claude/skills/ct-module .claude/skills/ct-stage-gate
+ct-module: 199 рядків; ок
+ct-stage-gate: 172 рядків; ок
+exit: 0
+$ for every script of the two skills: bash -n / python3 -m py_compile
+ok  .claude/skills/ct-module/scripts/ct_fixtures.py
+ok  .claude/skills/ct-module/scripts/outputs_compare.py
+ok  .claude/skills/ct-module/scripts/phantom_outputs.sh
+ok  .claude/skills/ct-module/scripts/state.sh
+ok  .claude/skills/ct-module/scripts/what_changed.py
+ok  .claude/skills/ct-stage-gate/scripts/files.sh
+ok  .claude/skills/ct-stage-gate/scripts/mutants_runner.py
+ok  .claude/skills/ct-stage-gate/scripts/root_tests.sh
+ok  .claude/skills/ct-stage-gate/scripts/sum_log.py
+ok  .claude/skills/ct-stage-gate/scripts/torch_pytest.sh
+ok  .claude/skills/ct-stage-gate/references/mutants-example.py
+$ ls tests/
+__pycache__ test_anchor_contract.py test_case_contracts.py test_ceph_reference_3d_contract.py test_ct_skills.py test_face_surfaces.py test_guard_private_files.py test_photo_skills.py test_seg_ct_fusion.py test_seg_photo_contract.py test_seg_skills.py 
+$ <venv python> -m pytest tests/test_ct_skills.py tests/test_seg_skills.py tests/test_photo_skills.py tests/test_guard_private_files.py -q -p no:cacheprovider
+........................................................................ [ 66%]
+....................................                                     [100%]
+108 passed in 3.24s
