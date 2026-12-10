@@ -15,7 +15,7 @@ lines = t.split("\n")
 
 # 1. the title's list of dates
 assert lines[0].startswith("# Карта проєкту") and lines[0].rstrip().endswith(")"), "title"
-lines[0] = lines[0].rstrip()[:-1] + "; 10.12 — ТРГ: чат урятовано — архів у репозиторії, скіли `dental-os-*`)"
+lines[0] = lines[0].rstrip()[:-1] + "; 09–10.12 — ТРГ: кеш чату розробки врятовано, архів і докази в репозиторії, скіл `dental-os-ceph`, нотатку скорочено)"
 
 # 2. the line with the commits of main
 i = next(k for k, l in enumerate(lines) if l.startswith("Читати першим у новому чаті."))
@@ -49,11 +49,14 @@ t = t.replace(anchor, sec + anchor)
 # 5. outside the repository and the Project
 nxt = "\n## Відомі неточності\n"
 assert t.count(nxt) == 1, "known anchor"
-skills = "; ".join(f"`{k}.skill` — `{v[:16]}…`" for k, v in sorted(vals["skills"].items()))
-add = (f"- **ТРГ, 10.12:** `trg-chat-pages-2026-12-09.zip` — повні сторінки історії чату «ТРГ» з викликами інструментів (файл у чаті «ТРГ» "
-       f"від 10.12; sha256 `{vals['pages_sha']}`); файли скілів у тому самому чаті (sha256, початок): {skills} — вихідники в `skills/` "
-       f"репозиторію; `dental-ceph-paket-2026-12-04.zip` — пакет перенесення від 04.12 у чаті «ТРГ» (sha256 `{vals['pack_sha']}`), "
-       "його тексти — у `packages/dental-ceph/docs/history/handover-2026-12-04/`.\n")
+skills = "; ".join(f"`{k}.skill` ({v[0]} байтів, sha256 `{v[1]}`)" for k, v in sorted(vals["skills"].items()))
+add = (f"- **ТРГ, 10.12** (чат «ТРГ»): `trg-chat-pages-2026-12-09.zip` ({vals['pages_bytes']} байтів, sha256 `{vals['pages_sha']}`) — сторінки історії чату "
+       "«ТРГ» з викликами інструментів, 74 ходи зі 121 дослівно; решта ходів — у самому чаті. "
+       f"Файли скілів, зібрані з `main` @ `{vals['last']}` тим самим `pack_skill.py`: {skills}. Три спільні (`dental-os-audit-fix`, "
+       "`dental-os-independent-review`, `dental-os-handover`) новіші за названі в рядках чатів «мрт» і «фото» вище: у них ще виправлення чату ТРГ "
+       "після другої перевірки агентом (`1fd2976`) і доповнення чату КТ (`31125f8`). "
+       f"`dental-ceph-paket-2026-12-04.zip` — пакет перенесення від 04.12 у чаті «ТРГ» (sha256 `{vals['pack_sha']}`); "
+       "його тексти — у `packages/dental-ceph/docs/history/handover-2026-12-04/`, сам архів більше не потрібен.\n")
 t = t.replace(nxt, "\n" + add.rstrip("\n") + nxt) if not t.split(nxt)[0].endswith("\n") else t.replace(nxt, add + nxt)
 
 # 6. known inaccuracies

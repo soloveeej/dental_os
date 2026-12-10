@@ -171,3 +171,37 @@ backup branch backup-ceph-skills-740f2c4 holds my skills commit (local only)
   файл уже був (це тека прогону, не дефект).
 - Архів сторінок перезібрано (README називав неіснуючий extract_pages.py): trg-chat-pages-2026-12-09.zip, 2617306 байт,
   sha256 a42ef5831bf4987d68de558bf87c0b554dbc1dadc5e0c7dcda4261cd1d1d4a23 - НАДІСЛАНО користувачеві 10.12.
+2026-12-10T00:04:28Z pushed 1fd2976 (root: skills after the second check) and de2eb21 (ceph: rescue evidence); root tests on the rebased tree: 179 passed, 1 skipped in 230.14s
+
+## 10.12 ~02:55 — СТАН ДЛЯ ЗВІТУ (якщо контекст стиснеться — звіт писати звідси)
+Запушено в origin/main (усе моє; main @ de2eb21 на цей момент):
+- 68c23ca ceph: docs/history - архів чату (348 файлів)
+- 3b40db2 ceph: docs/history - дрібна правка inventory/user-messages/INDEX
+- 6275ae8 root: skill dental-os-ceph; розділи dental-ceph у audit-fix, independent-review, handover
+- 1fd2976 root: skills after the second check by an agent - the dental-ceph parts (виправлення 2 blocker, 15 major)
+- de2eb21 ceph: docs/history/rescue-2026-12-09/ - докази порятунку (журнал, прогін команд, 2 перевірки агентом, інструменти)
+Тести: пакет 1137 passed (419.73 s, дерево d76f6c0 + мої зміни); корінь на de2eb21-дереві: 179 passed, 1 skipped (230.14 s);
+сторож - код 0; lint 12 скілів - ок; tests/test_seg_skills.py + test_photo_skills.py - 41 passed.
+Надіслано користувачеві файлами (SendUserFile):
+- trg-chat-pages-2026-12-09.zip  2617306 байт  sha256 a42ef5831bf4987d68de558bf87c0b554dbc1dadc5e0c7dcda4261cd1d1d4a23
+- dental-os-ceph.skill               47350  2c5b5974bf5d6dcff8e5e0a54ca2b7139e1b84e9ceb78dbb9a00b299114ab7ea
+- dental-os-audit-fix.skill          26852  3aa6228aaa58a8044a2281e950f9205a146227c87e6cd69dce997f0e5b97ca01
+- dental-os-independent-review.skill 48598  489cae983e569bcd515e9d0f055f4143f28aec4fad5a646d151012cce9ca5876
+- dental-os-handover.skill           52225  9165e01bc82cba84bb231d61f565fb08d0ed71625b52e743321dc5835a7f86ff
+  (зібрано pack_skill.py з main @ de2eb21; лежать у rescue/dist/skills-de2eb21/)
+Проєкт: нотатка claude/ceph-analysis.md (коротка, файл /home/claude/trg_notes/ceph-analysis.md) і рядки в claude/index.md
+(tools/edit_index.py + VALUES) - ЩЕ НЕ ЗАПИСАНО на цей рядок журналу; project_write вимагає project_read у цій розмові.
+Не зроблено / сказати користувачеві:
+- третього кола перевірки агентом не було (виправлення другого кола перевірено запуском);
+- 47 ходів зі 121 не збережено дослівно на диск (0, 2-8, 11-16, 18, 19, 21, 23, 25, 27-30, 32, 33, 35, 38, 39, 42, 43,
+  45-47, 49, 50, 52-54, 56, 57, 113, 115-120): їх прочитано, зміст - у chronicle.md; вони є в самому чаті;
+- журнали прогонів, JSON покриття, звіти рецензентів до 25.11 - втрачено безповоротно;
+- 259 скриптів chat-scripts не запускались; вони «як записано», правки Edit (406 у збережених ходах) не застосовано;
+- дефект пакета: dentalceph coverage --samples < min_samples падає трасуванням (код не чіпав);
+- побіжне: рядок dental-face у кореневому README (0.1.0.dev0 проти dev1); where_uk «розділ 9 (docs/audit_17_11.md)»;
+- вкладення 313c6be4-dental-ct-runpod.zip не копіював (архів іншого модуля; zip з чатів не використовуються);
+- план розробки (Claude Docs) не змінював;
+- гілка backup-ceph-skills-740f2c4 і теки rescue/ лишились у кеші (робочі, відтворювані).
+- 10.12 02:07 Проєкт: claude/index.md записано (мої рядки поверх версії, прочитаної 01:57Z-версії 23:57Z; перевірено пошуком),
+  claude/ceph-analysis.md записано короткою (прочитано назад - збігається). Дзеркало /mnt/project відстає (01:46).
+- Лишилось: підсумковий звіт користувачеві.
