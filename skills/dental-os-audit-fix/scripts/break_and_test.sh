@@ -16,7 +16,7 @@
 # PY=uv is the repository's uv environment (<clone>/.venv/bin/python - the one without torch); or a path to a
 # python. ("uv run python" does not work here: in the temporary copy uv would build a new, empty environment.)
 set -u
-[ $# -ge 5 ] || { sed -n '2,18p' "$0"; exit 2; }
+[ $# -ge 5 ] || { sed -n '2,17p' "$0"; exit 2; }
 PKG="$(cd "$1" 2>/dev/null && pwd)" || { echo "no such package directory: $1 (give it as packages/<name>, from the clone's root)"; exit 2; }
 PKGARG="$1"; FILE="$2"; OLD="$3"; NEW="$4"; shift 4
 [ -f "$PKG/$FILE" ] || { echo "no such file in the package: $FILE (give it relative to $PKGARG)"; exit 2; }
@@ -27,6 +27,7 @@ if [ "$PY" = "uv" ]; then
 fi
 case "$PY" in */*) [ -x "$PY" ] && PY="$(cd "$(dirname "$PY")" && pwd)/$(basename "$PY")";; esac    # a relative path survives the cd below
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/breakage.XXXXXX")"
+TMP="$(cd "$TMP" && pwd -P)"        # the real path: Python reports modules by it (macOS: /var is a link)
 trap 'rm -rf "$TMP"' EXIT
 mkdir "$TMP/pkg"
 (cd "$PKG" && tar -cf - --exclude=./models --exclude=__pycache__ --exclude=.pytest_cache --exclude=.venv .) | tar -xf - -C "$TMP/pkg"

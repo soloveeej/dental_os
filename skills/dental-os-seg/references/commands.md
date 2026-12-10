@@ -1,6 +1,6 @@
 # Команди dental-seg з прикладом виводу
 
-> Знімок на 10.12.2026, main @ 3b40db2; правду кажуть файли. Кожну команду запущено 09–10.12.2026 в
+> Знімок на 10.12.2026, main @ d76f6c0; правду кажуть файли. Кожну команду запущено 09–10.12.2026 в
 > хмарному контейнері сесії (Linux, Python 3.13, 2 CPU, uv 0.11, torch на CPU). Числа у виводі — того дня:
 > вони змінюються з кожним комітом, чинні умови лічильників — на початку
 > `packages/dental-seg/docs/STATUS.md`. Команди — з кореня репозиторію, якщо не сказано інше.
@@ -10,8 +10,9 @@
 ```console
 $ bash skills/dental-os-seg/scripts/seg_state.sh
 == repository ==
-HEAD 3b40db2 | origin/main 3b40db2 | ahead 0 | behind 0
+HEAD d76f6c0 | origin/main d76f6c0 | ahead 0 | behind 0
 == last dental-seg commits on origin/main ==
+3e4ff85 2026-12-10 seg: test record - the second reading of the package's skills and what was fixed after it
 98fa986 2026-12-10 seg: docs/history - what lived only in the development chat; the new builder's archive tried end to end
 9f96fc4 2026-12-09 seg: the pod archive builder and the chat's analysis scripts in the repository (D-92)
 …
@@ -23,13 +24,14 @@ decisions: G-61 (the user's), D-92 (mine) | known issues: K-39 | schema 2.0.0-dr
 …
 == environment ==
 uv: uv 0.11.32 (x86_64-unknown-linux-gnu) | python: Python 3.13.18 | torch: 2.15.0+cu132
-models/teeth3ds_v1.pt: present, sha256 as registered
-models/main_v1.pt: present, sha256 as registered
-models/cand_b.pt: present, sha256 as registered
+packages/dental-seg/models/teeth3ds_v1.pt: present, sha256 as registered for teeth3ds_v1.pt
+packages/dental-seg/models/main_v1.pt: present, sha256 as registered for main_v1.pt
+packages/dental-seg/models/cand_b.pt: present, sha256 as registered for cand_b.pt
 ```
 
 Якщо клон неглибокий, скрипт пише рядок `SHALLOW clone: …`; якщо є незакомічене чи stash — перелічує. У
-свіжому клоні замість трьох останніх рядків стоїть `models/<назва>: missing (…)`. Файлів робочого дерева
+свіжому клоні замість трьох останніх рядків стоїть `…/models/<назва>: missing (…)`; файл з іншим вмістом під
+назвою моделі — `sha256 is NOT the one registered for <назва> - do not use it`. Файлів робочого дерева
 скрипт не змінює, але робить `git fetch`.
 
 ## Середовище й ваги
@@ -51,23 +53,29 @@ teeth3ds_v1.pt           001fe09d8d313554  restored from <архів>:…/models
 ## Перевірки перед комітом
 
 ```console
-$ bash skills/dental-os-seg/scripts/seg_tests.sh <тека журналів поза репозиторієм>     # у фоні; ≈ 22 хв на 2 CPU
-notorch  exit 0  573 passed, 36 skipped, 1 deselected in 450.99s (0:07:30)
-torch    exit 0  613 passed, 3 deselected, 31 warnings in 576.87s (0:09:36)  [models: 3 file(s)]
-root     exit 0  144 passed, 1 skipped, 128 warnings in 267.04s (0:04:27)
+$ bash skills/dental-os-seg/scripts/seg_tests.sh <тека журналів поза репозиторієм> > <файл консолі> 2>&1     # у фоні; ≈ 20 хв на 2 CPU
+$ until grep -q SEG_TESTS_DONE <файл консолі>; do sleep 20; done; cat <файл консолі>
+notorch  exit 0  573 passed, 36 skipped, 1 deselected in 398.22s (0:06:38)
+torch    exit 0  613 passed, 3 deselected, 31 warnings in 518.46s (0:08:38)  [models: 3 file(s)]
+root     exit 0  167 passed, 1 skipped, 128 warnings in 237.49s (0:03:57)
 docs     exit 0  all checks passed
 schema   exit 0  5 valid examples passed, 45 invalid examples caught on their own rule
-SEG_TESTS_DONE 3b40db2 + uncommitted changes - every suite run here passed: notorch torch root docs
+SEG_TESTS_DONE d76f6c0 + uncommitted changes - every suite run here passed: notorch torch root docs
 $ echo $?
 0
 ```
 
 Останній рядок називає коміт, каже, чи було в робочому дереві щось незакомічене, і підсумок. Якщо перевірка
-не пройшла, він такий: `SEG_TESTS_DONE … - NOT PASSED: root`, а код виходу — 1. Той самий текст лежить у
+не пройшла, він такий: `SEG_TESTS_DONE … - NOT PASSED: root`, а код виходу — 1. Якщо скрипт не запустив
+нічого (немає теки журналів, вона всередині репозиторію, це не клон) — `SEG_TESTS_DONE - NOT RUN: <чому>` і
+код 2: тому чекати треба рядок у файлі консолі, він з'являється за будь-якого кінця. Ті самі рядки лежать у
 `<тека журналів>/summary.txt`, повні журнали — поруч (`notorch.log`, `torch.log`, `root.log`, `docs.log`,
-`schema.log`). Одну перевірку запускає її назва: `… seg_tests.sh <тека> docs`. Без torch рядок `torch` каже
-`NOT RUN`, і підсумок теж не «пройшло»; без ваг тести мереж пропускаються, і в рядку видно
-`[models: 0 file(s)]`.
+`schema.log`). Одну перевірку запускає її назва: `… seg_tests.sh <тека> docs` (самоперевірка схеми йде разом
+із `docs`, окремої назви не має). Без torch рядок `torch` каже `NOT RUN`, і підсумок теж не «пройшло»; без
+ваг тести мереж пропускаються, і в рядку видно `[models: 0 file(s)]`. Якщо в середовищі uv опинився torch,
+рядок `notorch` це каже, і підсумок — `NOT PASSED`: прогону «без torch» не було. `docs` запускає генератор
+(`build_docs.py`), який заново пише таблиці вимог і ризиків: після нього `git status --short` не має
+показувати файлів, яких ти не міняв.
 
 Ті самі перевірки окремо:
 
@@ -106,12 +114,14 @@ block patient data, datasets, weights and identifier tables.....................
 ## Коміт і пуш
 
 ```console
-$ git add packages/dental-seg && git commit -F <файл повідомлення>
-$ git fetch origin && git rebase origin/main && git push origin HEAD:main
+$ git add <файли> && git commit -F <файл повідомлення>
+$ git fetch origin && git rebase origin/main      # приніс чужі коміти до пакета, tests/, skills/ чи правил - повтори перевірки:
+$ bash skills/dental-os-seg/scripts/seg_tests.sh <тека журналів> root docs
+$ git push origin HEAD:main
 $ git status -sb | head -1
 ## main...origin/main
 $ git log origin/main -1 --oneline
-9f96fc4 seg: the pod archive builder and the chat's analysis scripts in the repository (D-92)
+d76f6c0 root: skills - the dental-ceph notes on the breakage script follow its run before the breakage; a path the shared linter read as a missing script
 ```
 
 Повідомлення коміту: перший рядок `seg: що зроблено (D-xx)`, далі — що і чому, які тести пройшли; без дат;
@@ -173,7 +183,7 @@ $ echo $?
 $ uv run pytest tests/test_seg_skills.py
 18 passed in 0.33s
 $ python3 skills/dental-os-handover/scripts/pack_skill.py skills/dental-os-pod-run <тека поза репозиторієм>
-<тека>/dental-os-pod-run.skill (20605 bytes): 6 files, SKILL.md 133 lines
+<тека>/dental-os-pod-run.skill (N bytes): 6 files, SKILL.md N lines
   dental-os-pod-run/SKILL.md
   dental-os-pod-run/references/commands.md
   …

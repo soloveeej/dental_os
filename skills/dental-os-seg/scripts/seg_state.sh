@@ -12,6 +12,7 @@ PKG=packages/dental-seg
 
 echo "== repository =="
 git fetch -q origin 2>/dev/null || echo "(git fetch failed: the lines below show the last fetched state)"
+git rev-parse -q --verify origin/main > /dev/null || { echo "this clone has no origin/main: nothing to compare with"; exit 1; }
 echo "HEAD $(git rev-parse --short HEAD) | origin/main $(git rev-parse --short origin/main)" \
      "| ahead $(git rev-list --count origin/main..HEAD) | behind $(git rev-list --count HEAD..origin/main)"
 [ "$(git rev-parse --is-shallow-repository)" = "true" ] \
@@ -26,7 +27,7 @@ git log --format='%h %ad %s' --date=short -6 origin/main -- "$PKG" | cut -c1-140
 echo "== last ids (after the fetch above; origin/main) =="
 last() { git show "origin/main:$PKG/$1" 2>/dev/null | grep -oE "$2" | sort -t- -k2 -n | tail -1; }
 echo "decisions: $(last docs/decisions.md '^### G-[0-9]+' | cut -c5-) (the user's), $(last docs/decisions.md '^### D-[0-9]+' | cut -c5-) (mine)" \
-     "| known issues: $(last KNOWN_ISSUES.md '^\| K-[0-9]+' | cut -c3-) | schema $(git show "origin/main:$PKG/src/dentalseg/document.py" | grep -E '^SCHEMA_DRAFT *=' | head -1 | cut -d'"' -f2)"
+     "| known issues: $(last KNOWN_ISSUES.md '^\| K-[0-9]+' | cut -c3-) | schema $(git show "origin/main:$PKG/src/dentalseg/document.py" 2>/dev/null | grep -E '^SCHEMA_DRAFT *=' | head -1 | cut -d'"' -f2)"
 
 echo "== Next step (docs/STATUS.md on origin/main, first line of each item; read the section itself) =="
 git show "origin/main:$PKG/docs/STATUS.md" | awk '/^## Next step/{on=1; next} on && /^## /{on=0} on' \
@@ -39,14 +40,17 @@ for m in teeth3ds_v1.pt main_v1.pt cand_b.pt; do
   f="$PKG/models/$m"
   if [ -f "$f" ]; then
     sha=$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | cut -d' ' -f1)     # Linux, else macOS
+    want=$(awk -v m="$m" '/^archives:/{exit} $1=="file:"{f=$2} $1=="sha256:" && f==m {print $2; exit}' models/registry.yaml)
     if [ ${#sha} -ne 64 ]; then
-      echo "models/$m: present, sha256 NOT computed (no sha256sum or shasum here) - not compared with the registry"
-    elif grep -q "sha256: $sha" models/registry.yaml; then
-      echo "models/$m: present, sha256 as registered"
+      echo "$f: present, sha256 NOT computed (no sha256sum or shasum here) - not compared with the registry"
+    elif [ -z "$want" ]; then
+      echo "$f: present, but models/registry.yaml has no entry 'file: $m' - not compared"
+    elif [ "$sha" = "$want" ]; then
+      echo "$f: present, sha256 as registered for $m"
     else
-      echo "models/$m: present, sha256 NOT in models/registry.yaml - do not use it"
+      echo "$f: present, sha256 is NOT the one registered for $m - do not use it"
     fi
   else
-    echo "models/$m: missing (model tests skip; restore_models.py brings it back from the owner's archives)"
+    echo "$f: missing (model tests skip; restore_models.py brings it back from the owner's archives)"
   fi
 done

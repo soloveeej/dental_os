@@ -3,22 +3,33 @@
 #   notorch  uv run pytest packages/dental-seg/tests -m "not slow"        (the monorepo's default environment)
 #   torch    python3 -m pytest -m "not slow" tests, from the package      (only if this Python has torch)
 #   root     uv run pytest tests                                          (the repository's contracts and the guard)
-#   docs     build_docs.py ("all checks passed") and the schema self-test
+#   docs     build_docs.py ("all checks passed"), then the schema self-test (its own line "schema" and schema.log)
 # Usage, from the repository root:
-#   bash skills/dental-os-seg/scripts/seg_tests.sh <log-folder> [notorch|torch|root|docs ...]
+#   bash skills/dental-os-seg/scripts/seg_tests.sh <log-folder> [notorch|torch|root|docs ...] > <console file> 2>&1
 # Without names it runs all four. The suites take tens of minutes on two CPUs: start it in the background and wait
-# for the line "SEG_TESTS_DONE" in <log-folder>/summary.txt. That line only says the script ended: it names the
-# suites that did not pass, and the script's exit code is 0 only when every suite it ran passed. A suite that was
-# not run ("NOT RUN") is not a passed one. `uv run` first syncs the uv environment to the lock: packages added to
-# it by hand (torch, a browser for another package's tests) are removed by that.
+# for a line with "SEG_TESTS_DONE" in the console file - every way this script ends prints one there (and, once the
+# suites ran, in <log-folder>/summary.txt). That line only says the script ended: it names the suites that did not
+# pass, and the exit code is 0 only when every suite it ran passed (1 - a suite did not pass or was not run; 2 -
+# nothing ran: no log folder, a log folder inside the repository, not a clone). A suite that was not run ("NOT RUN")
+# is not a passed one; "notorch" in a uv environment that has torch is not the run without torch and does not pass.
+# What it changes: `uv run` first syncs the uv environment to the lock (packages added to it by hand - torch, a
+# browser for another package's tests - are removed by that), and "docs" runs a generator that writes the package's
+# docs/requirements/, docs/risk_register.* and src/dentalseg/data/edge_cases.json anew from their data files - the
+# same bytes when the data did not change, so afterwards `git status` must show no file you did not edit yourself.
+# <log-folder>/summary.txt is written anew by each run; the logs of suites not named this time stay from before.
 set -u
-REPO="$(git rev-parse --show-toplevel)" || exit 1
-cd "$REPO" || exit 1
+stop() { echo "SEG_TESTS_DONE - NOT RUN: $*"; exit 2; }
+[ $# -ge 1 ] || stop "give a log folder outside the repository, for example the scratch folder of the session"
+real() { python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
+LOG="$(real "$1")" || stop "python3 is needed"          # resolved here, before the cd below: a relative path is the caller's
+shift
+REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || stop "run it inside the clone of dental_os"
+REPO="$(real "$REPO")"
+cd "$REPO" || stop "cannot enter $REPO"
 PKG=packages/dental-seg
-LOG="${1:?give a log folder outside the repository, for example the scratch folder of the session}"; shift || true
-LOGABS="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$LOG")" || exit 2
-case "$LOGABS/" in "$REPO"/*) echo "the log folder must be outside the repository"; exit 2;; esac
-mkdir -p "$LOG"
+[ -d "$PKG/tests" ] || stop "not a dental_os clone: $REPO"
+case "$LOG/" in "$REPO"/*) stop "the log folder must be outside the repository ($LOG is inside $REPO)";; esac
+mkdir -p "$LOG" 2>/dev/null || stop "cannot create the log folder $LOG"
 WANT="${*:-notorch torch root docs}"
 : > "$LOG/summary.txt"
 BAD=""
@@ -31,8 +42,11 @@ for s in $WANT; do
     notorch)
       uv run pytest -q -p no:cacheprovider "$PKG/tests" -m "not slow" > "$LOG/notorch.log" 2>&1
       rc=$?; mark notorch $rc
-      uv run python -c "import torch" 2>/dev/null \
-        && uvt="  [WARNING: the uv environment HAS torch - this run is not the one without torch]" || uvt=""
+      uvt=""
+      if uv run python -c "import torch" 2>/dev/null; then
+        uvt="  [the uv environment HAS torch - this run is NOT the one without torch]"
+        BAD="$BAD notorch(the-uv-environment-has-torch)"
+      fi
       note "notorch  exit $rc  $(last "$LOG/notorch.log")$uvt";;
     torch)
       if python3 -c "import torch" 2>/dev/null; then
@@ -54,7 +68,7 @@ for s in $WANT; do
       (cd "$PKG" && uv run python -m dentalseg.validate --self-test tests/data/schema) > "$LOG/schema.log" 2>&1
       rc=$?; mark schema $rc
       note "schema   exit $rc  $(tail -1 "$LOG/schema.log")";;
-    *) BAD="$BAD $s(unknown)"; note "unknown suite: $s";;
+    *) BAD="$BAD $s(unknown)"; note "unknown suite: $s (the names are notorch, torch, root, docs; the schema self-test runs with docs)";;
   esac
 done
 state="$(git rev-parse --short HEAD)$([ -z "$(git status --porcelain)" ] || echo ' + uncommitted changes')"
