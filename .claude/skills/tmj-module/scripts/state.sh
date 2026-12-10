@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # State of packages/dental-tmj-mri, read from the files of the clone. Changes nothing.
-# Usage: bash skills/dental-os-tmj-mri/scripts/state.sh
+# Usage: bash .claude/skills/tmj-module/scripts/state.sh
 #   (the path is from the root of the clone; the script itself may be started from any folder inside it)
 # Exit 1 when a file it reads is missing or the journal has no summary (a line says which),
 # 2 outside a clone that holds the package.
@@ -55,7 +55,7 @@ keys = ("caught", "of", "open", "not_caught", "error", "not_run", "date_utc", "l
 print("; ".join(f"{k}: {summary[k]}" for k in keys if k in summary))
 for r in rows:
     if "id" in r and r.get("status") != "caught":
-        print(f"{r.get('status', '?')}: {r['id']}   (what it protects, and why it is open: python3 skills/dental-os-tmj-mri/scripts/weak_catches.py)")
+        print(f"{r.get('status', '?')}: {r['id']}   (what it protects, and why it is open: python3 .claude/skills/tmj-module/scripts/weak_catches.py)")
 EOF
 fi
 

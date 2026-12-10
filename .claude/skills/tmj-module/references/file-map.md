@@ -22,7 +22,9 @@
 | Файл | Що |
 |---|---|
 | `docs/inputs/prompt-v1.md` | початковий промпт, §0–§15, дослівно |
-| `docs/inputs/answers-2026-11-03.md` | «Відповіді на 7 питань», остання версія; `answers-2026-10-29*.md` — ранні версії |
+| `docs/inputs/answers-2026-11-03.md` | «Відповіді на 7 питань» станом на 03.11 — текст, на який посилаються ADR і реєстр припущень; `answers-2026-10-29*.md` — ранні версії |
+| `docs/inputs/answers-claude-docs-rev56-2026-12-10.md` | той самий документ Claude Docs, ревізія 56, експорт 10.12.2026: «Уточнення 4–11» у повнішому викладі, ніж у `decisions-*.md`; з реалізацією не звірено (`docs/open-questions.uk.md`, розд. 6) |
+| `docs/inputs/plan-claude-docs-rev12-2026-12-10.md` | план від 29.10 з Claude Docs, застарів 31.10; лише як запис — чинний план `docs/plan.md` |
 | `docs/inputs/decisions-*.md` | рішення по датах, дослівно |
 | `docs/adr/0001…` | рішення з обґрунтуванням; `NNNN-decisions-<дата>` застосовує рішення лікаря |
 | `docs/clinical-definitions.md` | клінічні визначення (розділ 4) з версією й журналом змін |
@@ -63,7 +65,9 @@
 | `packages/dental-case/tests/data/modules/dental-tmj-mri/`, `packages/dental-case/src/dentalcase/module_schemas/dental-tmj-mri/` | копії прикладів і схем модуля для платформи; оновлюються комітом `case:` (`workflows.md`, розд. 7) |
 | `tests/test_case_contracts.py` (корінь) | тримає копії схем і прикладів однаковими з модулем |
 | `scripts/guard_private_files.py` (корінь) | сторож приватності |
-| `skills/` (корінь) | вихідники скілів `dental-os-*`; перелік — кореневий `README.md`, «Скіли Claude» |
+| `.claude/skills/tmj-module/` (корінь) | цей скіл; до 10.12.2026 лежав у `skills/dental-os-tmj-mri/` |
+| `skills/` (корінь) | вихідники скілів `dental-os-*`, серед них спільні `dental-os-independent-review` і `dental-os-handover`; перелік — кореневий `README.md`, «Скіли Claude» |
+| `docs/handoff/dental-tmj-mri/` (корінь) | пакет перенесення чату розробки від 04.12.2026, розгорнутий у файли; `MANIFEST.md` каже, де лежить кожен файл пакета і що з того часу змінилося |
 | `docs/history-rewrite-map.txt` (корінь) | старі хеші комітів → нові |
 | Проєкт: `claude/tmj-mri.md` | коротка нотатка стану |
 | Проєкт: `claude/audit-dental-tmj-mri-2026-11-18.md` і `-part2`…`-part4` | звіт аудиту; рішення Л-1…Л-7 — розділ 9.3, питання юристу — 9.4 |

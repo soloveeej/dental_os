@@ -1,5 +1,5 @@
 ---
-name: dental-os-tmj-mri
+name: tmj-module
 description: Вмикай, коли я пишу «продовжуй модуль МРТ СНЩС», надсилаю рішення чи відповіді на питання модуля (напр. «Л-1 а, А-2 б»), прошу «випиши всі питання, які є до мене» або «виконай кроки аудиту» — усе про пакет dental-tmj-mri (МРТ скронево-нижньощелепного суглоба).
 ---
 
@@ -12,7 +12,7 @@ description: Вмикай, коли я пишу «продовжуй модул�
 Домовленості цього файла:
 - Команди — з кореня клону `dental_os`, у гілці `main`.
 - Шляхи `docs/…`, `src/…`, `tests/…` без префікса — у теці пакета `packages/dental-tmj-mri/`. Про файл із кореня репозиторію сказано «кореневий».
-- Скрипти й довідники скіла лежать у репозиторії: `skills/dental-os-tmj-mri/`. Чинна та копія, що в `main`; звірити — `diff -r <тека підключеного скіла> skills/dental-os-tmj-mri`. Копії різняться — працюй за `main` і скажи користувачу, що файл скіла треба зібрати знову (скіл `dental-os-handover`, крок 5). Теки в клоні немає — бери файли з теки самого скіла.
+- Скіл зі скриптами й довідниками лежить у репозиторії: `.claude/skills/tmj-module/` (до 10.12.2026 — `skills/dental-os-tmj-mri/`, назва `dental-os-tmj-mri`). Чинна та копія, що в `main`. Скіл підключено ще й окремим файлом — звір: `diff -r <тека підключеного скіла> .claude/skills/tmj-module`. Копії різняться — працюй за `main` і скажи користувачу, що підключену копію треба оновити або прибрати (скіл `dental-os-handover`, крок 5). Теки в клоні немає — бери файли з теки самого скіла.
 
 ## 1. Коли вмикати й коли ні
 
@@ -38,15 +38,15 @@ description: Вмикай, коли я пишу «продовжуй модул�
 2. **Прочитай правила:** кореневі `CLAUDE.md` і `docs/architecture.md`; «Правила для нотаток» у нотатці Проєкту `claude/index.md`.
 3. **Прочитай стан.** Нотатки Проєкту читає й пише інструмент `Projects`: `project_read`, `path: claude/tmj-mri.md`. Потім:
    ```bash
-   bash skills/dental-os-tmj-mri/scripts/state.sh
+   bash .claude/skills/tmj-module/scripts/state.sh
    ```
    Далі — файли з блоку `records to read`, змінені після коміту з нотатки (їхні останні розділи), і `docs/open-questions.uk.md`.
 
    Інструмента `Projects` у сесії немає — скажи це користувачу одразу й працюй за `references/workflows.md`, розд. 8: дзеркало нотаток на диску, звідки тоді взяти базовий коміт, кроки аудиту й правила нотаток.
 4. **Підніми середовище й перевір, що дерево зелене.** Потрібні `uv` і мережа до PyPI та GitHub. `tests` іде 2–3 хв, `root` — 4–5 хв: дай команді стільки часу або запусти у фоні.
    ```bash
-   bash skills/dental-os-tmj-mri/scripts/checks.sh env
-   bash skills/dental-os-tmj-mri/scripts/checks.sh tests
+   bash .claude/skills/tmj-module/scripts/checks.sh env
+   bash .claude/skills/tmj-module/scripts/checks.sh tests
    uv run --no-sync pre-commit install      # раз на клон: кореневий CLAUDE.md, п. 9
    ```
    - `MISSING` або `skipped` у виводі означає, що ці перевірки не запускались: назви їх у відповіді. У gate-запис як пройдені вони не йдуть.
@@ -65,14 +65,14 @@ description: Вмикай, коли я пишу «продовжуй модул�
 1. **Зміни код і тест разом.** Кожна відмова, зупинка, gate чи перевірка, яка не має зникнути, отримує тест, що падає без неї.
 2. **Додай поломку в мутаційний набір** — `tests/mutation/safeguards.py`, правила в `README.md` поруч. Потім:
    ```bash
-   bash skills/dental-os-tmj-mri/scripts/checks.sh only <id> [<id> …]
-   bash skills/dental-os-tmj-mri/scripts/checks.sh stale
+   bash .claude/skills/tmj-module/scripts/checks.sh only <id> [<id> …]
+   bash .claude/skills/tmj-module/scripts/checks.sh stale
    ```
 3. **Прожени перевірки.** Кожна завершується кодом своєї команди: 0 — пройдено.
    ```bash
-   bash skills/dental-os-tmj-mri/scripts/checks.sh tests
-   bash skills/dental-os-tmj-mri/scripts/checks.sh gate
-   bash skills/dental-os-tmj-mri/scripts/checks.sh root
+   bash .claude/skills/tmj-module/scripts/checks.sh tests
+   bash .claude/skills/tmj-module/scripts/checks.sh gate
+   bash .claude/skills/tmj-module/scripts/checks.sh root
    ```
 4. **Якщо змінився вихід модуля** (схема, приклади), згенеруй приклади знову:
    ```bash
@@ -82,19 +82,19 @@ description: Вмикай, коли я пишу «продовжуй модул�
 5. **Перед gate-записом:**
    - увесь мутаційний набір — довго, тому у фоні й один прогін за раз:
      ```bash
-     bash skills/dental-os-tmj-mri/scripts/checks.sh mutation
-     python3 skills/dental-os-tmj-mri/scripts/weak_catches.py
+     bash .claude/skills/tmj-module/scripts/checks.sh mutation
+     python3 .claude/skills/tmj-module/scripts/weak_catches.py
      ```
      Підсумок прогону лишається в `tests/mutation/journal.jsonl`; його показує `state.sh`. У запис іде «зловлено N із N», відкриті поломки поіменно і команда;
    - незалежний огляд — перед gate-записом етапу й після кожних 3–4 нових ADR (`docs/open-questions.uk.md`, розд. 8): скіл `dental-os-independent-review`.
 6. **Коміт і пуш.** Правила коміту — кореневий `CLAUDE.md`, п. 8. Повідомлення коміту, копії нотаток та інші робочі файли тримай поза клоном.
    ```bash
    git add packages/dental-tmj-mri
-   bash skills/dental-os-tmj-mri/scripts/checks.sh guard
+   bash .claude/skills/tmj-module/scripts/checks.sh guard
    git commit -q -F <файл з повідомленням>
    git fetch -q origin main && git log --oneline HEAD..origin/main      # чужі нові коміти; порожньо — їх немає
    git rebase -q origin/main
-   bash skills/dental-os-tmj-mri/scripts/checks.sh root                 # лише якщо були чужі коміти
+   bash .claude/skills/tmj-module/scripts/checks.sh root                 # лише якщо були чужі коміти
    git -c push.negotiate=true push -q origin main && git log --oneline -1 origin/main
    ```
    Ребейз дав конфлікт — `git rebase --abort` і скажи користувачу, чиї зміни зачеплено: чужих змін не перезаписуй. Чужі коміти зачіпають `packages/dental-tmj-mri` — перед пушем ще й `checks.sh tests`.
@@ -150,7 +150,7 @@ description: Вмикай, коли я пишу «продовжуй модул�
 
 | Що | Де |
 |---|---|
-| Гілка, версії, останній коміт пакета, журнал мутацій, свіжі записи | `bash skills/dental-os-tmj-mri/scripts/state.sh` |
+| Гілка, версії, останній коміт пакета, журнал мутацій, свіжі записи | `bash .claude/skills/tmj-module/scripts/state.sh` |
 | Етапи й критерії | `docs/plan.md` |
 | Що зроблено й чим доведено | `docs/gates/*.md` |
 | Що чекає лікаря, українською | `docs/open-questions.uk.md` |
@@ -168,7 +168,7 @@ description: Вмикай, коли я пишу «продовжуй модул�
 2. Gate-запис каже те саме, що зроблено, з командами й числами.
 3. Нотатка `claude/tmj-mri.md` — коротка: стан, що чекає користувача, як продовжити. Подробиці — в репозиторії.
    - `project_read`, `path: claude/tmj-mri.md` — чинну версію запиши у файл слово в слово;
-   - зміни її парами «було → стало»: `python3 skills/dental-os-tmj-mri/scripts/note_edit.py <нотатка> <пари.json>`, де `<пари.json>` — `[{"old": "текст як є", "new": "заміна"}]`;
+   - зміни її парами «було → стало»: `python3 .claude/skills/tmj-module/scripts/note_edit.py <нотатка> <пари.json>`, де `<пари.json>` — `[{"old": "текст як є", "new": "заміна"}]`;
    - `project_write` з тим самим `path` і `local_path` цього файла; потім ще раз `project_read` і звір.
 4. Рядок про `claude/tmj-mri.md` у `claude/index.md` — так само через чинну версію.
 5. Відповідь користувачу: що змінилось → перевірки (команда й число) → чого не зроблено й чому → питання.

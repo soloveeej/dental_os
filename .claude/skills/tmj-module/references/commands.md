@@ -2,6 +2,8 @@
 
 Знімок на 10.12.2026, `main` @ `a67450f` (код пакета не змінювався з `5bf9c96` від 25.11.2026); правду кажуть файли.
 
+10.12.2026 скіл перенесено з `skills/dental-os-tmj-mri/` у `.claude/skills/tmj-module/`: у командах нижче змінено лише цей шлях, вивід лишився тим, що записано раніше.
+
 Кожну команду запущено 09–10.12.2026 у клоні `main`; вивід нижче — справжній, скорочений до суттєвого. Числа (кількість тестів, поломок, версії) — того дня: чинні дає `scripts/state.sh` і самі команди. Усі команди — з кореня клону.
 
 `checks.sh` друкує спершу команду, яку запускає (рядок `$ …`), потім кінець її виводу, і завершується кодом цієї команди: 0 — пройдено. Потрібен увесь вивід — запусти надруковану команду сам.
@@ -9,7 +11,7 @@
 ## 1. Стан із файлів
 
 ```console
-$ bash skills/dental-os-tmj-mri/scripts/state.sh
+$ bash .claude/skills/tmj-module/scripts/state.sh
 == repository
 branch        main   (the work is committed on main and pushed from it)
 HEAD          a67450f 2026-12-09 root: the sources of the project's Claude skills - …
@@ -33,7 +35,7 @@ assumptions   last number: 42
 
 == mutation set (journal of the last recorded run)
 caught: 610; of: 611; open: 1; not_caught: 0; error: 0; not_run: 0; date_utc: 2026-11-25; last_command: run.py --jobs 2
-open: P12   (what it protects, and why it is open: python3 skills/dental-os-tmj-mri/scripts/weak_catches.py)
+open: P12   (what it protects, and why it is open: python3 .claude/skills/tmj-module/scripts/weak_catches.py)
 
 == records to read (newest change first)
 2026-12-09 packages/dental-tmj-mri/docs/open-questions.uk.md
@@ -55,7 +57,7 @@ $ git log --oneline 5bf9c96..origin/main -- packages/dental-tmj-mri
 ## 2. Середовище
 
 ```console
-$ bash skills/dental-os-tmj-mri/scripts/checks.sh env
+$ bash .claude/skills/tmj-module/scripts/checks.sh env
 $ uv sync --all-packages --python 3.11 --extra data --locked
  - greenlet==3.5.6
  - playwright==1.63.0                # uv sync прибирає Playwright: його немає в uv.lock
@@ -73,7 +75,7 @@ playwright: importable               # скрипт поставив його з
 ## 3. Тести
 
 ```console
-$ bash skills/dental-os-tmj-mri/scripts/checks.sh tests
+$ bash .claude/skills/tmj-module/scripts/checks.sh tests
 $ uv run --no-sync pytest packages/dental-tmj-mri/tests -q -p no:cacheprovider -rfEs
 656 passed in 150.25s (0:02:30)
 $ echo $?
@@ -83,7 +85,7 @@ $ echo $?
 Команда йде 2–3 хв, `root` нижче — 4–5 хв: дай їй стільки часу або запусти у фоні. Код виходу — той, що дав pytest. Приклад ненульового: вибір, якому не відповідає жоден тест.
 
 ```console
-$ bash skills/dental-os-tmj-mri/scripts/checks.sh tests -k no_such_test_name_xyz
+$ bash .claude/skills/tmj-module/scripts/checks.sh tests -k no_such_test_name_xyz
 656 deselected in 2.04s
 $ echo $?
 5
@@ -98,12 +100,12 @@ SKIPPED [3] packages/dental-tmj-mri/tests/test_review_1118.py:171: needs the dcm
 640 passed, 16 skipped in 135.49s (0:02:15)
 ```
 
-Один файл або один тест: `bash skills/dental-os-tmj-mri/scripts/checks.sh tests -k <слово>`.
+Один файл або один тест: `bash .claude/skills/tmj-module/scripts/checks.sh tests -k <слово>`.
 
 Тести репозиторію (сторож, контракти між пакетами):
 
 ```console
-$ bash skills/dental-os-tmj-mri/scripts/checks.sh root
+$ bash .claude/skills/tmj-module/scripts/checks.sh root
 $ uv run --no-sync pytest tests -q -p no:cacheprovider -rfEs
 SKIPPED [1] tests/test_seg_photo_contract.py:128: dental-photo has no environment (CLAUDE.md rule 9)
 126 passed, 1 skipped in 263.23s (0:04:23)
@@ -112,7 +114,7 @@ SKIPPED [1] tests/test_seg_photo_contract.py:128: dental-photo has no environmen
 ## 4. Правила, lock, сторож
 
 ```console
-$ bash skills/dental-os-tmj-mri/scripts/checks.sh gate
+$ bash .claude/skills/tmj-module/scripts/checks.sh gate
 $ uv run --no-sync tmjmri rules-check
 provisional values: pb_line_landmark, angle_uncertainty_deg, angle_uncertainty_deg_aspect_assumed, cross_series_margin_min, …
 provisional rules: DCS-04, DCS-05, PD-01
@@ -126,7 +128,7 @@ privacy guard on the package (212 files): exit 0
 Сторож на тому, що зараз змінено, додано або підготовлено до коміту:
 
 ```console
-$ bash skills/dental-os-tmj-mri/scripts/checks.sh guard
+$ bash .claude/skills/tmj-module/scripts/checks.sh guard
 privacy guard on 11 files: exit 0
 ```
 
@@ -139,7 +141,7 @@ privacy guard on 11 files: exit 0
 Названі поломки:
 
 ```console
-$ bash skills/dental-os-tmj-mri/scripts/checks.sh only P11 adr22-52
+$ bash .claude/skills/tmj-module/scripts/checks.sh only P11 adr22-52
 $ uv run --no-sync python packages/dental-tmj-mri/tests/mutation/run.py --only P11 adr22-52
   baseline  the suite passes on the untouched copy  [139 s]
     caught  adr22-52  page: the data cannot close its element  [2 s]
@@ -151,11 +153,11 @@ caught 610 of 611 (open 1, not caught 0, errors 0, not run 0)
 Лише ті, чий рядок журналу застарів:
 
 ```console
-$ bash skills/dental-os-tmj-mri/scripts/checks.sh stale
+$ bash .claude/skills/tmj-module/scripts/checks.sh stale
 nothing to run: caught 610 of 611, open 1
 ```
 
-Увесь набір (перед gate-записом; 09.12 — близько 25 хв на двох ядрах разом з іншими прогонами). Зі скрипта: `bash skills/dental-os-tmj-mri/scripts/checks.sh mutation`; він друкує останні 15 рядків, а підсумок лишається в журналі. Те саме напряму, з журналом поза репозиторієм:
+Увесь набір (перед gate-записом; 09.12 — близько 25 хв на двох ядрах разом з іншими прогонами). Зі скрипта: `bash .claude/skills/tmj-module/scripts/checks.sh mutation`; він друкує останні 15 рядків, а підсумок лишається в журналі. Те саме напряму, з журналом поза репозиторієм:
 
 ```console
 $ TMPDIR=<робоча тека>/mut_tmp uv run --no-sync python packages/dental-tmj-mri/tests/mutation/run.py --jobs 2 --journal <робоча тека>/journal.jsonl
@@ -168,7 +170,7 @@ caught 610 of 611 (open 1, not caught 0, errors 0, not run 0)
 Поломки, які першим ловить широкий тест, і ті, що не зловлені:
 
 ```console
-$ python3 skills/dental-os-tmj-mri/scripts/weak_catches.py
+$ python3 .claude/skills/tmj-module/scripts/weak_catches.py
 journal: …/packages/dental-tmj-mri/tests/mutation/journal.jsonl
 what each protects: …/packages/dental-tmj-mri/tests/mutation/safeguards.py
 breaks: 611; caught first by a broad test: 8 (candidates: read what each protects); not caught - open: 1
@@ -179,7 +181,7 @@ breaks: 611; caught first by a broad test: 8 (candidates: read what each protect
         open because: audit finding P1-02: how many slices the OCR must read is the clinician's decision L-3 (audit section 9.3), not taken yet; …
 ```
 
-Інший журнал — першим аргументом: `python3 skills/dental-os-tmj-mri/scripts/weak_catches.py <робоча тека>/journal.jsonl`. Gate-запис від 25.11 називає шість слабких ловель (`C24`, `A52`, `H66`, `adr20-17`, `adr20-18`, `adr22-52`); скрипт показує ширший перелік кандидатів. Що з них справді слабке, вирішуй за рядком `protects`: якщо там правило, відмова чи перевірка — потрібен прямий тест; якщо сам вигляд сторінки чи прикладу — порівняння з прикладом і є його тестом. Для відкритої поломки скрипт друкує ще й причину (`open because: …`).
+Інший журнал — першим аргументом: `python3 .claude/skills/tmj-module/scripts/weak_catches.py <робоча тека>/journal.jsonl`. Gate-запис від 25.11 називає шість слабких ловель (`C24`, `A52`, `H66`, `adr20-17`, `adr20-18`, `adr22-52`); скрипт показує ширший перелік кандидатів. Що з них справді слабке, вирішуй за рядком `protects`: якщо там правило, відмова чи перевірка — потрібен прямий тест; якщо сам вигляд сторінки чи прикладу — порівняння з прикладом і є його тестом. Для відкритої поломки скрипт друкує ще й причину (`open because: …`).
 
 ## 6. Команди модуля
 
@@ -209,12 +211,12 @@ $ diff -rq <ця тека> packages/dental-tmj-mri/examples; echo $?
 
 ```console
 $ git add packages/dental-tmj-mri
-$ bash skills/dental-os-tmj-mri/scripts/checks.sh guard
+$ bash .claude/skills/tmj-module/scripts/checks.sh guard
 $ git commit -q -F <файл з повідомленням>
 $ git fetch -q origin main && git log --oneline HEAD..origin/main
 68c23ca ceph: docs/history - the development chat's archive (brief, decisions verbatim, prompts, scripts)
 $ git rebase -q origin/main
-$ bash skills/dental-os-tmj-mri/scripts/checks.sh root          # бо були чужі коміти
+$ bash .claude/skills/tmj-module/scripts/checks.sh root          # бо були чужі коміти
 126 passed, 1 skipped in 239.80s (0:03:59)
 $ git -c push.negotiate=true push -q origin main && git log --oneline -1 origin/main
 a67450f root: the sources of the project's Claude skills - skills/dental-os-tmj-mri, …
@@ -247,14 +249,14 @@ block patient data, datasets, weights and identifier tables.....................
 Кожна пара шукається в тексті, яким він був до замін; пари не можуть зачіпати те саме місце.
 
 ```console
-$ python3 skills/dental-os-tmj-mri/scripts/note_edit.py note.md pairs.json out.md
+$ python3 .claude/skills/tmj-module/scripts/note_edit.py note.md pairs.json out.md
 2 replacement(s) written to out.md (30 characters)
 
-$ python3 skills/dental-os-tmj-mri/scripts/note_edit.py note.md pairs.json      # пара збігається не рівно раз
+$ python3 .claude/skills/tmj-module/scripts/note_edit.py note.md pairs.json      # пара збігається не рівно раз
 nothing written:
   pair 1: matches 2 times: 'alpha'
 
-$ python3 skills/dental-os-tmj-mri/scripts/note_edit.py note.md pairs.json      # дві пари зачіпають одне місце
+$ python3 .claude/skills/tmj-module/scripts/note_edit.py note.md pairs.json      # дві пари зачіпають одне місце
 nothing written:
   pairs 1 and 2 touch the same place in the note: join them into one pair
 ```

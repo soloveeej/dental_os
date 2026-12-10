@@ -2,7 +2,7 @@
 
 Знімок на 10.12.2026, `main` @ `a67450f` (код пакета не змінювався з `5bf9c96` від 25.11.2026); правду кажуть файли.
 
-Шляхи без префікса — від `packages/dental-tmj-mri/`. Скрипти — `skills/dental-os-tmj-mri/scripts/`.
+Шляхи без префікса — від `packages/dental-tmj-mri/`. Скрипти — `.claude/skills/tmj-module/scripts/`.
 
 ## 1. Рішення або відповіді лікаря
 
@@ -115,7 +115,7 @@
    sha256sum packages/dental-case/tests/data/modules/dental-tmj-mri/*.json
    ```
    Два значення sha256 впиши в `packages/dental-case/tests/data/modules/fixtures.json` — поле `sha256` двох записів із `"module": "dental-tmj-mri"`.
-3. Що копії збігаються, тримає кореневий `tests/test_case_contracts.py`: `bash skills/dental-os-tmj-mri/scripts/checks.sh root`. Тести платформи — кореневий `CLAUDE.md`, п. 9.
+3. Що копії збігаються, тримає кореневий `tests/test_case_contracts.py`: `bash .claude/skills/tmj-module/scripts/checks.sh root`. Тести платформи — кореневий `CLAUDE.md`, п. 9.
 4. Два коміти — `tmj:` (модуль) і `case:` (копії) — і **один пуш** після обох: між ними `main` був би червоним. Правила й файли стану пакета `dental-case` — кореневий `CLAUDE.md`, п. 1: усередині пакета чинні вони.
 
 Взірець — коміт `a8fa823` (25.11.2026): дві копії прикладів і їхні sha256 оновлено саме так. Платформа має і власний скрипт, який робить це для всіх модулів: `uv run python packages/dental-case/scripts/make_module_fixtures.py` з кореня, без аргументів (так каже його заголовок). **У цьому чаті він не запускався.**
