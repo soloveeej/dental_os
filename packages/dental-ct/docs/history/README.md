@@ -89,17 +89,20 @@
 
 | Що | Команда | Результат |
 | --- | --- | --- |
-| dental-ct, файл за файлом, `-m "not slow"`, `main` @ `a2b0697` | `skills/dental-os-stage-gate/scripts/files.sh` | 33 файли: 988 passed, 4 skipped, 1 deselected, 0 failed (`tests-dental-ct-main-a2b0697.log`) |
-| тести репозиторію, `main` @ `a2b0697` | `skills/dental-os-stage-gate/scripts/root_tests.sh` | 7 файлів: 126 passed, 1 skipped (`tests-root-main-a2b0697.log`) |
+| dental-ct, файл за файлом, `-m "not slow"`, `main` @ `a2b0697` | `.claude/skills/ct-stage-gate/scripts/files.sh` | 33 файли: 988 passed, 4 skipped, 1 deselected, 0 failed (`tests-dental-ct-main-a2b0697.log`) |
+| тести репозиторію, `main` @ `a2b0697` | `.claude/skills/ct-stage-gate/scripts/root_tests.sh` | 7 файлів: 126 passed, 1 skipped (`tests-root-main-a2b0697.log`) |
 | dental-ct, те саме на дереві з цим архівом і теками збірки (`main` @ `3fe69c5` плюс документи) | той самий `files.sh` | 33 файли: 988 passed, 4 skipped, 1 deselected, 0 failed (`tests-dental-ct-tree-with-archive.log`) |
 | тести репозиторію на тому самому дереві | той самий `root_tests.sh` | 7 файлів: 126 passed, 1 skipped (`tests-root-tree-with-archive.log`) |
 | збірка таблиць фаз 1–4 з усіма входами | `python3 -I packages/dental-ct/docs/ct-analysis/build/verify_build.py` | 13 з 13 файлів, що мають збігатися, тотожні (`../ct-analysis/build/verify-2026-12-09-all-inputs.log`) |
 | та сама збірка з того, що є в репозиторії | та сама команда | 12 з 12 тотожні; таблиці фази 2 не збираються: їхнього входу в репозиторії немає (`../ct-analysis/build/verify-2026-12-09-repository.log`) |
 | тести репозиторію з вихідниками скілів (`main` @ `d76f6c0` плюс коміт скілів) | той самий `root_tests.sh` | 10 файлів: 179 passed, 1 skipped (`tests-root-with-skills.log`) |
-| dental-ct, увесь набір скриптами скілів після першого кола їх перевірки агентом (журнал на один стан дерева), дерево `f4c2ab6` | `skills/dental-os-stage-gate/scripts/files.sh` | 33 файли: 988 passed, 4 skipped, 1 deselected, 0 failed (`tests-dental-ct-f4c2ab6.log`) |
+| dental-ct, увесь набір скриптами скілів після першого кола їх перевірки агентом (журнал на один стан дерева), дерево `f4c2ab6` | `.claude/skills/ct-stage-gate/scripts/files.sh` | 33 файли: 988 passed, 4 skipped, 1 deselected, 0 failed (`tests-dental-ct-f4c2ab6.log`) |
 | dental-ct, увесь набір остаточними скриптами скілів (після другого кола), окреме дерево коміту `114b92c` | той самий `files.sh` | 33 файли: 988 passed, 4 skipped, 1 deselected, 0 failed (`tests-dental-ct-114b92c.log`) |
 | скрипти скілів після другого кола: кожен код повернення, на пробному дереві `f4c2ab6` | кроки T1–T15, M1–M5, P1–P5, F1–F5, O1–O3, S1–S4, R1–R2 | усі кроки дали те, що названо в їхніх заголовках (`skill-scripts-checks-2026-12-10.txt`) |
 | команди двох `SKILL.md` і довідників, як вони записані, після другого кола | читання — у клоні; гілки, злиття, коміти й пуш — на тимчасовому сервері | 69 команд; коди, відмінні від 0, — лише там, де відмова й мала бути (`skill-commands-run-2-2026-12-10.txt`) |
+
+Скрипти скілів у стовпці «Команда» названо за їхнім місцем від 10.12.2026 (`.claude/skills/ct-stage-gate/`). На час
+прогонів вони лежали в `skills/dental-os-stage-gate/`, і журнали в `session-2026-12-09/` називають ту теку.
 
 Повідомлення коміту `08a6ec4`, яким додано цей архів, каже, що після прогону на `main` нічого не змінилось у
 `scripts/`. До пушу там змінився сторож приватності (коміт `5346e23` іншого чату); сторож нової версії на всіх
@@ -120,7 +123,8 @@
 
 ## Як продовжити
 
-Скіли `dental-os-ct-module` (робота з модулем), `dental-os-stage-gate` (етап через гейт),
-`dental-os-independent-review` (огляд окремим агентом), `dental-os-handover` (передача чату); їхні вихідники —
-`skills/` у корені репозиторію. Без скілів: `CLAUDE.md`, `docs/architecture.md`, розділ «Стан» README пакета,
+Скіли `ct-module` (робота з модулем), `ct-stage-gate` (етап через гейт),
+`dental-os-independent-review` (огляд окремим агентом), `dental-os-handover` (передача чату); вихідники двох
+перших — `.claude/skills/` у корені репозиторію (перенесено 10.12.2026 зі `skills/dental-os-ct-module` і
+`skills/dental-os-stage-gate`), двох спільних — `skills/`. Без скілів: `CLAUDE.md`, `docs/architecture.md`, розділ «Стан» README пакета,
 нотатка Проєкту `claude/ct-segmentation.md`.
