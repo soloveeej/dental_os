@@ -1758,3 +1758,25 @@ Decision (engineering; the product's behaviour does not change):
   3–4.11 that later became `duplicate-labels` and `verify-handedness --from-csv`.
 - The weights are not in the session either: `models/*.pt` come back from the owner's archives by sha256 (the
   registry); the repository's skill `skills/dental-os-seg` carries a script for it.
+
+### G-62 The Phase 2 plan in Claude Docs gets a note at its top; the rest of it stays (user's answer, 10.12.2026)
+Found on 10.12.2026 while the chat's Claude Docs documents were exported (`docs/history/claude-docs/README.md`): the
+plan in Claude Docs was last brought up to date on 6.11.2026. It calls the two decisions of that day G-36 and G-37 -
+here they are G-38 and G-39 since the numbers were shifted on 8.11.2026 - and it knows nothing of pod runs 2-2…2-4,
+G-40…G-50 or the answer to K-26 (G-41). Asked with three options (a note at the top - recommended; leave the document
+as it is; rewrite it from `docs/phase2/PLAN_uk.md`), the user chose the note. It was added the same day as the first
+block under the byline (the document's revision 19) and says: the document was not updated after 6.11.2026, the plan
+in force is `docs/phase2/PLAN_uk.md`, its G-36 and G-37 are G-38 and G-39. Nothing else in the document was changed.
+The export in `docs/history/claude-docs/` is revision 18, the document before the note.
+
+### G-63 The package's two skills stay in `skills/` until the repository's consolidated step (user's answer, 10.12.2026)
+The owner's request of 10.12.2026 to lift the chat's results into the repository puts a module's skills in
+`.claude/skills/<prefix>-<name>/`. For `skills/dental-os-seg` and `skills/dental-os-pod-run` that contradicts three
+files the same request forbids changing: `docs/architecture.md` (Skills) and the root `README.md` name
+`skills/<name>/`, and the repository's `tests/test_seg_skills.py` holds the two skills at those paths under the name
+`dental-os-<topic>`. A trial in a separate work tree: after the bare `git mv` 17 of the 54 skills tests fail; they
+pass again once the test, two rows of the README and lines in four skills (three of them other modules') are edited
+(the repository's `docs/handoff/dental-seg/lift-2026-12-10/`). Asked with two options (leave the skills where they
+are until the consolidated step - recommended; move them now with those edits), the user chose to leave them. The
+move, with the edits the trial lists, belongs to the consolidated step. `skills/dental-os-audit-fix` is shared with
+dental-ceph and was not part of the question.

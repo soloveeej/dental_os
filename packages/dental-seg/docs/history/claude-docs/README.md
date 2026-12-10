@@ -39,8 +39,12 @@ when its words are the same; the differing lines were read.
   and after the training, the time estimates, what the results hold. The table of the log's messages is in no
   other file of the package.
 
-Not done: the documents were not corrected (they are the owner's to keep or retire), and the two instructions were
-not checked statement by statement beyond the line comparison.
+After the export, the same day, the owner chose a note at the top of the plan (G-62). The document is now revision
+19: its first block under the byline says that it was not updated after 6.11.2026, that the plan in force is
+`docs/phase2/PLAN_uk.md` and that its G-36 and G-37 are G-38 and G-39. The export here is revision 18, the document
+before the note. The two instructions were not touched.
+
+Not done: the two instructions were not checked statement by statement beyond the line comparison.
 
 ## About the export
 

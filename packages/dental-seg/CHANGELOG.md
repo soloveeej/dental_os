@@ -20,6 +20,9 @@
   corrected; the package's files stay the ones the work follows.
 - **`docs/history/runs-2026-12-10/`:** the logs of the checks of 9–10.12.2026 that `docs/phase2/test_run.txt` records
   in words.
+- **G-62, G-63 (the user's answers of 10.12.2026):** the plan in Claude Docs got a note at its top (its revision 19:
+  not updated after 6.11.2026, the plan in force is `docs/phase2/PLAN_uk.md`, its G-36 and G-37 are G-38 and G-39);
+  the package's two skills stay in `skills/` until the repository's consolidated step.
 - **`docs/history/reviews/2026-12-10-skills/`:** the tasks and reports of the three agents that read the package's
   skills (`skills/dental-os-seg`, `dental-os-pod-run`, `dental-os-audit-fix`) without the chat's context, word for
   word - a chat's history keeps an agent's task and never its report. What was fixed after each reading is in
