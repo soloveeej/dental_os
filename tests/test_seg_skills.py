@@ -61,6 +61,10 @@ def problems(skill: pathlib.Path) -> list[str]:
             bad.append("the name must be dental-os-<topic> in kebab-case, at most 64 characters")
         if len(description) > 1024 or "<" in description or ">" in description:
             bad.append("the description must be at most 1024 characters without angle brackets")
+        # the frontmatter is read as YAML when the skill is installed, and the description is a plain scalar there:
+        # ": " or " #" inside it, or an indicator character at its start, and the file is refused
+        if ": " in description or " #" in description or description.endswith(":") or description[:1] in "[]{}&*!|>'\"%@`#-?,":
+            bad.append("the description is not a plain YAML scalar - the skill would not install")
     lines = text.splitlines()
     if len(lines) > MAX_LINES:
         bad.append(f"SKILL.md has {len(lines)} lines, more than {MAX_LINES}")
@@ -126,6 +130,8 @@ BREAKAGES = {
                                              s.rename(s.with_name("seg-helper"))), "must be dental-os-<topic>"),
     "angle brackets in the description": (lambda s: _edit(s / "SKILL.md", "description: ", "description: <x> "),
                                           "without angle brackets"),
+    "a colon and a space in the description": (lambda s: _edit(s / "SKILL.md", "description: ", "description: Клініка: "),
+                                               "not a plain YAML scalar"),
     "a key between name and description": (lambda s: _edit(s / "SKILL.md", "name: dental-os-seg\n",
                                                            "name: dental-os-seg\nstate: x\n"), "the frontmatter is not"),
     "more than 200 lines": (lambda s: _append(s / "SKILL.md", "\n" * 200), "more than 200"),
