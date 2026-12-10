@@ -1,0 +1,11 @@
+tests/test_anchor_contract.py rc=0 5s :: 36 passed in 4.20s
+tests/test_case_contracts.py rc=0 197s :: 23 passed in 196.25s (0:03:16)
+tests/test_ceph_reference_3d_contract.py rc=0 4s :: 10 passed in 4.35s
+tests/test_ct_skills.py rc=0 1s :: 12 passed in 0.27s
+tests/test_face_surfaces.py rc=0 1s :: 3 passed in 0.70s
+tests/test_guard_private_files.py rc=0 2s :: 52 passed in 1.89s
+tests/test_photo_skills.py rc=0 0s :: 23 passed in 0.20s
+tests/test_seg_ct_fusion.py rc=0 25s :: 1 passed in 24.70s
+tests/test_seg_photo_contract.py rc=0 1s :: 1 passed, 1 skipped in 0.04s
+tests/test_seg_skills.py rc=0 0s :: 18 passed in 0.16s
+DONE 2026-12-09T23:56:38Z
