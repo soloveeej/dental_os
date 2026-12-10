@@ -1,6 +1,6 @@
 # Словник чату «ТРГ» (модуль dental-ceph)
 
-Знімок на 10.12.2026, `main` @ `d76f6c0`; правду кажуть файли, точні визначення — `configs/landmarks.yaml`, `docs/landmarks.md`,
+Знімок на 10.12.2026, `main` @ `aa95b09`; правду кажуть файли, точні визначення — `configs/landmarks.yaml`, `docs/landmarks.md`,
 `docs/primitives.md`, `docs/measurements.md`, `reference/spec/`.
 
 ## Робочі слова

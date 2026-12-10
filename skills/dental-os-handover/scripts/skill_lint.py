@@ -2,7 +2,8 @@
 """Перевірка теки скіла за правилами користувача (не замінює перевірку пакувальника). Код 1 — є зауваження.
 
 usage: python3 skill_lint.py SKILL_DIR [SKILL_DIR ...]
-Перевіряє: SKILL.md є, frontmatter має name (= назва теки, починається з dental-os-) і description (одне речення);
+Перевіряє: SKILL.md є, frontmatter має name (= назва теки; у `skills/` вона починається з dental-os-, у
+`.claude/skills/` — це `<тема>-<назва>`, як `ceph-module`) і description (одне речення);
 SKILL.md не довший за 200 рядків; у ньому немає того, що старіє (хеші комітів, «N passed», кількість тестів,
 версія на кшталт 0.11.0.dev30); кожен названий у SKILL.md файл скіла існує — і як `scripts/…` чи `references/…`,
 і повним шляхом `skills/<скіл>/…` (шляхи з місцем для підстановки на кшталт <назва> пропускаються); кожен
@@ -31,7 +32,11 @@ for d in map(pathlib.Path, sys.argv[1:]):
         notes.append(f"зайві ключі frontmatter: {extra}")
     if front.get("name") != d.name:
         notes.append(f"name у frontmatter ({front.get('name')}) не дорівнює назві теки")
-    if not d.name.startswith("dental-os-"):
+    in_project_skills = d.resolve().parent.name == "skills" and d.resolve().parent.parent.name == ".claude"
+    if in_project_skills:
+        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)+", d.name):
+            notes.append("назва в .claude/skills/ має бути <тема>-<назва> малими латинськими літерами")
+    elif not d.name.startswith("dental-os-"):
         notes.append("назва не починається з dental-os-")
     desc = front.get("description", "")
     if not desc:
@@ -56,11 +61,19 @@ for d in map(pathlib.Path, sys.argv[1:]):
         if not (d / rel).exists():
             notes.append(f"названо {rel}, а файлу немає")
     # повні шляхи skills/<скіл>/... (так названо скрипти в командах): тека skills/ - та, де лежить сам скіл
-    for full in sorted(set(re.findall(r"skills/(dental-os-[a-z0-9-]+/[A-Za-z0-9_./-]+)", text))):
+    # те саме для скілів проєкту: .claude/skills/<тема>-<назва>/... від кореня клону
+    top = d.resolve().parent.parent.parent if in_project_skills else d.resolve().parent.parent
+    for full in sorted(set(re.findall(r"\.claude/skills/([a-z0-9-]+/[A-Za-z0-9_./-]+)", text))):
+        full = full.rstrip(".,;:)/")
+        if not re.search(r"\.[a-z]{1,5}$", full):
+            continue
+        if (top / ".claude/skills" / full.split("/")[0]).is_dir() and not (top / ".claude/skills" / full).exists():
+            notes.append(f"названо .claude/skills/{full}, а файлу немає")
+    for full in sorted(set(re.findall(r"(?<![./\w-])skills/(dental-os-[a-z0-9-]+/[A-Za-z0-9_./-]+)", text))):
         full = full.rstrip(".,;:)/")
         if "runN" in full or not re.search(r"\.[a-z]{1,5}$", full):
             continue
-        if (d.parent / full.split("/")[0]).is_dir() and not (d.parent / full).exists():
+        if (top / "skills" / full.split("/")[0]).is_dir() and not (top / "skills" / full).exists():
             notes.append(f"названо skills/{full}, а файлу немає")
     refs = sorted(list((d / "references").glob("*.md")) + list((d / "references").glob("*.txt"))) if (d / "references").is_dir() else []
     for r in refs:

@@ -1,6 +1,6 @@
 # Покриття 95 % інтервалів на фантомах: як рахували в чаті «ТРГ»
 
-Знімок на 10.12.2026, `main` @ `d76f6c0`; правду кажуть файли: `dentalceph coverage --help` і `docs/coverage.md` пакета.
+Знімок на 10.12.2026, `main` @ `aa95b09`; правду кажуть файли: `dentalceph coverage --help` і `docs/coverage.md` пакета.
 
 **Навіщо.** Перевірити, що 95 % інтервал Монте-Карло містить справжнє значення приблизно в 95 % фантомів (мета й
 групи — у `docs/coverage.md`, «Як читати»), і що показані значення не зміщені в групах ризику.
@@ -15,7 +15,7 @@
    (N / її N) × кількість варіантів / `WORKERS`; звір з оцінкою, яку вже називає «Що лишилося» запису аудиту.
    Я дозволив години в повідомленні — назви оцінку й місце для JSON першим реченням і починай; оцінка помітно
    більша за названу в записі аудиту або місця для JSON я не сказав — спитай. JSON результатів — поза git.
-2. **Заморозь код.** Рахується коміт, а не робоче дерево: `skills/dental-os-ceph/scripts/coverage_chunk.sh` робить
+2. **Заморозь код.** Рахується коміт, а не робоче дерево: `.claude/skills/ceph-module/scripts/coverage_chunk.sh` робить
    `git worktree` поруч з результатами й пише `frozen_commit.txt`. Зміну спершу закоміть (локально, без пушу) і
    дай цей коміт першим аргументом; з незакоміченими змінами пакета скрипт відмовляє. Після огляду, що змінив
    код чи конфігурацію, — перерахунок на остаточному коміті.
@@ -25,9 +25,9 @@
    запуском у фоні; журнал закінчується рядком `exit=`:
 
    ```bash
-   bash skills/dental-os-ceph/scripts/coverage_chunk.sh <коміт> A 1000 0 <тека> 1 2 3 4 5 6 7 8 9 10
-   PRIOR=configs/priors/ar_synthetic.yaml bash skills/dental-os-ceph/scripts/coverage_chunk.sh <коміт> P 1000 0 <тека> 32 33 34 35
-   bash skills/dental-os-ceph/scripts/coverage_chunk.sh <коміт> BIAS 5000 1 <тека> 1     # зміщення й ширина на інших фантомах
+   bash .claude/skills/ceph-module/scripts/coverage_chunk.sh <коміт> A 1000 0 <тека> 1 2 3 4 5 6 7 8 9 10
+   PRIOR=configs/priors/ar_synthetic.yaml bash .claude/skills/ceph-module/scripts/coverage_chunk.sh <коміт> P 1000 0 <тека> 32 33 34 35
+   bash .claude/skills/ceph-module/scripts/coverage_chunk.sh <коміт> BIAS 5000 1 <тека> 1     # зміщення й ширина на інших фантомах
    ```
 
    `<тека>` — абсолютний шлях поза клоном, який переживе перезапуск контейнера (тимчасова тека сесії зникає;

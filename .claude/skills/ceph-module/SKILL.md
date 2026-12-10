@@ -1,15 +1,15 @@
 ---
-name: dental-os-ceph
+name: ceph-module
 description: Вмикай, коли я пишу про ТРГ чи модуль dental-ceph — «продовжуй», «що далі», «роби крок N етапу 2», надсилаю рішення на кшталт «П1 а, П2 б» чи прошу щось змінити, порахувати або перевірити в аналізі бокової ТРГ.
 ---
 
-# dental-os-ceph — робота з модулем аналізу бокової ТРГ
+# ceph-module — робота з модулем аналізу бокової ТРГ
 
 Пакет `packages/dental-ceph` (імпорт і команда `dentalceph`) у приватному репозиторії `soloveeej/dental_os`.
 Скіл каже, **як працювати**. Що зроблено й що відкрито — лише у файлах стану (розділ «Де лежить стан»).
 
 Усі команди — з кореня клону `dental_os`. Скрипти й довідники скіла лежать і в репозиторії,
-`skills/dental-os-ceph/`; якщо в клоні цієї теки немає, візьми їх із теки самого скіла. Шляхи без префікса
+`.claude/skills/ceph-module/` (до 10.12.2026 — `skills/dental-os-ceph/`, назва `dental-os-ceph`); якщо в клоні цієї теки немає, візьми їх із теки самого скіла. Шляхи без префікса
 (`docs/…`, `configs/…`, `tests/…`, `README.md` пакета) — від `packages/dental-ceph/`; файли кореня названо
 «кореневий …».
 
@@ -27,7 +27,7 @@ description: Вмикай, коли я пишу про ТРГ чи модуль 
    `git merge --ff-only origin/main`. Перевір: `git push --dry-run origin HEAD:main`. Запису немає — скажи мені
    одразу (не складай патчі в архів).
 2. `uv sync --all-packages`; `uv run pre-commit install` (раз на клон); потім
-   `bash skills/dental-os-ceph/scripts/first_check.sh` — чистота дерева, відставання від `origin/main`, хуки,
+   `bash .claude/skills/ceph-module/scripts/first_check.sh` — чистота дерева, відставання від `origin/main`, хуки,
    версія, останні коміти пакета, де файли стану. Клон позаду чи в ньому чужі незакомічені зміни — скрипт каже,
    що робити; чужого не чіпай і не комітуй.
 3. Прочитай кореневі `CLAUDE.md` і `docs/architecture.md`, потім файли стану пакета в порядку, який надрукував
@@ -57,14 +57,14 @@ description: Вмикай, коли я пишу про ТРГ чи модуль 
 3. **Код — мінімально.** Число без джерела — `verify` / `confirm_by_clinician` у конфігурації й запис у
    `unconfirmed`; джерело — у `sources` з місцем у статті. Своє тлумачення рішення — новий пункт
    `docs/assumptions.md` «моє прочитання (verify)».
-4. **Конфігурація:** `bash skills/dental-os-ceph/scripts/run_tests.sh config`.
-5. **Тести.** Один файл: `bash skills/dental-os-ceph/scripts/run_tests.sh quick packages/dental-ceph/tests/<файл>`.
-   Увесь набір триває хвилини: запусти у фоні `bash skills/dental-os-ceph/scripts/run_tests.sh package <тека журналів>`
+4. **Конфігурація:** `bash .claude/skills/ceph-module/scripts/run_tests.sh config`.
+5. **Тести.** Один файл: `bash .claude/skills/ceph-module/scripts/run_tests.sh quick packages/dental-ceph/tests/<файл>`.
+   Увесь набір триває хвилини: запусти у фоні `bash .claude/skills/ceph-module/scripts/run_tests.sh package <тека журналів>`
    і чекай: `until grep -q '^exit=' <тека журналів>/dental_ceph_package.log; do sleep 15; done; tail -3 <той самий журнал>`
    (один виклик очікування — до 10 хв). `<тека журналів>` — поза клоном, абсолютним шляхом (робоча тека сесії).
    Під час прогону не змінюй `src/` і `tests/`.
 6. **Покриття на фантомах** — коли змінилися числа, конфігурація чи Монте-Карло: `references/coverage.md`,
-   `skills/dental-os-ceph/scripts/coverage_chunk.sh`. Рахується коміт, а не робоче дерево: спершу закоміть зміну
+   `.claude/skills/ceph-module/scripts/coverage_chunk.sh`. Рахується коміт, а не робоче дерево: спершу закоміть зміну
    локально (кроки 8–10, без пушу) і дай скриптові цей коміт; якщо огляд (крок 7) потім змінив код чи
    конфігурацію — перерахуй на остаточному коміті й лише тоді онови `docs/coverage.md`. Прогін на години —
    лише з мого дозволу з оцінкою годин.
@@ -73,13 +73,13 @@ description: Вмикай, коли я пишу про ТРГ чи модуль 
    не змінює в коді, — без огляду, якщо я його не просив.
 8. **Записи стану:** абзац у «Стан» README; `docs/stage2.md` чи `docs/audit_<дата>.md`; `docs/risks.md`, якщо
    змінився захід. Версію (`devN`) піднімай, коли змінився код чи конфігурація, — в усіх місцях одразу:
-   `uv lock`, потім `python3 skills/dental-os-ceph/scripts/version_check.py`. Лише документи — версія та сама.
-9. **Корінь і сторож:** `bash skills/dental-os-ceph/scripts/run_tests.sh root <тека журналів>`;
-   `bash skills/dental-os-ceph/scripts/run_tests.sh guard <тека журналів>` (до коміту: перевіряє змінені й нові файли).
+   `uv lock`, потім `python3 .claude/skills/ceph-module/scripts/version_check.py`. Лише документи — версія та сама.
+9. **Корінь і сторож:** `bash .claude/skills/ceph-module/scripts/run_tests.sh root <тека журналів>`;
+   `bash .claude/skills/ceph-module/scripts/run_tests.sh guard <тека журналів>` (до коміту: перевіряє змінені й нові файли).
 10. **Коміт.** `git add <свої файли>` (версія живе ще в `uv.lock` і в рядку пакета кореневого `README.md` — вони
     йдуть у той самий коміт `ceph:`). Хуки не встановлено — спершу `uv run pre-commit run --files <файли>`; файл,
     який виправив хук, додай знову. Повідомлення — у файл поза репозиторієм;
-    `bash skills/dental-os-ceph/scripts/commit_check.sh <файл>`; `git commit -F <файл>`. Межі коміту й префікси —
+    `bash .claude/skills/ceph-module/scripts/commit_check.sh <файл>`; `git commit -F <файл>`. Межі коміту й префікси —
     кореневий `CLAUDE.md`, п. 8 (тест кореня чи `skills/` — окремий коміт `root:`).
 11. **Пуш.** `git fetch origin && git rebase origin/main`; були чужі коміти — тест кореня ще раз;
     `git push origin HEAD:main`; перевір `git log origin/main -1 --oneline`.

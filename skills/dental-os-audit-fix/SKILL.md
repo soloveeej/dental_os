@@ -24,11 +24,11 @@ description: Вмикай, коли я надсилаю звіт незалеж�
 ## Коли ні
 - Власний огляд перед здачею окремим агентом → `dental-os-independent-review`.
 - Звичайна робота з модулем → `dental-os-seg`.
-- Звичайна робота з модулем бокової ТРГ → `dental-os-ceph`.
+- Звичайна робота з модулем бокової ТРГ → `ceph-module`.
 
 ## Перші дії в новому чаті
 1. Зроби **всі шість** перших дій скіла `dental-os-seg`: репозиторій, правила, нотатки Проєкту,
-   `seg_state.sh`, середовище, ваги. Для dental-ceph — перші дії скіла `dental-os-ceph`. Де в пакеті запис
+   `seg_state.sh`, середовище, ваги. Для dental-ceph — перші дії скіла `ceph-module`. Де в пакеті запис
    аудиту й що з нього лишилося — покаже `bash skills/dental-os-audit-fix/scripts/audit_left.sh packages/<назва>`
    (для dental-seg він лише називає розділ аудиту в STATUS: сам розділ прочитай).
 2. Звіт і завдання — вкладення користувача. Перевір їх хуком, перш ніж цитувати:
@@ -87,12 +87,12 @@ description: Вмикай, коли я надсилаю звіт незалеж�
 |---|---|---|
 | Що закрито | розділ про аудит у STATUS | `packages/dental-ceph/docs/audit_17_11.md`: розділ на знахідку — «Що було / Що зроблено / Мої прочитання / Тести й поломки» (зразок — `references/trg-audit-section.md`) |
 | Що лишилося й чиє рішення | STATUS | останній розділ того самого файла, «Що лишилося»: `bash skills/dental-os-audit-fix/scripts/audit_left.sh packages/dental-ceph`; хто що вирішує — `references/trg-who-decides.md` |
-| Звіт аудиту | одна нотатка Проєкту | `claude/audit-dental-ceph-2026-11-17.md` і частини `…-part2.md`, `…-part3.md` (знахідки з критеріями приймання), `…-part4.md` (питання до лікаря з варіантами); інструмента Проєкту немає — `skills/dental-os-ceph/references/project-notes.md`; без критерію приймання тесту знахідки не пиши |
+| Звіт аудиту | одна нотатка Проєкту | `claude/audit-dental-ceph-2026-11-17.md` і частини `…-part2.md`, `…-part3.md` (знахідки з критеріями приймання), `…-part4.md` (питання до лікаря з варіантами); інструмента Проєкту немає — `.claude/skills/ceph-module/references/project-notes.md`; без критерію приймання тесту знахідки не пиши |
 | Тест знахідки | окремий файл тестів | `test_p1_02_…` у `packages/dental-ceph/tests/test_audit_17_11.py`, написаний з поля «Критерій приймання» до виправлення; на старому коді він падає |
 | Рішення лікаря | G-xx у `docs/decisions.md` | новий запис з датою в `packages/dental-ceph/configs/decisions.yaml`, старий не переписуй; усе, що довелося додумати, — пункт «моє прочитання (verify)» у `packages/dental-ceph/docs/assumptions.md` |
 | Поломка | `break_and_test.sh` з тестами пакета | той самий скрипт з `PY=uv` і лише з тестами знахідки: `PY=uv bash … <файл тестів> -o addopts= -k <знахідка>` (чому — «Пастки»); кілька поломок списком — `python3 skills/dental-os-independent-review/scripts/mutate.py`: він, на відміну від першого, змінює файли робочого дерева й сам їх повертає (після прогону — `git status --short`) |
-| Інші записи | CHANGELOG, KNOWN_ISSUES | захід і назви тестів у `packages/dental-ceph/docs/risks.md`; абзац стану в `packages/dental-ceph/README.md`; версія в усіх місцях одразу — `python3 skills/dental-os-ceph/scripts/version_check.py` |
-| Тести й коміт | `seg: audit P1-07 - …` | `bash skills/dental-os-ceph/scripts/run_tests.sh package <тека журналів>`; `ceph: audit 17.11 P1-02 - …`, одна знахідка — один коміт (знахідки, які користувач просить закрити разом, — один коміт з обома номерами), тест кореня — окремим комітом `root:`; повідомлення перевір `bash skills/dental-os-ceph/scripts/commit_check.sh <файл> ceph` (зразки — `references/trg-commit-messages.txt`) |
+| Інші записи | CHANGELOG, KNOWN_ISSUES | захід і назви тестів у `packages/dental-ceph/docs/risks.md`; абзац стану в `packages/dental-ceph/README.md`; версія в усіх місцях одразу — `python3 .claude/skills/ceph-module/scripts/version_check.py` |
+| Тести й коміт | `seg: audit P1-07 - …` | `bash .claude/skills/ceph-module/scripts/run_tests.sh package <тека журналів>`; `ceph: audit 17.11 P1-02 - …`, одна знахідка — один коміт (знахідки, які користувач просить закрити разом, — один коміт з обома номерами), тест кореня — окремим комітом `root:`; повідомлення перевір `bash .claude/skills/ceph-module/scripts/commit_check.sh <файл> ceph` (зразки — `references/trg-commit-messages.txt`) |
 
 - Нотатку `claude/ceph-analysis.md` онови наприкінці роботи завжди, а після кожної знахідки — якщо користувач
   так просив. Завершення для dental-ceph: замість STATUS — розділ знахідки й «Що лишилося» в записі аудиту та

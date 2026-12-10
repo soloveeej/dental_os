@@ -1,22 +1,22 @@
 # Команди скіла з прикладом виводу
 
-Знімок на 10.12.2026, `main` @ `d76f6c0`; правду кажуть файли пакета. Кожну команду запущено з кореня клону
+Знімок на 10.12.2026, `main` @ `aa95b09`; правду кажуть файли пакета. Кожну команду запущено з кореня клону
 `dental_os` під час написання скіла; вивід скорочено. `<тека>` — тимчасова тека того запуску, `<порятунок>` —
 робоча тека сесії (там лежали файл повідомлення коміту й сторінки історії). Числа у виводі — стан того дня.
 
 ## перші дії в новому чаті
 
 ```bash
-bash skills/dental-os-ceph/scripts/first_check.sh
+bash .claude/skills/ceph-module/scripts/first_check.sh
 ```
 
-Код виходу 0, 0.8 с. Вивід:
+Код виходу 0, 0.5 с. Вивід:
 
 ```text
-== репозиторій: /home/claude/dental_os
-## main...origin/main
-!! незакомічених чи неслідкованих файлів: 28 (показано до 8) — чужих змін не чіпай, спитай
- M packages/dental-ceph/docs/history/README.md
+== репозиторій: /home/claude/dental_os_fresh
+## main...origin/main [behind 1]
+!! незакомічених чи неслідкованих файлів: 40 (показано до 8) — чужих змін не чіпай, спитай
+RM skills/dental-os-ceph/SKILL.md -> .claude/skills/ceph-module/SKILL.md
 …
 docs/architecture.md
 packages/dental-ceph/README.md:8:## Стан: етап 1 з 5 завершено, етап 2 почато (25.11.2026)
@@ -32,14 +32,14 @@ packages/dental-ceph/docs/stage2.md:434:## Питання до лікаря (п�
 ## конфігурація
 
 ```bash
-bash skills/dental-os-ceph/scripts/run_tests.sh config <тека>/logs
+bash .claude/skills/ceph-module/scripts/run_tests.sh config <тека>/logs
 ```
 
-Код виходу 0, 3.7 с. Вивід:
+Код виходу 0, 2.9 с. Вивід:
 
 ```text
-Thu Dec 10 01:46:00 EET 2026
-[ok] конфігурація узгоджена: /home/claude/dental_os/packages/dental-ceph/configs
+Thu Dec 10 08:05:08 EET 2026
+[ok] конфігурація узгоджена: /home/claude/dental_os_fresh/packages/dental-ceph/configs
      точок 42 (+ 7 обчислюваних; verify — 39), вимірів 42, у звіті MVP 42, наборів норм 3 (за замовчуванням: classic)
      хеш конфігурації 98cd325ac88c454e…
 exit=0
@@ -49,15 +49,15 @@ exit=0
 ## один файл тестів
 
 ```bash
-bash skills/dental-os-ceph/scripts/run_tests.sh quick packages/dental-ceph/tests/test_cli_docs.py <тека>/logs
+bash .claude/skills/ceph-module/scripts/run_tests.sh quick packages/dental-ceph/tests/test_cli_docs.py <тека>/logs
 ```
 
-Код виходу 0, 4.6 с. Вивід:
+Код виходу 0, 4.3 с. Вивід:
 
 ```text
-Thu Dec 10 01:46:05 EET 2026
+Thu Dec 10 08:05:12 EET 2026
 .........                                                                [100%]
-9 passed in 3.46s
+9 passed in 3.28s
 exit=0
 журнал: <тека>/logs/dental_ceph_quick.log
 ```
@@ -65,7 +65,7 @@ exit=0
 ## версія в чотирьох місцях
 
 ```bash
-python3 skills/dental-os-ceph/scripts/version_check.py
+python3 .claude/skills/ceph-module/scripts/version_check.py
 ```
 
 Код виходу 0, 0.0 с. Вивід:
@@ -81,7 +81,7 @@ python3 skills/dental-os-ceph/scripts/version_check.py
 ## повідомлення коміту
 
 ```bash
-bash skills/dental-os-ceph/scripts/commit_check.sh <порятунок>/msg/ceph_history.txt ceph
+bash .claude/skills/ceph-module/scripts/commit_check.sh <порятунок>/msg/ceph_history.txt ceph
 ```
 
 Код виходу 0, 0.0 с. Вивід:
@@ -102,9 +102,11 @@ ok: ceph: docs/history - the development chat's archive (brief, decisions verbat
 [ok] docs/measurements.md
 [ok] docs/decisions.md
 [ok] README.md
+ M packages/dental-ceph/README.md
  M packages/dental-ceph/docs/history/README.md
- M packages/dental-ceph/docs/history/chat-scripts/INDEX.md
-?? packages/dental-ceph/docs/history/rescue-2026-12-09/
+ M packages/dental-ceph/docs/history/rescue-2026-12-09/README.md
+ M packages/dental-ceph/docs/history/rescue-2026-12-09/worklog.md
+?? packages/dental-ceph/docs/history/rescue-2026-12-09/report-2026-12-10.md
 ```
 
 ## типовий цикл: фантом → вимір
@@ -113,7 +115,7 @@ ok: ceph: docs/history - the development chat's archive (brief, decisions verbat
 uv run dentalceph phantom --out <тека>/PHANTOM1_landmarks.json --sex M --age 30 --pairs --rotation 4 --tilt 2 && uv run dentalceph measure <тека>/PHANTOM1_landmarks.json --out <тека>/cases/ | tail -4 && ls <тека>/cases/ceph/
 ```
 
-Код виходу 0, 1.0 с. Вивід:
+Код виходу 0, 0.9 с. Вивід:
 
 ```text
 [ok] <тека>/PHANTOM1_landmarks.json
@@ -126,22 +128,22 @@ PHANTOM1_ceph.json
 ## покриття частиною із замороженої копії (тут — 4 фантоми, щоб перевірити скрипт)
 
 ```bash
-rm -rf <тека>/cov; bash skills/dental-os-ceph/scripts/coverage_chunk.sh HEAD T 4 0 <тека>/cov 1; rc=$?; git worktree remove --force <тека>/cov/frozen_$(git rev-parse --short HEAD); echo "копій після прибирання: $(git worktree list | wc -l)"; exit $rc
+rm -rf <тека>/cov; bash .claude/skills/ceph-module/scripts/coverage_chunk.sh HEAD T 4 0 <тека>/cov 1; rc=$?; git worktree remove --force <тека>/cov/frozen_$(git rev-parse --short HEAD); echo "копій після прибирання: $(git worktree list | wc -l)"; exit $rc
 ```
 
-Код виходу 0, 2.3 с. Вивід:
+Код виходу 0, 2.1 с. Вивід:
 
 ```text
 - **1** — як вирішено (И1 б, И2, И4 г і б, И5; І1–І5; К1–К5; Л1–Л6; М1–М4; Н: до даних — рівномірне апріорне)
-exit=0 seconds=2 commit=d76f6c0 n=4 seed=0 variants=1
-копію коду прибрати після всіх частин: git worktree remove <тека>/cov/frozen_d76f6c0
+exit=0 seconds=2 commit=bc268aa n=4 seed=0 variants=1
+копію коду прибрати після всіх частин: git worktree remove <тека>/cov/frozen_bc268aa
 копій після прибирання: 1
 ```
 
 ## та сама частина покриття вдруге - відмова, код 2 (готову частину скрипт не перезаписує)
 
 ```bash
-bash skills/dental-os-ceph/scripts/coverage_chunk.sh HEAD T 4 0 <тека>/cov 1
+bash .claude/skills/ceph-module/scripts/coverage_chunk.sh HEAD T 4 0 <тека>/cov 1
 ```
 
 Код виходу 2 (так і має бути: 2), 0.0 с. Вивід:
@@ -153,14 +155,14 @@ bash skills/dental-os-ceph/scripts/coverage_chunk.sh HEAD T 4 0 <тека>/cov 1
 ## сторож приватності на змінених і нових файлах
 
 ```bash
-bash skills/dental-os-ceph/scripts/run_tests.sh guard <тека>/logs
+bash .claude/skills/ceph-module/scripts/run_tests.sh guard <тека>/logs
 ```
 
-Код виходу 0, 0.2 с. Вивід:
+Код виходу 0, 0.1 с. Вивід:
 
 ```text
-Thu Dec 10 01:46:09 EET 2026
-перевірено файлів: 45
+Thu Dec 10 08:05:16 EET 2026
+перевірено файлів: 40
 exit=0
 журнал: <тека>/logs/dental_ceph_guard.log
 ```
@@ -168,17 +170,17 @@ exit=0
 ## тести репозиторію
 
 ```bash
-bash skills/dental-os-ceph/scripts/run_tests.sh root <тека>/logs
+bash .claude/skills/ceph-module/scripts/run_tests.sh root <тека>/logs
 ```
 
-Код виходу 0, 255.5 с. Вивід:
+Код виходу 0, 271.1 с. Вивід:
 
 ```text
   As an alternative, you can create a new view using np.reshape (with copy=False if needed).
     faces.shape = -1, 3
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-167 passed, 1 skipped, 128 warnings in 254.85s (0:04:14)
+180 passed, 1 skipped, 128 warnings in 270.22s (0:04:30)
 exit=0
 журнал: <тека>/logs/dental_ceph_root.log
 ```
@@ -186,17 +188,17 @@ exit=0
 ## увесь набір пакета (у роботі — у фоні; чекати на рядок exit= у журналі)
 
 ```bash
-bash skills/dental-os-ceph/scripts/run_tests.sh package <тека>/logs
+bash .claude/skills/ceph-module/scripts/run_tests.sh package <тека>/logs
 ```
 
-Код виходу 0, 420.2 с. Вивід:
+Код виходу 0, 509.8 с. Вивід:
 
 ```text
 ........................................................................ [ 82%]
 ........................................................................ [ 88%]
 ........................................................................ [ 94%]
 .........................................................                [100%]
-1137 passed in 419.73s (0:06:59)
+1137 passed in 509.19s (0:08:29)
 exit=0
 журнал: <тека>/logs/dental_ceph_package.log
 ```
@@ -210,5 +212,5 @@ git fetch -q origin && git log origin/main -1 --format='%h %s' | cut -c1-80
 Код виходу 0, 0.6 с. Вивід:
 
 ```text
-31125f8 root: skills of dental-ct - dental-os-ct-module, dental-os-stage-gate; t
+8766beb root: docs/handoff/dental-tmj-mri - the working files of the lift, at th
 ```
