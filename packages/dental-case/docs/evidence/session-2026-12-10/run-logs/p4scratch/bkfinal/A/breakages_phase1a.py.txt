@@ -1,0 +1,16 @@
+start 00:46:11
+ct is_blocked rule reduced to the blocked key | caught | 1 failed, 77 passed, 1 deselected in 1.59s
+photo module contradictions ignored | caught | 1 failed, 131 passed, 1 deselected in 3.33s
+identifier screening off | caught | 1 failed, 45 passed, 1 deselected in 0.51s
+derived checks off | caught | 1 failed, 166 passed, 1 deselected in 4.01s
+synthetic-only rule ignored | caught | 1 failed, 132 passed, 1 deselected in 3.45s
+labels renumbered from the scan accepted | caught | 1 failed, 44 passed, 1 deselected in 0.49s
+a contradiction withholds only the numbers | caught | 1 failed, 137 passed, 1 deselected in 3.75s
+DICOM AS ages not read | caught | 1 failed, 138 passed, 1 deselected in 3.76s
+product model check off | caught | 1 failed, 567 passed, 1 deselected in 396.54s (0:06:36)
+photo images of any status count | caught | 1 failed, 83 passed, 1 deselected in 11.79s
+ct study kind unvalidated accepted | caught | 1 failed, 33 passed, 1 deselected in 0.48s
+result-level contradictions ignored | caught | 1 failed, 137 passed, 1 deselected in 4.68s
+12 of 12 caught
+exit 0
+end 00:53:30

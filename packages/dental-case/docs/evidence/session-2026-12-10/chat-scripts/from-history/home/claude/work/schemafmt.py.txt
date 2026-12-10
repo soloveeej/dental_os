@@ -1,0 +1,34 @@
+"""The compact JSON layout of case.schema.json: a container inline when it fits in WIDTH columns."""
+import json, sys
+
+WIDTH = 118
+
+
+def fmt(v, indent=0, prefix=""):
+    inline = json.dumps(v, ensure_ascii=False, separators=(", ", ": "))
+    if not isinstance(v, (dict, list)) or not v or len(" " * indent + prefix + inline) + 1 <= WIDTH:
+        return inline
+    pad = " " * (indent + 2)
+    if isinstance(v, dict):
+        items = [pad + json.dumps(k, ensure_ascii=False) + ": " + fmt(x, indent + 2, json.dumps(k, ensure_ascii=False) + ": ")
+                 for k, x in v.items()]
+        return "{\n" + ",\n".join(items) + "\n" + " " * indent + "}"
+    items = [pad + fmt(x, indent + 2) for x in v]
+    return "[\n" + ",\n".join(items) + "\n" + " " * indent + "]"
+
+
+def dump(obj) -> str:
+    return fmt(obj) + "\n"
+
+
+if __name__ == "__main__":
+    p = sys.argv[1]
+    text = open(p, encoding="utf-8").read()
+    again = dump(json.loads(text))
+    print("identical" if again == text else "differs")
+    if again != text:
+        import difflib
+        for i, l in enumerate(difflib.unified_diff(text.splitlines(), again.splitlines(), lineterm="")):
+            print(l)
+            if i > 40:
+                break

@@ -1,0 +1,50 @@
+...F                                                                     [100%]
+=================================== FAILURES ===================================
+_ test_a_lens_of_another_version_of_the_case_is_never_drawn_and_one_that_does_not_come_says_so _
+
+demo = PosixPath('/tmp/p5b_pt/demo0/case')
+tmp_path = PosixPath('/tmp/p5b_pt/test_a_lens_of_another_version0')
+
+        assert report["no_rules_after_entry"] == _word("lens_rules_none_approved")
+        # in the decisions pane it names its lens and question; its revocation opens the lens on that question, where it is
+        # revoked: the journal holds both, the case none
+        assert f"{_word('lens_orthodontics')} · {first}" in _flat(report["decision_header"])
+        # a note, no gate: none of its tags says passed or stopped (the re-check of phase 5, RC5-16)
+        assert len(report["decision_tags"]) == 3 and set(report["decision_tags"]) == {"tag"}
+        assert report["revoke_question"] == first and report["revoke_answers"] == ["entry", "revoked"]
+        assert report["reloads_after_revoke"] is not None
+        journal = [(e["kind"], e["subject"], e["answer"], e["note"]) for e in review.read(demo)]
+        assert journal[-2:] == [("lens_entry", {"lens": "orthodontics", "question": first}, "entry", NOTE),
+                                ("lens_entry", {"lens": "orthodontics", "question": first}, "revoked",
+                                 "written on the wrong question")]
+        assert [d for d in after["review"]["decisions"] if d["kind"] == "lens_entry"] == []
+        assert lenses.view(after, "orthodontics")["problems"]["items"] == []
+    
+    
+    def test_a_lens_of_another_version_of_the_case_is_never_drawn_and_one_that_does_not_come_says_so(demo, tmp_path):
+        """The re-check of phase 5 (RC5-02, RC5-16; decisions Д-164, Д-172): another clinician sets the CBCT analysis aside
+        after this page was loaded and before the lens is chosen - the lens, computed on the newer case, is never drawn
+        against the page's older one: the page shows the case again and the lens with it, without the result set aside, no
+        script error. A lens the server does not give says so in its pane - never the lens shown before, nor its choice
+        of layers - and is shown once it comes; one that does not come when the page shows the case anew (an entry
+        recorded) says so too, and the rest of the case is shown anew."""
+        from dentalcase import lenses
+    
+        case_dir = tmp_path / "case"                 # its own copy: a result is set aside in it
+        shutil.copytree(demo, case_dir, symlinks=True)
+        served = Served(case_dir, roles.Actor("clinician", "dr-demo"), roles.Actor("clinician", "dr-other"))
+        try:
+            report = _check(served.url, tmp_path / "shots", "--lens", "orthodontics", "--lens-elsewhere", served.urls[1],
+                            "--lens-fail")
+            after = case.load(case_dir / "case.json")
+        finally:
+            served.close()
+        gone = report["elsewhere"]
+>       assert gone["evidence"] == 200 and gone["status"] == 200, gone
+E       assert ({})
+
+apps/patient-viewer/tests/test_in_browser.py:965: AssertionError
+=========================== short test summary info ============================
+FAILED apps/patient-viewer/tests/test_in_browser.py::test_a_lens_of_another_version_of_the_case_is_never_drawn_and_one_that_does_not_come_says_so
+1 failed, 3 passed, 16 deselected in 1041.22s (0:17:21)
+exit=1

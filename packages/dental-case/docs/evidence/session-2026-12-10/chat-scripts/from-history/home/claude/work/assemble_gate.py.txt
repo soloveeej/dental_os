@@ -1,0 +1,67 @@
+"""Assemble docs/gates/phase-2.md from the drafts and the final runs' logs (a work script, outside the repository)."""
+import re
+import sys
+from pathlib import Path
+
+W = Path("/home/claude/work")
+LOG = W / "final-463217d"
+OUT = Path("/home/claude/dental_os/packages/dental-case/docs/gates/phase-2.md")
+
+
+def last(path: Path, pattern: str) -> str:
+    hits = [l for l in path.read_text(encoding="utf-8").splitlines() if re.search(pattern, l)]
+    assert hits, (path, pattern)
+    return hits[-1].strip()
+
+
+def rows(path: Path) -> list[tuple[str, str]]:
+    out = []
+    for l in path.read_text(encoding="utf-8").splitlines():
+        parts = l.split(" | ")
+        if len(parts) == 3 and parts[1] in ("caught", "NOT CAUGHT"):
+            out.append((parts[0], parts[1]))
+    return out
+
+
+b2, b1a, b1b = (last(LOG / f, r"^\d+ of \d+ caught$") for f in ("b2.log", "b1a.log", "b1b.log"))
+for f in ("b2.log", "b1a.log", "b1b.log", "suite.log", "repo.log"):
+    assert last(LOG / f, r"^exit=") in ("exit=0",), (f, last(LOG / f, r"^exit="))
+r2 = rows(LOG / "b2.log")
+assert f"{sum(c == 'caught' for _, c in r2)} of {len(r2)} caught" == b2, b2
+assert all(c == "caught" for _, c in r2), [n for n, c in r2 if c != "caught"]
+suite = last(LOG / "suite.log", r" passed")
+repo = last(LOG / "repo.log", r" passed")
+measure = (LOG / "measure.log").read_text(encoding="utf-8")
+m = re.search(r"registrations checked (\d+), teeth checked (\d+); worst: \{'worst_point_mm': ([\d.e-]+), "
+              r"'worst_round_trip_rotation': ([\d.e-]+), 'worst_round_trip_translation_mm': ([\d.e-]+)\}", measure)
+n_regs, n_teeth, w_point, w_rot, w_t = m.groups()
+assert "dentalcase from /tmp/final-m-463217d/" in measure
+commands = "\n".join([
+    f"DENTAL_CASE_PHASE2_CACHE=<fresh folder> python -m pytest packages/dental-case/tests -q   ->  {suite}",
+    f"python -m pytest tests -q                       (the copy)                    ->  {repo}",
+    f"python -m pytest tests -q                       (the working tree at 463217d) ->  {sys.argv[1]}",
+    f"python3 -I packages/dental-case/scripts/breakages_phase2.py <copy>            ->  {b2}",
+    f"python3 -I packages/dental-case/scripts/breakages_phase1a.py <other copy>     ->  {b1a}",
+    f"python3 -I packages/dental-case/scripts/breakages_phase1b.py <other copy>     ->  {b1b}",
+])
+values = {
+    "{RECHECK5_SHORT_HEAD}": "the targeted re-check of those fixes",
+    "{RECHECK5_SHORT}": "the targeted re-check (a nit and a gap of the tests; Д-45)",
+    "{N_PLANTED}": "the 24 kinds of planted fault below",
+    "{W_POINT}": w_point, "{W_ROT}": w_rot, "{W_T}": w_t, "{N_REGS}": n_regs, "{N_TEETH}": n_teeth,
+    "{B2}": b2, "{B1A}": b1a, "{B1B}": b1b, "{FINAL}": "463217d", "{COMMANDS}": commands,
+    "{SKIPS}": "`tests/test_guard_private_files.py`: not a git checkout; `tests/test_seg_photo_contract.py`: "
+               "dental-photo has no environment there",
+    "{KNOWN_TABLE}": (LOG / "known_table.md").read_text(encoding="utf-8").rstrip("\n"),
+    "{NEW_TERMS}": "96", "{ALL_TERMS}": "276", "{W_POINT_SHORT}": "0.0008",
+}
+head = (W / "phase-2-head2.md").read_text(encoding="utf-8")
+tail = "".join((W / f).read_text(encoding="utf-8") for f in ("phase-2-tail-a.md", "phase-2-tail2.md", "phase-2-tail-c.md"))
+text = head + "".join(f"| {n} | {c} |\n" for n, c in r2) + "\n" + tail
+for k, v in values.items():
+    assert k in text, k
+    text = text.replace(k, v)
+left = re.findall(r"\{[A-Z0-9_]+\}", text)
+assert not left, left
+OUT.write_text(text, encoding="utf-8")
+print("written", OUT, len(text.splitlines()), "lines;", b2, b1a, b1b)

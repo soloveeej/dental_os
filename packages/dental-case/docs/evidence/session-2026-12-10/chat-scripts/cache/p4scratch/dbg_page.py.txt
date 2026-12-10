@@ -1,0 +1,17 @@
+import sys, time
+from playwright.sync_api import sync_playwright
+url = sys.argv[1]
+errors = []
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    page = b.new_page()
+    page.on("console", lambda m: errors.append(f"console {m.type}: {m.text}") if m.type in ("error", "warning") else None)
+    page.on("pageerror", lambda e: errors.append(f"pageerror: {e} {getattr(e, 'stack', '')}"))
+    page.goto(url)
+    page.wait_for_selector("#lens:not([disabled])", timeout=120000)
+    page.select_option("#lens", "orthodontics")
+    time.sleep(6)
+    print("pane hidden:", page.evaluate("document.getElementById('pane-lens').hidden"))
+    print("pane text:", page.inner_text("#pane-lens")[:400])
+    b.close()
+print("\n".join(errors[:20]))

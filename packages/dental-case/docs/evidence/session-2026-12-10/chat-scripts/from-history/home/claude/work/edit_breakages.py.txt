@@ -1,0 +1,55 @@
+"""Rewrite entries of breakages_phase2.py and add new ones (a work script, outside the repository)."""
+import io, sys, tokenize
+
+PATH = "/home/claude/dental_os/packages/dental-case/scripts/breakages_phase2.py"
+src = open(PATH, encoding="utf-8").read()
+
+
+def entry_span(text: str, name: str):
+    """(start, end) of the tuple whose first element is the string `name`, in the source text."""
+    key = " (" + repr(name)
+    i = text.find(key)
+    if i < 0:
+        key = ' ("' + name + '"'
+        i = text.find(key)
+    assert i >= 0, name
+    start = i + 1
+    toks = tokenize.generate_tokens(io.StringIO(text[start:]).readline)
+    depth, end = 0, None
+    lines = text[start:].splitlines(keepends=True)
+    offs = [0]
+    for ln in lines:
+        offs.append(offs[-1] + len(ln))
+    for tok in toks:
+        if tok.type == tokenize.OP and tok.string in "([{":
+            depth += 1
+        elif tok.type == tokenize.OP and tok.string in ")]}":
+            depth -= 1
+            if depth == 0:
+                end = start + offs[tok.end[0] - 1] + tok.end[1]
+                break
+    assert end is not None
+    if text[end:end + 1] == ",":
+        end += 1
+    return start, end
+
+
+def entry(name, f, old, new, tests):
+    return f"({name!r}, {f!r},\n  {old!r},\n  {new!r}, {tests})," 
+
+
+def replace(name, f, old, new, tests="REG", new_name=None):
+    global src
+    a, b = entry_span(src, name)
+    src = src[:a] + entry(new_name or name, f, old, new, tests) + src[b:]
+
+
+def add_after(anchor, *entries):
+    global src
+    a, b = entry_span(src, anchor)
+    src = src[:b] + "".join("\n " + entry(*e) for e in entries) + src[b:]
+
+
+exec(open(sys.argv[1], encoding="utf-8").read())
+open(PATH, "w", encoding="utf-8").write(src)
+print("written")

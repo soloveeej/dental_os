@@ -1,0 +1,29 @@
+"""status_patch.py N: record lens 6's breakage run (N of 114) in dental-case's STATUS.md."""
+import pathlib
+import sys
+
+n = int(sys.argv[1])
+p = pathlib.Path("/home/claude/dental_os/packages/dental-case/docs/STATUS.md")
+t = p.read_text(encoding="utf-8")
+edits = [
+    ("  tried one by one in a copy of the working tree: the 112 of the code and the page caught, each by its own test; the 2\n"
+     "  of the fixtures - held by the repository's tests - left to the run after the commits.\n",
+     "  tried one by one in a copy of the working tree: the 112 of the code and the page caught, each by its own test; the 2\n"
+     "  of the fixtures - held by the repository's tests - left to the run after the commits. Commits `case:` 430b436,\n"
+     "  `viewer:` b7ab279, `root:` 5ebf17d. **06.12: its breakage run** (the 114 entries new or changed since lens 5, in two\n"
+     f"  fresh copies of 5ebf17d, each with a cache of its own): {n} of 114 caught.\n"),
+    ("endodontics and restorative (built in the working tree, reviewed - R6 -, re-checked - RC6 -, checked a third time -\n"
+     "RC6C -, their fixes in; the full runs next) → the rest.",
+     "endodontics and restorative (built, reviewed - R6 -, re-checked - RC6 -, checked a third time - RC6C -, in main; its\n"
+     f"{n} breakages caught) → the rest."),
+    ("- 2026-12-06: phase 5 - lens 6's third check (RC6C-01…RC6C-05) and its fixes (Д-253…Д-255), in the working tree.\n",
+     "- 2026-12-06: phase 5 - lens 6's third check (RC6C-01…RC6C-05) and its fixes (Д-253…Д-255), in the working tree.\n"
+     "- 2026-12-06: phase 5 - lens 6's full runs (the package 1013 passed and its slowest test, the viewer 37, the\n"
+     "  repository 126); commits `case:` 430b436, `viewer:` b7ab279, `root:` 5ebf17d; its breakage run in fresh copies\n"
+     f"  ({n} of 114; commit `case:`).\n"),
+]
+for old, new in edits:
+    assert t.count(old) == 1, old[:80]
+    t = t.replace(old, new)
+p.write_text(t, encoding="utf-8")
+print("patched")

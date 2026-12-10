@@ -1,0 +1,24 @@
+"""Scratch: make the heads anew in the dev cache (as the tests' fixture does) and print their registrations' numbers."""
+import json, sys, shutil
+from pathlib import Path
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/tests")
+import phantom_faces as PF
+cache = Path("/tmp/p4cache")
+out = cache / "faces"
+scans = cache / "scans"
+made = json.loads((scans / "made.json").read_text())
+want = {"version": PF.VERSION, "scans_script_sha256": made["script_sha256"], "dentalface_sha256": PF._package_sha256()}
+record = out / "made_by.json"
+if not record.is_file() or json.loads(record.read_text()) != want:
+    if out.exists(): shutil.rmtree(out)
+    out.mkdir(parents=True)
+    PF._make(scans, out)
+    print("made anew")
+for name, path in sorted(PF.registration_files(out, "right", ("teeth", "wide", "other", "unaligned", "rest", "smile")).items()):
+    d = json.loads(path.read_text())
+    f, m = d["fit"], d["mirror"]
+    print(name, "reg", d["registered"], d["reason"], "scale", d["scale_moving_to_fixed"], "med", f["residual_median"], "p95", f["residual_p95"], "used", f["used_fraction"], "stab", f["stability"], "band", f["band_final"], "verdict", m["verdict"], m["cost_given"], m["cost_mirrored"], "region", (d["region"] or {}).get("area_share"), (d["region"] or {}).get("triangles"), (d["region"] or {}).get("surface_triangles"))
+for head in ("scaled", "cm", "mirrored"):
+    d = json.loads((out / head / "teeth" / "face_registration_teeth.json").read_text())
+    f, m = d["fit"], d["mirror"]
+    print(head, "reg", d["registered"], d["reason"], "scale", d["scale_moving_to_fixed"], "med", f["residual_median"], "p95", f["residual_p95"], "used", f["used_fraction"], "stab", f["stability"], "band", f["band_final"], "verdict", m["verdict"], m["cost_given"], m["cost_mirrored"])

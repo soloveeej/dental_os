@@ -1,0 +1,11 @@
+made anew
+other reg True None scale 1.00050693 med 0.040019 p95 0.113669 used 0.97444 stab 0.404109 band 0.754706 verdict given_fits_better 0.138767 0.192573 region None None None
+rest reg True None scale 1.0 med 0.045956 p95 0.125354 used 1.0 stab 0.036589 band 0.717792 verdict undetermined 0.066564 0.069933 region 0.07750197 1309 17420
+smile reg True None scale 1.0 med 0.047959 p95 0.129169 used 1.0 stab 0.036309 band 0.717792 verdict undetermined 0.066736 0.066198 region 0.07750197 1309 17420
+teeth reg True None scale 0.99997113 med 0.03386 p95 0.096681 used 1.0 stab 0.386822 band 0.732074 verdict given_fits_better 0.049816 0.147414 region None None None
+unaligned reg False too_few_points scale None med None p95 None used None stab None band 0.732074 verdict undetermined None None region None None None
+wide reg True None scale 1.03677294 med 0.275961 p95 0.654803 used 0.844664 stab 0.410755 band 0.783135 verdict undetermined 0.448825 0.432827 region None None None
+scaled reg True None scale 0.95235296 med 0.0339 p95 0.096695 used 1.0 stab 0.386537 band 0.732074 verdict given_fits_better 0.049816 0.141236
+cm reg True None scale 9.99970971 med 0.033879 p95 0.0967 used 1.0 stab 0.386898 band 0.732074 verdict given_fits_better 0.049816 0.147422
+mirrored reg True None scale 0.99910302 med 0.084829 p95 0.259794 used 1.0 stab 0.380453 band 0.732074 verdict mirrored_copy_fits_better 0.136219 0.049811
+exit 0

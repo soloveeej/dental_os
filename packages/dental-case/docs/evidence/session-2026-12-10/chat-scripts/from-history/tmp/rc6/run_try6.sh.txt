@@ -1,0 +1,12 @@
+#!/bin/sh
+# run_try6.sh NAMES OUT WORKER: try each entry of NAMES with try6.py in its own copy (/tmp/try6_<worker>)
+export TRY_ROOT=/tmp/try6_$3 TRY_PT=/tmp/try6_pt_$3
+while IFS= read -r n; do
+  [ -z "$n" ] && continue
+  SHOW=1 python3 -I /tmp/rc6/try6.py "$n" > /tmp/rc6/try_one_$3.txt 2>&1
+  head -n 1 /tmp/rc6/try_one_$3.txt >> "$2"
+  grep -m1 -E "^FAILED|^ERROR" /tmp/rc6/try_one_$3.txt >> "$2"
+  grep -m2 -E "^E  " /tmp/rc6/try_one_$3.txt >> "$2"
+  echo "--" >> "$2"
+done < "$1"
+echo "done" >> "$2"

@@ -1,0 +1,19 @@
+"""try_bk.py on the re-check's entries and those it changed, one after another (OUT gets each line)."""
+import pathlib, subprocess, sys
+out = pathlib.Path(sys.argv[1])
+names = ["lens: a numbering check's jaw held by the quadrant of its number alone", "lens: a numbering check's mark read from no finding",
+         "lens: a jaw a numbering check holds said without it", "lens: a site's quadrant read from its code alone",
+         "lens spec: the unnumbered teeth not said with the sites", "lens spec: the unnumbered teeth not said with the neighbouring roots",
+         "lens spec: the unnumbered teeth not said with the sinus", "findings: dental-seg's ridge not read",
+         "lens spec: the sites without the declarations", "lens spec: the neighbouring roots without the declarations",
+         "lens spec: the sinus without the declarations", "lens: a site held back by its own number alone",
+         "lens: a quadrant a fusion does not number holds back nothing"]
+done = {l.split(" | ")[0] for l in out.read_text(encoding="utf-8").splitlines()} if out.exists() else set()
+for n in names:
+    if n in done:
+        continue
+    r = subprocess.run(["/home/claude/dental_os/.venv/bin/python", "/tmp/p4scratch/try_bk.py", n], capture_output=True, text=True)
+    line = (r.stdout.strip().splitlines() or [f"{n} | ERROR | {r.stderr[-300:]}"])[-1]
+    with out.open("a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+print("done", len(names))

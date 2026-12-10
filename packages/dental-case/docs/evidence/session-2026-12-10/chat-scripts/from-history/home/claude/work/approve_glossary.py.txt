@@ -1,0 +1,37 @@
+"""Approve glossary 0.4.0 at the phase 2 gate (a work script, outside the repository): every proposed term becomes
+approved, the status approved, the approved block names the version and the instruction it was approved under."""
+import re
+import sys
+
+import yaml
+
+PATH = "/home/claude/dental_os/packages/dental-case/src/dentalcase/glossary.yaml"
+s = open(PATH, encoding="utf-8").read()
+before = yaml.safe_load(s)
+assert before["version"] == "0.4.0" and before["status"] == "draft", (before["version"], before["status"])
+proposed = sum(t["src"] == "proposed" for t in before["terms"])
+n = len(re.findall(r", src: proposed\}", s))
+assert n == proposed, (n, proposed)
+s = s.replace(", src: proposed}", ", src: approved}")
+old_head = """# 0.4.0 (draft): the terms proposed with phase 2 (src: proposed), approved at its gate under the user's instruction of
+# 2026-11-30 (docs/decisions.md)."""
+new_head = """# 0.4.0 (the terms of phase 2) was approved with the phase 2 gate on 2026-12-01 under the user's standing instruction
+# of 2026-11-30 (docs/decisions.md); the user may change any word, and a changed word makes a new version."""
+assert s.count(old_head) == 1
+s = s.replace(old_head, new_head)
+old_status = """version: 0.4.0
+status: draft
+approved: {version: 0.3.0, by: user, date: 2026-11-25, record: docs/decisions.md}"""
+new_status = """version: 0.4.0
+status: approved
+approved: {version: 0.4.0, by: "user's standing instruction of 2026-11-30", date: 2026-12-01, record: docs/decisions.md}"""
+assert s.count(old_status) == 1
+s = s.replace(old_status, new_status)
+after = yaml.safe_load(s)
+assert after["status"] == "approved" and after["approved"]["version"] == "0.4.0"
+assert all(t["src"] == "approved" for t in after["terms"])
+assert [t["id"] for t in after["terms"]] == [t["id"] for t in before["terms"]]
+assert [(t["uk"], t["en"], t["meaning"]) for t in after["terms"]] == [(t["uk"], t["en"], t["meaning"]) for t in before["terms"]]
+open(PATH, "w", encoding="utf-8").write(s)
+print(f"approved {proposed} proposed terms; {len(after['terms'])} terms in all", file=sys.stderr)
+print(proposed, len(after["terms"]))

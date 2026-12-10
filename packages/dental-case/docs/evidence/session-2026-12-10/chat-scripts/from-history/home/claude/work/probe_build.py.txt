@@ -1,0 +1,25 @@
+"""Make the phase 2 cache (scans, the fused case, the germ case) and print what dental-ct gave."""
+import json, os, sys
+from pathlib import Path
+os.environ["DENTAL_CASE_PHASE2_CACHE"] = sys.argv[1]
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/tests")
+import test_registration as T
+import subprocess
+cache = Path(sys.argv[1])
+scans = cache / "scans"
+if not (scans / "made.json").is_file():
+    r = subprocess.run([sys.executable, str(T.PACKAGE / "scripts" / "make_phantom_scans.py"), str(scans)],
+                       capture_output=True, text=True)
+    print("make:", r.returncode, r.stderr[-2000:])
+class F:
+    def __init__(self, base): self.base = Path(base); self.n = 0
+    def mktemp(self, name):
+        self.n += 1; p = self.base / f"{name}-{self.n}"; p.mkdir(parents=True); return p
+f = F(cache / "tmp")
+for name, make in (("fused", lambda root: T.take_in(scans, root)),
+                   ("germ", lambda root: T.take_in(scans, root, variants=(T.GERM,), cbct=("cbct-germ", "phantom-germ"),
+                                                   ct_key=T.CT_GERM))):
+    case_dir, doc = T._run_case(f, name, make)
+    print("==", name, case_dir)
+    for s in T.orchestrate.load_state(case_dir)["steps"]:
+        print("STEP", s["step"], s["state"], s["reasons"], s["codes"])

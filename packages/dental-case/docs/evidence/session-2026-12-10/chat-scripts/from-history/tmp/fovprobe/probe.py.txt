@@ -1,0 +1,90 @@
+"""Scratch probe (not part of the repository): dental-ct on a CBCT phantom whose field of view holds the lower jaw
+only, and a scan with two crowns moved by known amounts. Run with the repository's venv python."""
+import json, subprocess, sys, shutil
+from pathlib import Path
+import numpy as np
+import SimpleITK as sitk
+from alignerseg.io import save_ply
+from dentalct import provenance as PV
+from dentalct.ids import study_id_from_path
+from dentalct.io import read_image, write_image, write_json
+from dentalct.qa import orientation as OQ
+from dentalct.synthetic import PhantomConfig, ios_crowns, make_phantom, random_rigid
+
+BIN = Path(sys.executable).parent
+OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
+TOP = float(sys.argv[2]) if len(sys.argv) > 2 else 0.1
+MISSING = (18, 28, 48, 46, 36, 34, 35)
+full = make_phantom(PhantomConfig(spacing=0.7, missing=MISSING, impacted=None))
+fov = make_phantom(PhantomConfig(spacing=0.7, missing=MISSING, impacted=None,
+                                 bounds=((-60.0, 60.0), (-45.0, 65.0), (-50.0, TOP))))
+print("fov phantom teeth:", sorted(fov.teeth), "size", fov.labels.GetSize())
+lab_arr = sitk.GetArrayFromImage(fov.labels)
+print("labels present:", sorted(int(v) for v in np.unique(lab_arr)))
+w = OUT / "ct"; (w / "in").mkdir(parents=True, exist_ok=True)
+vol, lab = w / "in" / "study.nii.gz", w / "in" / "study_labels.nii.gz"
+write_image(fov.raw(), vol); write_image(fov.labels, lab)
+write_json(OQ.phantom_record_path(vol), OQ.phantom_record(study_id_from_path(vol).study_id,
+           PV.image_digest(read_image(vol)), PV.image_digest(sitk.ReadImage(str(lab)))))
+sid = "phantom:cbct-f"
+def run(args):
+    p = subprocess.run([str(BIN / "dentalct"), *args], capture_output=True, text=True)
+    print("$ dentalct", " ".join(a if "/" not in a else Path(a).name for a in args[:3]), "->", p.returncode)
+    if p.returncode:
+        print(p.stdout[-1500:], p.stderr[-1500:])
+    return p
+run(["confirm-age", str(vol), "--by", "clin-01", "--age", "29Y", "--study-id", sid])
+# scans: the right visit (both jaws, seed 7) and a moved visit (lower, seed 19: 43 by 0.8 mm, 33 by 2.0 mm buccally)
+scan = w / "in" / "scan"; scan.mkdir(exist_ok=True)
+moved = {43: 0.8, 33: 2.0}
+for name, seed, jaws, mv in (("right", 7, ("upper", "lower"), {}), ("moved", 19, ("lower",), moved)):
+    T = random_rigid(np.random.default_rng(seed), 25, 30)
+    crowns = ios_crowns(full, transform=T)
+    d = OUT / "scans" / name; d.mkdir(parents=True, exist_ok=True)
+    for jaw in jaws:
+        Vs, Fs, labs, off = [], [], [], 0
+        for fdi, (V, F) in sorted(crowns[jaw].items()):
+            V = np.asarray(V, float)
+            if fdi in mv:
+                V = V + T[:3, :3] @ (mv[fdi] * full.teeth[fdi].b)
+            Vs.append(V); Fs.append(np.asarray(F) + off); labs.append(np.full(len(V), fdi)); off += len(V)
+        V, F, L_ = np.vstack(Vs), np.vstack(Fs), np.concatenate(labs)
+        sidn = f"SYNTHPT1_{jaw}" + ("2" if name == "moved" else "")
+        save_ply(d / f"{sidn}.ply", V, F)
+        teeth = sorted({int(f) for f in L_}); inst = {f: i for i, f in enumerate(teeth, 1)}
+        v1 = d / f"{sidn}.labels.v1.json"
+        v1.write_text(json.dumps({"id_patient": "SYNTHPT1", "jaw": jaw, "labels": [int(f) for f in L_],
+                                  "instances": [inst[int(f)] for f in L_]}))
+        p = subprocess.run([str(BIN / "dentalseg"), "import-v1", str(v1), "--mesh", str(d / f"{sidn}.ply"), "--out",
+                            str(d), "--status", "labeled", "--scan-id", sidn], capture_output=True, text=True)
+        assert p.returncode == 0, p.stdout[-800:] + p.stderr[-800:]
+        v1.unlink()
+for name in ("none", "right", "moved"):
+    shutil.rmtree(scan, ignore_errors=True); scan.mkdir()
+    if name != "none":
+        for f in (OUT / "scans" / name).iterdir():
+            shutil.copy(f, scan / f.name)
+    out = w / f"out-{name}"
+    args = ["analyze", "--image", str(vol), "--labels", str(lab), "--study-id", sid, "--out", str(out),
+            "--no-figures", "--mode", "research"] + (["--scan", str(scan)] if name != "none" else [])
+    run(args)
+    for f in sorted(out.rglob("*.json")):
+        d = json.loads(f.read_text())
+        sv = d.get("schema_version")
+        if sv == "ct_analysis.v0.2":
+            inv = d.get("inventory") or {}
+            print(name, f.name, sv, "orientation:", d["qa"]["orientation"]["status"], "blocked:", d.get("blocked"),
+                  "dentition blocked:", d["qa"]["dentition"]["blocked"])
+            print("   inventory:", {k: v for k, v in inv.items() if k != "present"})
+            print("   teeth:", sorted(int(k) for k in d["teeth"]), "frames:", sorted(d.get("frames") or {}))
+        elif sv == "ct_fusion.v0.2":
+            for jaw in ("upper", "lower"):
+                part = d.get(jaw)
+                if part is None: continue
+                print(name, f.name, sv, jaw, "error:", part.get("error"), "scan", part.get("scan_teeth"), "cbct", part.get("cbct_teeth"),
+                      "fit", part.get("crown_fit_median_mm"), part.get("crown_fit_p95_mm"), "hand", (part.get("handedness") or {}).get("state"))
+                for t, e in sorted((part.get("teeth") or {}).items(), key=lambda kv: int(kv[0])):
+                    if e.get("flags") or int(t) in moved:
+                        print("     ", t, "moved_mm", e.get("moved_mm"), "rot", e.get("rotated_deg"), "res", e.get("residual_median_mm"),
+                              e.get("residual_p95_mm"), "cbct_tooth", e.get("cbct_tooth"), e.get("flags"))
+            print("   numbering_not_assessed:", d.get("numbering_not_assessed"), "qa:", {k: v for k, v in (d.get("qa") or {}).items() if k != "checks"})

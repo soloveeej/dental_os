@@ -1,0 +1,22 @@
+...F
+=================================== FAILURES ===================================
+_ test_a_lens_of_another_version_of_the_case_is_never_drawn_and_one_that_does_not_come_says_so _
+
+demo = PosixPath('/tmp/p5b_pt/demo0/case')
+tmp_path = PosixPath('/tmp/p5b_pt/test_a_lens_of_another_version0')
+
+>   ???
+E   AssertionError: [[500, 'GET', '/api/lenses'], [500, 'GET', '/api/lenses']]
+E   assert ([] == []
+E     
+E     Use -v to get more diff and [[500, 'GET',.../api/lenses']] == [[500, 'GET', '/api/lenses']]
+E     
+E     Left contains one more item: [500, 'GET', '/api/lenses']
+E     Use -v to get more diff)
+
+apps/patient-viewer/tests/test_in_browser.py:938: AssertionError
+=========================== short test summary info ============================
+FAILED apps/patient-viewer/tests/test_in_browser.py::test_a_lens_of_another_version_of_the_case_is_never_drawn_and_one_that_does_not_come_says_so
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 3 passed, 16 deselected in 1004.93s (0:16:44)
+exit=1

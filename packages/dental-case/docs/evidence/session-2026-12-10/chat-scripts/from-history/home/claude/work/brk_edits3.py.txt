@@ -1,0 +1,70 @@
+R, C, P_ = "registration.py", "capabilities.py", "page.py"
+replace("section 5: the arithmetic's problems pass", R,
+        '        if found or not ar["teeth_checked"]:', '        if False:')
+replace("section 5: a tooth the arithmetic did not check passes it", R,
+        '        found = ar["problems"] + [f"tooth={f}:not_checked" for f in placeable if f not in ar["teeth_checked"]]',
+        '        found = ar["problems"] + []')
+replace("section 6: numbers nobody may use compared (second re-check 2)", R,
+        '    if held:\n        return None, held\n    return _compare(doc, reg)', '    return _compare(doc, reg)')
+replace("section 6: tooth contradictions from a result a declaration contradiction withholds (second re-check 2)", R,
+        '        usable = not set(sources) & set(held) and not any(res[s]["whole_result_blocked"] for s in sources)',
+        '        usable = not any(res[s]["whole_result_blocked"] for s in sources)')
+replace("section 6: the declarations' contradictions not passed to the registrations' (second re-check 2)", C,
+        '    found += registration.contradictions(doc, held)', '    found += registration.contradictions(doc, frozenset())')
+replace("section 9: the tooth inventory read without the link contradictions", C,
+        '        if row.get("reads_links"):       # a contradiction across a registration withholds what reads the links',
+        '        if "cbct_fusion" in row["kinds"]:       # a contradiction across a registration withholds what reads the links')
+add_after("capabilities: no tooth registered said to be data missing (second re-check 5)",
+          ("section 5: a withheld registration's arithmetic names its teeth (third check 1)", R,
+           '        if unused:      # no number of it is shown (Д-32, Д-34): the teeth the arithmetic names, counted',
+           '        if False:      # no number of it is shown (Д-32, Д-34): the teeth the arithmetic names, counted', "REG"),
+          ("section 5: a jaw that did not register counts its common teeth while its numbers are withheld (third check 1)", R,
+           '"registered=false", *(unused or [f"common_teeth={n}", *held])))',
+           '"registered=false", f"common_teeth={n}", *held))', "REG"),
+          ("section 6: tooth contradictions from a result its module withholds whole (third check 6)", R,
+           '        usable = not set(sources) & set(held) and not any(res[s]["whole_result_blocked"] for s in sources)',
+           '        usable = not set(sources) & set(held)', "REG"),
+          ("section 6: a side contradiction dropped with the numbers (third check 2)", R,
+           '        mv = reg["module_values"]\n        seg_flags = (res[p["scan_result"]]["observations"] or {}).get("mirror_flags") or []',
+           '        if not usable:\n            continue\n        mv = reg["module_values"]\n'
+           '        seg_flags = (res[p["scan_result"]]["observations"] or {}).get("mirror_flags") or []', "REG"),
+          ("section 6: a jaw dental-ct could not register hidden by its fusion's withholding (third check 3)", R,
+           '''        held = [c for c in held if c != f"withheld_by_module={reg['result_id']}"]''', '        held = held', "REG"),
+          ("section 5: a crown fit without its p95 assessed (third check 6)", R,
+           '    if not mv["registered"] or mv["crown_fit_median_mm"] is None or mv["crown_fit_p95_mm"] is None:\n'
+           '        out.append(_check("residual", "not_assessed", "no_crown_fit"))',
+           '    if not mv["registered"] or mv["crown_fit_median_mm"] is None:\n'
+           '        out.append(_check("residual", "not_assessed", "no_crown_fit"))\n'
+           '    elif mv["crown_fit_p95_mm"] is None:\n        out.append(_check("residual", "passed"))', "REG"),
+          ("section 5: a crown fit with one bound unset passes (third check 6)", R,
+           '    elif unset:\n        out.append(_check("residual", "not_assessed", *(f"param_not_set:{k}" for k in unset)))',
+           '    elif len(unset) == len(bounds):\n'
+           '        out.append(_check("residual", "not_assessed", *(f"param_not_set:{k}" for k in unset)))\n'
+           '    elif unset:\n        out.append(_check("residual", "passed"))', "REG"),
+          ("page: the tooth map says nothing of a registration whose jaw is not placed (third check 4)", P_,
+           '''        return f" · {t('page_not_placed')}" + (f": {why}" if why else "")''', '        return ""', "REG"),
+          ("capabilities: the inventory lists a registration not placed without its link (third check 4)", C,
+           '            codes += [f"{rid}:link={w}" for w in own["reasons"]]', '            pass', "REG"),
+          ("capabilities: the inventory leaves a registration out without a word (third check 4)", C,
+           '            codes += [f"{rid}:{c}" for c in held]\n            withheld = True', '            pass', "REG"),
+          ("capabilities: the inventory reads not the CBCT's declarations (third check 7)", C,
+           '                keys |= {r["study_key"] for r in cts}', '                pass', "REG"),
+          ("capabilities: the inventory names not a CBCT analysis a contradiction withholds (third check 7)", C,
+           '''            withheld += [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"] if not c["resolved"]\n'''
+           '''                         and c["withholds"] in ("result", "numbers") and set(c["sources"]) & ct_ids]''',
+           '            pass', "REG"),
+          ("capabilities: the inventory names not a CBCT analysis its module withholds (third check 7)", C,
+           '''            withheld += [f"withheld_by_module={r['result_id']}" for r in cts if r["whole_result_blocked"]]''',
+           '            pass', "REG"),
+          ("capabilities: a toothless jaw's level not named (third check 5)", C,
+           '''            if link["level"] != "geometric":\n                codes.append(f"{rid}:level={link['level']}")\n'''
+           '''            toothless = True''', '            toothless = True', "REG"),
+          ("capabilities: no tooth registered said before a pair that waits (third check 6)", C,
+           '    if stopped & {"awaiting_clinician", "pair_inconsistent", "laterality_conflict"}:\n'
+           '        return codes, levels, "awaiting_clinician"\n'
+           '    if toothless:       # the jaws placed hold no tooth anybody may join to its root: each says why\n'
+           '        return codes, levels, "no_tooth_registered"',
+           '    if toothless:       # the jaws placed hold no tooth anybody may join to its root: each says why\n'
+           '        return codes, levels, "no_tooth_registered"\n'
+           '    if stopped & {"awaiting_clinician", "pair_inconsistent", "laterality_conflict"}:\n'
+           '        return codes, levels, "awaiting_clinician"', "REG"))

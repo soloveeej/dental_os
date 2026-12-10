@@ -1,0 +1,44 @@
+........................................................................ [  7%]
+........................................................................ [ 14%]
+........................................................................ [ 22%]
+........................................................................ [ 29%]
+........................................................................ [ 37%]
+........................................................................ [ 44%]
+........................................................................ [ 52%]
+........................................................................ [ 59%]
+...................................................................F
+=================================== FAILURES ===================================
+_ test_a_jaw_no_scan_covers_is_said_by_every_question_that_reads_the_scans_per_jaw _
+
+tmp_path = PosixPath('/tmp/bt_l4suite/test_a_jaw_no_scan_covers_is_s0')
+full_case = {'schema': 'dental-case/0.11', 'schema_version': '0.11.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...}
+
+    def test_a_jaw_no_scan_covers_is_said_by_every_question_that_reads_the_scans_per_jaw(tmp_path, full_case):
+        """R5C-03, RC5D-07: a case with the upper jaw's scan alone - each question that reads dental-seg per jaw, and the
+        inventory of teeth, says the lower jaw (`no_result`, `jaw=lower`), once; with both jaws, in a study each (the
+        synthetic case), none says a jaw."""
+        doc = synthetic.make_case(tmp_path, ("intraoral_scan",), jaws="upper")
+        o16 = q(lens(doc), "O-16")
+        assert o16["state"] == "partly_seen" and o16["inventory"]["teeth"]
+        for lens_id, qids in (("orthodontics", ("O-4", "O-5", "O-6", "O-7", "O-16")), ("aligners", ("A-1", "A-2")),
+                              ("brackets", ("B-1",)), ("implants", ("I-3", "I-5"))):
+            for x in lenses.view(doc, lens_id)["questions"]:
+                said = [r for r in x["not_assessed"] if r["reason"] == "no_result" and "jaw=lower" in r["codes"]]
+>               assert said == ([{"reason": "no_result", "codes": ["result=scan_segmentation", "jaw=lower"]}]
+                                if x["id"] in qids else []), (lens_id, x["id"])
+E               AssertionError: ('implants', 'I-5')
+E               assert [{'reason': '...'jaw=lower']}] == []
+E                 
+E                 Left contains one more item: {'reason': 'no_result', 'codes': ['result=scan_segmentation', 'jaw=lower']}
+E                 Use -v to get more diff
+
+packages/dental-case/tests/test_lenses.py:1309: AssertionError
+=========================== short test summary info ============================
+FAILED packages/dental-case/tests/test_lenses.py::test_a_jaw_no_scan_covers_is_said_by_every_question_that_reads_the_scans_per_jaw
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 643 passed, 1 deselected in 1069.54s (0:17:49)
+
+real	17m50.238s
+user	17m23.937s
+sys	0m9.385s
+exit 1

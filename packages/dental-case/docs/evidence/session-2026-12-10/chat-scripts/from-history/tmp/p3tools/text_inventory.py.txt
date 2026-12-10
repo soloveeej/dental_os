@@ -1,0 +1,22 @@
+"""Paths of free-text strings (a space and at least 20 characters) in module outputs; list indices collapsed."""
+import json, re, sys
+from collections import defaultdict
+paths = defaultdict(list)
+def walk(node, path):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            walk(v, path + [k])
+    elif isinstance(node, list):
+        for v in node:
+            walk(v, path + ["[]"])
+    elif isinstance(node, str) and " " in node and len(node) >= 20:
+        p = ".".join(path)
+        p = re.sub(r"\.(\d+|[a-z]+_\d+)\.", ".<k>.", p)
+        paths[p].append(node)
+for f in sys.argv[1:]:
+    try:
+        walk(json.load(open(f)), [])
+    except Exception as e:
+        print("skip", f, e)
+for p, vals in sorted(paths.items()):
+    print(f"{p}  x{len(vals)}  e.g. {vals[0][:110]!r}")

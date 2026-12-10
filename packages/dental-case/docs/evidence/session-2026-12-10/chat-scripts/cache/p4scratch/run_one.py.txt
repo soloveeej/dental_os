@@ -1,0 +1,31 @@
+"""run_one.py COPY SCRIPT NAME OUT: run one entry of a breakages script of the M layout (name, file, old, new[, tests])
+in COPY exactly as the script does, without its time limit per entry; append its line to OUT; restore the file."""
+import os, pathlib, subprocess, sys, time
+copy, script, name, out = sys.argv[1:5]
+copy = pathlib.Path(copy)
+text = (copy / "packages/dental-case/scripts" / script).read_text(encoding="utf-8")
+end = next(text.index(k) for k in ("\nARGS = ", "\nCHECK = ", "\nfor name, f, old, new") if k in text)
+saved = sys.argv; sys.argv = [script, str(copy)]
+ns = {}
+exec(compile(text[:end], script, "exec"), ns)
+sys.argv = saved
+m = next(x for x in ns["M"] if x[0] == name)
+f, old, new = m[1], m[2], m[3]
+p = copy / f if "/" in f else ns["SRC"] / f
+orig = p.read_text(encoding="utf-8")
+assert orig.count(old) == 1
+env = dict(os.environ, PYTHONPATH=f"{copy}/packages/dental-case/src:{copy}/packages/dental-face/src",
+           DENTAL_CASE_PHASE2_CACHE=str(copy) + "cache", UV_PROJECT_ENVIRONMENT="/home/claude/dental_os/.venv",
+           UV_NO_SYNC="1", PYTEST_ADDOPTS=f"--basetemp={copy}_pt")
+p.write_text(orig.replace(old, new), encoding="utf-8")
+t0 = time.time()
+try:
+    r = subprocess.run(["uv", "run", "pytest", "packages/dental-case/tests", "-q", "-x", "-p", "no:cacheprovider",
+                        "-k", "not every_combination"], cwd=copy, capture_output=True, text=True, env=env)
+    last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l or " error" in l][-1]
+finally:
+    p.write_text(orig, encoding="utf-8")
+row = (name, "caught" if ("failed" in last or "error" in last) else "NOT CAUGHT", last)
+with open(out, "a", encoding="utf-8") as fh:
+    fh.write(" | ".join(row) + f"   [run alone, no time limit per entry: {time.time() - t0:.0f} s wall]\n")
+print(" | ".join(row))

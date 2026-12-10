@@ -1,0 +1,7 @@
+.                                                                        [100%]
+1 passed, 971 deselected in 5610.59s (1:33:30)
+
+real	93m31.079s
+user	91m28.098s
+sys	0m16.446s
+exit 0

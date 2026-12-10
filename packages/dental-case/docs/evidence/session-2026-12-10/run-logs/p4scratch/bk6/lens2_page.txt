@@ -1,0 +1,33 @@
+resumed: 17 to run
+page: an entry offered on a question no result answers | caught | 1 failed, 1 passed in 399.48s (0:06:39)
+page: a lens result's links to the avatar not said | caught | 1 failed in 250.31s (0:04:10)
+page: a group of values without its study's links | caught | 1 failed in 315.63s (0:05:15)
+Traceback (most recent call last):
+  File "/tmp/bk6B/packages/dental-case/scripts/breakages_phase5.py", line 982, in <module>
+    (pathlib.Path(d) / "x.mjs").write_text(orig.replace(old, new), encoding="utf-8")
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/pathlib/_local.py", line 555, in write_text
+    return PathBase.write_text(self, data, encoding, errors, newline)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/pathlib/_abc.py", line 652, in write_text
+    return f.write(data)
+           ~~~~~~~^^^^^^
+OSError: [Errno 28] No space left on device
+exit 1
+resumed: 14 to run
+page: a pair of teeth written without its second number | caught | 1 failed in 128.65s (0:02:08)
+page: the links a file in a scan's frame rests on not named as such | caught | 1 failed, 1 warning in 123.47s (0:02:03)
+page: a jaw's link level not shown with the values resting on it | caught | 1 failed in 135.48s (0:02:15)
+page: a jaw's link reasons not said | caught | 1 failed in 128.43s (0:02:08)
+page: a jaw's stops not said | caught | 1 failed in 133.76s (0:02:13)
+page: the findings without a value held back not counted | caught | 1 failed in 185.54s (0:03:05)
+page: a file in a scan's frame shown with its CBCT study's link | caught | 1 failed in 151.01s (0:02:31)
+page: a file in a scan's frame listed with its CBCT study's link | caught | 1 failed in 123.20s (0:02:03)
+page: the late failure of a lens no longer chosen drawn over the chosen one | caught | 1 failed in 125.50s (0:02:05)
+page: the teeth's registration marks not shown | caught | 1 failed in 146.78s (0:02:26)
+page: a tooth's marks not said in words | caught | 1 failed in 142.40s (0:02:22)
+page: a moved tooth's move not said | caught | 1 failed in 156.40s (0:02:36)
+page: every lens asked for, never the chosen one | caught | 1 failed in 464.92s (0:07:44)
+page: the answer for a lens no longer chosen drawn | caught | 1 failed in 215.56s (0:03:35)
+14 of 14 caught
+exit 0

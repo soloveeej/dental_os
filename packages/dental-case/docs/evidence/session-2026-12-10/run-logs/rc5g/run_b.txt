@@ -1,0 +1,87 @@
+resumed: 84 to run
+findings: a module's words that could carry a date pass the check | caught | 1 failed, 19 passed in 4.71s
+lens: a number dental-ct withholds pointed at by its id | caught | 1 failed, 18 passed in 7.07s
+lens: a value of a study not in habitual occlusion not counted | caught | 1 failed, 13 passed in 5.81s
+lens: a tooth dental-ct says is missing in a segment whose numbers it withholds listed | caught | 1 failed, 24 passed in 102.99s (0:01:42)
+lens: the inventory's numbers held back not counted | caught | 1 failed, 24 passed in 18.40s
+schema: a lens entry on the bracket lens refused by the case document | caught | 1 failed, 31 passed in 18.86s
+lens: a pair of teeth with a number dental-ct withholds shown | caught | 1 failed, 39 passed in 41.54s
+lens: the teeth shown in a scan's frame not given with their marks and move | caught | 1 failed, 40 passed in 41.99s
+lens: a number the planner file names as withheld shown | caught | 1 failed, 45 passed in 57.45s
+lens: the links a question's values rest on not named | caught | 1 failed, 40 passed in 43.23s
+findings: a Kennedy class's words kept with no class shown | caught | 1 failed, 81 passed in 23.78s
+findings: a landmark's geometry that is none refused as none given | caught | 1 failed, 81 passed in 23.38s
+findings: the crown tip's sign not dental-ct's | caught | 1 failed, 78 passed in 22.57s
+lens: the inventory lists a tooth dental-ct marks | caught | 1 failed, 87 passed in 82.79s (0:01:22)
+lens: the inventory lists an absence in a jaw left partly unnumbered | caught | 1 failed, 87 passed in 84.90s (0:01:24)
+lens: a jaw whose plane dental-ct borrows held only where it marks | caught | 1 failed, 88 passed in 85.00s (0:01:24)
+lens: a borrowed plane read from dental-ct's marks alone | caught | 1 failed, 88 passed in 86.78s (0:01:26)
+lens: a held value's tooth placed and its link named | caught | 1 failed, 90 passed in 85.98s (0:01:25)
+lens: a borrowed jaw's restorations held | caught | 1 failed, 89 passed in 85.79s (0:01:25)
+lens: a structure's distance at a borrowed jaw's apex held | caught | 1 failed, 88 passed in 90.34s (0:01:30)
+lens: a crowned tooth's values said beside its held crown | caught | 1 failed, 91 passed in 88.93s (0:01:28)
+lens: a crowned tooth's values held only where dental-ct leaves them out | caught | 1 failed, 92 passed in 85.38s (0:01:25)
+lens: a bridge's abutment's values said beside its held bridge | caught | 1 failed, 91 passed in 86.69s (0:01:26)
+lens: a crowned tooth's values held with its crown not counted | caught | 1 failed, 91 passed in 84.73s (0:01:24)
+lens: the inventory's hold of a checked jaw said without its jaw | caught | 1 failed, 87 passed in 83.36s (0:01:23)
+lens: the inventory's holds of a jaw and of a label said nowhere | caught | 1 failed, 87 passed in 87.52s (0:01:27)
+case: a schema problem repeats what it refuses | caught | 1 failed, 84 passed in 29.28s
+findings: dental-ct's restorations not read | caught | 1 failed, 4 passed in 1.41s
+findings: a tooth's crown, root or bone value said without what it is | caught | 1 failed, 78 passed in 23.20s
+findings: a value from a CEJ dental-ct only estimates taken | caught | 1 failed, 78 passed in 23.57s
+findings: a count of roots taken as a category | caught | 1 failed, 78 passed in 22.37s
+findings: the bone support said as the root in bone over the root | caught | 1 failed, 80 passed in 22.57s
+findings: a crown said by no tooth it sits on | caught | 1 failed, 79 passed in 22.44s
+findings: the teeth a restoration touches not said | caught | 1 failed, 79 passed in 24.25s
+findings: a restoration's ring that is no list read as empty | caught | 1 failed, 79 passed in 23.24s
+findings: an implant's length and diameter not read | caught | 1 failed, 4 passed in 1.19s
+findings: an implant's measurements not held with it | caught | 1 failed, 79 passed in 22.96s
+findings: the restorations' own limits not said | caught | 1 failed, 79 passed in 23.60s
+findings: a part of the restorations that is no list said as the module's null | caught | 1 failed, 79 passed in 23.50s
+findings: dental-seg's prosthetic blocks not read | caught | 1 failed, 7 passed in 2.07s
+findings: a Kennedy class's assumptions said in a code | caught | 1 failed, 81 passed in 23.09s
+findings: a Kennedy class shown with assumptions it cannot read | caught | 1 failed, 81 passed in 23.56s
+findings: a Kennedy class's own reason not read | caught | 1 failed, 81 passed in 23.01s
+findings: the surveying's guide plane candidates not said | caught | 1 failed, 81 passed in 24.08s
+findings: a table of undercut maps that is none taken as no map | caught | 1 failed, 81 passed in 23.29s
+findings: a surveying part that is none taken as given | caught | 1 failed, 81 passed in 23.47s
+findings: a denture landmark that is no entry left out | caught | 1 failed, 81 passed in 23.29s
+findings: an empty list of denture landmarks said without its reason | caught | 1 failed, 81 passed in 23.31s
+findings: the vibrating line not said | caught | 1 failed, 7 passed in 1.92s
+findings: a vibrating line given said as none | caught | 1 failed, 81 passed in 21.99s
+findings: a margin's segments not counted by their visibility | caught | 1 failed, 82 passed in 22.60s
+findings: a margin segment of one point taken | caught | 1 failed, 82 passed in 22.61s
+findings: a preparation's part said without its own reason | caught | 1 failed, 82 passed in 23.62s
+lens: a restoration held back by the tooth it sits on alone | caught | 1 failed, 77 passed in 72.32s (0:01:12)
+lens: a bridge held back without the tooth it sits on | caught | 1 failed, 77 passed in 76.55s (0:01:16)
+lens: the inventory lists no absent third molar | caught | 1 failed, 21 passed in 8.81s
+lens: a borrowed plane held without its jaw said | caught | 1 failed, 84 passed in 83.39s (0:01:23)
+lens: the crown meshes the platform did not ask for said as the module's | caught | 1 failed, 48 passed in 49.87s
+lens spec: which teeth could bear a prosthesis not said | caught | 1 failed, 76 passed in 74.91s (0:01:14)
+lens spec: the target state not said | caught | 1 failed, 76 passed in 77.49s (0:01:17)
+lens spec: the restorations in no question of the defects | caught | 1 failed, 76 passed in 73.47s (0:01:13)
+lens spec: a site's state in no question of the defects | caught | 1 failed, 76 passed in 74.15s (0:01:14)
+lens spec: dental-seg's occlusal planes in no question | caught | 1 failed, 76 passed in 76.57s (0:01:16)
+lens spec: dental-seg's restorations in no question of the abutments | caught | 1 failed, 76 passed in 75.16s (0:01:15)
+lens spec: the defects' CBCT values without the declarations | caught | 1 failed, 79 passed in 77.41s (0:01:17)
+lens spec: the scan's occlusal planes without the declarations | caught | 1 failed, 79 passed in 76.74s (0:01:16)
+lens spec: the abutment teeth's values without the declarations | caught | 1 failed, 79 passed in 80.11s (0:01:20)
+lens spec: the preparations without the declarations | caught | 1 failed, 79 passed in 76.87s (0:01:16)
+lens spec: the defects say no jaw no scan covers | caught | 1 failed, 53 passed in 55.04s
+lens spec: the crown tip's distance says no jaw the CBCT does not cover | caught | 1 failed, 53 passed in 55.24s
+lens spec: the abutment teeth's scan values say no jaw no scan covers | caught | 1 failed, 53 passed in 54.84s
+lens spec: the crown tip's distance in no question | caught | 1 failed, 76 passed in 73.52s (0:01:13)
+lens spec: the TMJ in no question of the lens | caught | 1 failed, 76 passed in 77.05s (0:01:17)
+contract: a Kennedy class dental-seg writes not listed | caught | 1 failed, 81 passed in 24.47s
+contract: dental-seg's preparation margin no row of its own | caught | 1 failed, 7 passed in 2.31s
+contract: a lens pattern that reads no row | caught | 1 failed, 22 passed in 10.20s
+schema: a finding of the restorations table refused by the case document | caught | 1 failed, 4 passed in 0.18s
+vocab: the case document named by lens 4's schema | caught | 1 failed in 1.01s
+glossary: which teeth could bear a prosthesis without its words | caught | 1 failed, 32 passed in 19.23s
+glossary: the occlusal plane's question without its words | caught | 1 failed, 32 passed in 18.72s
+schema: a finding of the implant sites' table refused by the case document | caught | 1 failed, 4 passed in 0.18s
+lens: the implant lens not offered | caught | 1 failed, 31 passed in 18.42s
+lens: a site in a jaw dental-ct left partly unnumbered shown | caught | 1 failed, 69 passed in 66.96s (0:01:06)
+lens: a site's quadrant read from its code alone | caught | 1 failed, 70 passed in 66.79s (0:01:06)
+84 of 84 caught
+exit 0

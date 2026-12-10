@@ -1,0 +1,30 @@
+....................F...........                                         [100%]
+=================================== FAILURES ===================================
+_ test_the_aligner_lens_shows_the_inputs_of_the_planner_in_glossary_words_and_plans_nothing _
+
+demo = PosixPath('/tmp/p5v5_pt/demo0/case')
+tmp_path = PosixPath('/tmp/p5v5_pt/test_the_aligner_lens_shows_th0')
+
+    def test_the_aligner_lens_shows_the_inputs_of_the_planner_in_glossary_words_and_plans_nothing(demo, tmp_path):
+        """Lens 2 (Д-177, Д-178): the aligner lens is offered beside the first, chosen, and shows each of its questions in
+        both languages - a pair of neighbouring teeth by its module's two numbers, a value in a scan's frame held back while
+        its registration waits for the clinician (counted, never shown) and shown once the clinician confirmed that jaw's
+        pair, its group with the scan link it rests on and its level, each tooth with its registration's marks and its move;
+        the types of movement not in this version (no entry offered on them) - and its draft list empty: «немає
+        затверджених правил», no module verdict, no entry."""
+        from dentalcase import lenses, manifest
+    
+        case_dir = tmp_path / "case"
+        shutil.copytree(demo, case_dir, symlinks=True)
+        clinician = roles.Actor("clinician", "dr-demo")
+        doc = case.load(case_dir / "case.json")
+        # the clinician confirms one visit's lower jaw (its side agrees, its identity waits for the clinician's word)
+>       g = next(g for g in doc["registrations"] if g["jaw"] == "lower" and g["side"] == "agrees"
+                 and g["identity"] == "not_assessed" and (g.get("pairing") or {}).get("scan_frame_result"))
+E       StopIteration
+
+apps/patient-viewer/tests/test_in_browser.py:1020: StopIteration
+=========================== short test summary info ============================
+FAILED apps/patient-viewer/tests/test_in_browser.py::test_the_aligner_lens_shows_the_inputs_of_the_planner_in_glossary_words_and_plans_nothing
+1 failed, 31 passed in 1612.08s (0:26:52)
+exit 1

@@ -1,0 +1,28 @@
+"""Quick pre-check of dental-face breakages in a scratch copy of the package alone (not the official run):
+quick_face_bk.py REPO LAST_N  - the last N entries of breakages_phase4.py whose file is dental-face's deid.py."""
+import pathlib, shutil, subprocess, sys
+repo, last = pathlib.Path(sys.argv[1]), int(sys.argv[2])
+src = (repo / "packages/dental-case/scripts/breakages_phase4.py").read_text(encoding="utf-8")
+ns = {"sys": type("S", (), {"argv": ["x", str(repo)]})}
+exec(compile(src[:src.index("\nARGS = ")].replace("import os, pathlib, shutil, subprocess, sys, tempfile", "import os, pathlib, shutil, subprocess, tempfile"), "bk", "exec"), ns)
+M = [m for m in ns["M"] if m[1].startswith("packages/dental-face/")][-last:]
+PY = "/home/claude/dental_os/.venv/bin/python"
+bad = 0
+for name, f, old, new, tests in M:
+    copy = pathlib.Path("/tmp/p4scratch/dfq")
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(repo / "packages/dental-face", copy, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    p = copy / f.split("packages/dental-face/")[1]
+    text = p.read_text(encoding="utf-8")
+    assert text.count(old) == 1, name
+    p.write_text(text.replace(old, new), encoding="utf-8")
+    mine = [t.split("packages/dental-face/")[1] for t in tests if t.startswith("packages/dental-face/")]
+    r = subprocess.run([PY, "-m", "pytest", *mine, "-q", "-x", "-p", "no:cacheprovider"], cwd=copy,
+                       capture_output=True, text=True, env={"PYTHONPATH": str(copy / "src"), "PATH": "/usr/bin:/bin"})
+    tail = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l or " error" in l]
+    first = next((l for l in r.stdout.splitlines() if l.startswith("FAILED") or l.startswith("ERROR")), "")
+    caught = r.returncode != 0 and tail and ("failed" in tail[-1] or "error" in tail[-1])
+    bad += not caught
+    print(("caught    " if caught else "NOT CAUGHT") + " | " + name + " | " + (tail[-1].strip() if tail else r.stdout[-200:]) + " | " + first[:150], flush=True)
+shutil.rmtree("/tmp/p4scratch/dfq", ignore_errors=True)
+print(f"{len(M) - bad} of {len(M)} caught")

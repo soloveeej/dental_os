@@ -1,0 +1,119 @@
+lens: an occlusal value of another module ungated
+lens: a value of a study not in habitual occlusion pointed at by its id
+lens: a value of a study not in habitual occlusion not counted
+schema: a lens entry on the aligner lens refused by the case document
+schema: a lens entry on the bracket lens refused by the case document
+build: a case of lens 2 not made again with this code
+lens: a value dental-seg was not asked for said as the module's
+findings: dental-ct's restorations not read
+findings: a tooth's crown, root and bone values not read
+findings: a tooth's crown, root or bone value said without what it is
+findings: a tooth's crown, root or bone value said without its number's marks
+findings: a value from a CEJ dental-ct only estimates taken
+findings: a bone value dental-ct does not write said without a word
+findings: a count of roots taken as a category
+findings: the CEJ above the crest said without its sign
+findings: the bone support said as the root in bone over the root
+findings: a restoration table not assessed read as given
+findings: a crown said by no tooth it sits on
+findings: a bridge's abutments not said
+findings: the teeth a restoration touches not said
+findings: a restoration's teeth that are no tooth numbers dropped in silence
+findings: a restoration's ring that is no list read as empty
+findings: a restoration whose tooth it sits on is no number taken
+findings: an implant's length and diameter not read
+findings: an implant's length or diameter said without what it is
+findings: an implant's measurements not held with it
+findings: the tooth an implant touches most not said
+findings: the restorations' own limits not said
+findings: an implant's length that is no number taken
+findings: a part of the restorations that is no list said as the module's null
+findings: an entry that is no restoration or whose teeth cannot be read left out
+findings: dental-seg's prosthetic blocks not read
+findings: a Kennedy class dental-seg writes not taken
+findings: a Kennedy class's assumptions said in a code
+findings: a Kennedy class shown without its assumptions' words
+findings: a Kennedy class shown with assumptions it cannot read
+findings: a Kennedy override's own reason not read
+findings: a Kennedy class's own reason not read
+findings: a count of modifications that is no count taken
+findings: the surveying's guide plane candidates not said
+findings: guide plane candidates that are no list said as none
+findings: a table of undercut maps that is none taken as no map
+findings: a surveying part said without its own reason
+findings: a surveying part that is none taken as given
+findings: a denture landmark's geometry taken whatever it is
+findings: a denture landmark that is no entry left out
+findings: a denture landmark's name taken whatever it is
+findings: an empty list of denture landmarks said without its reason
+findings: a denture landmark said without its confidence
+findings: the vibrating line not said
+findings: a vibrating line that is no line taken
+findings: a vibrating line given said as none
+findings: a tooth's preparation not read
+findings: a margin's segments not counted by their visibility
+findings: a margin with a segment that is none of dental-seg's taken
+findings: a margin segment of one point taken
+findings: a preparation's axis that is none said as the module's null
+findings: a preparation's part said without its own reason
+findings: the undercut maps' depths not dental-seg's
+lens: a restoration held back by the tooth it sits on alone
+lens: a bridge held back without its abutments
+lens: a bridge held back without the tooth it sits on
+lens: an absence shown by its own number alone
+lens: an absent third molar shown by its own number alone
+lens: a value against a borrowed plane shown from any mandible state
+lens: a borrowed plane held without its jaw said
+lens: any module's not-requested said as the platform's
+lens: the crown meshes the platform did not ask for said as the module's
+lens: the prosthodontic lens not offered
+lens spec: which teeth could bear a prosthesis not said
+lens spec: the interalveolar distance not said
+lens spec: the target state not said
+lens spec: a cephalogram's occlusal plane from any mandible state
+lens spec: the restorations in no question of the defects
+lens spec: dental-ct's absences in no question of the defects
+lens spec: a site's state in no question of the defects
+lens spec: dental-seg's prosthetic blocks in no question
+lens spec: dental-seg's occlusal planes in no question
+lens spec: the photo's cant in no question
+lens spec: dental-seg's restorations in no question of the abutments
+lens spec: the abutment teeth's verdicts in no question
+lens spec: the defects' CBCT values without the declarations
+lens spec: the defects' scan values without the declarations
+lens spec: the scan's occlusal planes without the declarations
+lens spec: the crown tip's distance without the declarations
+lens spec: the abutment teeth's values without the declarations
+lens spec: the abutment teeth's scan values without the declarations
+lens spec: the preparations without the declarations
+lens spec: the defects say no jaw the CBCT does not cover
+lens spec: the defects say no jaw no scan covers
+lens spec: the scan's occlusal planes say no jaw no scan covers
+lens spec: the crown tip's distance says no jaw the CBCT does not cover
+lens spec: the abutment teeth's values say no jaw the CBCT does not cover
+lens spec: the abutment teeth's scan values say no jaw no scan covers
+lens spec: the preparations say no jaw no scan covers
+lens spec: the crown tip's distance in no question
+lens spec: the preparations in no question
+lens spec: the TMJ in no question of the lens
+lens spec: the restorations not among the lens's layers
+contract: a Kennedy class dental-seg writes not listed
+contract: dental-ct's crowns no row of their own
+contract: dental-seg's preparation margin no row of its own
+contract: a row's questions short of one that reads it
+contract: a lens pattern that reads no row
+schema: a lens entry on the prosthodontic lens refused by the case document
+schema: a finding of the restorations table refused by the case document
+build: a case of lens 4 not made again with this code
+vocab: the case document named by lens 4's schema
+glossary: the interalveolar distance not in v1 without its words
+glossary: which teeth could bear a prosthesis without its words
+glossary: the prosthodontic lens without its name
+glossary: the occlusal plane's question without its words
+schema: a lens entry on the implant lens refused by the case document
+schema: a finding of the implant sites' table refused by the case document
+build: a case of lens 3 not made again with this code
+lens: the implant lens not offered
+schema: a finding of the roots' table refused by the case document
+lens: a site's quadrant read from its code alone
+lens: the bracket lens not offered

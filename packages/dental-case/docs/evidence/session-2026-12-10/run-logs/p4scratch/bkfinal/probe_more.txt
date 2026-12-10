@@ -1,0 +1,10 @@
+faces: a scale read from a pair that is stopped | caught | 1 failed, 83 passed in 137.53s (0:02:17)
+faces: a pair whose inputs do not hold not stopped by them | caught | 1 failed, 85 passed in 58.65s
+review: a confirmation taken on a face pair whose inputs do not hold | caught | 1 failed, 135 passed in 142.72s (0:02:22)
+queue: a face pair whose inputs do not hold asked for a confirmation | caught | 1 failed, 135 passed in 197.38s (0:03:17)
+faces: an inconsistent pair's fit stops it as a failed fit too | caught | 1 failed, 100 passed in 158.88s (0:02:38)
+faces: a link that ignores its pairs' failed checks | caught | 1 failed, 135 passed in 106.98s (0:01:46)
+queue: a pair a check of its own stops asked | caught | 1 failed, 135 passed in 202.44s (0:03:22)
+queue: dental-face not asked again for a pair a check stops | caught | 1 failed, 140 passed in 142.06s (0:02:22)
+review: a face pair a check of its own stops asked | caught | 1 failed, 135 passed in 179.39s (0:02:59)
+9 of 9 caught

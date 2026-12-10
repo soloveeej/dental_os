@@ -1,0 +1,36 @@
+import sys, time, tempfile, shutil, pathlib, json, copy
+root = "/home/claude/dental_os"
+sys.path.insert(0, root + "/packages/dental-case/src")
+from dentalcase import synthetic, case
+from jsonschema import Draft202012Validator
+s = case._schema()
+defs = s["$defs"]
+def inline(node, seen=()):
+    if isinstance(node, dict):
+        if set(node) >= {"$ref"} and node["$ref"].startswith("#/$defs/"):
+            name = node["$ref"].split("/")[-1]
+            assert name not in seen, ("recursive", name)
+            out = inline(copy.deepcopy(defs[name]), seen + (name,))
+            rest = {k: inline(v, seen) for k, v in node.items() if k != "$ref"}
+            if rest:
+                return {"allOf": [out, rest]}
+            return out
+        return {k: inline(v, seen) for k, v in node.items()}
+    if isinstance(node, list):
+        return [inline(x, seen) for x in node]
+    return node
+flat = {k: inline(v) for k, v in s.items() if k != "$defs"}
+print("flat size", len(json.dumps(flat)) // 1024, "KB; orig", len(json.dumps(s)) // 1024, "KB")
+V0 = Draft202012Validator(s); V1 = Draft202012Validator(flat)
+d = pathlib.Path(tempfile.mkdtemp(prefix="tm_", dir="/tmp"))
+doc = synthetic.make_case(d, ("intraoral_scan", "cbct", "ceph", "photo", "tmj_mri"), link=True, write=False)
+shutil.rmtree(d)
+for V, name in ((V0, "refs"), (V1, "inlined")):
+    t = time.time()
+    for i in range(5):
+        errs = list(V.iter_errors(doc))
+    print(name, round((time.time() - t) / 5, 3), "s per doc;", len(errs), "errors")
+# the same errors on a broken doc
+bad = copy.deepcopy(doc); bad["findings"][0]["value"] = "Bad Value"; bad["findings"][3]["frame"] = "x"; bad["studies"][0]["study_key"] = 5
+e0 = sorted(e.message for e in V0.iter_errors(bad)); e1 = sorted(e.message for e in V1.iter_errors(bad))
+print("same messages:", e0 == e1, len(e0), len(e1))

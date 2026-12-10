@@ -1,0 +1,10 @@
+import json, sys, tempfile, pathlib
+from dentalcase import lenses, synthetic
+tmp = pathlib.Path(tempfile.mkdtemp(dir="/tmp/p5_pt"))
+doc = synthetic.make_case(tmp, synthetic.vocab.MODALITIES)
+v = lenses.view(doc, "orthodontics")
+print(v["state"], json.dumps(v["studies"]))
+for q in v["questions"]:
+    na = [(r["reason"], r.get("study_key"), len(r.get("findings", [])), r["codes"][:4]) for r in q["not_assessed"]]
+    print(q["id"], q["state"], "seen", len(q["findings"]), "verdicts", len(q["verdicts"]), "na", na)
+print(len(json.dumps(v)), "bytes")

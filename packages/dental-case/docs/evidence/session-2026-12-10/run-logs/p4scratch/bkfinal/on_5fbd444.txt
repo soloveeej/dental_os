@@ -1,0 +1,5 @@
+faces: a scale read from the teeth of a scan of another state | caught | 1 failed, 87 passed in 68.14s (0:01:08)
+faces: a scale read from a registration whose inputs do not hold | caught | 1 failed, 85 passed in 76.64s (0:01:16)
+faces: a pair stopped by one of its registrations only | caught | 1 failed, 146 passed in 188.76s (0:03:08)
+queue: a pair of two face scans keyed in the order registered | caught | 1 failed, 143 passed in 169.66s (0:02:49)
+4 of 4 caught

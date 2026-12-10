@@ -1,0 +1,51 @@
+PLT-RUN-02: dental-ct commands made without --mode research
+PLT-RUN-02: the guard lets another mode start
+PLT-RUN-02: the guard lets an option the platform does not use through
+PLT-RUN-03: a study that may be the clinic's is planned to run
+PLT-RUN-03: the anonymiser's sidecar in the study is not looked at
+PLT-RUN-03: the clinic marks of the case are not looked at
+PLT-RUN-03: a name of the anonymiser is not marked
+PLT-RUN-03: the guard lets dental-ct run off a phantom
+PLT-RUN-03: results of a phantom whose record did not hold are taken
+PLT-RUN-04: dental-ct runs without the declarations
+PLT-RUN-04: dental-seg runs without the declarations
+PLT-RUN-04: the stage does not reach dental-seg
+PLT-RUN-04: the age does not reach dental-ct
+PLT-RUN-04: one dentition stage read for every study
+PLT-RUN-04: dental-seg gets a scan name it does not take
+PLT-RUN-04: every visit of a case gets the same scan id
+PLT-RUN-01: every step runs again
+PLT-RUN-01: a step whose input changed after its run is kept
+PLT-RUN-01: a new version of a module does not run its step again
+PLT-RUN-01: one step's failure stops the run
+PLT-RUN-01: results of a step that no longer holds stay
+PLT-RUN-01: results the platform did not accept make a step done
+PLT-RUN-01: a kept step is not read again by the platform as it is now
+a run made from other inputs counts
+an input changed since the intake is run
+a record beside the result is taken as a result
+module messages kept without the privacy screen
+paths of the machine kept in module messages
+a module outside the profile runs
+two runs or writes of one case at once
+a write gives up at once instead of waiting for a short one
+any role may run
+a damaged intake report is run
+a damaged run state is read
+PLT-ING-01: module inputs not known by their content
+PLT-ING-01: a second intake starts the case anew
+a part of a study joins a study nobody named
+the first file by name takes a contested study
+PLT-ING-01: a settled question leaves pending/ before the report is stored
+an answer that settles nothing is dropped
+a file of identifiers is taken into the case
+a result of a clinic study does not mark the case
+an assistant's answer counts without the clinician
+an assistant's declaration counts without the clinician
+an edited declarations file is read
+a declaration leaves the stored case as it was
+verify trusts a manifest its sources no longer say
+an actor id may be a name
+the page shows a case older than its folder
+the page shows the case to anyone
+the page shows a case its folder does not stand behind

@@ -1,0 +1,174 @@
+resumed: 170 to run
+face: a coordinate that is not a finite number read | caught | 1 failed, 12 passed in 0.11s
+face: a coordinate too large to be squared read | caught | 1 failed, 47 passed, 2 warnings in 1.09s
+face: an index that is no vertex read | caught | 1 failed, 13 passed in 0.05s
+face: a file above the limits read | caught | 1 failed, 18 passed in 0.06s
+face: a file of another size taken as the package's own | caught | 1 failed, 22 passed in 0.06s
+face: an own surface whose face is no triangle read | caught | 1 failed, 25 passed in 0.04s
+face: the scale declared without a declaration | caught | 1 failed, 1 passed in 0.98s
+face: a study id that holds a date taken | caught | 1 failed, 16 passed in 0.50s
+face: a declaring id that holds a date taken | caught | 1 failed, 26 passed in 0.42s
+face: a state not one of the three taken | caught | 1 failed, 10 passed in 0.46s
+face: a surface that is not the document's loaded | caught | 1 failed, 41 passed in 1.50s
+face: teeth registered on a scan that shows none | caught | 1 failed, 16 passed in 193.77s (0:03:13)
+face: a region not named from a source taken | caught | 1 failed, 23 passed in 250.01s (0:04:10)
+face: the surface outside the region enters the fit | caught | 1 failed, 20 passed in 243.55s (0:04:03)
+face: a region marked on another surface taken | caught | 1 failed, 23 passed in 236.86s (0:03:56)
+face: pairs picked on other files taken | caught | 1 failed, 16 passed in 174.19s (0:02:54)
+face: the mirrored copy's fit not weighed | caught | 1 failed, 6 passed in 96.27s (0:01:36)
+face: a scale fitted between two face scans | caught | 1 failed, 20 passed in 187.27s (0:03:07)
+face: scans of two cases joined | caught | 1 failed, 23 passed in 240.63s (0:04:00)
+face: a refusal prints its detail | caught | 1 failed, 1 passed in 14.34s
+face: a copy whose fit did not settle loses | caught | 1 failed, 6 passed in 0.10s
+adapter: the id of who declared the calibration kept | caught | 1 failed, 6 passed in 0.82s
+adapter: a rigid fit read with a scale | caught | 1 failed, 21 passed in 0.35s
+adapter: a factor no two units of length differ by read | caught | 1 failed, 51 passed in 0.53s
+adapter: a matrix that is not rigid read | caught | 1 failed, 15 passed in 0.16s
+adapter: dental-face's advice on its quality left out | caught | 1 failed in 0.11s
+adapter: an unverified scale not among the module's limits | caught | 1 failed in 0.10s
+adapter: a face scan's result taken as reviewed | caught | 1 failed in 0.10s
+views: a face surface with a number that is not finite taken | caught | 1 failed, 65 passed in 0.67s
+views: a face surface with a face that is no triangle taken | caught | 1 failed, 65 passed in 0.50s
+views: a face surface of other counts than its result's taken | caught | 1 failed, 65 passed in 0.51s
+views: the face header not dental-face's own | caught | 1 failed, 2 passed in 0.71s
+build: a face surface shown whatever its problem | caught | 1 failed, 69 passed in 9.57s
+build: a face study's state not its result's | caught | 1 failed, 59 passed in 0.56s
+build: the stage and the age awaited of a face scan | caught | 1 failed, 66 passed in 7.33s
+build: a face study's mandible state said not to apply | caught | 1 failed, 66 passed in 7.06s
+build: the product profile takes a face scan | caught | 1 failed, 157 passed in 181.32s (0:03:01)
+intake: a raw mesh answered as a face scan taken | caught | 1 failed, 62 passed in 196.10s (0:03:16)
+intake: a face surface taken without the result that names it | caught | 1 failed, 60 passed in 99.05s (0:01:39)
+intake: any PLY taken as dental-face's surface | caught | 1 failed, 62 passed in 95.98s (0:01:35)
+registration: a derived part of a face registration not checked | caught | 1 failed, 155 passed in 197.54s (0:03:17)
+frames: an edge's scale not applied along a path | caught | 1 failed, 22 passed in 0.15s
+frames: an edge with a scale that is no positive number taken | caught | 1 failed, 22 passed in 0.09s
+frames: an edge with a scale walked back by its rigid inverse | caught | 1 failed, 22 passed in 0.08s
+frames: a cycle's closure not measured | caught | 1 failed, 21 passed in 0.12s
+frames: a walk through two loops counted as a cycle | caught | 1 failed, 25 passed in 0.09s
+frames: a cycle measured only at the frame it was found from | caught | 1 failed, 23 passed in 0.12s
+frames: a closure composed from another frame than the one that measures it | caught | 1 failed, 23 passed in 0.09s
+registration: an edge of an open cycle left geometric | caught | 1 failed, 174 passed in 309.15s (0:05:09)
+registration: a cycle through an approximate edge lowers the others | caught | 1 failed, 14 passed in 53.20s
+registration: a cycle that is not weighed not said so | caught | 1 failed, 14 passed in 12.41s
+serve: a face surface given to a role that is shown none | caught | 1 failed, 152 passed in 198.30s (0:03:18)
+serve: the scene of a role that is shown no face holds the faces | caught | 1 failed, 152 passed in 234.80s (0:03:54)
+serve: a face pair's surfaces named to a role that is shown none | caught | 1 failed, 154 passed in 197.67s (0:03:17)
+roles: an auditor is shown a face | caught | 1 failed, 2 passed in 0.07s
+outputs: a face shown at an approximate link without its notice | caught | 1 failed, 75 passed in 33.37s
+outputs: a face whose scale is not verified without its notice | caught | 1 failed, 70 passed in 10.15s
+outputs: the face with the teeth read without the link contradictions | caught | 1 failed, 82 passed in 40.61s
+outputs: a face output shown with nothing of it to show | caught | 1 failed, 68 passed in 11.31s
+build: a stored 0.6 version refused instead of kept | caught | 1 failed, 5 passed in 1.89s
+outputs: the face with the teeth available under an unresolved contradiction | caught | 1 failed, 130 passed in 83.72s (0:01:23)
+outputs: the face with the teeth available while its pair waits | caught | 1 failed, 70 passed in 16.31s
+outputs: the face with the teeth available with no face placed | caught | 1 failed, 131 passed in 85.88s (0:01:25)
+params: a face bound shipped with a value | caught | 1 failed, 70 passed in 16.50s
+page: an approximate face layer drawn from the start | caught | 1 failed, 8 passed in 220.88s (0:03:40)
+page: no caption with an approximate layer on | caught | 1 failed, 8 passed in 223.70s (0:03:43)
+page: the section stays with an approximate layer on | caught | 1 failed, 8 passed in 218.64s (0:03:38)
+page: the section stays with a scan shown alone | caught | 1 failed, 8 passed in 216.46s (0:03:36)
+page: an approximate layer drawn opaque | caught | 1 failed, 8 passed in 221.77s (0:03:41)
+page: an approximate layer's opacity a number of the page's text only | caught | 1 failed, 10 passed in 0.22s
+page: the sides marked on a scan shown alone | caught | 1 failed, 8 passed in 220.27s (0:03:40)
+page: an approximate layer kept through a new drawing | caught | 1 failed, 8 passed in 216.20s (0:03:36)
+page: a file of another size drawn as a face | caught | 1 failed, 9 passed in 239.98s (0:03:59)
+page: a face that is no triangle drawn | caught | 1 failed, 10 passed in 320.63s (0:05:20)
+page: an index that is no vertex drawn | caught | 1 failed, 11 passed in 339.69s (0:05:39)
+page: a coordinate that is not a finite number drawn | caught | 1 failed, 12 passed in 357.76s (0:05:57)
+page: the scale not said with a face on the screen | caught | 1 failed, 8 passed in 221.15s (0:03:41)
+resumed: 93 to run
+page: a scan alone without its caption | caught | 1 failed, 8 passed in 291.60s (0:04:51)
+page: an approximate layer's refusal not said | caught | 1 failed, 9 passed in 391.26s (0:06:31)
+page: the section's reason kept in the first language | caught | 1 failed, 8 passed in 236.71s (0:03:56)
+guard: a face surface that is not the synthetic head's let into git | caught | 1 failed, 22 passed, 1 skipped in 0.94s
+guard: a synthetic surface let through at any path | caught | 1 failed, 49 passed, 1 skipped in 0.08s
+guard: any surface let through at the path of a synthetic one | caught | 1 failed, 50 passed, 1 skipped in 0.11s
+guard: a surface the guard holds is not the fixture | caught | 1 failed in 0.30s
+guard: a face surface known only by its name | caught | 1 failed, 22 passed, 1 skipped in 0.08s
+contract: the orchestrator's queue names a command dental-face lacks | caught | 1 failed, 15 passed in 99.98s (0:01:39)
+face: a calibration declared by a role that is not the clinician's taken | caught | 1 failed, 2 passed in 1.12s
+face: a calibration declared without the unit of the file taken | caught | 1 failed, 5 passed in 0.43s
+face: a declared unit that is not millimetres taken | caught | 1 failed, 7 passed in 0.61s
+face: an id of two numbers taken | caught | 1 failed, 17 passed in 0.57s
+face: a refusal over the tables prints its words whatever its code | caught | 1 failed, 10 passed in 13.34s
+face: an error nobody foresaw ends in a traceback | caught | 1 failed, 11 passed in 11.51s
+face: a scan that is not synthetic imported without the ID table | caught | 1 failed, 3 passed in 8.45s
+face: the two paths of the import mixed | caught | 1 failed, 4 passed in 8.81s
+face: an OBJ index too long for any mesh is no refusal of the reader | caught | 1 failed, 13 passed in 10.05s
+face: the region's share counted by its triangles' number | caught | 1 failed, 21 passed in 186.29s (0:03:06)
+face: a case registered under a new ID though the table holds its own | caught | 1 failed, 2 passed in 0.30s
+face: the day of the scan written beside it | caught | 1 failed in 0.16s
+face: a day after today taken | caught | 1 failed, 40 passed in 0.51s
+face: a day a century from the anchor taken | caught | 1 failed, 49 passed in 1.74s
+face: a case's name with two IDs imported | caught | 1 failed, 76 passed in 2.33s
+face: the clinic's tables inside the folder of imported scans | caught | 1 failed, 68 passed in 2.81s
+face: the anchor set at the day of this scan though an earlier one is known | caught | 1 failed, 36 passed in 1.87s
+face: two anchors of one patient read as one | caught | 1 failed in 0.72s
+face: an anchor written at the same time by another run not noticed | caught | 1 failed, 15 passed in 4.61s
+face: the phantom's face scan holds the scan's own vertices | caught | 1 failed, 2 passed in 3.01s
+face: the phantom's face scan holds a given mesh's own vertices | caught | 1 failed, 2 passed in 2.65s
+adapter: a shift that is no place of a head read | caught | 1 failed, 53 passed in 0.98s
+adapter: a registration that contradicts itself read | caught | 1 failed, 25 passed in 0.45s
+adapter: a verdict its own costs do not give read | caught | 1 failed, 25 passed in 0.44s
+adapter: a cost of a copy that did not register read | caught | 1 failed, 30 passed in 0.44s
+adapter: a negative cost read | caught | 1 failed, 32 passed in 0.52s
+adapter: a used share that is not its two counts' read | caught | 1 failed, 43 passed in 0.45s
+adapter: a residual beyond the band read | caught | 1 failed, 38 passed in 0.48s
+adapter: a cost beyond the band read | caught | 1 failed, 37 passed in 0.45s
+adapter: a face scan's own day not read | caught | 1 failed, 1 passed in 0.28s
+adapter: what a fit was made with replaced | caught | 1 failed in 0.14s
+build: a dental-face result under another pseudonym taken | caught | 1 failed, 136 passed in 126.94s (0:02:06)
+views: a face surface with an index that is no vertex taken | caught | 1 failed, 65 passed in 17.65s
+page: a registration that did not hold worded as a layer | caught | 1 failed, 131 passed in 101.14s (0:01:41)
+page: what a fit was made with not shown | caught | 1 failed, 158 passed in 259.14s (0:04:19)
+page: a declared scale not said with a face on the screen | caught | 1 failed, 14 passed in 459.86s (0:07:39)
+page: a scale the teeth contradict not said with a face on the screen | caught | 1 failed, 15 passed in 416.28s (0:06:56)
+page: an attempt that did not hold worded as a layer in the evidence | caught | 1 failed, 14 passed in 405.52s (0:06:45)
+page: what a fit was made with hidden in the evidence | caught | 1 failed, 14 passed in 385.47s (0:06:25)
+face: an ID table whose first line is not its header read | caught | 1 failed, 69 passed in 12.37s
+face: a case's name compared without the rule of composed letters | caught | 1 failed, 48 passed in 2.60s
+face: an anchor adopted meanwhile, or one this run would set, not held to the span | caught | 1 failed, 49 passed in 1.45s
+face: a scan of another case answered as imported | caught | 1 failed, 5 passed in 0.92s
+face: whose scan it is decided by the name's spelling, not by the ID table | caught | 1 failed, 9 passed in 0.35s
+face: whose scan it is never decided by the name | caught | 1 failed, 5 passed in 0.41s
+face: a file the private table holds not looked for | caught | 1 failed, 28 passed in 0.72s
+face: a surface the ID table holds not looked for | caught | 1 failed, 3 passed in 0.60s
+face: a scan the tables hold imported once more | caught | 1 failed, 3 passed in 0.25s
+face: a case the ID table gives no ID answered from a row without one | caught | 1 failed, 30 passed in 0.43s
+face: a file the ID table does not hold answered as imported | caught | 1 failed, 29 passed in 0.84s
+face: a scan held under two tags answered as imported | caught | 1 failed, 31 passed in 0.44s
+face: a folder that holds another surface under the scan's ids taken as its folder | caught | 1 failed, 25 passed in 0.80s
+face: a folder that holds the surface under other ids taken as its folder | caught | 1 failed, 26 passed in 0.78s
+face: a second run with another state answered as imported | caught | 1 failed, 14 passed in 0.20s
+face: a second run with another source answered as imported | caught | 1 failed, 16 passed in 0.22s
+face: a second run with another calibration declaration answered as imported | caught | 1 failed, 18 passed in 0.26s
+face: a second run with another day answered as imported | caught | 1 failed, 10 passed in 0.16s
+face: a second run without the day, the private table gone, answered as imported | caught | 1 failed, 13 passed in 0.18s
+face: a second run with another day, the private table gone, answered as imported | caught | 1 failed, 11 passed in 0.26s
+face: a scan imported without a day given one by a second run, the private table gone | caught | 1 failed, 21 passed in 0.24s
+face: a message quoting a table's text as an import's label | caught | 1 failed, 33 passed in 0.34s
+face: one scan too many refused before a scan held already is answered | caught | 1 failed, 32 passed in 0.36s
+face: a refusal of the reader carries its detail on | caught | 1 failed, 47 passed in 0.43s
+face: a refused import leaves the folder it made for a first table | caught | 1 failed, 43 passed in 0.46s
+face: a row appended to a line left without its end | caught | 1 failed, 51 passed in 0.54s
+face: a table in another encoding read as far as it goes | caught | 1 failed, 55 passed in 0.66s
+face: a table with a character no text holds read | caught | 1 failed, 59 passed in 0.66s
+face: a folder of imported scans that is a file not refused before the table | caught | 1 failed, 61 passed in 0.69s
+face: a folder the tables do not hold written over | caught | 1 failed, 66 passed in 0.66s
+face: a scan half written left behind | caught | 1 failed, 62 passed in 0.63s
+face: the patient's anchor set before the scan is written | caught | 1 failed, 62 passed in 0.65s
+face: a scan whose anchor was raced for left behind | caught | 1 failed, 65 passed in 0.73s
+face: picked points too large to be squared read | caught | 1 failed, 11 passed in 8.15s
+face: an overflow in the fit warned of | caught | 1 failed, 4 passed in 0.04s
+face: a numeric warning of a library lets the command go on | caught | 1 failed, 11 passed in 9.06s
+face: a warning of a library printed with the path of its source | caught | 1 failed, 11 passed in 11.99s
+adapter: a cost of the copy as given its fit does not give read | caught | 1 failed, 33 passed in 0.49s
+build: a set-aside registration's surfaces not kept | caught | 1 failed, 144 passed in 139.92s (0:02:19)
+parser: codes of a result set aside not checked | caught | 1 failed, 144 passed in 247.65s (0:04:07)
+guard: an archive taken as a fixture | caught | 1 failed, 47 passed, 1 skipped in 19.97s
+guard: a face header touched by hand not known | caught | 1 failed, 23 passed, 1 skipped in 0.13s
+guard: a gzipped file's content not read | caught | 1 failed, 28 passed, 1 skipped in 0.08s
+guard: a mesh under another name taken | caught | 1 failed, 48 passed, 1 skipped in 0.08s
+adapter: a dental-face id that could spell a date taken | caught | 1 failed, 2 passed in 0.35s
+93 of 93 caught
+exit 0

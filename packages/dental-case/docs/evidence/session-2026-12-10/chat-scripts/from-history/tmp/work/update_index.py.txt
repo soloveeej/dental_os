@@ -1,0 +1,42 @@
+import sys, pathlib
+src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+out = src
+
+def once(text, old, new):
+    n = text.count(old)
+    if n != 1:
+        raise SystemExit(f"anchor found {n} times: {old[:60]!r}")
+    return text.replace(old, new)
+
+# 1. title
+out = once(out, "23.11 — промпт платформи «Цифровий пацієнт»)\n",
+           "23.11 — промпт платформи «Цифровий пацієнт»; 24.11 — крок 0а платформи)\n")
+
+# 2. the brief's row + two new rows
+old_row_tail = "роботу за ним ще не починали, коду немає | 23.11 |\n"
+new_rows = ("з 24.11 за ним іде робота (крок 0а зроблено), коду немає | 23.11 |\n"
+            "| `claude/patient-avatar.md` | платформа «Цифровий пацієнт»: стан — фаза, відкриті питання, наступний крок (назва нотатки робоча, до РІШЕННЯ-13) | 24.11 |\n"
+            "| `claude/patient-avatar-step0a.md` | звіт кроку 0а платформи: фактичні контракти п'яти модулів, розбіжності з брифом, розриви й запити на зміну контрактів (ЗК-01…ЗК-16), суперечності з чинними правилами (Г-1…Г-8), шістнадцять рішень із рекомендаціями | 24.11 |\n")
+out = once(out, old_row_tail, new_rows)
+
+# 3. section 24.11
+anchor = "\n## Що лежить поза репозиторієм і проєктом\n"
+sec = ("\n## Що змінилося 24.11\n"
+       "- **Платформа «Цифровий пацієнт», крок 0а** (без коду й без комітів; `main` лишився `460fc74`): звіт — `claude/patient-avatar-step0a.md`, стан — `claude/patient-avatar.md`. Репозиторій сесія отримала лише на читання (запит на запис відхилила перевірка дозволів сесії; справжній пуш не перевірявся); `uv run pytest tests` — 47 passed. Чекає відповідей користувача: шістнадцять рішень розділу 14 брифу і п'ять додаткових питань (Д-1…Д-5).\n"
+       "- **Нове проти брифу:** вимога R-SEC-10 `dental-ct` (режим `research` для знімків клініки — лише за протоколом із реєстру, який веде не лікар-користувач); `dental-photo` читає лише OBJ і STL, а знеособлювач сканів пише PLY; перевірка сторін на сканах клініки (dental-seg, G-59) не зроблена; заявленої стадії прикусу в документі скану окремим полем немає (потребує перевірки).\n"
+       "- У корені Проєкту 24.11 з'явилися `index.md` і `patient-avatar-prompt.md` (разом із повідомленням користувача; ймовірно, копії вкладень — не звірялися). Чинні — `claude/index.md` і `claude/patient-avatar-prompt.md`.\n")
+out = once(out, anchor, sec + anchor)
+
+# 4. known inaccuracies
+anchor = "\n## Відкриті рішення користувача\n"
+add = ("- 24.11 (крок 0а платформи): рядок про `claude/ceph-analysis.md` вище застарів щодо коду — за `packages/dental-ceph/docs/audit_17_11.md` знахідки P1-01, P1-02, P1-03, P2-04, P2-05 аудиту dental-ceph закрито в 0.11.0.dev15–dev20; відкриті P1-04 і P2-06. Чи оновлено саму нотатку `claude/ceph-analysis.md`, не перевірялось.\n"
+       "- 24.11: `packages/dental-seg/docs/STATUS.md` («What exists») ще називає схему `2.0.0-draft.3`; код і `docs/schema/README.md` — `2.0.0-draft.4`.\n")
+out = once(out, anchor, add + anchor)
+
+# 5. open decisions
+anchor = "\n## Правила для нотаток\n"
+add = ("- Платформа, крок 0а (24.11): крім шістнадцяти рішень — Д-1 (режим `dental-ct` і протокол для власних пацієнтів: R-SEC-10 і A50), Д-2 (статус перегляду КПКТ у платформі), Д-3 (підтвердити коефіцієнти передбачуваності й ліміти швидкості з джерелами), Д-4 (копії в корені Проєкту), Д-5 (право запису сесії перед першим комітом) — `claude/patient-avatar-step0a.md`, розділи 4–6.\n")
+out = once(out, anchor, add + anchor)
+
+pathlib.Path(sys.argv[2]).write_text(out, encoding="utf-8")
+print("old bytes:", len(src.encode()), "new bytes:", len(out.encode()))

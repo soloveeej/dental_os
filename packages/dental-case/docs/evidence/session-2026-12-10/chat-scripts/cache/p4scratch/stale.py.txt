@@ -1,0 +1,25 @@
+"""List the entries of a breakages script whose `old` text is not found exactly once (or whose result is no code)."""
+import pathlib, sys
+script, root = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+src = script.read_text(encoding="utf-8")
+head = src[:src.index("\nARGS = ")]
+sys.argv = [str(script), str(root)]
+ns = {}
+exec(compile(head, str(script), "exec"), ns)
+M, SRC = ns["M"], ns["SRC"]
+bad = 0
+for i, (name, f, old, new, tests) in enumerate(M):
+    p = root / f if "/" in f else SRC / f
+    orig = p.read_text(encoding="utf-8")
+    n = orig.count(old)
+    if n != 1:
+        bad += 1
+        print(f"[{i}] {n}x | {name} | {f}")
+        continue
+    if f.endswith(".py"):
+        try:
+            compile(orig.replace(old, new), f, "exec")
+        except SyntaxError as e:
+            bad += 1
+            print(f"[{i}] syntax | {name} | {f} | {e}")
+print(f"{len(M)} entries, {bad} stale")

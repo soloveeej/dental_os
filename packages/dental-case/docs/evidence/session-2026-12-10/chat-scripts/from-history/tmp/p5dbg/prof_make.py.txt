@@ -1,0 +1,14 @@
+import sys, time, tempfile, shutil, pathlib, cProfile, pstats
+root = "/home/claude/dental_os"
+sys.path.insert(0, root + "/packages/dental-case/src"); sys.path.insert(0, root + "/packages/dental-case/tests")
+from dentalcase import synthetic
+from test_combinations import check
+def run():
+    for i in range(8):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="tm_", dir="/tmp"))
+        doc = synthetic.make_case(d, ("cbct",), link=True, write=False)
+        check(doc, ("cbct",), {"clinical": "adult", "face_state": "smile"})
+        shutil.rmtree(d)
+run()   # warm the caches
+pr = cProfile.Profile(); pr.enable(); run(); pr.disable()
+st = pstats.Stats(pr); st.sort_stats("cumulative").print_stats(25)

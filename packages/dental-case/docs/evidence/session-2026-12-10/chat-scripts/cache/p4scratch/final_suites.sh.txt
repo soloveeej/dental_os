@@ -1,0 +1,18 @@
+#!/bin/bash
+# the final runs of the suites in a fresh copy of the pushed commit (/tmp/fa), one after another
+cd /tmp/fa
+export PYTHONPATH=/tmp/fa/packages/dental-case/src:/tmp/fa/packages/dental-face/src
+export DENTAL_CASE_PHASE2_CACHE=/tmp/facache
+PY=/home/claude/dental_os/.venv/bin/python
+OUT=/tmp/p4scratch/final
+mkdir -p $OUT
+$PY -c "import dentalcase, dentalface; print(dentalcase.__file__, dentalface.__file__)" > $OUT/where.txt 2>&1
+$PY -m pytest packages/dental-case/tests -q -p no:cacheprovider --basetemp=/tmp/fa_pt > $OUT/case.txt 2>&1; echo "exit=$?" >> $OUT/case.txt
+rm -rf /tmp/fa_pt
+$PY -m pytest packages/dental-face/tests tests/test_anchor_contract.py -q -p no:cacheprovider --basetemp=/tmp/fa_pt > $OUT/face.txt 2>&1; echo "exit=$?" >> $OUT/face.txt
+rm -rf /tmp/fa_pt
+$PY -m pytest apps/patient-viewer/tests -q -p no:cacheprovider --basetemp=/tmp/fa_pt > $OUT/viewer.txt 2>&1; echo "exit=$?" >> $OUT/viewer.txt
+rm -rf /tmp/fa_pt
+$PY -m pytest tests -q -p no:cacheprovider -rs --basetemp=/tmp/fa_pt > $OUT/repo.txt 2>&1; echo "exit=$?" >> $OUT/repo.txt
+rm -rf /tmp/fa_pt
+echo all-done > $OUT/done.txt

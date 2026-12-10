@@ -1,0 +1,43 @@
+"""Patch packages/dental-case/docs/STATUS.md for the phase 4 gate. Placeholders are filled from fill.json."""
+import json, pathlib, sys
+repo = pathlib.Path("/home/claude/dental_os")
+p = repo / "packages/dental-case/docs/STATUS.md"
+fill = json.loads(pathlib.Path("/tmp/p4scratch/fill.json").read_text(encoding="utf-8"))
+s = p.read_text(encoding="utf-8")
+
+
+def rep(old, new):
+    global s
+    assert s.count(old) == 1, old[:80]
+    s = s.replace(old, new)
+
+
+rep("124; `breakages_phase4.py` holds 286 (texts found; phase 3's moved with the code). **Not yet done at these\n"
+    "  commits: the final runs in fresh copies with every breakage script, the gate record.**",
+    "124; `breakages_phase4.py` holds 286 (texts found; phase 3's moved with the code). **05.12: the final runs** in\n"
+    "  fresh copies of `0b34a71`: the package suite 806 passed (a fresh cache, every combination with it), dental-face\n"
+    "  253 with the anchor contract, the viewer's tests 27, the repository tests 122 and 2 skipped in the copy "
+    + fill["repo_wt"] + "; " + fill["bk"] + ". Gate record `docs/gates/phase-4.md`: **closed on the synthetic head**\n"
+    "  (Д-138: the gate's number is the tests' bounds at the head's known transform, measured; Д-139: the user's own\n"
+    "  test scans wait for the user's decision, not run).")
+rep("- Tests: see the latest gate record (`docs/gates/phase-3.md`, \"Commands and results\"; phase 4's follows its review).",
+    "- Tests: see the latest gate record (`docs/gates/phase-4.md`, \"Commands and results\").")
+old_next = s[s.index("## Next step\n"):s.index("For the user to decide, none of it blocking")]
+rep(old_next,
+    "## Next step\n\n"
+    "Phase 5, the lenses, in the order of decision Р-5: general orthodontics (with the inventory of teeth across\n"
+    "modalities) → aligners → brackets → implantology and augmentation → prosthodontics → endodontics and restorative →\n"
+    "the rest. Each: a one-page specification (the questions, the data it needs, its findings, what it cannot assess,\n"
+    "the source of each norm) recorded as a decision under the standing instruction → code → tests; a lens reads the case\n"
+    "document only and has no thresholds of its own (brief, section 6).\n")
+rep("Open beside it: the formative check of phase 3 with the user at the workstation",
+    "Open beside it: the user's own test scans of a face (phase 4, Д-139: on the user's decision, on the clinic computer\n"
+    "alone); the formative check of phase 3 with the user at the workstation")
+rep("  (commit `root:`); 78 new breakages (199). The re-check, the final runs and the gate record follow.\n",
+    "  (commit `root:`); 78 new breakages (199). The re-check, the final runs and the gate record follow.\n"
+    "- 2026-12-02…05: phase 4, the re-check of the fixes by another separate agent (RC4-01…RC4-11) and their fixes,\n"
+    "  Д-126…Д-137 (commits `case:` 3a5b85b, `face:` 5eccc41, `viewer:` b0abf52, `root:` 0b34a71); 05.12: the final\n"
+    "  runs in fresh copies - two tests and two breakage entries rewritten on the way (`case:` 7035873, 5fbd444) - and\n"
+    "  the gate record, closed on the synthetic head (Д-138, Д-139; commit `case:`).\n")
+pathlib.Path(p).write_text(s, encoding="utf-8")
+print("patched")

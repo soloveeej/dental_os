@@ -1,0 +1,59 @@
+"""Close phase 2 in docs/STATUS.md (a work script, outside the repository). argv: the final results line."""
+import sys
+
+P = "/home/claude/dental_os/packages/dental-case/docs/STATUS.md"
+results = sys.argv[1]
+s = open(P, encoding="utf-8").read()
+start = s.index("- **Phase 2** (one coordinate system;")
+end = s.index("\n## What exists")
+s = s[:start] + '''- **Phase 2** (one coordinate system; the brief, section 12): closed 01.12.2026 under the user's standing
+  instruction of 30.11 (`docs/decisions.md`: a gate closes on its criteria, the independent review and its
+  re-checks) — `docs/gates/phase-2.md`; design and "as built" in `docs/phase2.md`; decisions Д-1…Д-45. Done: rigid
+  transforms, the graph, the axis conventions and the parameter file (every bound unset); the mandible state and the
+  day of each study declared; the registration of dental-ct's fusions (case document 0.4.0; the orchestrator's
+  fusion step per scan visit; the tests with the real dental-ct on its own phantoms); the page; the independent
+  review (4 critical, 8 major, 12 minor findings) and five rounds of re-checks by separate agents, the last two with
+  no critical or major finding, everything fixed and held by a test and a breakage (190 of phase 2); glossary 0.4.0
+  approved (276 terms). With the shipped parameters nothing is merged: every pair waits for the clinician (Д-31).
+''' + s[end:]
+old = '''- `docs/hazards-inherited.csv`: the 111 hazards of the module registers with the platform's control for each.
+- Tests: see the latest gate record (`docs/gates/phase-1b.md`, "Commands and results").'''
+new = '''- Phase 2: `frames.py`, `conventions.py`, `params.py` with `params.yaml`, `registration.py` (observations, checks,
+  side, identity, levels, links, the tooth map, the registrations' contradictions, the layers on a day), the
+  orchestrator's fusion step, the page's part for them; `scripts/make_phantom_scans.py` (dental-ct's own phantoms and
+  scans of them with dental-seg's own documents).
+- `docs/hazards-inherited.csv`: the 111 hazards of the module registers with the platform's control for each.
+- Tests: see the latest gate record (`docs/gates/phase-2.md`, "Commands and results").'''
+assert s.count(old) == 1
+s = s.replace(old, new)
+old = '''- Contract change requests to the modules: ЗК-01…ЗК-17 (`docs/phase0/step0a-report.md`, section 3;
+  `docs/decisions.md` for ЗК-17). None is sent yet: they go to the modules' own chats (Р-8).'''
+new = '''- The numbers [PARAM] of phase 2 (`src/dentalcase/params.yaml`): none is set (no source, brief rule 4); until the
+  clinician's confirmations of phase 3 or a set bound, nothing is merged.
+- Contract change requests to the modules: ЗК-01…ЗК-20 (`docs/phase0/step0a-report.md`, section 3;
+  `docs/decisions.md` for ЗК-17…ЗК-20). None is sent yet: they go to the modules' own chats (Р-8).'''
+assert s.count(old) == 1
+s = s.replace(old, new)
+start = s.index("## Next step\n")
+end = s.index("\n## Session log")
+s = s[:start] + '''## Next step
+
+Phase 3, «the avatar and the clinician's review» (the brief, section 12; its gate criteria in `docs/gates/README.md`):
+a local `dentalcase serve` on 127.0.0.1, the layers in 3D (three.js vendored, no network), linked 2D views, the
+evidence, the confirmation queue - among its items the identity and the side of each pair, without which phase 2
+merges nothing - a review layer with a hash-chained log, the glossary uk/en. Still open with the module chats:
+ЗК-01…ЗК-20, none sent (ЗК-18: a dental-ct command that checks a phantom record without analysing the volume; ЗК-19:
+an STL scan's document as dental-ct can read it; ЗК-20: tell a tooth missing from one out of a partial field of
+view). dental-seg needs model weights to run `predict` (none are in git): its step is `blocked: no_registered_model`
+until the user's registered weights are there. The phase 2 tests run the real dental-ct:
+`DENTAL_CASE_PHASE2_CACHE=<folder>` keeps the made scans and cases between runs (the deliberate breakages need it;
+a folder made by another `make_phantom_scans.py` is refused). Run the breakages in a copy of the tree, never in the
+working tree, and stop them only with Ctrl-C (SIGINT).
+''' + s[end:]
+s = s.rstrip("\n") + f'''
+- 2026-12-01: phase 2 gate: glossary 0.4.0 approved (commit `case:` 463217d); the final run on it found one breakage
+  no test held any more, a test added (commit `case:` 54501b7); every run again on that commit: {results}; the gate
+  record `docs/gates/phase-2.md` (commit `case:`). Phase 2 closed.
+'''
+open(P, "w", encoding="utf-8").write(s)
+print("ok")

@@ -1,0 +1,33 @@
+import pathlib
+
+def edit(path, reps):
+    p = pathlib.Path(path)
+    t = p.read_text(encoding="utf-8")
+    for old, new in reps:
+        assert t.count(old) == 1, (path, t.count(old), old[:90])
+        t = t.replace(old, new)
+    p.write_text(t, encoding="utf-8")
+
+edit("docs/lenses/orthodontics.md", [
+    ("| O-11 | Impacted teeth | dental-ct: `structures.eruption` per tooth - the depth of its tip below the occlusal plane (a value), and its verdicts as they stand: unerupted (its result in its own words), Winter's class and Pell and Gregory's depth as its code writes them, each a result only while enabled | as O-8 | as O-10 |",
+     "| O-11 | Impacted teeth | dental-ct: `structures.eruption` per tooth - the depth of its tip below the occlusal plane (a value), and its verdicts as they stand: unerupted (its result in its own words), Winter's class and Pell and Gregory's depth as its code writes them, each a result only while enabled; a third molar's angle against its second molar, with its definition (Д-258); a third molar it lists without a depth said as lying no deeper than its listing depth, one it lists without its angle, class and depth or does not list at all said - with its flag of a borrowed plane where it gives it (Д-258, Д-261) | as O-8 | as O-10 |"),
+    ("| O-13 | Airway | dental-ct: `structures.airway` (volume, minimal area and its level, length, whether complete in the field of view, its limits - `truncated` -; its verdict) | no CBCT, or no analysis of it; the result withheld or blocked; not complete in the field of view - said with the values | as O-10 |",
+     "| O-13 | Airway | dental-ct: `structures.airway` (volume, minimal area and its level, length, whether complete in the field of view, its limits - `truncated` -; its verdict); the plane the level is measured against named from its file's frames - the upper jaw's own, else the lower jaw's own (Д-269) | no CBCT, or no analysis of it; the result withheld or blocked; not complete in the field of view - said with the values; the level against the lower jaw's plane, or a plane not named, from a CBCT not declared in habitual occlusion (H15); no plane in either jaw - no level, said (Д-269) | as O-10 |"),
+])
+edit("docs/lenses/brackets.md", [
+    ("the smallest distance between the two roots below their crest and its height above the apices (`pairs.root_proximity`, `min_root_distance_mm`, `at_height_above_apex_mm` - above the mean of the two apices along the pair's axis: not determined below its resolution, the pair then marked `suspicion: possible_contact`, said with the distance it does not give and with the verdict)",
+     "the smallest distance between the two roots below their crest and its height above the apices (`pairs.root_proximity`, `min_root_distance_mm`, `at_height_above_apex_mm` - above the mean of the two apices along the pair's axis: not determined below its resolution, the pair then marked `suspicion: possible_contact`, said with the distance it does not give and with the verdict; from the whole of a tooth dental-ct has no crest for, said per such tooth - `measured_from_the_whole_tooth=<n>`, Д-265)"),
+])
+edit("docs/lenses/implants.md", [
+    ("(`structures.sinus_canal`: `min_root_distance_mm`, `apex_distance_mm`, each with its own reasons and the tooth's suspicion with a distance below the resolution and with its verdict;",
+     "(`structures.sinus_canal`: `min_root_distance_mm`, `apex_distance_mm`, each with its own reasons and the tooth's suspicion with a distance below the resolution and with its verdict; the root's from the whole tooth where dental-ct has no crest for it, said - `measured_from=the_whole_tooth_no_crest`, Д-265;"),
+    ("the upper roots' distance to the sinus (I-2's) and an upper tooth outside its scope said,",
+     "the upper roots' distance to the sinus (I-2's: from the whole tooth where dental-ct has no crest for it, said) and an upper tooth outside its scope said,"),
+])
+edit("docs/lenses/surgery.md", [
+    ("a third molar of its teeth it does not list said, each of the three (`eruption.<fdi>=no_entry`, with the tooth's own reasons for a missing distance to its plane where it gives them);",
+     "a third molar of its teeth it does not list said, each of the three (`eruption.<fdi>=no_entry`, with the tooth's own reasons for a missing distance to its plane where it gives them, and its flag of a borrowed plane with it);"),
+    ("Changed after the independent review (R7, Д-260…Д-263) and its re-check (RC7, Д-264…Д-267).",
+     "Changed after the independent review (R7, Д-260…Д-263), its re-check (RC7, Д-264…Д-267) and a third check (RC7C, Д-268…Д-271)."),
+])
+print("ok")

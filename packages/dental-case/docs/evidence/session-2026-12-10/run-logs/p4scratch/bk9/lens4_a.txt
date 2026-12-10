@@ -1,0 +1,48 @@
+resumed: 45 to run
+lens: a number dental-ct withholds pointed at by its id | caught | 1 failed, 18 passed in 6.00s
+findings: an entry of a pair table's own marks not read | caught | 1 failed, 55 passed in 14.08s
+schema: a lens entry on the bracket lens refused by the case document | caught | 1 failed, 31 passed in 109.85s (0:01:49)
+build: a case of lens 2 not made again with this code | caught | 1 failed, 8 passed in 14.92s
+lens: a quadrant a fusion does not number holds back nothing | caught | 1 failed, 42 passed in 39.27s
+findings: the roots' relation to the sinus and the canal not read | caught | 1 failed, 4 passed in 1.03s
+findings: a site's measurements read where an implant is present | caught | 1 failed, 72 passed in 16.92s
+findings: a distance a site does not write said as the module's null | caught | 1 failed, 72 passed in 16.74s
+findings: a ridge level not given said without a reason | caught | 1 failed, 72 passed in 19.21s
+findings: a site's length said without its unit | caught | 1 failed, 72 passed in 16.90s
+findings: an entry of the sites that names no tooth left out | caught | 1 failed, 72 passed in 17.47s
+findings: an entry of a structure dental-ct does not name taken as its null | caught | 1 failed, 74 passed in 18.33s
+findings: a root's closest point read | caught | 1 failed, 56 passed in 13.45s
+findings: an empty list of saddles said without its reason | caught | 1 failed, 75 passed in 19.17s
+findings: a saddle that names no two sites said as the module's null | caught | 1 failed, 75 passed in 19.27s
+contract: a root's relations not dental-ct's | caught | 1 failed, 74 passed in 18.32s
+contract: a root's contact with the canal not flagged | caught | 1 failed, 67 passed in 73.27s (0:01:13)
+contract: dental-seg's saddles no row of its own | caught | 1 failed, 7 passed in 1.66s
+contract: a papilla's moderate risk flagged though dental-ct flags high alone | caught | 1 failed in 0.40s
+schema: a lens entry on the implant lens refused by the case document | caught | 1 failed, 31 passed in 16.86s
+schema: dental-ct's relation in its own words refused by the case document | caught | 1 failed, 77 passed in 20.71s
+build: a case of lens 3 not made again with this code | caught | 1 failed, 9 passed in 16.62s
+lens spec: bone density not said | caught | 1 failed, 66 passed in 59.02s
+lens spec: the mucosa's thickness not said | caught | 1 failed, 66 passed in 66.95s (0:01:06)
+lens spec: the sites without the declarations | caught | 1 failed, 74 passed in 81.11s (0:01:21)
+lens spec: the scan's space and antagonists without the declarations | caught | 1 failed, 74 passed in 105.94s (0:01:45)
+lens spec: the sites say no jaw the CBCT does not cover | caught | 1 failed, 53 passed in 67.80s (0:01:07)
+lens spec: the roots' relation in no question | caught | 1 failed, 66 passed in 90.93s (0:01:30)
+findings: a missing tooth with no site said without its quadrant | caught | 1 failed, 72 passed in 20.99s
+lens: a site in a jaw dental-ct left partly unnumbered shown | caught | 1 failed, 69 passed in 94.93s (0:01:34)
+lens spec: the antagonists from a study not in habitual occlusion | caught | 1 failed, 71 passed in 95.50s (0:01:35)
+findings: a root outside the scope said by the other jaw's structure | caught | 1 failed, 66 passed in 75.53s (0:01:15)
+findings: a site's share of the gap said as a measured space | caught | 1 failed, 72 passed in 27.70s
+findings: dental-seg's ridge not read | caught | 1 failed, 7 passed in 2.54s
+lens spec: the ridge in no question of the scan | caught | 1 failed, 66 passed in 87.44s (0:01:27)
+findings: dental-seg's own reason for an edentulous state dropped | caught | 1 failed, 76 passed in 39.54s
+lens: a verdict two questions show listed twice | caught | 1 failed, 72 passed in 84.02s (0:01:24)
+findings: the marks above the roots' table not read | caught | 1 failed, 73 passed in 33.53s
+lens spec: the scan's space and antagonists say no jaw the scans do not cover | caught | 1 failed, 53 passed in 92.35s (0:01:32)
+glossary: what a lens does not assess without its words | caught | 1 failed, 32 passed in 23.74s
+lens: a numbering check's mark read from no finding | caught | 1 failed, 70 passed in 86.64s (0:01:26)
+lens: a site's quadrant read from its code alone | caught | 1 failed, 70 passed in 72.03s (0:01:12)
+lens spec: the unnumbered teeth not said with the neighbouring roots | caught | 1 failed, 70 passed in 57.75s
+findings: the marks above a pair table not read | caught | 1 failed, 57 passed in 14.86s
+lens: the bracket lens not offered | caught | 1 failed, 31 passed in 19.45s
+45 of 45 caught
+exit 0

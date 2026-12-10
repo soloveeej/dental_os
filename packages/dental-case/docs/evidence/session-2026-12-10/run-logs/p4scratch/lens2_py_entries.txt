@@ -1,0 +1,114 @@
+findings: a tooth without a number left out
+findings: a tooth of another namespace passes the check
+parser: a tooth's namespace not checked
+lens: a tooth held back for the declarations pointed at by its id
+lens: a tooth held back for the declarations not counted
+lens: a number dental-ct withholds pointed at by its id
+lens: a value of a study not in habitual occlusion pointed at by its id
+lens: a value of a study not in habitual occlusion not counted
+lens: a study's links to the avatar not given
+findings: dental-seg's crown and what is on a tooth not read
+findings: a part of a crown dental-seg does not give said as given
+findings: a part of a crown not given without its own reason
+findings: a crown mesh without its sha256
+findings: an object attached to another tooth said attached to this one
+findings: an object covering the tooth not said
+findings: an object the tooth names that the file does not hold left out
+findings: an object a tooth without a number names that the file does not hold left out
+findings: a contact's gap not read by its pair
+findings: a contact with a neighbour the file does not number left out
+findings: a contact's neighbour the file does not hold said as not numbered
+findings: one tooth twice taken as a pair
+findings: an interdental entry that names no two teeth left out
+contract: a contact's gap no row of dental-seg's
+findings: an object's type not held to its module's list
+findings: an empty list of contacts said as none
+findings: dental-ct's interdental table not read
+findings: an interdental entry's own marks not read
+findings: a pair that is no two tooth numbers taken
+findings: an interdental table dental-ct does not give left out
+findings: the planner file in a scan's frame not read
+findings: a point the planner file does not give said as given
+findings: a planner tooth's marks on the tooth as a whole dropped from its values
+findings: a planner tooth's root boundary not said with its root
+findings: a tooth the planner file names only as not assessed left out
+findings: the planner envelope's reasons dropped
+findings: an envelope level that holds a number nulled by the list of the others' reasons
+findings: a verdict's own limit dropped
+findings: a jaw of the analysis with no interdental entry not said
+findings: dental-seg's flags on a tooth put on every tooth
+findings: dental-seg's flags on a tooth not said with its findings
+findings: a tooth's own list of flags not read
+findings: a tooth without a number said without its flags
+findings: an object related to no numbered tooth left out
+findings: an object said with its tooth said again at its arch
+findings: an object's empty relations not said
+findings: an object's relations to a tooth without a number not named
+findings: an object's other relations not said with its tooth
+findings: an object's covering of a tooth not among its relations
+contract: an object related to no numbered tooth no row of dental-seg's
+findings: a pair of one tooth twice passes the check
+findings: a second tooth number on what is no pair passes the check
+parser: a pair of one tooth twice
+parser: a second tooth number on what is no pair
+schema: a lens entry on the aligner lens refused by the case document
+vocab: a pair of teeth no kind of entity of the vocabulary
+findings: a pair of teeth outside its module's namespace passes the check
+findings: a pair of teeth without both its numbers passes the check
+parser: a pair of teeth outside its module's namespace
+parser: a pair of teeth without both its numbers
+schema: a pair of teeth no kind of entity
+build: a case of lens 1 not made again with this code
+lens: a pair of teeth shown without its study's declarations
+lens: a pair of teeth with a number dental-ct withholds shown
+lens: a quadrant a fusion does not number holds back nothing
+lens: the quadrants a planner file's fusion does not number not read
+lens: the quadrants held back not named
+lens: a planner file's teeth by numbers its study's analysis withholds
+lens: a value in a scan's frame shown whatever its scan's link
+lens: a scan's jaw that is not placed taken as placing
+lens: a planner file shown through a scan another CBCT places
+lens: a registration whose pair is inconsistent or waits taken as standing
+lens: a registration whose side conflicts or waits taken as standing
+lens: a registration a contradiction withholds taken as standing
+lens: a registration with no link of its scan's jaw taken as standing
+lens: a registration of no scan study looked up by no study
+lens: a tooth its registration does not place shown in a scan's frame
+lens: the values of a tooth not placed not counted
+lens: a tooth not placed held but its values shown
+lens: the teeth shown in a scan's frame not given with their marks and move
+lens: a number the planner file limits shown
+lens: a number the planner file names as withheld shown
+lens: a value the module did not give counted as one held back
+lens: a registration whose numbers phase 2 withholds taken as standing
+lens: a file in a scan's frame given without its jaws' scan links
+lens: a jaw's scan link not read
+lens: a jaw's row without what stops its registration
+lens: a registration that does not stand heading its jaw with the link's level
+lens: a finding without a value counted as a value held back
+lens: the findings without a value held back not counted
+lens: a value dental-seg was not asked for said as the module's
+findings: a planner tooth named by a withheld number not said as such
+findings: a tooth without a number's crown not read
+findings: a tooth without a number's crown parts not named by its nearest number
+findings: the objects of a tooth without a number said twice
+findings: an object's flags not said with its tooth
+findings: an object's flags not said at its arch
+findings: every flag with a target put on every object
+findings: a relation to a tooth the file does not hold said as none
+findings: a gap the module measured and no pair holds said as not given
+findings: the gap of a tooth without a number said as its neighbour's
+contract: dental-seg's restoration values not its schema's
+lens spec: dental-seg's objects on no numbered tooth in no question
+lens spec: a tooth without a number in no aligner question
+lens spec: the planner's envelope without the scan's link
+server: every lens recorded as shown when one is chosen
+server: a lens the platform does not know asked for
+server: every lens computed for nobody recorded as shown
+lens: the links a question's values rest on not named
+lens: the values of a scan not placed not counted
+lens: a question no study answers left without its reason
+lens spec: the scan's crowns in no question
+lens spec: the planner's roots without the scan's link
+lens spec: dental-seg's contact gaps in no question
+lens spec: the interdental pairs in no question

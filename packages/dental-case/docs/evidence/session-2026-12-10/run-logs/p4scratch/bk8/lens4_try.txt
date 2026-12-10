@@ -1,0 +1,39 @@
+findings: the implant sites not read | caught | 1 failed, 4 passed in 1.89s
+findings: the roots' relation to the sinus and the canal not read | caught | 1 failed, 4 passed in 1.63s
+findings: a site's state not taken as dental-ct writes it | caught | 1 failed, 72 passed in 21.36s
+findings: a site's measurements read where an implant is present | caught | 1 failed, 72 passed in 23.62s
+findings: a site's distance read from the other jaw's structure | caught | 1 failed, 72 passed in 18.89s
+findings: a distance a site does not write said as the module's null | caught | 1 failed, 72 passed in 17.68s
+findings: a site's suspicion carried on a value it measured | caught | 1 failed, 72 passed in 18.39s
+findings: a ridge level not given said without a reason | caught | 1 failed, 72 passed in 17.81s
+findings: ridge widths that are no table said as the module's null | caught | 1 failed, 72 passed in 18.39s
+findings: a site's length said without its unit | caught | 1 failed, 72 passed in 17.96s
+findings: a missing tooth with no site left out in silence | caught | 1 failed, 72 passed in 17.86s
+findings: an entry of the sites that names no tooth left out | caught | 1 failed, 72 passed in 17.18s
+findings: a root's relation named by another structure | caught | 1 failed, 4 passed in 1.40s
+findings: an entry of a structure dental-ct does not name taken as its null | caught | 1 failed, 73 passed in 16.82s
+findings: a root's suspicion carried on a distance it measured | caught | 1 failed, 73 passed in 17.44s
+findings: a root's closest point read | caught | 1 failed, 56 passed in 12.62s
+findings: an empty list of saddles said without its reason | caught | 1 failed, 74 passed in 17.55s
+findings: a saddle of one site read as a pair | caught | 1 failed, 74 passed in 17.97s
+findings: a saddle that names no two sites said as the module's null | caught | 1 failed, 74 passed in 17.16s
+contract: a site's states not dental-ct's | caught | 1 failed, 72 passed in 16.56s
+contract: a root's relations not dental-ct's | caught | 1 failed, 73 passed in 16.97s
+contract: a site's available length flagged | caught | 1 failed, 67 passed in 54.40s
+contract: a root's contact with the canal not flagged | caught | 1 failed, 67 passed in 53.94s
+contract: the implant sites no row of dental-ct's | caught | 1 failed, 4 passed in 0.64s
+contract: dental-seg's saddles no row of its own | caught | 1 failed, 7 passed in 1.85s
+schema: a lens entry on the implant lens refused by the case document | caught | 1 failed, 31 passed in 16.48s
+schema: a finding of the implant sites' table refused by the case document | caught | 1 failed, 4 passed in 0.35s
+schema: dental-ct's relation in its own words refused by the case document | caught | 1 failed, 75 passed in 18.90s
+findings: dental-ct's relation in its own words refused by the extractor | caught | 1 failed, 73 passed in 17.03s
+build: a case of lens 3 not made again with this code | caught | 1 failed, 9 passed in 15.64s
+lens: the implant lens not offered | caught | 1 failed, 31 passed in 16.21s
+lens spec: bone density not said | caught | 1 failed, 66 passed in 54.58s
+lens spec: a site's neighbours said nowhere | caught | 1 failed, 66 passed in 55.49s
+lens spec: the mucosa's thickness not said | caught | 1 failed, 66 passed in 54.22s
+lens spec: the sinus's septa, membrane and volume not said | caught | 1 failed, 66 passed in 54.43s
+lens spec: the sites without the declarations | NOT CAUGHT | 71 passed in 56.94s
+lens spec: the sites say no jaw the CBCT does not cover | caught | 1 failed, 53 passed in 48.01s
+lens spec: the scan's saddles in no question | caught | 1 failed, 66 passed in 53.80s
+lens spec: the roots' relation in no question | caught | 1 failed, 66 passed in 55.16s

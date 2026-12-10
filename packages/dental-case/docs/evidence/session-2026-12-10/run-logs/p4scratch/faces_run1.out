@@ -1,0 +1,143 @@
+...............................................................FF....... [ 49%]
+F.......................................................F.........F..... [ 99%]
+.                                                                        [100%]
+=================================== FAILURES ===================================
+__ test_with_the_shipped_parameters_nothing_is_verified_and_every_pair_waits ___
+
+shipped = (PosixPath('/tmp/pytest-of-root/pytest-182/test_with_the_shipped_paramete0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+
+    def test_with_the_shipped_parameters_nothing_is_verified_and_every_pair_waits(shipped):
+        """Brief, rule 4: no bound has a source, so none is set - each check that needs one is «не оцінено», no scale
+        is verified by the teeth, nothing is geometric."""
+        _, doc = shipped
+        f = face_studies(doc)
+        teeth = face_reg(doc, f["retractor"], STUDY["right"])
+>       assert checks(teeth) == {"face_inputs": "passed", "face_state": "passed", "face_scale": "not_assessed",
+                                 "face_mirror": "passed", "face_fit": "not_assessed", "face_identity": "not_assessed",
+                                 "time": "not_assessed"}
+E       AssertionError: assert {'face_inputs...ssessed', ...} == {'face_inputs...'passed', ...}
+E         
+E         Omitting 6 identical items, use -vv to show
+E         Differing items:
+E         {'face_mirror': 'not_assessed'} != {'face_mirror': 'passed'}
+E         Use -v to get more diff
+
+packages/dental-case/tests/test_faces.py:522: AssertionError
+_ test_a_face_pair_is_asked_only_once_its_scan_is_placed_and_never_while_it_is_stopped _
+
+shipped = (PosixPath('/tmp/pytest-of-root/pytest-182/test_a_face_pair_is_asked_only0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+fused = (PosixPath('/tmp/pytest-of-root/pytest-182/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-182/test_a_face_pair_is_asked_only0')
+
+    def test_a_face_pair_is_asked_only_once_its_scan_is_placed_and_never_while_it_is_stopped(shipped, fused, heads,
+                                                                                             tmp_path):
+        """Д-106 with the shipped parameters, where every pair waits: the identity of the face scan with the teeth is
+        asked only once the scan's own upper jaw is in the avatar (an answer before that would place nothing); a pair
+        its side stops is asked for no confirmation at all (Д-57)."""
+        case_dir, doc = shipped
+        f = face_studies(doc)
+        subject = {"face_study": f["retractor"], "with_study": STUDY["right"]}
+        assert face_reg(doc, f["retractor"], STUDY["right"])["identity"] == "not_assessed"
+        assert not [i for i in confirmations.items(doc) if i["what"].startswith("face_pair")]      # the scan is not placed
+        assert link(doc, f"scan:{STUDY['right']}:upper")["path"] == []
+        doc = decide(case_dir, doc, "pair_identity", RIGHT_UPPER, "same_patient")
+        doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees")
+        assert link(doc, f"scan:{STUDY['right']}:upper")["path"]                                # placed, approximately
+        asked = [(i["what"], i["study_key"], i["detail"]) for i in confirmations.items(doc)
+                 if i["what"].startswith("face_pair")]
+>       assert asked == [("face_pair_identity", f["retractor"], STUDY["right"])]     # its side: no sign of mirroring
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert [('face_pair_...'scan-right')] == [('face_pair_...'scan-right')]
+E         
+E         Left contains one more item: ('face_pair_side', 'face-scan-3', 'scan-right')
+E         Use -v to get more diff
+
+packages/dental-case/tests/test_faces.py:562: AssertionError
+_ test_a_declared_calibration_stands_only_where_the_teeth_do_not_leave_it_unconfirmed _
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-182/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-182/test_a_declared_calibration_st0')
+
+    def test_a_declared_calibration_stands_only_where_the_teeth_do_not_leave_it_unconfirmed(fused, heads, tmp_path):
+        """R4-02. A clinician's declaration of the scanner's calibration and the file's unit is an independent reference
+        (brief 8) - of a scan no registration with the teeth says anything about. Where the platform holds an estimate
+        of the teeth, the declaration never stands against it: an estimate it cannot call millimetres (the tolerance
+        not set) leaves the scale `declared`, said and not verified; one outside the tolerance is a mismatch; one within
+        it agrees, and the scale is verified."""
+        case_dir = copy_of(fused, tmp_path / "a")
+        add_faces(case_dir, tmp_path / "a", heads, "declared", scans_from="declared")
+        doc = manifest.refresh(case_dir)                       # the shipped parameters: no tolerance is set
+        f = face_studies(doc)
+    
+        def scale_of(doc, state):
+            frame = next(x for x in doc["frames"] if x["frame_id"] == f"face:{f[state]}")
+            assert frame["units"] == ("mm" if frame["scale"] == "verified" else "as_exported")
+            assert link(doc, f"face:{f[state]}")["scale"] == frame["scale"]
+            return frame["scale"]
+    
+        teeth = face_reg(doc, f["retractor"], STUDY["right"])
+        assert checks(teeth)["face_scale"] == "not_assessed" and teeth["module_values"]["scale_estimated"]
+        # the retractor scan: the teeth give a factor nobody can judge - the declaration is said, not taken
+        assert scale_of(doc, "retractor") == "declared"
+        # the other two states: nothing but the declaration speaks of them
+>       assert scale_of(doc, "rest") == scale_of(doc, "smile") == "verified"
+E       AssertionError: assert 'declared' == 'verified'
+E         
+E         - verified
+E         + declared
+
+packages/dental-case/tests/test_faces.py:834: AssertionError
+_ test_a_state_reaches_the_avatar_through_the_retractor_scan_once_the_clinician_confirms _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-182/test_a_state_reaches_the_avata0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces'), scans = PosixPath('/tmp/p4cache/scans')
+
+    def test_a_state_reaches_the_avatar_through_the_retractor_scan_once_the_clinician_confirms(fresh, heads, scans):
+        case_dir, doc = fresh
+        f = face_studies(doc)
+        subject = pair(doc, "rest", f["retractor"])
+        # asked only where it places a scan: the retractor scan is not placed yet
+        assert not [i for i in confirmations.items(doc) if i["what"].startswith("face_pair")]
+        doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+        # the scan's jaw is in: the retractor pair is asked first - the other states would be placed through it
+        asked = {(i["what"], i["study_key"]) for i in confirmations.items(doc) if i["what"].startswith("face_pair")}
+        assert asked == {("face_pair_identity", f["retractor"])}
+        doc = decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient",
+                     params=FACE_TEST)
+        asked = {(i["what"], i["study_key"]) for i in confirmations.items(doc) if i["what"].startswith("face_pair")}
+>       assert asked == {(w, f[s]) for w in ("face_pair_identity", "face_pair_side") for s in ("rest", "smile")}
+E       AssertionError: assert set() == {('face_pair_...face-scan-2')}
+E         
+E         Extra items in the right set:
+E         ('face_pair_identity', 'face-scan-1')
+E         ('face_pair_side', 'face-scan-1')
+E         ('face_pair_identity', 'face-scan-2')
+E         ('face_pair_side', 'face-scan-2')
+E         Use -v to get more diff
+
+packages/dental-case/tests/test_faces.py:1697: AssertionError
+_____ test_the_evidence_of_a_face_pair_comes_before_its_decision_over_http _____
+
+served = (<dentalcase.serve.CaseServer object at 0x7ff4b9f5b750>, PosixPath('/tmp/pytest-of-root/pytest-182/test_the_evidence_of_a_face_pa0/case'))
+
+    def test_the_evidence_of_a_face_pair_comes_before_its_decision_over_http(served):
+        server, case_dir = served
+        doc = case.load(case_dir / "case.json")
+        f = face_studies(doc)
+        subject = pair(doc, "rest", f["retractor"])
+        queue = _js(_call(server, "GET", "/api/queue", CLIN))["items"]
+>       item = next(i for i in queue if i["what"] == "face_pair_identity" and i["study_key"] == f["rest"])
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       StopIteration
+
+packages/dental-case/tests/test_faces.py:2014: StopIteration
+=========================== short test summary info ============================
+FAILED packages/dental-case/tests/test_faces.py::test_with_the_shipped_parameters_nothing_is_verified_and_every_pair_waits
+FAILED packages/dental-case/tests/test_faces.py::test_a_face_pair_is_asked_only_once_its_scan_is_placed_and_never_while_it_is_stopped
+FAILED packages/dental-case/tests/test_faces.py::test_a_declared_calibration_stands_only_where_the_teeth_do_not_leave_it_unconfirmed
+FAILED packages/dental-case/tests/test_faces.py::test_a_state_reaches_the_avatar_through_the_retractor_scan_once_the_clinician_confirms
+FAILED packages/dental-case/tests/test_faces.py::test_the_evidence_of_a_face_pair_comes_before_its_decision_over_http
+5 failed, 140 passed in 158.48s (0:02:38)
+exit=1

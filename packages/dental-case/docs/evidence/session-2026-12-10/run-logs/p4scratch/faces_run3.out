@@ -1,0 +1,188 @@
+........................................................................ [ 47%]
+..............................................................FF........ [ 94%]
+.........                                                                [100%]
+=================================== FAILURES ===================================
+__ test_a_pair_of_two_face_scans_is_one_pair_whichever_way_it_was_registered ___
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-187/test_a_pair_of_two_face_scans_0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+
+    def test_a_pair_of_two_face_scans_is_one_pair_whichever_way_it_was_registered(fresh):
+        """Д-132 (the re-check of phase 4, RC4-02): a registration of the rest scan onto the retractor scan and one of
+        the retractor scan onto the rest scan are of the same two files - one pair, named in one order: the same
+        decisions, the same stops. A mirrored copy found by the registration made the other way round stops the link
+        the first one would make; nothing is asked of the pair."""
+        case_dir, doc = fresh
+        doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_SLIDING)
+        doc = decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient",
+                     params=FACE_SLIDING)
+        f = face_studies(doc)
+        reg = face_reg(doc, f["rest"], f["retractor"])
+        back = copy.deepcopy(reg)
+        back.update(face_registration_id="dental-face:97", result_id="dental-face:97", face_study=f["retractor"],
+                    with_study=f["rest"])
+        back["pairing"] = dict(reg["pairing"], moving_result=reg["pairing"]["fixed_result"],
+                               fixed_result=reg["pairing"]["moving_result"])
+        assert faces.pair_of(back) == faces.pair_of(reg) == ("face", *sorted((f["rest"], f["retractor"])))
+        assert faces.subject_of(back) == faces.subject_of(reg)
+        assert review.pair_key(faces.subject_of(back)) == faces.pair_of(reg)
+        # named the other way round, a subject is no pair of the case: nothing rests on it
+        assert review.pair_registrations(doc, {"face_study": f["retractor"], "with_study": f["rest"]}) == []
+        doc["face_registrations"].append(back)
+        assert [g["face_registration_id"] for g in review.pair_registrations(doc, faces.subject_of(reg))] == [
+            reg["face_registration_id"], "dental-face:97"]
+        # the mirrored copy of the registration made the other way round fits better: its contradiction names it alone
+        doc["contradictions"].append({"contradiction_id": "c98", "topic": "laterality", "withholds": "link",
+                                      "resolved": False, "sources": ["dental-face:97"], "codes": []})
+        assert faces.stopped_by_contradiction(doc, reg) and faces.stopped_by_contradiction(doc, back)
+        by_face = {g["face_registration_id"]: g for g in doc["face_registrations"]}
+        scales = {x["study_key"]: x["scale"] for x in doc["frames"] if x["kind"] == "face_scan"}
+        levels = {t["transform_id"]: t["level"] for t in doc["transforms"]}
+        scan_links = {x["link_id"]: x for x in doc["links"] if x["link_id"].startswith("scan:")}
+        own = next(x for x in faces.links(doc, levels, by_face, scan_links, scales) if x["study_key"] == f["rest"])
+        assert own["path"] == [] and "contradiction_unresolved" in own["reasons"]
+>       assert not [i for i in confirmations.items(doc) if i["what"].startswith("face_pair") and i["study_key"] in
+                               ^^^^^^^^^^^^^^^^^^^^^^^^
+                    (f["rest"], f["retractor"]) and i["detail"] != STUDY["right"]]
+
+packages/dental-case/tests/test_faces.py:1847: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+doc = {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...}
+
+    def items(doc: dict) -> list[dict]:
+        """The queue of the case: the modules' items (in the order of the results), then the platform's - the
+        declarations missing, the pairs whose merge waits for the clinician, the unresolved contradictions."""
+        views_of: dict = {}
+        for v in doc["views"]:
+            if v["accepted"] and v["role"] == "report":
+                views_of.setdefault(v["result_id"], []).append(v["view_id"])
+        out = []
+        for r in doc["module_results"]:
+            if r["accepted"]:
+                out += _module_items(r, views_of)
+        # the clinician's declarations the case shows as awaited (their null reason)
+        for pointer, why in doc["null_reasons"].items():
+            m = re.fullmatch(r"/clinical_input/(?P<name>[a-z_]+)(?:/(?P<study>[a-z][a-z0-9_-]{0,63}))?", pointer)
+            if m and why["reason"] == "awaiting_clinician":
+                out.append(_item("platform", "declaration_missing", study_key=m["study"], detail=m["name"],
+                                 codes=[f"clinical_input.{m['name']}" + (f".{m['study']}" if m["study"] else "") + "=null"]))
+        # every pair the platform found inconsistent asks for its cause, wherever its link is (a jaw dental-ct could not
+        # register too: brief 4.3, the clinician names the cause, the platform never does); a pair whose link waits for
+        # the clinician - its identity not assessed, its side not cross-checked - is asked for a confirmation only on its
+        # placed link, and only where a decision can lift the wait (not on a pair stopped by its inconsistency or a side
+        # conflict: Д-57)
+        applied = {(d["kind"], tuple(sorted(d["subject"].items()))) for d in doc["review"]["decisions"]
+                   if d["state"] == "applied"}
+        links = {x["link_id"]: x for x in doc["links"]}
+        pairs: dict = {}
+        for g in doc["registrations"]:
+            pairs.setdefault((g["scan_study"], g["jaw"], g["cbct_study"]), []).append(g)
+        for (scan, jaw, cbct), regs in pairs.items():
+            subject = {"scan_study": scan, "jaw": jaw, "cbct_study": cbct}
+            ev = [g["result_id"] for g in regs] + [k for g in regs for k in g["pairing"].values() if k]
+            ev += [v for g in regs for v in views_of.get(g["result_id"], [])]
+            ev += [v for g in regs if g["pairing"]["cbct_result"] for v in views_of.get(g["pairing"]["cbct_result"], [])]
+            detail = f"{jaw}:{cbct}"
+            identity_checks = [ch for g in regs for ch in g["checks"] if ch["check"] == "identity"]
+            if any(ch["state"] == "failed" for ch in identity_checks) and \
+                    ("pair_identity", tuple(sorted(subject.items()))) not in applied:
+                out.append(_item("platform", "pair_cause", study_key=scan, detail=detail,
+                                 codes=sorted({c for ch in identity_checks if ch["state"] == "failed" for c in ch["codes"]}),
+                                 decision={"kind": "pair_identity", "subject": subject}, evidence=ev))
+            link = links.get(f"scan:{scan}:{jaw}")
+            if link is None or (link.get("placed_as_in") or {}).get("study_key") != cbct:
+                continue
+            stops = set(link["reasons"])
+            if "awaiting_clinician" not in stops or stops & {"pair_inconsistent", "laterality_conflict"}:
+                continue
+            if any(g["identity"] == "not_assessed" for g in regs):
+                codes = sorted({c for ch in identity_checks for c in ch["codes"]})
+                out.append(_item("platform", "pair_identity", study_key=scan, detail=detail, codes=codes,
+                                 decision={"kind": "pair_identity", "subject": subject}, evidence=ev))
+            if any(g["side"] == "laterality_not_cross_checked" for g in regs):
+                codes = sorted({c for g in regs for c in registration.side_state(g["checks"])[1]}
+                               | {c for g in regs for ch in g["checks"] if ch["check"] in ("cbct_side", "mirror_excluded")
+                                  and ch["state"] != "passed" for c in ch["codes"]})
+                out.append(_item("platform", "pair_side", study_key=scan, detail=detail, codes=codes,
+                                 decision={"kind": "pair_side", "subject": subject}, evidence=ev))
+        out += _face_items(doc, applied, links)
+        # a stop whose results changed still stops (Д-69): the clinician looks again - revokes it or decides anew; a
+        # cause the queue asks anew already is not asked twice
+        asked_cause = {json.dumps(i["decision"]["subject"], sort_keys=True) for i in out
+                       if i["what"] in ("pair_cause", "face_pair_cause")}
+        for d in doc["review"]["decisions"]:
+            if d["state"] != "stale" or d["answer"] not in review.STOPS:
+                continue
+            s_ = d["subject"]
+            if d["kind"] == "pair_identity" and json.dumps(s_, sort_keys=True) in asked_cause:
+                continue
+            regs = review.pair_registrations(doc, s_)
+            ev = [g["result_id"] for g in regs] + [k for g in regs for k in g["pairing"].values() if k]
+            face = review.is_face_pair(s_)
+            item = _item("platform", "decision_stale", study_key=s_["face_study"] if face else s_["scan_study"],
+                         detail=f"{s_['with_study']}:{d['kind']}" if face else
+                         f"{s_['jaw']}:{s_['cbct_study']}:{d['kind']}",      # a pair may hold both kinds' stops
+                         codes=[f"decision={d['decision_id']}", f"answer={d['answer']}"],
+                         decision={"kind": d["kind"], "subject": s_}, evidence=ev)
+            # the answers the layer takes on it now: revoke it, or decide anew what the case asks (review.asked)
+            item["answers"] = [a for a in review.KINDS[d["kind"]] if a == "revoked" or review.asked(doc, d["kind"], s_, a)]
+            out.append(item)
+        res = {r["result_id"]: r for r in doc["module_results"]}
+        for c in doc["contradictions"]:
+            if c["resolved"]:
+                continue
+            sources = [s for s in c["sources"] if s != "clinical_input"]
+>           out.append(_item("platform", "contradiction", study_key=res[sources[0]]["study_key"] if sources else None,
+                                                                    ^^^^^^^^^^^^^^^
+                             detail=c["contradiction_id"], codes=[f"topic={c['topic']}", f"withholds={c['withholds']}"]
+                             + c["codes"], evidence=sources,
+                             decision={"kind": "result_use", "subjects": [{"result_sha256": res[s]["sha256"]}
+                                                                          for s in sources],
+                                       "declaration": "clinical_input" in c["sources"]}))
+E           KeyError: 'dental-face:97'
+
+packages/dental-case/src/dentalcase/confirmations.py:215: KeyError
+_ test_one_face_surface_in_two_studies_is_a_contradiction_whatever_comes_first _
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-187/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-187/test_one_face_surface_in_two_s0')
+
+    def test_one_face_surface_in_two_studies_is_a_contradiction_whatever_comes_first(fused, heads, tmp_path):
+        """Д-134 (the re-check of phase 4, RC4-03): one scan is one study. The retractor scan's surface brought once
+        more under another study id: the two results are withheld until the clinician decides which is not used -
+        whichever file the case took first - and its registration with the teeth places nothing (its inputs: the
+        surface in two studies). The same surface said to be a rest scan is the state's contradiction, across studies."""
+        def copy_into(case_dir, root, state="retractor", study_id="face-again"):
+            inbox = root / f"inbox-again-{state}"
+            (inbox / "again").mkdir(parents=True)
+            src = heads / "right" / "retractor"
+            shutil.copyfile(src / "face.ply", inbox / "again" / "face.ply")
+            doc = json.loads((src / "face_scan.json").read_text(encoding="utf-8"))
+            doc.update(study_id=study_id, state=state)
+            (inbox / "again" / "face_scan.json").write_text(json.dumps(doc), encoding="utf-8")
+            bring(case_dir, inbox, params=FACE_SLIDING)
+    
+        seen = []
+        for order in ("copy_last", "copy_first"):
+            case_dir = copy_of(fused, tmp_path / order)
+            if order == "copy_first":
+                copy_into(case_dir, tmp_path / order)
+            add_faces(case_dir, tmp_path / order, heads)
+            if order == "copy_last":
+                copy_into(case_dir, tmp_path / order)
+            doc = manifest.refresh(case_dir, params=FACE_SLIDING)
+            assert case.problems(doc, params=FACE_SLIDING) == []
+            surface = sha(heads / "right" / "retractor" / "face.ply")
+            twins = [r for r in faces.face_scans(doc["module_results"]) if r["observations"]["surface_sha256"]
+                     != "" and any(v["result_id"] == r["result_id"] and v["sha256"] == surface for v in doc["views"])]
+>           assert len(twins) == 2 and len({r["study_key"] for r in twins}) == 2
+E           AssertionError: assert (1 == 2)
+E            +  where 1 = len([{'result_id': 'dental-face:6', 'study_key': 'face-scan-3', 'module': 'dental-face', 'path': 'modules/face-scan-3/dental-face-2.json', ...}])
+
+packages/dental-case/tests/test_faces.py:1884: AssertionError
+=========================== short test summary info ============================
+FAILED packages/dental-case/tests/test_faces.py::test_a_pair_of_two_face_scans_is_one_pair_whichever_way_it_was_registered
+FAILED packages/dental-case/tests/test_faces.py::test_one_face_surface_in_two_studies_is_a_contradiction_whatever_comes_first
+2 failed, 151 passed in 173.08s (0:02:53)
+exit=1

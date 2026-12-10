@@ -1,0 +1,61 @@
+.F                                                                       [100%]
+=================================== FAILURES ===================================
+____ test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing ____
+
+demo = PosixPath('/tmp/p5b_pt/demo0/case')
+tmp_path = PosixPath('/tmp/p5b_pt/test_a_lens_shows_its_three_pa0')
+
+    def test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing(demo, tmp_path):
+        """Phase 5 (brief 6; Д-142…Д-146; PLT-LENS-01…03): the lens is offered, chosen, and shows each question of its
+        specification - the findings as the modules gave them, with their verdicts as they stand, or why it is not
+        assessed - and a draft problem list that says «немає затверджених правил»; both languages from the glossary."""
+        from dentalcase import lenses
+    
+        clinician = roles.Actor("clinician", "dr-demo")
+        served = Served(demo, clinician)
+        try:
+            doc = case.load(demo / "case.json")
+            report = _check(served.url, tmp_path / "shots", "--lens", "orthodontics", "--lens-entry", NOTE,
+                            "--lens-revoke", "written on the wrong question")
+            after = case.load(demo / "case.json")
+        finally:
+            served.close()
+        assert report["errors"] == [] and {u.split("/")[2] for u in report["requests"]} == {
+            f"127.0.0.1:{served.server.port}"}
+        assert report["lens_options"] == ["", "orthodontics"] and report["tab_hidden_before"] is True
+        assert report["lens_requests_before"] and all(u.endswith("/api/lenses?ids=1") for u in report["lens_requests_before"])
+        assert report["tab_hidden_after"] is True and report["pane_hidden_after"] is True
+        view = lenses.view(doc, "orthodontics")
+        # the lens chooses the layers its questions look at; without it, every layer again (brief 6: «добір шарів»)
+        names = {_word("layer_" + n): n for n in scene.LAYERS}
+        drawn = {names[k] for k in report["layers_before"]}
+        assert drawn and all(report["layers_before"].values()) and all(report["layers_after"].values())
+        assert {names[k] for k, on in report["layers_with_lens"].items() if on} == drawn & set(view["layers"])
+        assert drawn - set(view["layers"]), "the demo case draws a layer the lens leaves off"
+        pane, pane_en = _flat(report["lens_pane"]), _flat(report["lens_pane_en"])
+        for word in ("lens_seen", "lens_not_assessed", "lens_problems", "lens_rules_none_approved", "not_validated_notice"):
+            assert _word(word) in pane and _word(word, "en") in pane_en, word
+        for q in view["questions"]:
+            assert _word(q["term"]) in pane and _word(q["term"], "en") in pane_en, q["id"]
+            for r in q["not_assessed"]:
+                assert _word("lens_reason_" + r["reason"]) in pane, (q["id"], r["reason"])
+                if r.get("findings"):              # each value the module did not give, named (H06)
+                    assert f"{_word('lens_values_not_given')}: {len(r['findings'])}" in pane, q["id"]
+        # a tooth dental-ct says is missing (the demo's CBCT says so of four), said as its module says it (O-16)
+>       assert any(r["missing_in"] for r in next(x for x in view["questions"] if x["id"] == "O-16")["inventory"]["teeth"])
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+apps/patient-viewer/tests/test_in_browser.py:696: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+.0 = <list_iterator object at 0x7f23c4629870>
+
+>   assert any(r["missing_in"] for r in next(x for x in view["questions"] if x["id"] == "O-16")["inventory"]["teeth"])
+               ^^^^^^^^^^^^^^^
+E   KeyError: 'missing_in'
+
+apps/patient-viewer/tests/test_in_browser.py:696: KeyError
+=========================== short test summary info ============================
+FAILED apps/patient-viewer/tests/test_in_browser.py::test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing
+1 failed, 1 passed, 16 deselected in 505.99s (0:08:25)
+exit=1

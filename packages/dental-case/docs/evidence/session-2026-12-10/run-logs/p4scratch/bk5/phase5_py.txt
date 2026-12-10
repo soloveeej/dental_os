@@ -1,0 +1,180 @@
+resumed: 177 to run
+findings: a value the module did not give left out | caught | 1 failed, 2 passed in 0.13s
+findings: a null without the module's reason | caught | 1 failed, 7 passed in 0.88s
+findings: the platform's refusal of a value said as the module's silence | caught | 1 failed, 13 passed in 1.62s
+findings: a category taken without its pattern | caught | 1 failed, 33 passed in 3.78s
+findings: a category taken without the screen of notes | caught | 1 failed, 33 passed in 5.89s
+findings: a number that is not finite taken | caught | 1 failed, 33 passed in 4.41s
+findings: an interval dropped | caught | 1 failed, 20 passed in 2.20s
+findings: a ceph interval taken whatever its status | caught | 1 failed, 20 passed in 2.76s
+findings: a ceph range over an unknown side dropped | caught | 1 failed, 21 passed in 2.14s
+findings: an uncertainty kept beside a value not given | caught | 1 failed, 22 passed in 2.24s
+findings: a verdict's numbers dropped | caught | 1 failed, 19 passed in 2.07s
+findings: a verdict's missing number not said | caught | 1 failed, 19 passed in 2.23s
+findings: a disabled verdict said enabled | caught | 1 failed, 11 passed in 1.08s
+findings: the norm's threshold confirmation dropped | caught | 1 failed, 19 passed in 2.46s
+findings: the norm's own doubts dropped | caught | 1 failed, 19 passed in 2.59s
+findings: the norm's source in its own words dropped | caught | 1 failed, 17 passed in 2.22s
+findings: the norm's population and note in its own words dropped | caught | 1 failed, 16 passed in 1.91s
+findings: the norm's population as codes dropped | caught | 1 failed, 16 passed in 1.72s
+findings: a ceph rule's own note dropped | caught | 1 failed, 16 passed in 1.60s
+findings: a value the contract lists taken whatever the list | caught | 1 failed, 15 passed in 1.49s
+findings: a value the contract lists refused (a ceph class dropped) | caught | 1 failed, 15 passed in 2.07s
+findings: a ceph measurement's flags dropped | caught | 1 failed, 17 passed in 2.19s
+findings: a ceph definition to verify not said | caught | 1 failed, 19 passed in 2.01s
+findings: a ceph measurement's points dropped | caught | 1 failed, 19 passed in 2.00s
+findings: a ceph value taken whatever its status | caught | 1 failed, 22 passed in 2.05s
+findings: a joint's side said confirmed | caught | 1 failed, 32 passed in 3.07s
+findings: a dental-ct value its module marks not assessed taken | caught | 1 failed, 7 passed in 0.84s
+findings: dental-ct's limits on a value dropped | caught | 1 failed, 7 passed in 0.93s
+findings: dental-ct's marks by the file's dotted path not read | caught | 1 failed, 7 passed in 0.88s
+findings: a part dental-ct does not give left out | caught | 1 failed, 3 passed in 0.47s
+findings: a tooth's limited number not said with its values | caught | 1 failed, 7 passed in 0.86s
+findings: a value in another module's frame | caught | 1 failed, 3 passed in 0.11s
+findings: a verdict's result taken while it is disabled | caught | 1 failed, 13 passed in 1.10s
+findings: a verdict's result taken where its module marks it not assessed | caught | 1 failed, 13 passed in 1.58s
+findings: a list of results said without its count | caught | 1 failed, 13 passed in 1.16s
+findings: an empty list of results said as holding | caught | 1 failed, 13 passed in 1.28s
+findings: a table of results said as a value | caught | 1 failed, 13 passed in 1.13s
+findings: a table of results said as the module's silence | caught | 1 failed, 13 passed in 1.14s
+findings: a result in words taken as no value | caught | 1 failed, 15 passed in 1.84s
+findings: a result in words without them | caught | 1 failed, 15 passed in 1.96s
+findings: dental-ct's verdicts on a tooth not read | caught | 1 failed, 3 passed in 0.43s
+findings: dental-ct's verdicts on a tooth's bone not read | caught | 1 failed, 3 passed in 0.35s
+findings: dental-ct's verdicts on an eruption not read | caught | 1 failed, 3 passed in 0.49s
+parser: a value its module's contract does not take passes | caught | 1 failed, 42 passed in 5.72s
+findings: a value its module's contract does not take passes the check | NOT CAUGHT | 46 passed in 6.22s
+contract: dental-ceph's classes not listed | caught | 1 failed, 16 passed in 1.68s
+contract: Winter's classes not listed | caught | 1 failed, 15 passed in 1.54s
+findings: a verdict state the platform does not know taken | caught | 1 failed, 15 passed in 1.64s
+findings: dental-ct's missing teeth not carried | caught | 1 failed, 3 passed in 0.40s
+findings: dental-ct's teeth left without a number not said | caught | 1 failed, 8 passed in 0.91s
+findings: a jaw dental-ct leaves out of its transverse table not said | caught | 1 failed, 9 passed in 0.89s
+findings: the difference of the jaws dropped | caught | 1 failed, 9 passed in 1.31s
+findings: a molar's inclination dropped | caught | 1 failed, 3 passed in 0.55s
+findings: a table of marks read as a tooth | caught | 1 failed, 18 passed in 2.54s
+findings: a tooth without a number left out | caught | 1 failed, 5 passed in 0.82s
+findings: a dental-seg value taken without its status | caught | 1 failed, 22 passed in 2.40s
+findings: a photo value taken whatever its status | caught | 1 failed, 22 passed in 2.31s
+findings: a joint's value taken whatever its status | caught | 1 failed, 22 passed in 2.44s
+findings: the photo module's flag dropped | caught | 1 failed, 23 passed in 2.25s
+findings: a value the doctor typed not said | caught | 1 failed, 23 passed in 2.44s
+findings: a photo value's side dropped | caught | 1 failed, 31 passed in 3.45s
+findings: a photo value's tooth dropped | caught | 1 failed, 31 passed in 4.01s
+findings: the photo module's spread of samples dropped | caught | 1 failed, 31 passed in 3.19s
+findings: the photo module's spread said as an interval | caught | 1 failed, 31 passed in 3.02s
+findings: why a photo value is undetermined dropped | caught | 1 failed, 31 passed in 3.12s
+findings: a photo value's images dropped | caught | 1 failed, 31 passed in 3.13s
+findings: a joint's own review dropped | caught | 1 failed, 32 passed in 3.03s
+findings: the MRI module's provisional rules dropped | caught | 1 failed, 32 passed in 2.99s
+findings: an aspect's own reasons dropped | caught | 1 failed, 22 passed in 2.08s
+findings: a joint's key slices dropped | caught | 1 failed, 32 passed in 3.24s
+findings: an arch's own reason dropped | caught | 1 failed, 30 passed in 2.92s
+findings: an edentulous jaw not said | caught | 1 failed, 29 passed in 2.99s
+contract: a pattern names a quantity of more parts | caught | 1 failed, 41 passed in 5.33s
+findings: the check of a result's findings finds nothing | caught | 1 failed, 14 passed in 0.55s
+findings: a finding checked without the case's schema | caught | 1 failed, 14 passed in 0.71s
+findings: a quantity outside the contract passes the check | caught | 1 failed, 14 passed in 1.43s
+findings: another frame passes the check | caught | 1 failed, 14 passed in 1.99s
+findings: a tooth of another namespace passes the check | caught | 1 failed, 14 passed in 2.67s
+findings: a code that could be a date passes the check | caught | 1 failed, 14 passed in 2.00s
+findings: a module's words that could carry a date pass the check | caught | 1 failed, 17 passed in 2.04s
+findings: a module's status codes not screened | caught | 1 failed, 17 passed in 1.76s
+findings: a module's evidence codes not screened | caught | 1 failed, 17 passed in 1.83s
+findings: a verdict's codes not screened | caught | 1 failed, 17 passed in 1.68s
+findings: a module's words not screened | caught | 1 failed, 2 passed in 0.09s
+findings: a date in words passes the screen | caught | 1 failed, 16 passed in 1.54s
+findings: digits grouped like a card's pass the screen | caught | 1 failed, 17 passed in 1.82s
+review: a day and month without a year pass the screen of a module's words | caught | 1 failed, 16 passed in 1.83s
+findings: a number that is not finite passes the check | NOT CAUGHT | 46 passed in 6.23s
+adapter: a structure the findings contract cannot read taken | caught | 1 failed, 24 passed in 2.31s
+adapter: a verdict state the platform does not know refused as another fault | caught | 1 failed, 25 passed in 2.34s
+adapter: findings the case could not hold taken | caught | 1 failed, 26 passed in 2.51s
+adapter: the findings read with the file dropped | caught | 1 failed, 24 passed in 2.64s
+build: a finding's null without its reason | caught | 1 failed, 25 passed in 2.72s
+parser: findings out of order | caught | 1 failed, 37 passed in 5.62s
+parser: a finding of a result not taken | caught | 1 failed, 40 passed in 5.68s
+parser: a finding's frame not checked | caught | 1 failed, 35 passed in 4.70s
+parser: a tooth's namespace not checked | caught | 1 failed, 39 passed in 5.09s
+parser: a quantity outside the contract | caught | 1 failed, 36 passed in 4.98s
+lens: a result a contradiction withholds shown | caught | 1 failed, 11 passed in 3.53s
+lens: a result its module blocks shown | caught | 1 failed, 10 passed in 3.56s
+lens: a source's values without the clinician's declarations | caught | 1 failed, 9 passed in 3.22s
+lens: teeth by number without the clinician's declarations | caught | 1 failed, 9 passed in 2.66s
+lens: occlusion from a study not in habitual occlusion | caught | 1 failed, 9 passed in 2.65s
+lens: an occlusal value of another module ungated | caught | 1 failed, 9 passed in 2.48s
+lens: a tooth held back for the declarations pointed at by its id | caught | 1 failed, 9 passed in 2.83s
+lens: a tooth held back for the declarations not counted | caught | 1 failed, 9 passed in 2.46s
+lens: a number dental-ct withholds pointed at by its id | caught | 1 failed, 18 passed in 3.14s
+lens: a value of a study not in habitual occlusion pointed at by its id | caught | 1 failed, 13 passed in 2.78s
+lens: a value of a study not in habitual occlusion not counted | caught | 1 failed, 13 passed in 2.51s
+lens: the approved verdicts of a question's sources not looked for | caught | 1 failed, 7 passed in 1.80s
+lens: the platform's refusal of a value said as the module's | caught | 1 failed, 27 passed in 9.38s
+lens: a tooth whose number dental-ct withholds shown by it | caught | 1 failed, 18 passed in 3.47s
+lens: a missing modality said nothing of | caught | 1 failed, 8 passed in 2.30s
+lens: a study without a result said as data missing | caught | 1 failed, 20 passed in 3.54s
+lens: a refused result said as data missing | caught | 1 failed, 20 passed in 3.27s
+lens: a refusal of another kind said as the question's | caught | 1 failed, 20 passed in 3.25s
+lens: a refusal of another kind said in the inventory | caught | 1 failed, 20 passed in 3.31s
+lens: a measurement of another group shown | caught | 1 failed, 1 passed in 0.89s
+lens: a face scan treated as measured | caught | 1 failed, 3 passed in 0.89s
+lens: a value not given beside given ones not said | caught | 1 failed, 3 passed in 0.84s
+lens: a source without any finding said nothing of | caught | 1 failed, 26 passed in 10.24s
+lens: a study's links to the avatar not given | caught | 1 failed, 12 passed in 2.61s
+lens: a placement's link level not given | caught | 1 failed, 23 passed in 8.99s
+lens: a withheld date said | caught | 1 failed, 12 passed in 2.77s
+lens: a withheld result's teeth in the inventory | caught | 1 failed, 11 passed in 2.58s
+lens: a blocked result's teeth in the inventory | caught | 1 failed, 22 passed in 3.77s
+lens: the inventory without the clinician's declarations | caught | 1 failed, 22 passed in 3.67s
+lens: a number dental-ct withholds in the inventory | caught | 1 failed, 18 passed in 3.11s
+lens: a tooth its module says is missing left out of the inventory | caught | 1 failed, 21 passed in 3.91s
+lens: a tooth without a number left out of the inventory | caught | 1 failed, 28 passed in 9.78s
+lens: a jaw dental-ct does not assess left out of the inventory | caught | 1 failed, 22 passed in 3.91s
+lens: why a jaw is not assessed not said | caught | 1 failed, 22 passed in 3.93s
+lens: the contradictions on teeth left out of the inventory | caught | 1 failed, 23 passed in 8.83s
+lens: a contradiction on the side listed among those on teeth | caught | 1 failed, 23 passed in 8.76s
+lens: a resolved contradiction on teeth listed | caught | 1 failed, 23 passed in 8.86s
+lens: the contradictions on teeth out of the case's order | caught | 1 failed, 23 passed in 9.14s
+lens: a tooth placed by a registration of another result | caught | 1 failed, 23 passed in 9.26s
+lens: a registration that did not place a tooth said as placing it | caught | 1 failed, 23 passed in 9.56s
+lens: the inventory's partial blocks of its results dropped | caught | 1 failed, 25 passed in 11.09s
+lens: a jaw dental-seg says has no tooth said nothing of | caught | 1 failed, 25 passed in 10.42s
+lens: a tooth dental-ct says is missing in a segment whose numbers it withholds listed | caught | 1 failed, 24 passed in 10.37s
+lens: an absence held back in the inventory not counted | caught | 1 failed, 24 passed in 9.60s
+lens: a whole jaw's absences held back for one segment's numbers | caught | 1 failed, 24 passed in 9.97s
+lens: the inventory's numbers held back not counted | caught | 1 failed, 24 passed in 9.23s
+lens: a scan or CBCT study without its result said nothing of in the inventory | caught | 1 failed, 20 passed in 3.53s
+lens: an inventory partly assessed said assessed | caught | 1 failed, 22 passed in 3.78s
+lens spec: a cephalogram's sagittal values whatever its mandible state | caught | 1 failed, 9 passed in 2.39s
+lens spec: a cephalogram's vertical values whatever its mandible state | caught | 1 failed, 13 passed in 2.60s
+lens spec: a cephalogram's dental values whatever its mandible state | caught | 1 failed, 13 passed in 2.76s
+lens spec: a cephalogram's soft-tissue values whatever its mandible state | caught | 1 failed, 13 passed in 3.00s
+lens spec: dental-ct's verdicts on an eruption in no question | caught | 1 failed, 2 passed in 1.17s
+lens spec: dental-ct's short root in no question | caught | 1 failed, 2 passed in 1.30s
+lens spec: dental-ct's verdicts on the bone in no question | caught | 1 failed, 2 passed in 1.16s
+lens: rules said approved | caught | 1 failed, 6 passed in 2.04s
+lens: rules said none approved | caught | 1 failed, 7 passed in 2.10s
+lens: rules said approved only where a verdict so enabled is shown | caught | 1 failed, 7 passed in 2.13s
+lens: the approved verdicts shown not counted | caught | 1 failed, 7 passed in 1.96s
+lens: a classification enters the draft list only when true | caught | 1 failed, 7 passed in 1.86s
+lens: a disabled dental-ct verdict enters the draft list | caught | 1 failed, 6 passed in 2.17s
+lens: a ceph rule enters without its confirmed threshold | caught | 1 failed, 7 passed in 2.07s
+lens: a ceph norm comparison enters the draft list | caught | 1 failed, 7 passed in 2.14s
+lens: a verdict that does not hold enters the draft list | caught | 1 failed, 7 passed in 2.05s
+lens: an entry's state not said | caught | 1 failed, 32 passed in 13.02s
+lens: an entry's withheld results not said | caught | 1 failed, 15 passed in 2.76s
+lens: an entry's blocked results not said | caught | 1 failed, 16 passed in 3.12s
+lens: an error escapes the lens | caught | 1 failed, 30 passed in 10.08s
+lens: the error's text said | caught | 1 failed, 5 passed in 1.81s
+cli: a failed lens leaves the command's exit clean | caught | 1 failed, 5 passed in 1.95s
+review: a lens entry without a note | caught | 1 failed, 32 passed in 11.67s
+review: a lens entry's basis not its question's results | caught | 1 failed, 32 passed in 13.72s
+review: a question the lens does not hold taken | caught | 1 failed, 32 passed in 13.50s
+review: a lens entry never stale | caught | 1 failed, 32 passed in 19.87s
+server: a lens entry taken without the lens shown to its author | caught | 1 failed, 36 passed in 74.96s (0:01:14)
+server: the lens shown records nothing | caught | 1 failed, 36 passed in 88.90s (0:01:28)
+server: an entry whose results left not revocable | caught | 1 failed, 37 passed in 92.02s (0:01:32)
+server: a lens entry's evidence through the pairs' route | caught | 1 failed, 36 passed in 84.39s (0:01:24)
+server: the lenses' names computed and shown as the lens | caught | 1 failed, 36 passed in 71.21s (0:01:11)
+175 of 177 caught
+exit 0

@@ -1,0 +1,73 @@
+"""Bring the breakage entries the third check's fixes moved to the code, and add its own (run from the repository)."""
+from pathlib import Path
+
+p = Path("packages/dental-case/scripts/breakages_phase5.py")
+s = p.read_text(encoding="utf-8")
+rep = [
+ # the missing tooth's row: its mark is `given` now
+ ("""  '"inventory.missing[] (a tooth it says is missing)", truth: true, lens: [O-16, P-1, E-1]}',
+  '"inventory.missing[] (a tooth it says is missing)", truth: true, lens: [O-16, P-1]}', LENSES),""",
+  """  '"inventory.missing[] (a tooth it says is missing)", given: true, lens: [O-16, P-1, E-1]}',
+  '"inventory.missing[] (a tooth it says is missing)", given: true, lens: [O-16, P-1]}', LENSES),"""),
+ # the parser: a value of a form taken as a word
+ ('''  "            return value is None or isinstance(value, bool)\\n        return value is None or _value(value, values)",
+  "            return value is None or isinstance(value, (bool, str))\\n        return value is None or _value(value, values)",
+  FINDINGS),''',
+  '''  "            return FORMS[form](value)\\n", "            return FORMS[form](value) or isinstance(value, str)\\n", FINDINGS),'''),
+ # the zenith's row: `given`
+ ("""  'source: "teeth[].zenith: given or not; null_reasons.zenith", truth: true,',
+  'source: "teeth[].zenith: given or not; null_reasons.zenith",', FINDINGS),""",
+  """  'source: "teeth[].zenith: given or not; null_reasons.zenith", given: true,',
+  'source: "teeth[].zenith: given or not; null_reasons.zenith",', FINDINGS),"""),
+ # the parser: dental-ct's units asked before the forms
+ ("""  '    truth, none, values = truth_only(module, kind, quantity), none_only(module, kind, quantity), listed(module, kind,\\n',
+  '    if module == "dental-ct" and unit is not None:\\n        return value is None or _number(value) is not None\\n'
+  '    truth, none, values = truth_only(module, kind, quantity), none_only(module, kind, quantity), listed(module, kind,\\n',
+  FINDINGS),""",
+  """  '    form, values = value_form(module, kind, quantity), listed(module, kind, quantity)\\n',
+  '    if module == "dental-ct" and unit is not None:\\n        return value is None or _number(value) is not None\\n'
+  '    form, values = value_form(module, kind, quantity), listed(module, kind, quantity)\\n', FINDINGS),"""),
+ # the parser: a unit on a row of one form
+ ("""  '        if unit is not None:\\n            return False\\n        if none:', '        if none:', FINDINGS),""",
+  """  '        if unit is not None:\\n            return False\\n        if form:', '        if form:', FINDINGS),"""),
+ # the parser: an absence's row with a value
+ ("""  '        if none:\\n            return value is None\\n', '', FINDINGS),""",
+  """  '         "none": lambda v: v is None}', '         "none": lambda v: True}', FINDINGS),"""),
+ # the missing tooth taken as a number: its mark `given`
+ ("""  '"inventory.missing[] (a tooth it says is missing)", truth: true,', '"inventory.missing[] (a tooth it says is missing)",',
+  FINDINGS),""",
+  """  '"inventory.missing[] (a tooth it says is missing)", given: true,', '"inventory.missing[] (a tooth it says is missing)",',
+  FINDINGS),"""),
+ # the crown's kind: what dental-ct's rule decided (RC6C-01)
+ ("""("findings: dense material in a crown not said as dental-ct's restoration mark", "findings.py",
+  '                                             CT_CROWN_DENSE_MARK if kind == CT_CROWN_DENSE and not na else []),',
+  '                                             []),', FINDINGS),""",
+  """("findings: dense material in a crown said without what dental-ct's rule decided", "findings.py",
+  '                                             CT_CROWN_DENSE_MEANING if kind == CT_CROWN_DENSE and not na else []),',
+  '                                             []),', FINDINGS),"""),
+]
+for a, b in rep:
+    assert s.count(a) == 1, a[:100]
+    s = s.replace(a, b)
+new = ''' # ---- the third check of lens 6's fixes (RC6C-01…RC6C-05; Д-253…Д-255)
+ ("findings: dense material in a crown said without what its rule does not exclude", "findings.py",
+  '                          code("limit", "a_root_filling_under_root_min_mm3_not_excluded")]', '                          ]',
+  FINDINGS),
+ ("findings: dense material in a crown said as no root filling", "findings.py",
+  'code("basis", "less_than_root_min_mm3_of_it_below_the_crown_root_boundary")',
+  'code("basis", "restoration_mark_in_the_crown_not_a_root_filling")', FINDINGS),
+ ("parser: a value written true or none taken as false", "findings.py",
+  'FORMS = {"given": lambda v: v is None or v is True,', 'FORMS = {"given": lambda v: v is None or isinstance(v, bool),',
+  FINDINGS),
+ ("contract: an implant site's ridge widths that are no table taken as a number by the parser", "findings.yaml",
+  "or no table (not_a_table, the platform's refusal)\\", none: true,", "or no table (not_a_table, the platform's refusal)\\",",
+  FINDINGS),
+ ("contract: whether the pulp was found refused as false", "findings.yaml",
+  "a truth value, anything else the platform's refusal\\", truth: true, lens: [E-5]}",
+  "a truth value, anything else the platform's refusal\\", given: true, lens: [E-5]}", FINDINGS),
+'''
+anchor = ''' ("fixtures: dental-ct's pulp analysed in research mode alone", FIXTURES_PY,'''
+assert s.count(anchor) == 1
+s = s.replace(anchor, new + anchor)
+p.write_text(s, encoding="utf-8")
+print("ok")

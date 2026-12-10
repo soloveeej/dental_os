@@ -1,0 +1,38 @@
+import csv, io, pathlib
+def edit(path, reps):
+    p = pathlib.Path(path)
+    t = p.read_text(encoding="utf-8")
+    before = list(csv.reader(io.StringIO(t)))
+    for old, new in reps:
+        assert t.count(old) == 1, (path, t.count(old), old[:70])
+        assert '"' not in new.replace(old, "")
+        t = t.replace(old, new)
+    after = list(csv.reader(io.StringIO(t)))
+    assert len(before) == len(after) and all(len(a) == len(b) for a, b in zip(before, after))
+    p.write_text(t, encoding="utf-8")
+
+edit("docs/requirements.csv", [
+    ("built (5; Д-256…Д-263; case document 0.14.0)", "built (5; Д-256…Д-267; case document 0.14.0)"),
+    ("each root's distance to the canal or the sinus with its relation as lens 4 reads them, the roots counted, each "
+     "tooth's root length and the roots' proximity;",
+     "each root's distance to the canal or the sinus with its relation as lens 4 reads them, the roots counted, each "
+     "tooth's root length and the roots' proximity (a distance dental-ct measures from the whole tooth, where it has no "
+     "crest for it, said so: Д-265);"),
+    ("the contract's lens column held to the questions that read it",
+     "the contract's lens column held to the questions that read it; its tests on dental-ct's own analyses of variants "
+     "of its phantom, made anew and held to their states by the repository's test (Д-264)"),
+    ("Д-258, Д-260…Д-263; case document 0.14.0)", "Д-258, Д-260…Д-263, Д-265, Д-266; case document 0.14.0)"),
+])
+edit("docs/hazards.csv", [
+    ("an entry that is no entry refused (Д-258: test_findings, test_lenses); breakages_phase5.py",
+     "an entry that is no entry refused (Д-258: test_findings, test_lenses - on dental-ct's own analyses of variants of "
+     "its phantom, Д-264); a root's distance dental-ct measures from the whole tooth for want of a crest said so "
+     "(Д-265), a jaw's transverse table a borrowed plane leaves out said with why and standing, never as waiting "
+     "(Д-266: test_findings, test_lenses); breakages_phase5.py"),
+    ("stand as not given, said so, as an absence and an apex's distance (Д-261: test_lenses, planted as dental-ct writes "
+     "it); breakages_phase5.py",
+     "stand as not given, said so, as an absence and an apex's distance, and so does a jaw's transverse table a borrowed "
+     "plane leaves out (Д-261, Д-266: test_lenses, on dental-ct's own analysis of its phantom with the lower jaw's plane "
+     "borrowed, Д-264); breakages_phase5.py"),
+])
+print("ok")

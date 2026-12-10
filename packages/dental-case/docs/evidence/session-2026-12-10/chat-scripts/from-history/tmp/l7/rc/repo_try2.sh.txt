@@ -1,0 +1,13 @@
+#!/bin/sh
+cd /tmp
+W="test_what_dental_case_says_a_third_molars_angle_is_reads_as_dental_cts_own_winter_classes"
+R="test_what_the_modules_write_now_is_accepted_as_before"
+{
+nice -n 5 python3 -I /tmp/l7/rc/repo_try.py - "$W"
+nice -n 5 python3 -I /tmp/l7/rc/repo_try.py "repository: a third molar's angle said with its sign the other way, against dental-ct's own classes" "$W"
+nice -n 5 python3 -I /tmp/l7/rc/repo_try.py - "$R"
+while IFS= read -r n; do
+  case "$n" in fixtures:*) nice -n 5 python3 -I /tmp/l7/rc/repo_try.py "$n" "$R";; esac
+done < /tmp/l7/rc/t2_repo.txt
+echo done
+} > /tmp/l7/rc/o2_repo.txt 2>&1

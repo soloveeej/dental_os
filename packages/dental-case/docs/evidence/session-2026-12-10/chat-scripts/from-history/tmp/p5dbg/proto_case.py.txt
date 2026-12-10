@@ -1,0 +1,40 @@
+import json, shutil, sys
+from pathlib import Path
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/src")
+from dentalcase import declare, intake, lenses, manifest, review, roles
+M = Path("/home/claude/dental_os/packages/dental-case/tests/data/modules")
+W = Path("/tmp/p5dbg/proto")
+if W.exists(): shutil.rmtree(W)
+inbox, case_dir = W / "inbox", W / "case"
+ct = json.loads((M / "dental-ct/small_field/analysis.json").read_text(encoding="utf-8"))
+ct["structures"]["airway"]["verdicts"]["small_mcsa"] = {"status": "enabled", "params": ["airway_mcsa_flag_mm2"], "reasons": []}
+ct["structures"]["airway"]["small_mcsa"] = True
+files = {"ceph/demo_ceph_result_20900101.json": (M / "dental-ceph/adult/ceph.json").read_text(encoding="utf-8"),
+         "cbct/demo_ct_result_20900101.json": json.dumps(ct),
+         "photo/demo_photo_result_20900101.json": (M / "dental-photo/mvp-case-example.json").read_text(encoding="utf-8")}
+for name, text in files.items():
+    (inbox / name).parent.mkdir(parents=True, exist_ok=True)
+    (inbox / name).write_text(text, encoding="utf-8")
+CLIN = roles.Actor("clinician", "dr-demo")
+intake.intake(inbox, case_dir, {"case_id": "SYNTHPT1", "synthetic": True, "answers": {}}, CLIN)
+studies = {k: m for k, (m, _) in manifest.study_modalities(case_dir).items() if m != "attachment"}
+print("studies", studies)
+key = {m: k for k, m in studies.items()}
+declare.declare(case_dir, CLIN, dentition_stage={k: "permanent" for k in studies},
+                age_at_study={k: (29, "years") for k in studies},
+                days_from_anchor={k: (5 if m == "photo" else 0) for k, m in studies.items()}, sex="female")
+doc = manifest.refresh(case_dir)
+print("results", [(r["result_id"], r["accepted"], (r.get("rejection") or {}).get("code")) for r in doc["module_results"]])
+print("contradictions", [(c["contradiction_id"], c["topic"], c["withholds"]) for c in doc["contradictions"]])
+review.decide(case_dir, doc, CLIN, "lens_entry", {"lens": "orthodontics", "question": "O-1"}, "entry", "перевірити точки")
+doc = manifest.refresh(case_dir)
+declare.declare(case_dir, CLIN, age_at_study={key["ceph"]: (12, "years")})
+doc = manifest.refresh(case_dir)
+print("contradictions", [(c["contradiction_id"], c["topic"], c["withholds"], c["sources"]) for c in doc["contradictions"]])
+v = lenses.view(doc, "orthodontics")
+print("studies", v["studies"])
+print("problems", v["problems"])
+for x in v["questions"]:
+    print(x["id"], x["state"], [(r["reason"], r["codes"][:3]) for r in x["not_assessed"]][:4])
+o16 = next(x for x in v["questions"] if x["id"] == "O-16")
+print("inv nas", o16["inventory"]["missing_not_assessed"], len(o16["inventory"]["teeth"]))

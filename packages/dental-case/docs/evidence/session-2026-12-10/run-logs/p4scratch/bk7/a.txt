@@ -1,0 +1,56 @@
+findings: dental-ct's verdicts on an eruption not read
+parser: a value its module's contract does not take passes
+findings: a value the case could not hold passes the check (a number not finite, a text not taken)
+findings: an entry of a pair table that names no two teeth left out
+findings: an entry of a pair table's own marks not read
+findings: a pair table dental-ct does not give left out
+findings: a point the planner file does not give said as given
+findings: a planner tooth's root boundary not said with its root
+findings: the planner envelope's reasons dropped
+findings: an envelope level that holds a number nulled by the list of the others' reasons
+schema: a lens entry on the aligner lens refused by the case document
+schema: a lens entry on the bracket lens refused by the case document
+schema: a finding of a mini-screw site refused by the case document
+build: a case of lens 1 not made again with this code
+build: a case of lens 2 not made again with this code
+lens: a pair of teeth with a number dental-ct withholds shown
+lens: a quadrant a fusion does not number holds back nothing
+findings: an envelope level that is no number taken
+findings: an envelope level that is no number said as the module's null
+findings: a planner's envelope level that is no number taken
+findings: a planner's root length that is no number taken
+findings: a CBCT point that is no point said as the module's null
+findings: a planner's point that is no point said given
+findings: a planner's malformed point said as the module's null
+findings: a planner's root that is no file said given
+parser: a category stored where dental-ct writes a number taken
+parser: a finding's unit not weighed
+lens: a refused analysis of a planner file's study said as no result
+lens: the inventory says nothing of a jaw no scan covers
+findings: a third molar's class it gives none for left out in silence
+findings: a point's coordinates in a code
+findings: a category or a truth value taken as a measured value
+findings: a value of dental-ct's with a unit taken whatever it is
+findings: a measured value of a pair table taken whatever it is
+findings: a site's level taken whatever it is
+findings: a site's suspicion said with a level left out for another reason
+findings: the suspicion read from any reason a value has
+findings: a third molar's class without the second molar it is measured against
+lens: a third molar's class shown with its second molar's number withheld
+contract: a Winter class flagged
+contract: a Pell and Gregory depth flagged
+findings: a transverse width left out of a jaw it gives not said
+findings: a difference of the jaws left out not said
+findings: a difference of the jaws said left out where a jaw is not given
+lens: a planner file's jaws not read from its study's analysis
+lens: a planner file with no analysis of its study says nothing of its jaws
+lens: a planner file's jaws refused
+lens spec: A-3 says no jaw the CBCT does not cover
+lens: a graded verdict's result its module does not flag enters the draft list
+findings: the results a row flags not read
+contract: root proximity's none flagged
+contract: the papilla's moderate risk flagged
+contract: a suitable mini-screw site flagged
+lens: a jaw dental-ct says it does not assess not said
+lens: a jaw dental-ct does not assess said without the jaw
+lens: a jaw no scan result of the case covers not said

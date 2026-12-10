@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# The gate's final runs on fresh copies of one commit (a work script, outside the repository).
+# Usage: final_runs.sh <commit> <out folder>
+# Every run is made in a copy, never in the working tree; the copy's code is imported (PYTHONPATH) and checked. The
+# breakages of phase 2 run in one copy, those of phases 1a and 1b in another: a breakage changes its copy's source
+# while its tests run, so two scripts never share a copy.
+set -u
+SHA="$1"; OUT="$2"
+PY=/home/claude/dental_os/.venv/bin/python
+COPY="/tmp/final-$SHA"; COPYB="/tmp/final-b-$SHA"; CACHE="/tmp/final-cache-$SHA"
+mkdir -p "$OUT"
+rm -rf "$COPY" "$COPYB" "$CACHE" && mkdir -p "$COPY" "$COPYB" "$CACHE"
+git -C /home/claude/dental_os archive --format=tar "$SHA" | tar -x -C "$COPY"
+git -C /home/claude/dental_os archive --format=tar "$SHA" | tar -x -C "$COPYB"
+export DENTAL_CASE_PHASE2_CACHE="$CACHE"
+for n in 1a 1b 2; do
+  sed "s#\[\"uv\", \"run\", \"pytest\",#[\"$PY\", \"-m\", \"pytest\",#" \
+    "$COPY/packages/dental-case/scripts/breakages_phase$n.py" > "$OUT/run_breakages_phase$n.py"
+done
+{ echo "commit $SHA"; date
+  PYTHONPATH="$COPY/packages/dental-case/src" "$PY" -c "import dentalcase; print(dentalcase.__file__)"
+  PYTHONPATH="$COPYB/packages/dental-case/src" "$PY" -c "import dentalcase; print(dentalcase.__file__)"; } > "$OUT/env.log" 2>&1
+( cd "$COPY" && export PYTHONPATH="$COPY/packages/dental-case/src"
+  "$PY" -m pytest packages/dental-case/tests -q -p no:cacheprovider > "$OUT/suite.log" 2>&1; echo "exit=$?" >> "$OUT/suite.log"; date >> "$OUT/suite.log"
+  "$PY" -m pytest tests -q -p no:cacheprovider -rs > "$OUT/repo.log" 2>&1; echo "exit=$?" >> "$OUT/repo.log"; date >> "$OUT/repo.log"
+  python3 -I "$OUT/run_breakages_phase2.py" "$COPY" > "$OUT/b2.log" 2>&1; echo "exit=$?" >> "$OUT/b2.log"; date >> "$OUT/b2.log"
+) &
+( sleep 900; cd "$COPYB" && export PYTHONPATH="$COPYB/packages/dental-case/src"
+  python3 -I "$OUT/run_breakages_phase1a.py" "$COPYB" > "$OUT/b1a.log" 2>&1; echo "exit=$?" >> "$OUT/b1a.log"; date >> "$OUT/b1a.log"
+  python3 -I "$OUT/run_breakages_phase1b.py" "$COPYB" > "$OUT/b1b.log" 2>&1; echo "exit=$?" >> "$OUT/b1b.log"; date >> "$OUT/b1b.log"
+) &
+wait
+echo "all done $(date)" > "$OUT/done.log"

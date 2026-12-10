@@ -1,0 +1,333 @@
+................................................................F......F [ 51%]
+............................................FF.F.F.............F...      [100%]
+=================================== FAILURES ===================================
+_______________ test_no_face_scan_is_ever_at_the_geometric_level _______________
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-164/test_no_face_scan_is_ever_at_t0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+
+    def test_no_face_scan_is_ever_at_the_geometric_level(fresh):
+        """Д-112 (R4-01): the platform compares no teeth of a face scan with the scan's, so its identity check never
+        passes, and a level is geometric only when every check passed - whatever the parameters, whatever the clinician
+        confirms. Held on every registration of the case and on the vocabulary of the check's own outcomes."""
+        case_dir, doc = fresh
+        for state, other in (("retractor", STUDY["right"]), ("rest", None), ("smile", None)):
+            with_study = other or face_studies(doc)["retractor"]
+            doc = decide(case_dir, doc, "pair_identity", pair(doc, state, with_study), "same_patient", params=FACE_SLIDING)
+>       doc = decide(case_dir, doc, "pair_identity", RIGHT_UPPER, "same_patient", params=FACE_SLIDING)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_faces.py:589: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_faces.py:51: in decide
+    review.decide(case_dir, doc, CLINICIAN, kind, subject, answer, note)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case_dir = PosixPath('/tmp/pytest-of-root/pytest-164/test_no_face_scan_is_ever_at_t0/case')
+doc = {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...}
+actor = Actor(role='clinician', id='clin-01'), kind = 'pair_identity'
+subject = {'scan_study': 'scan-right', 'jaw': 'upper', 'cbct_study': 'cbct-a'}
+answer = 'same_patient', note = None
+
+    def decide(case_dir, doc: dict, actor: roles.Actor, kind: str, subject: dict, answer: str, note=None) -> dict:
+        """Write one decision into the journal; returns its entry. `doc` is the case version the clinician saw: the
+        decision is bound to the basis it holds and names it. Refused (`DecisionRefused`): a role without the right, an
+        unknown kind, subject or answer, a subject the case does not hold (no basis), a note missing or not taken, a case
+        version that is no longer the current one, a decision that is the subject's decision already (nothing to change).
+        The caller makes the case again afterwards (`manifest.refresh`)."""
+        from . import case as C
+    
+        roles.require(actor, "review_finding")
+        if kind not in KINDS:
+            raise DecisionRefused("unknown_kind", str(kind))
+        if not _subject_ok(kind, subject):
+            raise DecisionRefused("unknown_subject")
+        if answer not in KINDS[kind]:
+            raise DecisionRefused("unknown_answer", str(answer))
+        why = note_problem(answer, note)
+        if why:
+            raise DecisionRefused(why)
+        note = note.strip() if isinstance(note, str) and note.strip() else None
+        case_dir = Path(case_dir)
+        with locks.exclusive(case_dir / LOCK, "a decision", wait=30.0):
+            current = C.load(case_dir / "case.json", derived=False)
+            if C.case_sha256(current) != C.case_sha256(doc):
+                raise DecisionRefused("case_changed", "the case changed since it was shown: show it again")
+            entries = read(case_dir, heads=stored_heads(case_dir))      # nothing appended to a journal cut back (Д-77)
+            if current["review"]["journal_head"] != head_of(entries):
+                raise DecisionRefused("case_not_rebuilt", "the case was not made again after the last decision")
+            base = basis(doc, kind, subject)
+            last = in_force(entries).get(subject_key(kind, subject))
+            if answer == "revoked":
+                if last is None:
+                    raise DecisionRefused("nothing_to_revoke")
+                base = base or last["basis"]
+            elif not base:
+                raise DecisionRefused("subject_not_in_case")
+            elif last is not None and last["answer"] == answer and last["basis"] == base and last["note"] == note:
+                raise DecisionRefused("already_decided")
+            elif not asked(doc, kind, subject, answer):
+>               raise DecisionRefused("not_asked", "the case does not wait for this answer here")
+E               dentalcase.review.DecisionRefused: not_asked: the case does not wait for this answer here
+
+src/dentalcase/review.py:490: DecisionRefused
+_________ test_a_mirrored_head_is_a_side_conflict_and_a_contradiction __________
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-164/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-164/test_a_mirrored_head_is_a_side0')
+
+    def test_a_mirrored_head_is_a_side_conflict_and_a_contradiction(fused, heads, tmp_path):
+        """Brief 5.4: a mirrored file blocks. dental-face fits the mirrored copy too; the platform reads its verdict."""
+        case_dir = copy_of(fused, tmp_path)
+        before = {o["output_id"]: o for o in manifest.refresh(case_dir, params=FACE_TEST)["outputs"]}
+        add_faces(case_dir, tmp_path, heads, "mirrored", states=("retractor",), registrations=("teeth",))
+        doc = manifest.refresh(case_dir, params=FACE_TEST)
+        key = face_studies(doc)["retractor"]
+        teeth = face_reg(doc, key)
+        assert teeth["module_values"]["mirror"]["verdict"] == "mirrored_copy_fits_better"
+        assert checks(teeth)["face_mirror"] == "failed" and "laterality_conflict" in codes(teeth, "face_mirror")
+        assert (teeth["side"], teeth["marks"], teeth["level"]) == ("laterality_conflict", ["mirror_not_excluded"],
+                                                                   "approximate")
+        found = [c for c in doc["contradictions"] if teeth["result_id"] in c["sources"]]
+        assert len(found) == 1 and (found[0]["topic"], found[0]["withholds"]) == ("laterality", "link")
+        scan_doc = next(r["result_id"] for r in doc["module_results"] if r["kind"] == "scan_segmentation"
+                        and r["study_key"] == STUDY["right"] and r["observations"]["jaw"] == "upper")
+        # R4-04: its sources are dental-face's own results; the scan visit and its document are named, never a source
+        assert set(found[0]["sources"]) == {teeth["result_id"], teeth["pairing"]["moving_result"]}
+        assert {f"face_registration={teeth['face_registration_id']}", f"with_study={STUDY['right']}",
+                f"scan_document={scan_doc}"} <= set(found[0]["codes"])
+        # ... so a face scan added to the case takes nothing of the teeth away: every other output is what it was
+        after = {o["output_id"]: o for o in doc["outputs"]}
+        changed = sorted(k for k in before if before[k] != after[k])
+>       assert changed == ["face_3d", "face_with_teeth"], changed
+E       AssertionError: ['face_3d', 'face_with_teeth', 'target_state_parameters']
+E       assert ['face_3d', '...e_parameters'] == ['face_3d', 'face_with_teeth']
+E         
+E         Left contains one more item: 'target_state_parameters'
+E         Use -v to get more diff
+
+tests/test_faces.py:803: AssertionError
+____ test_a_registration_that_did_not_hold_gives_no_edge_and_is_asked_again ____
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-164/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-164/test_a_registration_that_did_n0')
+
+    def test_a_registration_that_did_not_hold_gives_no_edge_and_is_asked_again(fused, heads, tmp_path):
+        """dental-face writes a fit that does not hold too, with `registered: false` and its reason (here: the two files
+        as they are, which nothing aligned). The case keeps it as what it is: no transform, the fit failed with the
+        module's reason, nothing of the scale, the mirror or the identity assessed, the face scan not placed, no level
+        of a layer - and the queue asks dental-face for a registration again."""
+        case_dir = copy_of(fused, tmp_path)
+>       add_faces(case_dir, tmp_path, heads, states=("retractor",), registrations=("unaligned",))
+
+tests/test_faces.py:1235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/phantom_faces.py:182: in add_faces
+    intake.intake(inbox, case_dir, {"case_id": rep["case_id"], "synthetic": True, "answers": {}}, CLINICIAN)
+src/dentalcase/intake.py:499: in intake
+    manifest.refresh(case_dir)
+src/dentalcase/manifest.py:237: in refresh
+    return build.write(case_dir, build.build(m, case_dir, profile=profile, params=params))
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/dentalcase/build.py:336: in build
+    return case.validate(doc, derived=False, params=params)    # its derived parts were derived just above
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+doc = {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...}
+derived = False
+params = Params(values={'cycle_closure_mm': ('pending', None), 'scan_cbct_crown_fit_median_mm': ('pending', None), 'scan_cbct_c...ys': ('pending', None)}, origin='file', file_sha256='5bdd4f1864c2384f87b7501a36085edcd3d153a57aa2a8f984d7c16eae78cfca')
+
+    def validate(doc: Any, derived: bool = True, params=None) -> dict:
+        found = problems(doc, derived, params)
+        if found:
+>           raise CaseError(found)
+E           dentalcase.case.CaseError: schema: face_registrations/0/level: 'semantic' is not one of ['geometric', 'approximate']
+
+src/dentalcase/case.py:302: CaseError
+_ test_an_attempt_that_did_not_hold_weighs_nothing_on_the_pair_another_registration_places _
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-164/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-164/test_an_attempt_that_did_not_h0')
+
+    def test_an_attempt_that_did_not_hold_weighs_nothing_on_the_pair_another_registration_places(fused, heads,
+                                                                                                tmp_path):
+        """R4-10. A registration that did not hold is no evidence either way: beside one that holds, it neither makes
+        the pair wait nor asks the clinician anything (its mirror check tells nothing, which is no doubt about the side),
+        it is no part of what a confirmation rests on, and dental-face is asked for nothing more."""
+        case_dir = copy_of(fused, tmp_path)
+>       add_faces(case_dir, tmp_path, heads, states=("retractor",), registrations=("unaligned", "teeth"))
+
+tests/test_faces.py:1282: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/phantom_faces.py:182: in add_faces
+    intake.intake(inbox, case_dir, {"case_id": rep["case_id"], "synthetic": True, "answers": {}}, CLINICIAN)
+src/dentalcase/intake.py:499: in intake
+    manifest.refresh(case_dir)
+src/dentalcase/manifest.py:237: in refresh
+    return build.write(case_dir, build.build(m, case_dir, profile=profile, params=params))
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/dentalcase/build.py:336: in build
+    return case.validate(doc, derived=False, params=params)    # its derived parts were derived just above
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+doc = {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...}
+derived = False
+params = Params(values={'cycle_closure_mm': ('pending', None), 'scan_cbct_crown_fit_median_mm': ('pending', None), 'scan_cbct_c...ys': ('pending', None)}, origin='file', file_sha256='5bdd4f1864c2384f87b7501a36085edcd3d153a57aa2a8f984d7c16eae78cfca')
+
+    def validate(doc: Any, derived: bool = True, params=None) -> dict:
+        found = problems(doc, derived, params)
+        if found:
+>           raise CaseError(found)
+E           dentalcase.case.CaseError: schema: face_registrations/1/level: 'semantic' is not one of ['geometric', 'approximate']
+
+src/dentalcase/case.py:302: CaseError
+____________ test_a_result_without_its_surface_is_no_scan_to_place _____________
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-164/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-164/test_a_result_without_its_surf0')
+
+    def test_a_result_without_its_surface_is_no_scan_to_place(fused, heads, tmp_path):
+        """R4-09. dental-face's result and a registration brought without the surface that result names: the result is
+        taken, and nothing can be shown of the scan - so its registration's inputs fail, the scan is not placed, no
+        confirmation is asked, the merge with the teeth is not available, and the scene says why the study is listed."""
+        case_dir = copy_of(fused, tmp_path)
+        inbox = tmp_path / "inbox-bare"
+        (inbox / "retractor").mkdir(parents=True)
+        shutil.copyfile(heads / "right" / "retractor" / "face_scan.json", inbox / "retractor" / "face_scan.json")
+        shutil.copyfile(registration_files(heads)["teeth"], inbox / "teeth.json")
+        rep = manifest.report(case_dir)
+        intake.intake(inbox, case_dir, {"case_id": rep["case_id"], "synthetic": True, "answers": {}}, CLINICIAN)
+        doc = manifest.refresh(case_dir, params=FACE_TEST)
+>       doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_faces.py:1378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_faces.py:51: in decide
+    review.decide(case_dir, doc, CLINICIAN, kind, subject, answer, note)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case_dir = PosixPath('/tmp/pytest-of-root/pytest-164/test_a_result_without_its_surf0/case')
+doc = {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...}
+actor = Actor(role='clinician', id='clin-01'), kind = 'pair_side'
+subject = {'scan_study': 'scan-right', 'jaw': 'upper', 'cbct_study': 'cbct-a'}
+answer = 'side_agrees', note = None
+
+    def decide(case_dir, doc: dict, actor: roles.Actor, kind: str, subject: dict, answer: str, note=None) -> dict:
+        """Write one decision into the journal; returns its entry. `doc` is the case version the clinician saw: the
+        decision is bound to the basis it holds and names it. Refused (`DecisionRefused`): a role without the right, an
+        unknown kind, subject or answer, a subject the case does not hold (no basis), a note missing or not taken, a case
+        version that is no longer the current one, a decision that is the subject's decision already (nothing to change).
+        The caller makes the case again afterwards (`manifest.refresh`)."""
+        from . import case as C
+    
+        roles.require(actor, "review_finding")
+        if kind not in KINDS:
+            raise DecisionRefused("unknown_kind", str(kind))
+        if not _subject_ok(kind, subject):
+            raise DecisionRefused("unknown_subject")
+        if answer not in KINDS[kind]:
+            raise DecisionRefused("unknown_answer", str(answer))
+        why = note_problem(answer, note)
+        if why:
+            raise DecisionRefused(why)
+        note = note.strip() if isinstance(note, str) and note.strip() else None
+        case_dir = Path(case_dir)
+        with locks.exclusive(case_dir / LOCK, "a decision", wait=30.0):
+            current = C.load(case_dir / "case.json", derived=False)
+            if C.case_sha256(current) != C.case_sha256(doc):
+                raise DecisionRefused("case_changed", "the case changed since it was shown: show it again")
+            entries = read(case_dir, heads=stored_heads(case_dir))      # nothing appended to a journal cut back (Д-77)
+            if current["review"]["journal_head"] != head_of(entries):
+                raise DecisionRefused("case_not_rebuilt", "the case was not made again after the last decision")
+            base = basis(doc, kind, subject)
+            last = in_force(entries).get(subject_key(kind, subject))
+            if answer == "revoked":
+                if last is None:
+                    raise DecisionRefused("nothing_to_revoke")
+                base = base or last["basis"]
+            elif not base:
+>               raise DecisionRefused("subject_not_in_case")
+E               dentalcase.review.DecisionRefused: subject_not_in_case
+
+src/dentalcase/review.py:486: DecisionRefused
+________ test_a_face_scans_own_day_is_checked_against_the_declared_one _________
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-164/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-164/test_a_face_scans_own_day_is_c0')
+
+    def test_a_face_scans_own_day_is_checked_against_the_declared_one(fused, heads, tmp_path):
+        """R4-06. The day dental-face's registered import counted from the patient's anchor travels with the scan; a
+        declared day that differs is a contradiction on the date (it withholds the study's place in time, never its
+        result) - the clinician's declaration is never silently overruled, nor the module's day silently dropped."""
+        case_dir = copy_of(fused, tmp_path)
+        inbox = tmp_path / "inbox-dated"
+        (inbox / "retractor").mkdir(parents=True)
+        shutil.copyfile(heads / "right" / "retractor" / "face.ply", inbox / "retractor" / "face.ply")
+        d = json.loads((heads / "right" / "retractor" / "face_scan.json").read_text(encoding="utf-8"))
+        d["days_from_anchor"] = 3
+        (inbox / "retractor" / "face_scan.json").write_text(json.dumps(d), encoding="utf-8")
+        rep = manifest.report(case_dir)
+>       intake.intake(inbox, case_dir, {"case_id": rep["case_id"], "synthetic": True, "answers": {}}, CLINICIAN)
+
+tests/test_faces.py:1447: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/dentalcase/intake.py:499: in intake
+    manifest.refresh(case_dir)
+src/dentalcase/manifest.py:237: in refresh
+    return build.write(case_dir, build.build(m, case_dir, profile=profile, params=params))
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/dentalcase/build.py:336: in build
+    return case.validate(doc, derived=False, params=params)    # its derived parts were derived just above
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+doc = {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...}
+derived = False
+params = Params(values={'cycle_closure_mm': ('pending', None), 'scan_cbct_crown_fit_median_mm': ('pending', None), 'scan_cbct_c...ys': ('pending', None)}, origin='file', file_sha256='5bdd4f1864c2384f87b7501a36085edcd3d153a57aa2a8f984d7c16eae78cfca')
+
+    def validate(doc: Any, derived: bool = True, params=None) -> dict:
+        found = problems(doc, derived, params)
+        if found:
+>           raise CaseError(found)
+E           dentalcase.case.CaseError: schema: module_results/9/module_dates: [{'where': 'days_from_anchor', 'days_from_anchor': 3}] is not valid under any of the given schemas
+
+src/dentalcase/case.py:302: CaseError
+_ test_a_cycle_through_a_face_frame_is_measured_on_the_loop_and_lowers_no_scans_own_edge _
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-164/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces'), scans = PosixPath('/tmp/p4cache/scans')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-164/test_a_cycle_through_a_face_fr0')
+
+    def test_a_cycle_through_a_face_frame_is_measured_on_the_loop_and_lowers_no_scans_own_edge(fused, heads, scans,
+                                                                                               tmp_path):
+        """One head registered with two scan visits whose own edges reach the CBCT: a cycle of the cranium's graph. Its
+        closure is measured at the data's own points - of a frame of the loop itself, each face edge applied with its
+        scale - and shown. It is not weighed (R4-07): a face edge is approximate by its own checks, so a loop through it
+        cannot close better than that edge and says nothing of the others - adding a face scan never takes the level of
+        a scan's own registration with the CBCT."""
+        case_dir = copy_of(fused, tmp_path)
+        add_wide_scan(case_dir, tmp_path, scans)
+        doc = manifest.refresh(case_dir, params=FACE_TEST)
+        own_before = {t["transform_id"]: t["level"] for t in doc["transforms"]}
+>       assert "geometric" in own_before.values() and not doc["cycles"]
+E       AssertionError: assert ('geometric' in dict_values([]))
+E        +  where dict_values([]) = <built-in method values of dict object at 0x7f69e0849e40>()
+E        +    where <built-in method values of dict object at 0x7f69e0849e40> = {}.values
+
+tests/test_faces.py:1941: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_faces.py::test_no_face_scan_is_ever_at_the_geometric_level
+FAILED tests/test_faces.py::test_a_mirrored_head_is_a_side_conflict_and_a_contradiction
+FAILED tests/test_faces.py::test_a_registration_that_did_not_hold_gives_no_edge_and_is_asked_again
+FAILED tests/test_faces.py::test_an_attempt_that_did_not_hold_weighs_nothing_on_the_pair_another_registration_places
+FAILED tests/test_faces.py::test_a_result_without_its_surface_is_no_scan_to_place
+FAILED tests/test_faces.py::test_a_face_scans_own_day_is_checked_against_the_declared_one
+FAILED tests/test_faces.py::test_a_cycle_through_a_face_frame_is_measured_on_the_loop_and_lowers_no_scans_own_edge
+exit 1

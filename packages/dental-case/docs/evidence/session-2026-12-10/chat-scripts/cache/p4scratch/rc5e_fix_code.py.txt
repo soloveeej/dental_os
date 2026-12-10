@@ -1,0 +1,98 @@
+"""The code fixes of the re-check RC5E (applied by hand after the suite run): RC5E-01 (a numbering check's jaw),
+RC5E-02 (the unnumbered teeth in I-1, I-2 and I-6), RC5E-04 (a site's quadrant from its own number)."""
+from pathlib import Path
+
+ROOT = Path("/home/claude/dental_os/packages/dental-case")
+
+p = ROOT / "src/dentalcase/lenses/__init__.py"
+s = p.read_text(encoding="utf-8")
+rep = [
+    ('''# dental-ct's segments (its qa.dentition.segment_of; registration.segment_of) and their quadrants
+SEGMENT_QUADRANT = {"upper_right": 1, "upper_left": 2, "lower_left": 3, "lower_right": 4}
+''',
+     '''# dental-ct's segments (its qa.dentition.segment_of; registration.segment_of) and their quadrants; a jaw's quadrants
+SEGMENT_QUADRANT = {"upper_right": 1, "upper_left": 2, "lower_left": 3, "lower_right": 4}
+JAW_QUADRANTS = {"upper": {1, 2}, "lower": {3, 4}}
+'''),
+    ('''def _rests_on_quadrants(f: dict) -> set[int]:
+    """The quadrants whose numbering a finding rests on as a whole (`rests_on_quadrant=<q>`: an implant site)."""
+    return {int(c.split("=", 1)[1]) for c in f["source_status"]
+            if c.startswith(RESTS_ON_QUADRANT) and c.split("=", 1)[1].isdigit()}
+''',
+     '''def _rests_on_quadrants(f: dict) -> set[int]:
+    """The quadrants whose numbering a finding rests on as a whole: those its codes name (`rests_on_quadrant=<q>`), and
+    a site of a missing tooth's own - whatever its codes say, a case document without the code being one the parser
+    takes (RC5E-04)."""
+    out = {int(c.split("=", 1)[1]) for c in f["source_status"]
+           if c.startswith(RESTS_ON_QUADRANT) and c.split("=", 1)[1].isdigit()}
+    if f["quantity"].split(":")[0] == "implant_site" and f["entity"]["kind"] == "tooth":
+        out.add(_quadrant(f["entity"]["fdi"]))
+    return out
+
+
+def _numbering_checked_jaws(doc: dict, ctx: dict, r: dict) -> set[str]:
+    """The jaws of a tooth dental-ct's numbering checks limit (`limited.numbering` on the tooth's findings, of the
+    result or of its study's analysis: a tooth across the midline, an arch order reversed, the upper teeth below the
+    lower - its pipeline limits the teeth a check names, every tooth for the last): there a tooth by its number may
+    stand in the other quadrant of its jaw, and a site of a missing tooth may lie where it stands (RC5E-01). Rule 3.6's
+    segments (`not_assessed.numbering`) stay per quadrant."""
+    if r["module"] != "dental-ct":
+        return set()
+    ids = {r["result_id"]} | {i for i in ctx["studies"][r["study_key"]]["result_ids"]
+                              if ctx["by_id"][i]["accepted"] and ctx["by_id"][i]["kind"] == "cbct_analysis"}
+    return {_jaw(n) for i in sorted(ids) for f in _findings_of(doc, ctx, i)
+            if any(c.startswith("limited.numbering=") for c in f["source_status"]) for n in _numbers(f)}
+'''),
+    ('''                unnumbered, unnumbered_codes = _unnumbered_quadrants(doc, ctx, r)
+                quadrants = ({_quadrant(t) for t in held} | {SEGMENT_QUADRANT[x] for x in segments
+                                                             if x in SEGMENT_QUADRANT})''',
+     '''                unnumbered, unnumbered_codes = _unnumbered_quadrants(doc, ctx, r)
+                # a jaw a numbering check names: every site of it (the tooth it names may stand in the other quadrant:
+                # RC5E-01)
+                checked = _numbering_checked_jaws(doc, ctx, r)
+                quadrants = ({_quadrant(t) for t in held} | {SEGMENT_QUADRANT[x] for x in segments
+                                                             if x in SEGMENT_QUADRANT}
+                             | {q for j in checked for q in JAW_QUADRANTS[j]})'''),
+    ('''                if gone or by_label:
+                    reasons.append(_reason("module_blocked", *(f"numbering_withheld={t}" for t in sorted(held)),
+                                           *(f"numbering_not_assessed={x}" for x in sorted(segments)),''',
+     '''                if gone or by_label:
+                    reasons.append(_reason("module_blocked", *(f"numbering_withheld={t}" for t in sorted(held)),
+                                           *(f"numbering_not_assessed={x}" for x in sorted(segments)),
+                                           *(f"numbering_checked_jaw={j}" for j in sorted(checked)
+                                             if any(_rests_on_quadrants(f) & JAW_QUADRANTS[j] for f in gone)),'''),
+]
+for a, b in rep:
+    assert s.count(a) == 1, a[:90]
+    s = s.replace(a, b)
+p.write_text(s, encoding="utf-8")
+
+p = ROOT / "src/dentalcase/lenses/implants.yaml"
+s = p.read_text(encoding="utf-8")
+rep = [
+    ('''"implant_site:verdict:*", "implant_site"], needs_declarations: true}''',
+     '''"implant_site:verdict:*", "implant_site", "inventory:unnumbered_teeth_left"], needs_declarations: true}'''),
+    ('''"root_to_sinus", "root_to_canal", "sinus_canal"], needs_declarations: true}''',
+     '''"root_to_sinus", "root_to_canal", "sinus_canal", "inventory:unnumbered_teeth_left"], needs_declarations: true}'''),
+    ('''"root_to_sinus:verdict:*", "root_to_sinus", "sinus_canal"], needs_declarations: true}''',
+     '''"root_to_sinus:verdict:*", "root_to_sinus", "sinus_canal", "inventory:unnumbered_teeth_left"], needs_declarations: true}'''),
+]
+for a, b in rep:
+    assert s.count(a) == 1, a[:90]
+    s = s.replace(a, b)
+p.write_text(s, encoding="utf-8")
+print("ok")
+
+p = ROOT / "src/dentalcase/findings.yaml"
+s = p.read_text(encoding="utf-8")
+rep = [
+    ('''      - {pattern: "inventory:unnumbered_teeth_left", source: "inventory.unnumbered_teeth_left[] (a jaw's teeth left as one label: upper_teeth, lower_teeth)", lens: [O-16]}''',
+     '''      - {pattern: "inventory:unnumbered_teeth_left", source: "inventory.unnumbered_teeth_left[] (a jaw's teeth left as one label: upper_teeth, lower_teeth) - teeth it gives no number, no site and no relation to the sinus or the canal (RC5E-02)", lens: [O-16, I-1, I-2, I-6]}'''),
+    ('''or a tooth its inventory says is missing with no site in the table (implant_sites.<fdi>=no_entry: a gap below its implant_min_space_mm, no neighbour in the quadrant, no frame of the jaw - no reason in its code, request ЗК-33)", lens: [I-1]}''',
+     '''or a tooth its inventory says is missing - or a third molar it says is absent - with no site in the table (implant_sites.<fdi>=no_entry: a gap below its implant_min_space_mm, no neighbour in the quadrant, no frame of the jaw, a place beyond its implant_site_to_position - no reason in its code, request ЗК-33), each with rests_on_quadrant=<q>", lens: [I-1]}'''),
+]
+for a, b in rep:
+    assert s.count(a) == 1, a[:90]
+    s = s.replace(a, b)
+p.write_text(s, encoding="utf-8")
+print("ok yaml")

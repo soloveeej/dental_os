@@ -1,0 +1,47 @@
+"""Fill the phase 1b gate record from the output of the final verification chain (/tmp/final2_chain.txt)."""
+import pathlib, re, sys
+
+out = pathlib.Path("/tmp/final2_chain.txt").read_text(encoding="utf-8")
+gate = pathlib.Path(sys.argv[1])
+head_after = sys.argv[2]          # main the code was rebased onto
+
+parts = dict(re.findall(r"^== (.+?)\n(.*?)(?=^== |\Z|^chain done)", out, flags=re.S | re.M))
+summary = lambda text: [l for l in text.strip().splitlines() if re.search(r"\d+ (passed|failed|error)", l)][-1]
+pkg, repo = summary(parts["package, full"]), summary(parts["repository"])
+b1a = [l for l in parts["breakages 1a"].strip().splitlines() if l.strip()]
+b1b = [l for l in parts["breakages 1b"].strip().splitlines() if l.strip()]
+rows_1a = [l.split(" | ") for l in b1a if l.count(" | ") == 2]
+rows_1b = [l.split(" | ") for l in b1b if l.count(" | ") == 2]
+total_1a, total_1b = b1a[-1], b1b[-1]
+assert re.fullmatch(r"\d+ of \d+ caught", total_1a) and re.fullmatch(r"\d+ of \d+ caught", total_1b), (total_1a, total_1b)
+assert len(rows_1a) == 12 and len(rows_1b) == 51, (len(rows_1a), len(rows_1b))
+strip = lambda s: re.sub(r" in [\d.]+s( \([\d:]+\))?$", "", s.strip())
+
+commands = "\n".join([
+    f"uv run pytest packages/dental-case/tests -q                     ->  {pkg.strip()}",
+    f"uv run pytest tests -q                                          ->  {repo.strip()}",
+    f"python3 -I packages/dental-case/scripts/breakages_phase1a.py .  ->  {total_1a}",
+    f"python3 -I packages/dental-case/scripts/breakages_phase1b.py .  ->  {total_1b}",
+])
+text = gate.read_text(encoding="utf-8")
+assert text.count("COMMANDS\n") == 1
+text = text.replace("COMMANDS\n", commands + "\n")
+
+lines = text.splitlines()
+start = lines.index("| Breakage | Caught by the fast suite |")
+end = start + 2
+while end < len(lines) and lines[end].startswith("| "):
+    end += 1
+new_rows = [f"| {n} | {v}: `{strip(last)}` |" for n, v, last in rows_1b]
+lines[start + 2:end] = new_rows
+text = "\n".join(lines) + "\n"
+
+caught = int(total_1b.split()[0]); n = int(total_1b.split()[2])
+on_run = sum(1 for r in rows_1b if re.match(r"PLT-RUN-0[234]:", r[0]))
+old = "`scripts/breakages_phase1b.py`: 43 of 43 caught (list below), 15 of them for PLT-RUN-02…04"
+assert text.count(old) == 1
+text = text.replace(old, f"`scripts/breakages_phase1b.py`: {caught} of {n} caught (list below), {on_run} of them for "
+                         f"PLT-RUN-02…04; phase 1a's breakages on the same code: {total_1a}")
+gate.write_text(text, encoding="utf-8")
+print(commands)
+print("rows:", len(new_rows), "| not caught:", [r[0] for r in rows_1b if r[1] != "caught"] + [r[0] for r in rows_1a if r[1] != "caught"])

@@ -1,0 +1,12 @@
+R, C = "registration.py", "capabilities.py"
+add_after("section 6: a side contradiction waits for the CBCT's analysis (last check 3)",
+          ("capabilities: a toothless geometric jaw's level counts not for the notices (targeted re-check M1)", C,
+           '            toothless_levels.add(link["level"])',
+           '            toothless_levels |= {link["level"]} - {"geometric"}', "REG"),
+          ("capabilities: the inventory leaves out a registration whose teeth are all not registered (targeted re-check M2)", C,
+           '        if reg["pairing"]["scan_result"] not in ids or not reg["teeth"]:',
+           '        if reg["pairing"]["scan_result"] not in ids or not any(t["state"] == "placed" for t in reg["teeth"]):',
+           "REG"),
+          ("section 6: a side contradiction of a jaw dental-ct could not register (targeted re-check 1)", R,
+           '        if not p["scan_result"] or not reg["module_values"]["registered"]:', '        if not p["scan_result"]:',
+           "REG"))

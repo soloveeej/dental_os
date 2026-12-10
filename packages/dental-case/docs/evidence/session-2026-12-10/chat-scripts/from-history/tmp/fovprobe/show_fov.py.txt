@@ -1,0 +1,25 @@
+import json, shutil, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/tests")
+from dentalcase import build, params as P, manifest
+TEST = P.Params.for_test(scan_cbct_crown_fit_median_mm=0.5, scan_cbct_crown_fit_p95_mm=1.0, cycle_closure_mm=0.01,
+                         max_layer_age_days=30, scan_cbct_max_gap_days=30)
+LOOSE = P.Params.for_test(scan_cbct_crown_fit_median_mm=0.5, scan_cbct_crown_fit_p95_mm=3.0, cycle_closure_mm=0.01,
+                          max_layer_age_days=30, scan_cbct_max_gap_days=30)
+tmp = Path(tempfile.mkdtemp()); shutil.copytree("/tmp/p2c4/fov/case", tmp / "case", symlinks=True)
+manifest.refresh(tmp / "case")
+m = json.loads((tmp / "case" / "manifest.json").read_text())
+for name, prm in (("TEST", TEST), ("LOOSE", LOOSE)):
+    doc = build.build(m, tmp / "case", params=prm)
+    for reg in doc["registrations"]:
+        print(name, reg["scan_study"], reg["jaw"], "registered", reg["module_values"]["registered"], "identity", reg["identity"],
+              "level", reg["level"], "side", reg["side"], "marks", reg["marks"])
+        print("   checks", [(c["check"], c["state"], c["codes"]) for c in reg["checks"]])
+        print("   fit", reg["module_values"].get("crown_fit_median_mm"), reg["module_values"].get("crown_fit_p95_mm"))
+        for t in reg["teeth"]:
+            print("     ", t["fdi"], t["state"], t["level"], "reasons", t["reasons"], "marks", t["marks"], "flags", t["flags"],
+                  "limited", t["limited"], "moved_mm", t["moved_mm"], "rot", t["rotated_deg"], "cbct", t["cbct_tooth"])
+    for x in doc["links"]:
+        print(name, "link", x["link_id"], x["level"], x["path"], x["reasons"])
+    print(name, "contradictions", [(c["topic"], c["codes"][:2]) for c in doc["contradictions"]])
+    print(name, "merged", [(o["output_id"], o["assessment"], o.get("reason"), o.get("codes")) for o in doc["outputs"] if o["output_id"] in ("roots_bone_merged_with_crowns", "teeth_inventory_across_modalities")])

@@ -1,0 +1,44 @@
+"""Make three phantom variants and analyse each with dental-ct's own commands (scratch, to see what it writes)."""
+import json, subprocess, sys
+from pathlib import Path
+import SimpleITK as sitk
+from dentalct import provenance as PV
+from dentalct.ids import study_id_from_path
+from dentalct.io import read_image, write_image, write_json
+from dentalct.qa import orientation as OQ
+from dentalct.synthetic import PhantomConfig, make_phantom
+
+work = Path(sys.argv[1])
+which = sys.argv[2:]
+LOWER = [q * 10 + p for q in (3, 4) for p in range(1, 9)]
+ALL = [q * 10 + p for q in (1, 2, 3, 4) for p in range(1, 9)]
+configs = {
+    "borrowed": PhantomConfig(missing=tuple([18, 28] + [t for t in LOWER if t not in (37, 38)]), dehiscence=None),
+    "no_plane": PhantomConfig(missing=tuple(t for t in ALL if t not in (17, 27, 37, 38)), dehiscence=None,
+                              restored_crown=None, implant_site=None, edentulous_site=None),
+    "third_molars": PhantomConfig(missing=(18, 27, 36, 37, 46, 48), impacted=None),
+}
+for name in which:
+    d = work / name
+    d.mkdir(parents=True, exist_ok=True)
+    ph = make_phantom(configs[name])
+    vol, lab = d / f"phantom-{name.replace('_', '')}_cbct.nii.gz", d / f"phantom-{name.replace('_', '')}_cbct_labels.nii.gz"
+    write_image(ph.raw(), vol)
+    write_image(ph.labels, lab)
+    write_json(OQ.phantom_record_path(vol), OQ.phantom_record(study_id_from_path(vol).study_id,
+                                                              PV.image_digest(read_image(vol)),
+                                                              PV.image_digest(sitk.ReadImage(str(lab)))))
+    if name == "no_plane":
+        r = subprocess.run(["dentalct", "confirm-age", str(vol), "--by", "dr-synth", "--age", "29Y"], capture_output=True, text=True)
+        print(name, "confirm-age", r.returncode, r.stdout[-300:], r.stderr[-500:])
+    r = subprocess.run(["dentalct", "analyze", "--image", str(vol), "--labels", str(lab), "--out", str(d / "out"),
+                        "--no-figures", "--mode", "research"], capture_output=True, text=True)
+    print(name, "analyze", r.returncode, r.stderr[-800:])
+    out = sorted((d / "out").glob("*_analysis.json"))
+    if out:
+        a = json.loads(out[0].read_text())
+        print(name, "teeth", sorted(a["teeth"]), "frames", {j: a["frames"][j] is not None for j in ("upper", "lower")})
+        print(name, "dentition", json.dumps(a["qa"]["dentition"])[:600])
+        print(name, "blocked", a.get("blocked") or a["qa"].get("blocked"), "orientation", json.dumps(a["qa"].get("orientation"))[:300])
+        print(name, "eruption", json.dumps(a["structures"].get("eruption"))[:900])
+        print(name, "inventory", json.dumps(a.get("inventory"))[:400])

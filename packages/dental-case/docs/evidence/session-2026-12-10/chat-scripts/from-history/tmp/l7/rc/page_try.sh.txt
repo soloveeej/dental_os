@@ -1,0 +1,11 @@
+#!/bin/sh
+export TRY_ROOT=/tmp/try6_P TRY_PT=/tmp/try6_pt_P TRY_CACHE=/tmp/try6_cache_P DENTAL_CASE_DEMO_CASE=/tmp/l7/demo3/case
+while IFS= read -r n; do
+  [ -z "$n" ] && continue
+  SHOW=1 python3 -I /tmp/tools7/try6.py "$n" > /tmp/l7/rc/page_one.txt 2>&1
+  head -n 1 /tmp/l7/rc/page_one.txt >> /tmp/l7/rc/o2_page.txt
+  grep -m1 -E "^FAILED|^ERROR" /tmp/l7/rc/page_one.txt >> /tmp/l7/rc/o2_page.txt
+  grep -m3 -E "^E  " /tmp/l7/rc/page_one.txt >> /tmp/l7/rc/o2_page.txt
+  echo "--" >> /tmp/l7/rc/o2_page.txt
+done < /tmp/l7/rc/t2_page.txt
+echo done >> /tmp/l7/rc/o2_page.txt

@@ -1,0 +1,328 @@
+schema: a lens entry on the aligner lens refused by the case document | caught | 1 failed, 31 passed in 17.81s
+FAILED tests/test_lenses.py::test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other
+E       AssertionError: assert ['orthodontic...osthodontics'] == ['orthodontic...osthodontics']
+E         
+--
+schema: a lens entry on the bracket lens refused by the case document | caught | 1 failed, 31 passed in 17.47s
+FAILED tests/test_lenses.py::test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other
+E       AssertionError: assert ['orthodontic...osthodontics'] == ['orthodontic...osthodontics']
+E         
+--
+build: a case of lens 2 not made again with this code | caught | 1 failed, 8 passed in 15.54s
+FAILED tests/test_build.py::test_a_stored_version_of_an_earlier_schema_is_kept_as_it_is_and_named[dental-case/0.9-0.9.0]
+E           dentalcase.case.CaseError: schema: schema: 'dental-case/0.12' was expected; schema: schema_version: '0.12.0' was expected
+--
+findings: dental-ct's restorations not read | caught | 1 failed, 4 passed in 1.47s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key1]
+E       AssertionError: assert ({'airway', 'i...:bridge', ...} == {'airway', 'i...ical_mm', ...}
+E         
+--
+findings: a tooth's crown, root and bone values not read | caught | 1 failed, 4 passed in 1.34s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key1]
+E       AssertionError: assert ({'airway', 'i...ort_pct', ...} == {'airway', 'i...ical_mm', ...}
+E         
+--
+findings: a tooth's crown, root or bone value said without what it is | caught | 1 failed, 78 passed in 21.83s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth
+E               AssertionError: ('11', 'root_length_mm')
+E               assert [] == ['basis=apex_...ong_the_axis']
+--
+findings: a tooth's crown, root or bone value said without its number's marks | caught | 1 failed, 78 passed in 21.79s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth
+E       assert False
+E        +  where False = all(<generator object test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth.<locals>.<genexpr> at 0x7fe0f3dd6d40>)
+--
+findings: a value from a CEJ dental-ct only estimates taken | NOT CAUGHT | 82 passed in 23.60s
+--
+findings: a bone value dental-ct does not write said without a word | caught | 1 failed, 78 passed in 22.67s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth
+E           AssertionError: root_in_bone_mm
+E           assert (None is None and [] == ['root_in_bone_mm=no_entry']
+--
+findings: a count of roots taken as a category | caught | 1 failed, 78 passed in 22.48s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth
+E       AssertionError: assert ('three' is None)
+--
+findings: the CEJ above the crest said without its sign | caught | 1 failed, 78 passed in 21.95s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth
+E       AssertionError: assert {'root_length...e_axis'], ...} == {'root_length...e_axis'], ...}
+E         
+--
+findings: the bone support said as the root in bone over the root | caught | 1 failed, 78 passed in 22.63s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth
+E       AssertionError: assert {'root_length...e_axis'], ...} == {'root_length...e_axis'], ...}
+E         
+--
+findings: a restoration table not assessed read as given | caught | 1 failed, 4 passed in 1.39s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key1]
+E       AssertionError: assert ({'airway', 'i...ical_mm', ...} == {'airway', 'i...ical_mm', ...}
+E         
+--
+findings: a crown said by no tooth it sits on | caught | 1 failed, 79 passed in 24.05s
+FAILED tests/test_findings.py::test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place
+E       AssertionError: ('restoration:crown', {'fdi': 16}, 0)
+E       assert 0 == 1
+--
+findings: a bridge's abutments not said | caught | 1 failed, 79 passed in 23.88s
+FAILED tests/test_findings.py::test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place
+E       AssertionError: assert ['bridge=1', ...hes_tooth=16'] == ['bridge=1', ...ooth=15', ...]
+E         
+--
+findings: the teeth a restoration touches not said | caught | 1 failed, 79 passed in 22.96s
+FAILED tests/test_findings.py::test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place
+E       AssertionError: assert (True is True and [] == ['touches_too...hes_tooth=17']
+E         
+--
+findings: a restoration's teeth that are no list read as one | caught | 1 failed, 79 passed in 23.16s
+FAILED tests/test_findings.py::test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place
+E       AssertionError: assert [['implant=1'...es_tooth=36']] == [['implant=1'...['implant=3']]
+E         
+--
+findings: an implant's length and diameter not read | caught | 1 failed, 4 passed in 1.40s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key1]
+E       AssertionError: assert ({'airway', 'i...eter_mm', ...} == {'airway', 'i...ical_mm', ...}
+E         
+--
+findings: an implant's length or diameter said without what it is | caught | 1 failed, 79 passed in 22.37s
+FAILED tests/test_findings.py::test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place
+E           AssertionError: assert (9.6, 'mm', ['implant=1']) == (9.6, 'mm', [...ncipal_axis'])
+E             
+--
+findings: an implant's length that is no number taken | caught | 1 failed, 79 passed in 23.49s
+FAILED tests/test_findings.py::test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place
+E       assert ["1367: value 'long'"] == []
+E         
+--
+findings: a part of the restorations that is no list said as the module's null | caught | 1 failed, 79 passed in 25.62s
+FAILED tests/test_findings.py::test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place
+E       AssertionError: assert {'reason': 'n...=not_a_list']} == {'reason': 'v...e_not_taken']}
+E         
+--
+findings: an entry that is no restoration left out | caught | 1 failed, 79 passed in 21.97s
+FAILED tests/test_findings.py::test_dental_cts_restorations_are_read_a_crown_by_its_tooth_a_bridge_and_an_implant_by_their_place
+E       AssertionError: assert [] == [['restoratio...e_not_taken']]
+E         
+--
+findings: dental-seg's prosthetic blocks not read | caught | 1 failed, 7 passed in 2.13s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key4]
+E       AssertionError: assert ({'contact:gap...rveying', ...} == {'contact:gap...h:landmark:*'}
+E         
+--
+findings: a Kennedy class dental-seg writes not taken | caught | 1 failed, 80 passed in 23.38s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       AssertionError: assert (None == 'II')
+--
+findings: a Kennedy class's assumptions said in words | caught | 1 failed, 80 passed in 22.88s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       AssertionError: assert ('II' == 'II'
+E         
+--
+findings: the surveying's parts not said | caught | 1 failed, 80 passed in 24.59s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       AssertionError: assert (True is True and ['path_of_ins...ps.0.75=null'] == ['path_of_ins...candidates=0']
+E         
+--
+findings: a surveying part said without its own reason | caught | 1 failed, 80 passed in 25.51s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       AssertionError: assert ['path_of_ins...ey_line=null'] == ['path_of_ins...this_version']
+E         
+--
+findings: a surveying part that is none taken as given | caught | 1 failed, 80 passed in 22.59s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       AssertionError: assert ['path_of_ins...this_version'] == ['path_of_ins...this_version']
+E         
+--
+findings: a denture landmark's geometry taken whatever it is | caught | 1 failed, 80 passed in 22.27s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       assert (True is None)
+--
+findings: a denture landmark that is no entry left out | caught | 1 failed, 80 passed in 22.66s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       AssertionError: assert [] == [['denture_la...e_not_taken']]
+E         
+--
+findings: a denture landmark's name taken whatever it is | caught | 1 failed, 80 passed in 22.50s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       assert ["44: 'edentu...+-]{1,120}$'"] == []
+E         
+--
+findings: an empty list of denture landmarks said without its reason | caught | 1 failed, 80 passed in 22.49s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       AssertionError: assert ['denture_lan...s=not_a_list'] == ['denture_lan...s=empty_list']
+E         
+--
+findings: a denture landmark said without its confidence | caught | 1 failed, 80 passed in 23.40s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       AssertionError: assert (True is True and ['provenance=estimated'] == ['provenance=...nfidence=0.8']
+E         
+--
+findings: the vibrating line not said | caught | 1 failed, 7 passed in 2.16s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key4]
+E       AssertionError: assert ({'contact:gap...h:landmark:*'} == {'contact:gap...h:landmark:*'}
+E         
+--
+findings: a tooth's preparation not read | caught | 1 failed, 7 passed in 2.33s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key4]
+E       AssertionError: assert ({'contact:gap...aration', ...} == {'contact:gap...h:landmark:*'}
+E         
+--
+findings: a margin's segments not counted by their visibility | caught | 1 failed, 81 passed in 24.23s
+FAILED tests/test_findings.py::test_dental_segs_preparation_is_said_per_tooth_its_margin_by_its_segments_visibility
+E       AssertionError: assert (True is True and [] == ['visible=2', 'obscured=1']
+E         
+--
+findings: a margin with a segment that is none of dental-seg's taken | caught | 1 failed, 81 passed in 25.19s
+FAILED tests/test_findings.py::test_dental_segs_preparation_is_said_per_tooth_its_margin_by_its_segments_visibility
+E           AssertionError: {'points': [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], 'visibility': 'unclear'}
+E           assert (True is None)
+--
+findings: a margin segment of one point taken | caught | 1 failed, 81 passed in 25.26s
+FAILED tests/test_findings.py::test_dental_segs_preparation_is_said_per_tooth_its_margin_by_its_segments_visibility
+E           AssertionError: {'points': [[0.0, 0.0, 0.0]], 'visibility': 'visible'}
+E           assert (True is None)
+--
+findings: a preparation's axis that is none said as the module's null | caught | 1 failed, 81 passed in 23.26s
+FAILED tests/test_findings.py::test_dental_segs_preparation_is_said_per_tooth_its_margin_by_its_segments_visibility
+E       AssertionError: assert (None is None and 'not_provided_by_module' == 'value_not_taken'
+E         
+--
+findings: a preparation's part said without its own reason | caught | 1 failed, 81 passed in 23.49s
+FAILED tests/test_findings.py::test_dental_segs_preparation_is_said_per_tooth_its_margin_by_its_segments_visibility
+E       AssertionError: assert (None is None and ['undercut_map=null'] == ['undercut_map=not_requested']
+E         
+--
+lens: a restoration held back by the tooth it sits on alone | caught | 1 failed, 77 passed in 76.24s (0:01:16)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_holds_back_a_restoration_by_any_number_it_rests_on
+E           AssertionError: P-1
+E           assert 'f1416' not in {'f10', 'f1057', 'f1058', 'f1059', 'f1060', 'f1061', ...}
+--
+lens: a bridge held back without its abutments | caught | 1 failed, 77 passed in 71.90s (0:01:11)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_holds_back_a_restoration_by_any_number_it_rests_on
+E           AssertionError: assert ('f-bridge-test' not in ['f1057', 'f1058', 'f1059', 'f1060', 'f1061', 'f1342', ...])
+--
+lens: a bridge held back without the tooth it sits on | caught | 1 failed, 77 passed in 72.00s (0:01:11)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_holds_back_a_restoration_by_any_number_it_rests_on
+E           AssertionError: assert ('f-bridge-test' not in ['f1057', 'f1058', 'f1059', 'f1060', 'f1061', 'f1342', ...])
+--
+lens: the prosthodontic lens not offered | caught | 1 failed, 31 passed in 18.55s
+FAILED tests/test_lenses.py::test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other
+E       AssertionError: assert ['orthodontic...osthodontics'] == ['orthodontic...', 'implants']
+E         
+--
+lens spec: which teeth could bear a prosthesis not said | caught | 1 failed, 76 passed in 73.18s (0:01:13)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_gives_the_inputs_of_a_prosthesis_as_the_modules_give_them_or_says_why_not
+E       AssertionError: assert {'reason': 'not_in_v1', 'codes': ['abutments_not_named']} in [{'reason': 'not_requested', 'codes': ['edentulous.surveying=not_requested'], 'study_key': 'scan-upper', 'findings': [..._from_scan', 'saddles=empty_list'], 'study_key': 'scan-lower', 'findings': ['f51', 'f52', 'f53', 'f54', 'f56', 'f57']}]
+--
+lens spec: the interalveolar distance not said | caught | 1 failed, 5 passed in 2.86s
+FAILED tests/test_lenses.py::test_the_lens_command_prints_the_lenses_of_the_stored_case_and_says_a_failed_one
+--
+lens spec: the target state not said | caught | 1 failed, 76 passed in 73.27s (0:01:13)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_gives_the_inputs_of_a_prosthesis_as_the_modules_give_them_or_says_why_not
+E       AssertionError: assert {'reason': 'not_in_v1', 'codes': ['prosthesis_target_state']} in [{'reason': 'module_cannot', 'codes': ['reason=no_model_yet', 'status=not_implemented'], 'study_key': 'tmj-mri', 'findings': ['f1816']}]
+--
+lens spec: a cephalogram's occlusal plane from any mandible state | caught | 1 failed, 78 passed in 71.56s (0:01:11)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_reads_a_cephalograms_occlusal_plane_only_from_habitual_occlusion
+E       AssertionError: assert not ['f1768', 'f1783', 'f1788', 'f1792', 'f1768', 'f1783', ...]
+--
+lens spec: the restorations in no question of the defects | caught | 1 failed, 76 passed in 73.16s (0:01:13)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_gives_the_inputs_of_a_prosthesis_as_the_modules_give_them_or_says_why_not
+E       AssertionError: assert {'edentulous:...eter_mm', ...} <= {'edentulous:..._absent', ...}
+E         
+--
+lens spec: dental-seg's prosthetic blocks in no question | caught | 1 failed, 76 passed in 69.08s (0:01:09)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_gives_the_inputs_of_a_prosthesis_as_the_modules_give_them_or_says_why_not
+E       AssertionError: assert {'denture_lan...le_from_scan'} <= {'abutments_n...quested', ...}
+E         
+--
+lens spec: the abutment teeth's values without the declarations | caught | 1 failed, 79 passed in 71.60s (0:01:11)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_waits_for_the_declarations_before_any_value_of_its_sources
+E           AssertionError: P-4
+E           assert not [{'reason': 'awaiting_clinician', 'codes': ['clinical_input.age_at_study.cbct=null'], 'study_key': 'cbct', 'held': 185, ...}]
+--
+lens spec: the defects say no jaw the CBCT does not cover | caught | 1 failed, 53 passed in 51.58s
+FAILED tests/test_lenses.py::test_a_jaw_a_per_jaw_source_does_not_cover_is_said_never_a_silence
+E               AssertionError: ('prosthodontics', 'P-1')
+E               assert ({'reason': 'module_cannot', 'codes': ['jaw=upper', 'missing_upper=out_of_fov'], 'study_key': 'cbct-f'} in [{'reason': 'not_requested', 'codes': ['edentulous.surveying=not_requested'], 'study_key': 'scan-moved', 'findings': [...rom_scan', ...], 'study_key': 'scan-right', 'findings': ['f964', 'f978', 'f992', 'f1006', 'f1020', 'f1034', ...]}, ...]) == ('P-1' in ('P-1', 'P-2', 'P-4'))
+--
+lens spec: the crown tip's distance in no question | caught | 1 failed, 76 passed in 70.10s (0:01:10)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_gives_the_inputs_of_a_prosthesis_as_the_modules_give_them_or_says_why_not
+E       AssertionError: assert {'measurement...sal_plane_mm'} <= {'measurement...terpupillary'}
+E         
+--
+lens spec: the preparations in no question | caught | 1 failed, 76 passed in 70.95s (0:01:10)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_gives_the_inputs_of_a_prosthesis_as_the_modules_give_them_or_says_why_not
+E       assert False
+E        +  where False = any(<generator object test_the_prosthodontic_lens_gives_the_inputs_of_a_prosthesis_as_the_modules_give_them_or_says_why_not.<locals>.<genexpr> at 0x7f7ab6f45080>)
+--
+lens spec: the TMJ in no question of the lens | caught | 1 failed, 76 passed in 69.28s (0:01:09)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_gives_the_inputs_of_a_prosthesis_as_the_modules_give_them_or_says_why_not
+E       AssertionError: assert {'disc_closed...djd_category'} <= set()
+E         
+--
+contract: a Kennedy class dental-seg writes not listed | caught | 1 failed, 80 passed in 22.79s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       AssertionError: assert (None == 'II')
+--
+contract: dental-ct's crowns no row of their own | caught | 1 failed, 4 passed in 0.70s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key1]
+E           AssertionError: assert ['1357: quant...the contract'] == []
+E             
+--
+contract: dental-seg's preparation margin no row of its own | caught | 1 failed, 7 passed in 2.49s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key4]
+E           AssertionError: assert ['68: quantit...the contract'] == []
+E             
+--
+contract: a row's questions short of one that reads it | caught | 1 failed, 82 passed in 81.70s (0:01:21)
+FAILED tests/test_lenses.py::test_each_row_of_the_findings_contract_names_every_question_that_reads_it_and_no_other
+E       AssertionError: assert [('dental-cep...O-3', 'P-2'])] == []
+E         
+--
+schema: a lens entry on the prosthodontic lens refused by the case document | caught | 1 failed, 31 passed in 18.67s
+FAILED tests/test_lenses.py::test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other
+E       AssertionError: assert ['orthodontic...', 'implants'] == ['orthodontic...osthodontics']
+E         
+--
+schema: a finding of the restorations table refused by the case document | caught | 1 failed, 4 passed in 0.44s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key1]
+E           assert ["8: 'restora... 'root_proxi"] == []
+E             
+--
+build: a case of lens 4 not made again with this code | caught | 1 failed, 10 passed in 19.53s
+FAILED tests/test_build.py::test_a_stored_version_of_an_earlier_schema_is_kept_as_it_is_and_named[dental-case/0.11-0.11.0]
+E           dentalcase.case.CaseError: schema: schema: 'dental-case/0.12' was expected; schema: schema_version: '0.12.0' was expected
+--
+glossary: the interalveolar distance not in v1 without its words | caught | 1 failed, 32 passed in 21.48s
+FAILED tests/test_lenses.py::test_every_word_a_lens_shows_is_in_the_glossary
+E       KeyError: 'lens_nv_interalveolar_distance'
+--
+schema: a lens entry on the implant lens refused by the case document | caught | 1 failed, 31 passed in 17.71s
+FAILED tests/test_lenses.py::test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other
+E       AssertionError: assert ['orthodontic...osthodontics'] == ['orthodontic...osthodontics']
+E         
+--
+schema: a finding of the implant sites' table refused by the case document | caught | 1 failed, 4 passed in 0.37s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key1]
+E           assert ["6: 'implant..., 'root_prox"] == []
+E             
+--
+build: a case of lens 3 not made again with this code | caught | 1 failed, 9 passed in 18.07s
+FAILED tests/test_build.py::test_a_stored_version_of_an_earlier_schema_is_kept_as_it_is_and_named[dental-case/0.10-0.10.0]
+E           dentalcase.case.CaseError: schema: schema: 'dental-case/0.12' was expected; schema: schema_version: '0.12.0' was expected
+--
+lens: the implant lens not offered | caught | 1 failed, 31 passed in 17.54s
+FAILED tests/test_lenses.py::test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other
+E       AssertionError: assert ['orthodontic...osthodontics'] == ['orthodontic...osthodontics']
+E         
+--
+schema: a finding of the roots' table refused by the case document | caught | 1 failed, 4 passed in 0.41s
+FAILED tests/test_findings.py::test_every_finding_of_a_module_fixture_is_named_by_the_contract_and_every_row_is_made[key1]
+E           assert ["7: 'sinus_c...'root_proxim"] == []
+E             
+--
+lens: the bracket lens not offered | caught | 1 failed, 31 passed in 19.50s
+FAILED tests/test_lenses.py::test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other
+E       AssertionError: assert ['orthodontic...osthodontics'] == ['orthodontic...osthodontics']
+E         
+--
+done

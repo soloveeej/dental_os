@@ -1,0 +1,20 @@
+"""Make one of lens 7's dental-ct variants into the committed folder with the fixture script's own function, and put
+its record in fixtures.json where it stood (the others untouched)."""
+import json, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/scripts")
+import make_module_fixtures as M
+
+name = sys.argv[1]
+made = []
+M.made_out[0] = M.OUT
+M.CT_VARIANTS = {name: M.CT_VARIANTS[name]}
+with tempfile.TemporaryDirectory(dir="/tmp/l7") as tmp:
+    M.ct_variants(made, Path(tmp))
+assert len(made) == 1
+index = M.OUT / "fixtures.json"
+doc = json.loads(index.read_text(encoding="utf-8"))
+at = next(i for i, f in enumerate(doc["files"]) if f["file"] == made[0]["file"])
+doc["files"][at] = made[0]
+index.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+print(made[0]["file"], made[0]["sha256"][:12], made[0]["how"])

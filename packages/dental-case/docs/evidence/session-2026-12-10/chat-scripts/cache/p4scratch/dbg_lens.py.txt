@@ -1,0 +1,24 @@
+import sys, threading, time
+from pathlib import Path
+sys.path.insert(0, "/home/claude/dental_os/apps/patient-viewer/tests")
+from dentalcase import roles, serve
+from playwright.sync_api import sync_playwright
+case_dir = Path(sys.argv[1])
+srv = serve.CaseServer(case_dir, Path("/home/claude/dental_os/apps/patient-viewer/web"), [roles.Actor("clinician", "dr-demo")])
+th = threading.Thread(target=srv.serve_forever, daemon=True); th.start()
+url = [u for _, u in srv.urls()][0]
+errors = []
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    page = b.new_page()
+    page.on("console", lambda m: errors.append(f"console {m.type}: {m.text}") if m.type in ("error", "warning") else None)
+    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    page.goto(url)
+    page.wait_for_selector("#lens:not([disabled])", timeout=120000)
+    page.select_option("#lens", "orthodontics")
+    time.sleep(6)
+    print("pane hidden:", page.evaluate("document.getElementById('pane-lens').hidden"))
+    print("pane text:", page.inner_text("#pane-lens")[:300])
+    b.close()
+srv.shutdown()
+print("\n".join(errors[:20]))

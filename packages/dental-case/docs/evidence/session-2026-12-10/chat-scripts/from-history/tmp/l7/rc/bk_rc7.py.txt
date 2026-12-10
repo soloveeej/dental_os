@@ -1,0 +1,110 @@
+import pathlib
+p = pathlib.Path("scripts/breakages_phase5.py")
+t = p.read_text(encoding="utf-8")
+
+def rep(old, new):
+    global t
+    assert t.count(old) == 1, (t.count(old), old[:100])
+    t = t.replace(old, new)
+
+# RC7-05: an entry named for what it breaks
+rep(''' ("findings: a third molar's class it gives none for left out in silence", "findings.py",''',
+    ''' ("findings: a third molar's angle, class or depth it gives none for left out in silence", "findings.py",''')
+
+# the entries whose text lens 7's re-check moved (each the same breakage)
+rep("""  '                               why=[code(f"transverse.{jaw}", "not_given")]) for q in CT_TRANSVERSE]',
+  '                               why=[code(f"transverse.{jaw}", "not_given")]) for q in ()]', FINDINGS),""",
+    """  '                               why=[code(f"transverse.{jaw}", "not_given")] + _ct_jaw_own_plane_why(doc, jaw))\\n'
+  '                    for q in CT_TRANSVERSE]',
+  '                               why=[code(f"transverse.{jaw}", "not_given")] + _ct_jaw_own_plane_why(doc, jaw))\\n'
+  '                    for q in ()]', FINDINGS),""")
+rep("""  '              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*",\\n              "eruption:winter_angle_deg", "eruption:verdict:winter", "eruption:verdict:pell_gregory_depth")',
+  'FRAME_FREE = ()', LENSES),""",
+    """  '              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*",\\n'
+  '              "eruption:winter_angle_deg", "eruption:verdict:winter", "eruption:verdict:pell_gregory_depth",\\n'
+  '              "transverse", "transverse:*")',
+  'FRAME_FREE = ()', LENSES),""")
+rep("""  '                                                                                       ] * ("side" in e),',
+  '                                                                                       ] * ("side" in e) + [code("closest_point", e.get("closest_point"))],',""",
+    """  '                                                                                       ] * ("side" in e) + said,',
+  '                                                                                       ] * ("side" in e) + said + [code("closest_point", e.get("closest_point"))],',""")
+rep("""  '                          status=(suspicion if _below_resolution(na) else []) + lim + sense, why=na, numeric=True))',
+  '                          status=(suspicion if _below_resolution(na) else []) + lim + sense, why=na))', FINDINGS),""",
+    """  '                          why=na + (said if given is None else []), numeric=True))',
+  '                          why=na + (said if given is None else [])))', FINDINGS),""")
+rep("""  '            out.append(_f(entity, f"{name}:{q}", given, unit, "cbct",\\n'
+  '                          status=(suspicion if _below_resolution(na) else []) + lim + sense, why=na, numeric=True))',
+  '            out.append(_f(entity, f"{name}:{q}", given, unit, "cbct",\\n'
+  '                          status=suspicion + lim + sense, why=na, numeric=True))', FINDINGS),""",
+    """  '            out.append(_f(entity, f"{name}:{q}", given, unit, "cbct",\\n'
+  '                          status=(suspicion if _below_resolution(na) else []) + lim + sense + said,',
+  '            out.append(_f(entity, f"{name}:{q}", given, unit, "cbct",\\n'
+  '                          status=suspicion + lim + sense + said,', FINDINGS),""")
+rep("""  '            out.append(_f(entity, f"{name}:{q}", given, unit, "cbct",\\n'
+  '                          status=(suspicion if _below_resolution(na) else []) + lim + sense, why=na, numeric=True))',
+  '            out.append(_f(entity, f"{name}:{q}", given, unit, "cbct",\\n'
+  '                          status=lim + sense, why=na, numeric=True))', FINDINGS),""",
+    """  '            out.append(_f(entity, f"{name}:{q}", given, unit, "cbct",\\n'
+  '                          status=(suspicion if _below_resolution(na) else []) + lim + sense + said,',
+  '            out.append(_f(entity, f"{name}:{q}", given, unit, "cbct",\\n'
+  '                          status=lim + sense + said,', FINDINGS),""")
+rep("""  '        out += _ct_verdicts(e, (), entity, name, suspicion, above=(above_lim, above_na))',
+  '        out += _ct_verdicts(e, (), entity, name, [], above=(above_lim, above_na))', FINDINGS),""",
+    """  '        found = _ct_verdicts(e, (), entity, name, suspicion, above=(above_lim, above_na))',
+  '        found = _ct_verdicts(e, (), entity, name, [], above=(above_lim, above_na))', FINDINGS),""")
+for extra in ('"root_filling", "root_filling:*"', '"periapical:*"'):
+    rep(f"""  '"pulp", "pulp:*",\\n              "eruption:winter_angle_deg", "eruption:verdict:winter", "eruption:verdict:pell_gregory_depth")',
+  '"pulp", "pulp:*",\\n              "eruption:winter_angle_deg", "eruption:verdict:winter", "eruption:verdict:pell_gregory_depth", {extra})', LENSES),""",
+        f"""  '"eruption:verdict:pell_gregory_depth",\\n              "transverse", "transverse:*")',
+  '"eruption:verdict:pell_gregory_depth",\\n              "transverse", "transverse:*", {extra})', LENSES),""")
+rep("""  LENS_PY, '"pulp", "pulp:*",\\n              "eruption:winter_angle_deg", "eruption:verdict:winter", "eruption:verdict:pell_gregory_depth")',
+  '"pulp", "pulp:*")', LENSES),""",
+    """  LENS_PY, '"pulp", "pulp:*",\\n              "eruption:winter_angle_deg", "eruption:verdict:winter", "eruption:verdict:pell_gregory_depth",\\n',
+  '"pulp", "pulp:*",\\n', LENSES),""")
+
+# the re-check of lens 7's fixes
+section = r'''
+ # ---- the re-check of lens 7's fixes (RC7-01…RC7-05; Д-264…Д-267)
+ ("findings: a tooth dental-ct has no crest for read as having one", "findings.py",
+  '    return isinstance(t, dict) and "crest" in t and t["crest"] is None\n', '    return False\n', FINDINGS),
+ ("findings: a root's distance to the canal or the sinus from the whole tooth not said", "findings.py",
+  '            said = whole if q == "min_root_distance_mm" else []', '            said = []', FINDINGS),
+ ("findings: a root's relation to the canal or the sinus read from the whole tooth not said", "findings.py",
+  '        found = _ct_verdicts(e, (), tooth, prefix, suspicion, above=(above_lim, above_na))\n'
+  '        for f in found:\n            f["source_status"] += whole\n',
+  '        found = _ct_verdicts(e, (), tooth, prefix, suspicion, above=(above_lim, above_na))\n', FINDINGS),
+ ("findings: the roots' proximity of a pair from the whole tooth not said", "findings.py",
+  '                     below_crest=("min_root_distance_mm", "at_height_above_apex_mm"),\n', '', FINDINGS),
+ ("findings: where a pair's roots come closest, from the whole tooth, not said", "findings.py",
+  '                     below_crest=("min_root_distance_mm", "at_height_above_apex_mm"),',
+  '                     below_crest=("min_root_distance_mm",),', FINDINGS),
+ ("findings: a pair's proximity verdict read from the whole tooth not said", "findings.py",
+  '        found = _ct_verdicts(e, (), entity, name, suspicion, above=(above_lim, above_na))\n'
+  '        for f in found:\n            f["source_status"] += whole\n',
+  '        found = _ct_verdicts(e, (), entity, name, suspicion, above=(above_lim, above_na))\n', FINDINGS),
+ ("findings: a jaw whose plane dental-ct borrows said without why it has no transverse table", "findings.py",
+  '    return [code("frame_borrowed", jaw), CT_OWN_PLANE_ALONE] if _ct_jaw_borrows(doc, jaw) else []',
+  '    return []', FINDINGS),
+ ("findings: a jaw's borrowed plane read from the other jaw's teeth", "findings.py",
+  't.get("frame_borrowed") is True and _jaw_of(int(k)) == jaw', 't.get("frame_borrowed") is True and _jaw_of(int(k)) != jaw',
+  FINDINGS),
+ ("lenses: a borrowed jaw's transverse table held as waiting, which dental-ct never measures with a borrowed plane",
+  LENS_PY, '"eruption:verdict:pell_gregory_depth",\n              "transverse", "transverse:*")',
+  '"eruption:verdict:pell_gregory_depth")', LENSES),
+ ("fixtures: dental-ct's variant with the lower jaw's plane borrowed made with a lower first molar - its own plane",
+  FIXTURES_PY, '"borrowed": ({"missing": (18, 28) + tuple(t for t in LOWER if t not in (37, 38)), "dehiscence": None}, False,',
+  '"borrowed": ({"missing": (18, 28) + tuple(t for t in LOWER if t not in (36, 37, 38)), "dehiscence": None}, False,',
+  REGEN),
+ ("fixtures: dental-ct's variant with no plane made without a doctor's confirmation", FIXTURES_PY,
+  '"restored_crown": None, "implant_site": None, "edentulous_site": None}, True,',
+  '"restored_crown": None, "implant_site": None, "edentulous_site": None}, False,', REGEN),
+ ("fixtures: dental-ct's variant of third molars made with 38 impacted", FIXTURES_PY,
+  '"third_molars": ({"missing": (18, 27, 36, 37, 46, 48), "impacted": None}, False,',
+  '"third_molars": ({"missing": (18, 27, 36, 37, 46, 48)}, False,', REGEN),
+]
+'''
+end = "\n]\n\nARGS = "
+assert t.count(end) == 1
+t = t.replace(end, "\n" + section.strip("\n").rstrip("]").rstrip("\n") + "\n]\n\nARGS = ")
+p.write_text(t, encoding="utf-8")
+print("ok")

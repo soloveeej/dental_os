@@ -1,0 +1,10 @@
+findings: a value from a CEJ dental-ct only estimates taken | caught | 1 failed, 78 passed in 24.05s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth
+E       assert (12.3 is None)
+--
+lens spec: the interalveolar distance not said | caught | 1 failed, 76 passed in 69.90s (0:01:09)
+FAILED tests/test_lenses.py::test_the_prosthodontic_lens_gives_the_inputs_of_a_prosthesis_as_the_modules_give_them_or_says_why_not
+E       AssertionError: assert ('not_assessed' == 'not_assessed'
+E         
+--
+done

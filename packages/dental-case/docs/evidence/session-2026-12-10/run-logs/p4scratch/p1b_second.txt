@@ -1,0 +1,20 @@
+any role may run
+a damaged intake report is run
+a damaged run state is read
+PLT-ING-01: module inputs not known by their content
+PLT-ING-01: a second intake starts the case anew
+a part of a study joins a study nobody named
+the first file by name takes a contested study
+PLT-ING-01: a settled question leaves pending/ before the report is stored
+an answer that settles nothing is dropped
+a file of identifiers is taken into the case
+a result of a clinic study does not mark the case
+an assistant's answer counts without the clinician
+an assistant's declaration counts without the clinician
+an edited declarations file is read
+a declaration leaves the stored case as it was
+verify trusts a manifest its sources no longer say
+an actor id may be a name
+the page shows a case older than its folder
+the page shows the case to anyone
+the page shows a case its folder does not stand behind

@@ -1,0 +1,83 @@
+"""patch_entries.py SCRIPT: replace or retire named entries of a breakages script (the replacements below)."""
+import pathlib, re, sys
+
+script = pathlib.Path(sys.argv[1])
+src = script.read_text(encoding="utf-8")
+
+
+def lit(text: str) -> str:
+    parts = text.split("\n")
+    lines = [repr(p + "\n") for p in parts[:-1]] + ([repr(parts[-1])] if parts[-1] else [])
+    return "\n  ".join(lines)
+
+
+def entry(name, file_expr, old, new, tests_expr) -> str:
+    assert '"' not in name
+    return f' ("{name}", {file_expr},\n  {lit(old)},\n  {lit(new)}, {tests_expr}),'
+
+
+P4 = {
+ "faces: a face edge geometric whatever its checks": [(
+  "faces: a face registration that held said to be geometric", '"faces.py"',
+  'LEVEL = "approximate"       # of a face registration that held',
+  'LEVEL = "geometric"       # of a face registration that held', "FACES")],
+ "faces: a registration that did not hold given a layer's level": [(
+  "faces: a registration that did not hold given a layer's level", '"faces.py"',
+  '        level = LEVEL if reg["module_values"]["registered"] else "semantic"',
+  '        level = LEVEL', "FACES")],
+ # retired on 2026-12-02: a face registration is approximate at best (faces.LEVEL, decision Д-112), so no cycle
+ # has anything of it to lower - the cap of a face registration by its transform's level is gone with its breakage
+ "registration: a cycle does not lower a face registration": [],
+ "page: an approximate face layer drawn from the start": [(
+  "page: an approximate face layer drawn from the start", "VIEWER",
+  '    check.addEventListener("change", () => toggleApproximate(p, check.checked));',
+  '    check.addEventListener("change", () => toggleApproximate(p, check.checked));\n'
+  '    if (!view.approx[p.study_key] && !view.faces[p.study_key]) toggleApproximate(p, true);', "BROWSER")],
+}
+P3 = {
+ "scene: a study not drawn left out of the list": [(
+  "scene: a study not drawn left out of the list", '"scene.py"',
+  '        if key == drawn_key and drawn:\n            continue',
+  '        if key != drawn_key or drawn:\n            continue', 'TS')],
+ "page: more surfaces drawn than the scene lists": [(
+  "page: more surfaces drawn than the scene lists", "VIEWER",
+  '    const fetched = await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>',
+  '    const fetched = await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.concat(layer.surfaces.slice(0, 1)).map((s) =>',
+  "BROWSER")],
+ "page: a partial scene drawn": [(
+  "page: a partial scene drawn", "VIEWER",
+  '    const fetched = await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>\n'
+  '      api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf })))));',
+  '    const fetched = (await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>\n'
+  '      api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf }), () => null))))).filter(Boolean);',
+  "BROWSER")],
+}
+todo = P4 if script.name == "breakages_phase4.py" else P3
+head_end = src.index("M = [\n") + len("M = [\n")
+tail_at = src.index("\n]\nARGS = ")
+head, body, tail = src[:head_end], src[head_end:tail_at], src[tail_at:]
+chunks = re.split(r"\n(?= \(\")", "\n" + body)
+out, done = ([chunks[0].lstrip("\n")] if chunks[0].strip() else []), set()
+for c in chunks[1:]:
+    name = re.match(r' \("((?:[^"\\]|\\.)*)"', c).group(1)
+    if name in todo:
+        trailing = [l for l in c.split("\n") if l.startswith(" #")]
+        # keep the tests expression of the entry replaced when the replacement names a placeholder
+        m = re.search(r", ([A-Z][A-Z_ +()\"a-z./]*)\),\s*$", c.split("\n #")[0].rstrip())
+        for e in todo[name]:
+            e = list(e)
+            if e[4] == "TS":
+                assert m, c[-200:]
+                e[4] = m.group(1)
+            out.append(entry(*e))
+        if not todo[name]:
+            out.append(f" # retired: {name!r} - see the script's note on retired entries below")
+        out += trailing
+        done.add(name)
+    else:
+        out.append(c.rstrip("\n"))
+assert done == set(todo), set(todo) - done
+new_src = head + "\n".join(out) + tail
+compile(new_src, str(script), "exec")
+script.write_text(new_src, encoding="utf-8")
+print(script.name, len(out), "chunks")

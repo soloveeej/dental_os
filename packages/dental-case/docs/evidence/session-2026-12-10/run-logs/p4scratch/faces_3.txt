@@ -1,0 +1,44 @@
+.....F.......                                                            [100%]
+=================================== FAILURES ===================================
+____ test_a_registration_that_did_not_hold_gives_no_edge_and_is_asked_again ____
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-167/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-167/test_a_registration_that_did_n0')
+
+    def test_a_registration_that_did_not_hold_gives_no_edge_and_is_asked_again(fused, heads, tmp_path):
+        """dental-face writes a fit that does not hold too, with `registered: false` and its reason (here: the two files
+        as they are, which nothing aligned). The case keeps it as what it is: no transform, the fit failed with the
+        module's reason, nothing of the scale, the mirror or the identity assessed, the face scan not placed, no level
+        of a layer - and the queue asks dental-face for a registration again."""
+        case_dir = copy_of(fused, tmp_path)
+        add_faces(case_dir, tmp_path, heads, states=("retractor",), registrations=("unaligned",))
+        doc = manifest.refresh(case_dir, params=FACE_TEST)
+        assert case.problems(doc, params=FACE_TEST) == []
+        key = face_studies(doc)["retractor"]
+        g = face_reg(doc, key, STUDY["right"])
+        mv = g["module_values"]
+        assert mv["registered"] is False and mv["reason"] and (mv["scale"], mv["fit"]) == (None, None)
+        assert g["transform_id"] is None and doc["null_reasons"][
+            f"/face_registrations/{doc['face_registrations'].index(g)}/transform_id"] == {
+            "reason": "not_applicable", "codes": ["registered=false"]}
+        assert not [t for t in doc["transforms"] if t["method"].startswith("dental-face")]
+        c = checks(g)
+        assert (c["face_inputs"], c["face_state"]) == ("passed", "passed")
+        assert c["face_fit"] == "failed" and codes(g, "face_fit") == ["registered=false", f"reason={mv['reason']}"]
+        assert (c["face_scale"], c["face_mirror"], c["face_identity"]) == ("not_assessed", "not_assessed", "not_assessed")
+        # it placed nothing: its level is no layer's (R4-17), and the page says so in its own words
+        assert codes(g, "face_identity") == ["not_registered"] and (g["identity"], g["level"]) == (
+            "not_assessed", "semantic")
+        html_uk = page.render(doc, lang="uk", params=FACE_TEST, actor=CLINICIAN)
+        row = html_uk[html_uk.index(f"<code>{g['face_registration_id']}</code>"):]
+        row = row[:row.index("</tr>")]
+>       assert page.term("face_registration_not_held", "uk") in row
+E       AssertionError: assert 'суміщення не відбулося' in '<code>dental-face:1</code></td><td>прийнято платформою · не переглянуто лікарем</td><td><code>registered=false</code> <code>reason=too_few_points</code> </td>'
+E        +  where 'суміщення не відбулося' = <function term at 0x7fee7cd01120>('face_registration_not_held', 'uk')
+E        +    where <function term at 0x7fee7cd01120> = page.term
+
+tests/test_faces.py:1270: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_faces.py::test_a_registration_that_did_not_hold_gives_no_edge_and_is_asked_again
+exit 1

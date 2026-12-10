@@ -1,0 +1,24 @@
+"""Text-only check of a breakage script: each old text occurs once in its file and the broken file still compiles.
+Reads the script's M list with ast; changes no file."""
+import ast, pathlib, sys
+script = pathlib.Path(sys.argv[1]); root = pathlib.Path(sys.argv[2]); src = root / "packages/dental-case/src/dentalcase"
+tree = ast.parse(script.read_text(encoding="utf-8"))
+M = None
+for node in tree.body:
+    if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "M" for t in node.targets):
+        M = ast.literal_eval(node.value)
+bad = 0
+for m in M:
+    name, f, old, new = m[0], m[1], m[2], m[3]
+    p = src / f
+    orig = p.read_text(encoding="utf-8")
+    n = orig.count(old)
+    if n != 1:
+        bad += 1; print(f"TEXT x{n}: {name} ({f})")
+        continue
+    if f.endswith(".py"):
+        try:
+            compile(orig.replace(old, new), f, "exec")
+        except SyntaxError as e:
+            bad += 1; print(f"SYNTAX: {name}: {e}")
+print(f"{script.name}: {len(M)} breakages, {bad} problems")

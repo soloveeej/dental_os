@@ -1,0 +1,20 @@
+....................................F.                                   [100%]
+=================================== FAILURES ===================================
+_____________ test_the_phase_3_vocabularies_equal_the_schema_enums _____________
+
+    def test_the_phase_3_vocabularies_equal_the_schema_enums():
+        view = D["view"]["properties"]
+        assert _enum(view["role"]) == list(vocab.VIEW_ROLES)
+        assert _enum(view["problem"]) == list(vocab.VIEW_PROBLEMS)
+        decision = D["decision"]["properties"]
+>       assert _enum(decision["kind"]) == list(vocab.DECISION_KINDS)
+E       AssertionError: assert ['pair_identi... 'lens_entry'] == ['pair_identi... 'result_use']
+E         
+E         Left contains one more item: 'lens_entry'
+E         Use -v to get more diff
+
+tests/test_vocab_schema.py:78: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_vocab_schema.py::test_the_phase_3_vocabularies_equal_the_schema_enums
+1 failed, 37 passed in 23.73s
+exit=1

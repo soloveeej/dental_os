@@ -1,0 +1,30 @@
+"""dental-ct's own error at the phantom's known transforms: the fusion's scan->CBCT matrix composed with the true
+CBCT->scan one (made.json) should be the identity. numpy only (no platform code: the breakages are running)."""
+import json, math, glob, sys
+from pathlib import Path
+import numpy as np
+cache = Path(sys.argv[1])
+made = json.loads((cache / "scans" / "made.json").read_text())
+cases = {"fused": ("cbct-a", ("right", "right_auto", "other", "lower_only")), "germ": ("cbct-g", ("germ_right",))}
+for name, (ct, variants) in cases.items():
+    case = cache / name / "case"
+    ana = json.loads((case / "modules" / ct / "dental-ct-run-1.json").read_text())
+    centres = {int(f): np.array(t["crown_center"]) for f, t in ana["teeth"].items() if t.get("crown_center")}
+    for v in variants:
+        sk = "scan-" + v.replace("_", "-")
+        fus = next(json.loads(open(p).read()) for p in glob.glob(str(case / "modules" / ct / f"with-{sk}" / "*.json"))
+                   if json.loads(open(p).read()).get("schema_version") == "ct_fusion.v0.2")
+        T = np.array(made["variants"][v]["true_transform_cbct_to_scan"])
+        for jaw in ("upper", "lower"):
+            if jaw not in fus or "transform_scan_to_cbct" not in fus[jaw]:
+                continue
+            M = np.array(fus[jaw]["transform_scan_to_cbct"])
+            E = M @ T
+            R = E[:3, :3]
+            ang = math.degrees(math.acos(max(-1.0, min(1.0, (np.trace(R) - 1) / 2))))
+            quad = (1, 2) if jaw == "upper" else (3, 4)
+            pts = [p for f, p in centres.items() if f // 10 in quad]
+            err = [np.linalg.norm(R @ p + E[:3, 3] - p) for p in pts]
+            print(f"{name:5s} {v:10s} {jaw:5s} rotation {ang:.3f} deg  origin {np.linalg.norm(E[:3,3]):.3f} mm  "
+                  f"crown centres of the jaw: max {max(err):.3f} mm, median {float(np.median(err)):.3f} mm (n={len(err)})"
+                  f"  fit median {fus[jaw]['crown_fit_median_mm']} p95 {fus[jaw]['crown_fit_p95_mm']}")

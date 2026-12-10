@@ -1,0 +1,22 @@
+import json, subprocess, sys
+from pathlib import Path
+import SimpleITK as sitk
+from dentalct import provenance as PV
+from dentalct.ids import study_id_from_path
+from dentalct.io import read_image, write_image, write_json
+from dentalct.qa import orientation as OQ
+from dentalct.synthetic import PhantomConfig, make_phantom
+UPPER = [q * 10 + p for q in (1, 2) for p in range(1, 9)]
+d = Path(sys.argv[1]); d.mkdir(parents=True, exist_ok=True)
+ph = make_phantom(PhantomConfig(missing=tuple(t for t in UPPER if t not in (16, 17)) + (46, 48), dehiscence=None))
+vol, lab = d / "phantom-ub_cbct.nii.gz", d / "phantom-ub_cbct_labels.nii.gz"
+write_image(ph.raw(), vol); write_image(ph.labels, lab)
+write_json(OQ.phantom_record_path(vol), OQ.phantom_record(study_id_from_path(vol).study_id, PV.image_digest(read_image(vol)), PV.image_digest(sitk.ReadImage(str(lab)))))
+r = subprocess.run(["/home/claude/dental_os/.venv/bin/dentalct", "analyze", "--image", str(vol), "--labels", str(lab), "--out", str(d / "out"), "--no-figures", "--mode", "research"], capture_output=True, text=True)
+print("rc", r.returncode, r.stderr[-300:])
+a = json.loads(next((d / "out").glob("*_analysis.json")).read_text())
+print("teeth", sorted(a["teeth"]), "frames", {j: a["frames"].get(j) is not None for j in ("upper", "lower")}, "blocked", a.get("blocked"))
+print("dentition", a["qa"]["dentition"]["basis"], a["qa"]["dentition"].get("signs", {}).get("germs"))
+print("borrowed", sorted(k for k, t in a["teeth"].items() if t.get("frame_borrowed")))
+print("rest", json.dumps(a.get("restorations"))[:300])
+print("inv", json.dumps(a.get("inventory"))[:300])

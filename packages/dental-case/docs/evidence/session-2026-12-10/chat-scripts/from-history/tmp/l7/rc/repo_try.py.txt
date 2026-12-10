@@ -1,0 +1,38 @@
+"""repo_try.py NAME|- TEST: copy the repository's root test file and packages/dental-case (the other packages linked,
+read only) to /tmp/l7/rt, apply one entry of breakages_phase5.py by its exact name there (`-`: none, the unbroken
+baseline) and run the one repository test against the copy; the working tree untouched."""
+import os, pathlib, shutil, subprocess, sys
+name, test = sys.argv[1], sys.argv[2]
+repo = pathlib.Path("/home/claude/dental_os")
+root = pathlib.Path("/tmp/l7/rt")
+shutil.rmtree(root, ignore_errors=True)
+(root / "packages").mkdir(parents=True)
+(root / "tests").mkdir()
+shutil.copytree(repo / "packages/dental-case", root / "packages/dental-case", symlinks=True,
+                ignore=shutil.ignore_patterns("__pycache__", ".venv"))
+for other in ("dental-ceph", "dental-ct", "dental-face", "dental-photo", "dental-seg", "dental-tmj-mri"):
+    (root / "packages" / other).symlink_to(repo / "packages" / other)
+shutil.copy2(repo / "tests/test_case_contracts.py", root / "tests/test_case_contracts.py")
+if name != "-":
+    text = (repo / "packages/dental-case/scripts/breakages_phase5.py").read_text(encoding="utf-8")
+    ns = {}
+    saved = sys.argv
+    sys.argv = ["x", str(root)]
+    exec(compile(text[:text.index("\nARGS = ")], "bk", "exec"), ns)
+    sys.argv = saved
+    _, f, old, new, tests = next(m for m in ns["M"] if m[0] == name)
+    p = root / f if "/" in f else root / "packages/dental-case/src/dentalcase" / f
+    orig = p.read_text(encoding="utf-8")
+    assert orig.count(old) == 1, "text not found once"
+    p.write_text(orig.replace(old, new), encoding="utf-8")
+env = dict(os.environ, PYTHONPATH=f"{root}/packages/dental-case/src:{repo}/packages/dental-face/src",
+           DENTAL_CASE_PHASE2_CACHE="/tmp/p5cache")
+r = subprocess.run([str(repo / ".venv/bin/python"), "-m", "pytest", f"tests/test_case_contracts.py::{test}", "-q", "-x",
+                    "-p", "no:cacheprovider", "--basetemp=/tmp/l7/rt_pt", "-o", "tmp_path_retention_policy=failed"],
+                   cwd=root, env=env, capture_output=True, text=True)
+last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l or " error" in l]
+print(name, "|", ("caught" if r.returncode else "NOT CAUGHT") if name != "-" else ("passes" if not r.returncode else "FAILS"),
+      "|", last[-1] if last else r.stdout[-300:])
+print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("E ", "FAILED", "ERROR")))[:2500])
+shutil.rmtree(root, ignore_errors=True)
+shutil.rmtree("/tmp/l7/rt_pt", ignore_errors=True)

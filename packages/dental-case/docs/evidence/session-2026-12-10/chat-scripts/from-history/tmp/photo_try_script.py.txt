@@ -1,0 +1,22 @@
+import json, sys
+from datetime import datetime, timezone
+from photoanalysis.pipeline.run import run_case
+from photoanalysis.testing import synthetic_case
+NOW = datetime(2090, 1, 1, 9, 0, tzinfo=timezone.utc)
+for variant, keep in (("intraoral_only", {"img_io"}), ("extraoral_only", {"img_smile", "img_apart", "img_rest"})):
+    case, _ = synthetic_case("SYNTHPT1")
+    case.images = [i for i in case.images if i.image_id in keep]
+    for k in list(case.annotations):
+        if k not in keep:
+            case.annotations.pop(k)
+    for k in list(case.head_poses):
+        if k not in keep:
+            case.head_poses.pop(k)
+    res = run_case(case, now=NOW)
+    doc = res.result
+    print(variant, "problems:", res.problems, "| status:", doc and doc.get("status"),
+          "| views:", doc and [i["view_type"] for i in doc["images"]],
+          "| warnings:", doc and [w["code"] for w in doc.get("warnings", [])],
+          "| needs_review:", doc and [r["code"] for r in (doc.get("needs_review") or {}).get("reasons", [])],
+          "| created_at:", doc and doc.get("created_at"), "| audit:", doc and {k: doc["audit"][k] for k in ("run_id", "duration_ms") if k in doc["audit"]})
+    json.dump(doc, open(f"/tmp/photo_try/{variant}.json", "w"), ensure_ascii=False, indent=1)

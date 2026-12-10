@@ -1,0 +1,53 @@
+findings: a value the module did not give left out | caught | 1 failed, 1 passed in 0.11s
+findings: a null without the module's reason | caught | 1 failed, 6 passed in 0.13s
+findings: a category taken without its code check | caught | 1 failed, 13 passed in 0.17s
+findings: a number that is not finite taken | caught | 1 failed, 13 passed in 0.17s
+findings: an interval dropped | caught | 1 failed, 9 passed in 0.16s
+findings: a ceph interval taken whatever its status | caught | 1 failed, 9 passed in 0.16s
+findings: a disabled verdict said enabled | caught | 1 failed, 7 passed in 0.15s
+findings: the norm's threshold confirmation dropped | caught | 1 failed, 8 passed in 0.16s
+findings: a joint's side said confirmed | caught | 1 failed, 12 passed in 0.18s
+findings: a value in another module's frame | caught | 1 failed, 2 passed in 0.08s
+contract: a pattern names a quantity of more parts | caught | 1 failed, 21 passed in 4.17s
+build: a finding's null without its reason | caught | 14 passed, 1 error in 1.05s
+parser: findings out of order | caught | 1 failed, 17 passed in 2.62s
+parser: a finding of a result not taken | caught | 1 failed, 20 passed in 3.62s
+parser: a finding's frame not checked | caught | 1 failed, 15 passed in 1.69s
+parser: a tooth's namespace not checked | caught | 1 failed, 19 passed in 2.91s
+parser: a quantity outside the contract | caught | 1 failed, 16 passed in 2.38s
+lens: a result a contradiction withholds shown | caught | 1 failed, 8 passed in 2.29s
+lens: a result its module blocks shown | caught | 1 failed, 7 passed in 2.05s
+lens: teeth by number without the clinician's declarations | caught | 1 failed, 6 passed in 2.18s
+lens: occlusion from a study not in habitual occlusion | caught | 1 failed, 9 passed in 2.76s
+lens: a tooth whose number dental-ct withholds shown by it | caught | 1 failed, 10 passed in 2.83s
+lens: a missing modality said nothing of | caught | 1 failed, 5 passed in 1.52s
+lens: a refused result said as data missing | caught | 1 failed, 11 passed in 3.63s
+lens: a measurement of another group shown | caught | 1 failed, 1 passed in 1.50s
+lens: a face scan treated as measured | caught | 1 failed, 2 passed in 1.91s
+lens: a withheld result's teeth in the inventory | caught | 1 failed, 8 passed in 2.06s
+lens: rules said approved | caught | 1 failed, 3 passed in 1.47s
+lens: an entry's state not said | caught | 1 failed, 16 passed in 20.89s
+lens: an error escapes the lens | caught | 1 failed, 14 passed in 7.14s
+lens: the error's text said | caught | 1 failed, 14 passed in 4.14s
+review: a lens entry without a note | caught | 1 failed, 16 passed in 14.77s
+review: a lens entry's basis not its question's results | caught | 1 failed, 16 passed in 16.43s
+review: a question the lens does not hold taken | caught | 1 failed, 16 passed in 17.34s
+review: a lens entry never stale | caught | 1 failed, 16 passed in 21.69s
+server: a lens entry taken without the lens shown to its author | caught | 1 failed, 36 passed in 116.12s (0:01:56)
+server: a lens entry's evidence through the pairs' route | caught | 1 failed, 36 passed in 150.43s (0:02:30)
+page: «немає затверджених правил» hidden beside an entry | caught | 1 failed, 16 passed in 1082.56s (0:18:02)
+Traceback (most recent call last):
+  File "/tmp/p5bk/packages/dental-case/scripts/breakages_phase5.py", line 153, in <module>
+    r = subprocess.run(["uv", "run", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"], cwd=ROOT,
+                       capture_output=True, text=True, timeout=2400, env=env)
+  File "/usr/local/lib/python3.13/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 1223, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 2155, in _communicate
+    ready = selector.select(timeout)
+  File "/usr/local/lib/python3.13/selectors.py", line 398, in select
+    fd_event_list = self._selector.poll(timeout)
+KeyboardInterrupt

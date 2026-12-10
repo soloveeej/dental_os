@@ -1,0 +1,85 @@
+
+
+# --------------------------------------------------------------------------------------- lens 3: brackets (Д-196)
+def brackets(doc: dict) -> dict:
+    v = lenses.view(doc, "brackets")
+    assert v["state"] == "shown", v
+    return v
+
+
+def test_the_bracket_lens_gives_the_inputs_of_a_fixed_appliance_as_the_modules_give_them_or_says_why_not(full_case):
+    """Д-196 (docs/lenses/brackets.md): B-1 the crowns' reference points and axes - dental-seg's frame, crown axis,
+    zenith and landmarks (none given in this version: their own reasons; an empty list of landmarks says no absence,
+    ЗК-28), dental-ct's axis and crown tip given or not and its angles -, B-2 dental-ct's parallelism and root proximity
+    per pair of neighbouring teeth, B-3 its mini-screw sites (a site outside the alveolar process not in v1), B-4 its
+    bone thickness, dehiscence and fenestration, its envelope (empty until its margin is approved) and its transverse
+    table. No point by its coordinates, no draft problem, no verdict enabled."""
+    v = brackets(full_case)
+    assert [x["id"] for x in v["questions"]] == ["B-1", "B-2", "B-3", "B-4"] and v["layers"] == ["teeth", "bone"]
+    by_id = {f["finding_id"]: f for f in full_case["findings"]}
+    b1 = q(v, "B-1")
+    shown = {by_id[i]["quantity"] for i in b1["findings"]}
+    assert {"tooth:axis", "tooth:crown_tip", "tooth:angulation_deg"} <= shown
+    assert all(by_id[i]["value"] is True for i in b1["findings"] if by_id[i]["quantity"] in ("tooth:axis", "tooth:crown_tip"))
+    cannot = {c for r in b1["not_assessed"] if r["reason"] == "module_cannot" for c in r["codes"]}
+    assert {"frame=requires_landmarks", "long_axis_crown=requires_landmarks", "zenith=requires_landmarks",
+            "landmarks=empty_list"} <= cannot
+    b2 = q(v, "B-2")
+    pairs = [by_id[i] for i in b2["findings"] + b2["verdicts"]]
+    assert {f["quantity"] for f in pairs} >= {"parallelism:md_angle_difference_deg", "root_proximity:min_root_distance_mm",
+                                              "root_proximity:at_height_above_apex_mm", "root_proximity:verdict:proximity"}
+    assert all(f["entity"]["kind"] == "tooth_pair" for f in pairs)
+    assert all(by_id[i]["verdicts"][0]["state"] == "disabled" for i in b2["verdicts"])
+    assert "min_root_distance_mm=below_resolution" in {c for r in b2["not_assessed"] for c in r["codes"]}
+    b3 = q(v, "B-3")
+    assert b3["state"] == "partly_seen" and {by_id[i]["quantity"].rsplit(":", 1)[0] for i in b3["findings"]} == {
+        "tad_sites:inter_radicular_mm"}
+    assert {"reason": "not_in_v1", "codes": ["tad_sites_outside_alveolar_process"]} in b3["not_assessed"]
+    assert "inter_radicular_mm.2=below_resolution" in {c for r in b3["not_assessed"] for c in r["codes"]}
+    b4 = q(v, "B-4")
+    quantities = {by_id[i]["quantity"].split(":")[0] for i in b4["findings"]}
+    assert {"bone_thickness_below_crest", "bone_thickness_apical", "transverse"} <= quantities
+    # the envelope: dental-ct gives no level until the user approves its margin (its own reason, by side and level)
+    assert "envelope.buccal.cervical=param_pending:envelope_margin_mm" in {
+        c for r in b4["not_assessed"] if r["reason"] == "module_cannot" for c in r["codes"]}
+    assert not [i for i in b4["findings"] if by_id[i]["quantity"].startswith("bone_envelope:")]
+    assert v["problems"] == {"rules": "none_approved", "approved_shown": 0, "items": []}
+    # no point is a value: a point or an axis is True or nothing, its coordinates in no finding of the lens
+    for x in v["questions"]:
+        for i in x["findings"]:
+            assert not isinstance(by_id[i]["value"], (list, dict)), by_id[i]["quantity"]
+
+
+def test_the_bracket_lens_holds_back_a_pair_with_a_number_dental_ct_withholds_and_counts_it(germ):
+    """B-2 and B-3 by the pair's numbers only: on the germ phantom dental-ct's analysis withholds the numbers of a
+    segment - a pair of neighbouring teeth with one of them is held back with its codes, counted (its values apart from
+    the findings without one, RC5B-01), never shown by those numbers."""
+    doc = germ[1]
+    withheld = set(next(r for r in doc["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis")[
+        "observations"]["numbering_withheld"])
+    assert withheld
+    v = brackets(doc)
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    for qid in ("B-2", "B-3"):
+        x = q(v, qid)
+        shown = [by_id[i] for i in x["findings"] + x["verdicts"]]
+        assert shown and not {n for f in shown for n in (f["entity"]["fdi"], f["entity"]["fdi2"])} & withheld, qid
+        held = next(r for r in x["not_assessed"] if r["reason"] == "module_blocked")
+        assert held["codes"][:len(withheld)] == [f"numbering_withheld={t}" for t in sorted(withheld)]
+        spec = {s["id"]: s for s in lenses.spec("brackets")["questions"]}[qid]
+        gone = [f for f in doc["findings"] if f["entity"]["kind"] == "tooth_pair"
+                and {f["entity"]["fdi"], f["entity"]["fdi2"]} & withheld
+                and any(fnmatch.fnmatchcase(f["quantity"], p) for s in spec["sources"] for p in s.get("patterns", []))]
+        assert gone and counted(held, gone), qid
+
+
+def test_the_bracket_lens_waits_for_the_declarations_before_any_tooth_or_pair_by_number(tmp_path):
+    """П-6, П-11: without the age of its studies no tooth and no pair of teeth is shown by number in any question of
+    the lens - each held back and counted under `awaiting_clinician`."""
+    doc = synthetic.make_case(tmp_path / "case", ("cbct", "intraoral_scan"), clinical="stage_only")
+    v = brackets(doc)
+    by_id = {f["finding_id"]: f for f in doc["findings"]}
+    for x in v["questions"]:
+        assert not [i for i in x["findings"] + x["verdicts"] if by_id[i]["entity"]["kind"] in ("tooth", "tooth_pair")], x["id"]
+    for qid in ("B-1", "B-2", "B-3", "B-4"):
+        assert [r for r in q(v, qid)["not_assessed"] if r["reason"] == "awaiting_clinician"], qid

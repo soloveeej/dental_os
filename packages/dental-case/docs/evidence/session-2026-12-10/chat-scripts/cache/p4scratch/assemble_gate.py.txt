@@ -1,0 +1,26 @@
+"""Assemble docs/gates/phase-4.md from the drafts and /tmp/p4scratch/fill.json."""
+import json, pathlib
+d = pathlib.Path("/tmp/p4scratch")
+fill = json.loads((d / "fill.json").read_text(encoding="utf-8"))
+import textwrap
+def wrap(t):
+    return "\n".join(textwrap.fill(par, width=118, break_long_words=False, break_on_hyphens=False)
+                     for par in t.rstrip("\n").split("\n")) + ("\n" if t.endswith("\n") else "")
+fill["status_line"] = wrap(fill["status_line"])
+fill["test_commit_paragraph"] = wrap(fill["test_commit_paragraph"])
+
+s = (d / "gate4.md").read_text(encoding="utf-8")
+commands = (d / "commands4.md").read_text(encoding="utf-8")
+commands = commands.replace("BK_LINES", fill["bk_lines"]).replace("TEST_COMMIT_PARAGRAPH", fill["test_commit_paragraph"])
+limits = (d / "limits4.md").read_text(encoding="utf-8").rstrip("\n")
+for k, v in (("STATUS_LINE", fill["status_line"]), ("MEASURED_LINE", fill["measured_line"]),
+             ("BREAKAGES_LINE", fill["breakages_line"]), ("BREAKAGES_STATUS", fill["breakages_status"]),
+             ("COMMANDS_BLOCK", commands.rstrip("\n")), ("LIMITS_BLOCK", limits)):
+    assert s.count(k) == 1, k
+    s = s.replace(k, v)
+for k in ("STATUS_LINE", "MEASURED_LINE", "BREAKAGES_LINE", "BREAKAGES_STATUS", "COMMANDS_BLOCK", "LIMITS_BLOCK",
+          "BK_LINES", "TEST_COMMIT_PARAGRAPH", "FINAL_RUNS_LINE"):
+    assert k not in s, k
+out = pathlib.Path("/home/claude/dental_os/packages/dental-case/docs/gates/phase-4.md")
+out.write_text(s, encoding="utf-8")
+print("written", out, len(s.splitlines()), "lines")

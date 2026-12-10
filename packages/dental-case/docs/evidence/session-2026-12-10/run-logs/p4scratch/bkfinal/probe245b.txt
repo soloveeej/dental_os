@@ -1,0 +1,2 @@
+faces: a pair stopped by one of its registrations only | caught | 1 failed, 145 passed in 198.05s (0:03:18)
+1 of 1 caught

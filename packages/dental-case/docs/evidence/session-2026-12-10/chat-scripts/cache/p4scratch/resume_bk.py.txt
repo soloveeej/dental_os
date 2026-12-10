@@ -1,0 +1,51 @@
+"""resume_bk.py COPY SCRIPT COMMIT OUT [--done FILE ...] -- word [word ...]
+Run the entries of a breakages script whose names hold one of the words and that no --done file (nor OUT) reports
+yet, in COPY - restored first from COMMIT of the working repository, so that a run killed half-way leaves nothing
+behind. Prints the names it will run; the script's own output is appended to OUT."""
+import os, pathlib, re, subprocess, sys
+
+args = sys.argv[1:]
+split = args.index("--")
+copy, script, commit, out = args[:4]
+done_files = [a for a in args[4:split] if a != "--done"] + [out]
+words = args[split + 1:]
+repo = "/home/claude/dental_os"
+src = pathlib.Path(repo, "packages/dental-case/scripts", script)
+text = subprocess.run(["git", "-C", repo, "show", f"{commit}:packages/dental-case/scripts/{script}"],
+                      capture_output=True, text=True, check=True).stdout
+end = next((text.index(k) for k in ("\nARGS = ", "\nCHECK = ") if k in text), None)
+assert end, "a script without the M/ARGS or M/CHECK layout"
+head = text[:end]
+saved = sys.argv
+sys.argv = [str(src), copy]
+ns = {}
+exec(compile(head, script, "exec"), ns)
+sys.argv = saved
+names = [m[0] for m in ns["M"]
+         if any((m[0].startswith(w[1:]) if w.startswith("^") else w in m[0]) for w in words)]  # ^word: a prefix
+done = set()
+for f in done_files:
+    p = pathlib.Path(f)
+    if p.exists():
+        for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.match(r"(.*) \| (caught|NOT CAUGHT) \| ", line)
+            if m:
+                done.add(m.group(1))
+todo = [n for n in names if n not in done]
+print(f"{len(names)} in the group, {len(names) - len(todo)} done, {len(todo)} to run", flush=True)
+if not todo or os.environ.get("DRY"):
+    sys.exit(0)
+# a name that is part of another one would run that one too: say so
+for n in todo:
+    extra = [x[0] for x in ns["M"] if n in x[0] and x[0] != n]
+    if extra:
+        print("also selected by", repr(n), ":", extra, flush=True)
+subprocess.run(f"rm -rf {copy} && mkdir {copy} && git -C {repo} archive {commit} | tar -x -C {copy}", shell=True, check=True)
+env = dict(os.environ, PYTHONPATH=f"{copy}/packages/dental-case/src:{copy}/packages/dental-face/src",
+           DENTAL_CASE_PHASE2_CACHE=copy + "cache", UV_PROJECT_ENVIRONMENT=f"{repo}/.venv", UV_NO_SYNC="1")
+with open(out, "a", encoding="utf-8") as fh:
+    fh.write(f"resumed: {len(todo)} to run\n")
+    fh.flush()
+    r = subprocess.run(["python3", "-I", f"packages/dental-case/scripts/{script}", ".", *todo], cwd=copy, env=env,
+                       stdout=fh, stderr=subprocess.STDOUT)
+    fh.write(f"exit {r.returncode}\n")

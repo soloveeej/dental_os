@@ -1,0 +1,179 @@
+"""Bring the breakage entries lens 7's changes moved to the code as it is now, and add lens 7's own."""
+import pathlib
+
+p = pathlib.Path("/home/claude/dental_os/packages/dental-case/scripts/breakages_phase5.py")
+t = p.read_text(encoding="utf-8")
+
+
+def sub(old, new, count=1):
+    global t
+    assert t.count(old) == count, (old[:100], t.count(old))
+    t = t.replace(old, new)
+
+
+# ---- the 18 entries whose text moved
+sub("""  '                found = _ct_verdicts(doc, path, _tooth(key, "dental-ct"), "eruption")'""",
+    """  '        found = _ct_verdicts(doc, path, tooth, "eruption")'""")
+sub("""  '                found = []'""", """  '        found = []'""")
+
+ENUM6 = '"orthodontics", "aligners", "brackets", "implants", "prosthodontics", "endodontics"'
+# each schema entry: the full enum in its old text and the enum less one lens in its new - now with "surgery" after
+for less in ('"orthodontics", "brackets", "implants", "prosthodontics", "endodontics"',
+             '"orthodontics", "aligners", "implants", "prosthodontics", "endodontics"',
+             '"orthodontics", "aligners", "brackets", "implants", "endodontics"',
+             '"orthodontics", "aligners", "brackets", "prosthodontics", "endodontics"'):
+    sub(f"""'"properties": {{"lens": {{"enum": [{less}]}}'""",
+        f"""'"properties": {{"lens": {{"enum": [{less}, "surgery"]}}'""")
+sub("""'"properties": {"lens": {"enum": ["orthodontics", "aligners", "brackets", "implants", "prosthodontics"]}'""",
+    """'"properties": {"lens": {"enum": ["orthodontics", "aligners", "brackets", "implants", "prosthodontics", "surgery"]}'""")
+sub(f"""'"properties": {{"lens": {{"enum": [{ENUM6}]}}'""",
+    f"""'"properties": {{"lens": {{"enum": [{ENUM6}, "surgery"]}}'""", count=5)
+
+# LENS_IDS: old the six, new less one - now with "surgery" after
+for less in ('"orthodontics", "aligners", "brackets", "implants", "endodontics"',
+             '"orthodontics", "aligners", "brackets", "prosthodontics", "endodontics"',
+             '"orthodontics", "aligners", "implants", "prosthodontics", "endodontics"'):
+    sub(f"""'LENS_IDS = ({less})'""", f"""'LENS_IDS = ({less}, "surgery")'""")
+sub("""  'LENS_IDS = ("orthodontics", "aligners", "brackets", "implants", "prosthodontics")', LENSES + SERVE),""",
+    """  'LENS_IDS = ("orthodontics", "aligners", "brackets", "implants", "prosthodontics", "surgery")', LENSES + SERVE),""")
+sub(f"""'LENS_IDS = ({ENUM6})'""", f"""'LENS_IDS = ({ENUM6}, "surgery")'""", count=4)
+
+# the builder's earlier schemas: the full list now ends with 0.13 on a line of its own
+FULL = """'                   "dental-case/0.9", "dental-case/0.10", "dental-case/0.11", "dental-case/0.12")'"""
+NEWFULL = """'                   "dental-case/0.9", "dental-case/0.10", "dental-case/0.11", "dental-case/0.12",\\n                   "dental-case/0.13")'"""
+for less in ('"dental-case/0.10", "dental-case/0.11", "dental-case/0.12")',
+             '"dental-case/0.9", "dental-case/0.10", "dental-case/0.12")',
+             '"dental-case/0.9", "dental-case/0.11", "dental-case/0.12")',
+             '"dental-case/0.9", "dental-case/0.10", "dental-case/0.11")'):
+    sub(f"""'                   {less}'""", f"""'                   {less[:-1]},\\n                   "dental-case/0.13")'""")
+sub(FULL, NEWFULL, count=4)
+
+sub("""("vocab: the case document named by lens 5's schema", "vocab.py", 'SCHEMA = "dental-case/0.13"\\nSCHEMA_VERSION = "0.13.0"',""",
+    """("vocab: the case document named by lens 5's schema", "vocab.py", 'SCHEMA = "dental-case/0.14"\\nSCHEMA_VERSION = "0.14.0"',""")
+
+sub("""  '                        if f"eruption:verdict:{q}" not in made:'""", """  '                if quantity not in made:'""")
+sub("""  '                        if False:'""", """  '                if False:'""")
+sub("""  '                            f["source_status"].append(code("measured_against", int(key) - 1))'""",
+    """  '                    f["source_status"].append(against)'""")
+sub("""  '                            pass'""", """  '                    pass'""")
+sub("""'"inventory.missing[] (a tooth it says is missing)", given: true, lens: [O-16, P-1, E-1]}'""",
+    """'"inventory.missing[] (a tooth it says is missing)", given: true, lens: [O-16, P-1, E-1, S-1]}'""")
+sub("""'"inventory.missing[] (a tooth it says is missing)", given: true, lens: [O-16, P-1]}'""",
+    """'"inventory.missing[] (a tooth it says is missing)", given: true, lens: [O-16, P-1, S-1]}'""")
+
+# ---- lens 7's constants and its page test
+sub('ENDO_YAML = "packages/dental-case/src/dentalcase/lenses/endodontics.yaml"\n',
+    'ENDO_YAML = "packages/dental-case/src/dentalcase/lenses/endodontics.yaml"\n'
+    'SURGERY_YAML = "packages/dental-case/src/dentalcase/lenses/surgery.yaml"\n'
+    '# the repository test that holds the sign of dental-ct\'s third molar angle to its own Winter classes (lens 7, Д-258)\n'
+    'REPO_WINTER = ("tests/test_case_contracts.py::test_what_dental_case_says_a_third_molars_angle_is_reads_as_dental_cts_"\n'
+    '               "own_winter_classes",)\n')
+sub('BE2 = (LE2,)\nBROWSER = (LU, LV, LT, LR, LA, LI, LP, LE2)\n',
+    'BE2 = (LE2,)\n'
+    '# lens 7\'s page test (the demo case, as lenses 4 and 5)\n'
+    'LS = A + "test_in_browser.py::test_the_surgery_lens_shows_the_inputs_of_impacted_teeth_and_third_molars_and_the_canals_words"\n'
+    'BS = (LS,)\n'
+    'BROWSER = (LU, LV, LT, LR, LA, LI, LP, LE2, LS)\n')
+sub('if not CHECK and any(LT in m[4] or LR in m[4] or LA in m[4] or LI in m[4] or LP in m[4] for m in SELECTED):',
+    'if not CHECK and any(LT in m[4] or LR in m[4] or LA in m[4] or LI in m[4] or LP in m[4] or LS in m[4]\n'
+    '                     for m in SELECTED):')
+sub('    if demo and (LT in tests or LR in tests or LA in tests or LI in tests or LP in tests):',
+    '    if demo and (LT in tests or LR in tests or LA in tests or LI in tests or LP in tests or LS in tests):')
+
+NEW = r'''
+ # ---- lens 7: oral surgery (Д-256…Д-258)
+ ("findings: a third molar's angle against its second molar not read", "findings.py",
+  '                found.insert(0, angle)', '                pass', FINDINGS),
+ ("findings: a third molar's angle without its definition", "findings.py",
+  '                    angle["source_status"] = CT_WINTER_MEANING + angle["source_status"]', '                    pass',
+  FINDINGS),
+ ("findings: a third molar's angle without the second molar it is measured against", "findings.py",
+  '                angle["source_status"].append(against)', '                pass', FINDINGS),
+ ("findings: a third molar's angle said with its sign the other way", "findings.py",
+  'code("sign", "positive_mesially_as_its_winter_classes_read_it")',
+  'code("sign", "positive_distally_as_its_winter_classes_read_it")', FINDINGS),
+ ("repository: a third molar's angle said with its sign the other way, against dental-ct's own classes", "findings.py",
+  'code("sign", "positive_mesially_as_its_winter_classes_read_it")',
+  'code("sign", "positive_distally_as_its_winter_classes_read_it")', REPO_WINTER),
+ ("findings: a third molar listed without a depth said as nothing", "findings.py",
+  '        if "tip_below_plane_mm" not in e and not lim and not na:', '        if False:', FINDINGS),
+ ("findings: a third molar its eruption table does not list left out in silence", "findings.py",
+  '        if int(key) % 10 == 8 and key not in table:', '        if False:', FINDINGS + LENSES),
+ ("findings: a third molar its eruption table does not list said without the tooth's own reasons", "findings.py",
+  '                              why=[code(f"eruption.{key}", "no_entry")] + na, numeric=unit is not None))',
+  '                              why=[code(f"eruption.{key}", "no_entry")], numeric=unit is not None))', FINDINGS),
+ ("findings: an eruption entry that is no entry skipped in silence", "findings.py",
+  '            out.append(_refused(_f(tooth, "eruption", None, None, "cbct", why=[code(f"eruption.{key}", "not_an_entry")])))',
+  '            pass', FINDINGS),
+ ("findings: a third molar's angle it gives none for left out in silence", "findings.py",
+  'CT_THIRD_MOLAR = (("winter_angle_deg", "eruption:winter_angle_deg", "deg"), ("winter", "eruption:verdict:winter", None),',
+  'CT_THIRD_MOLAR = (("winter", "eruption:verdict:winter", None),', FINDINGS),
+ ("contract: a third molar's angle without S-3", "findings.yaml",
+  "tooth's own reasons for a missing distance to its plane: Д-258)\", lens: [O-11, S-3]}",
+  "tooth's own reasons for a missing distance to its plane: Д-258)\", lens: [O-11]}", LENSES),
+ ("lens spec: a third molar's angle not in S-3", SURGERY_YAML,
+  '"eruption:winter_angle_deg", "eruption:verdict:winter"', '"eruption:verdict:winter"', LENSES),
+ ("lens spec: a third molar's angle not in O-11", LENS_YAML,
+  '"eruption:tip_below_plane_mm", "eruption:winter_angle_deg", "eruption:verdict:*"',
+  '"eruption:tip_below_plane_mm", "eruption:verdict:*"', LENSES),
+ ("lens spec: a tooth's status below the plane not in S-2", SURGERY_YAML,
+  '["eruption:tip_below_plane_mm", "eruption:verdict:status", "eruption", ', '["eruption:tip_below_plane_mm", "eruption", ',
+  LENSES),
+ ("lens spec: dental-seg's eruption not in S-2", SURGERY_YAML,
+  'patterns: ["tooth:eruption"]', 'patterns: ["tooth:restoration"]', LENSES),
+ ("lens spec: dental-seg's eruption without the jaws it does not cover", SURGERY_YAML,
+  'kind: scan_segmentation, jaws: true, patterns: ["tooth:eruption"]', 'kind: scan_segmentation, patterns: ["tooth:eruption"]',
+  LENSES),
+ ("lens spec: the third molars dental-ct says absent not in S-3", SURGERY_YAML,
+  '"eruption", "inventory:third_molar_absent", "inventory:unnumbered_teeth_left"]', '"eruption", "inventory:unnumbered_teeth_left"]',
+  LENSES),
+ ("lens spec: a root's distance to the canal not in S-4", SURGERY_YAML,
+  '"root_to_canal:*", "root_to_canal:verdict:*", ', '', LENSES),
+ ("lens spec: the roots' proximity not in S-5", SURGERY_YAML,
+  '"root_proximity:min_root_distance_mm", "root_proximity:at_height_above_apex_mm", "root_proximity:verdict:proximity", "root_proximity", ',
+  '', LENSES),
+ ("lens spec: Pell and Gregory's class against the ramus not said", SURGERY_YAML,
+  '      - {not_in_v1: pell_gregory_ramus_class}\n', '', LENSES),
+ ("lens spec: a root's shape not said", SURGERY_YAML, '      - {not_in_v1: root_shape_not_given}\n', '', LENSES),
+ ("lens spec: pathology around a tooth not said", SURGERY_YAML,
+  '      - {not_in_v1: pathology_around_teeth_not_given}\n', '', LENSES),
+ ("lens spec: an extraction's difficulty not said", SURGERY_YAML,
+  '      - {not_in_v1: extraction_difficulty_not_given}\n', '', LENSES),
+ ("lens spec: a third molar's values shown before the CBCT's declarations", SURGERY_YAML,
+  '"inventory:third_molar_absent", "inventory:unnumbered_teeth_left"], needs_declarations: true}',
+  '"inventory:third_molar_absent", "inventory:unnumbered_teeth_left"], needs_declarations: false}', LENSES),
+ ("lens spec: the surgery lens's layers without the sinuses", SURGERY_YAML,
+  'layers: [teeth, bone, sinuses]', 'layers: [teeth, bone]', LENSES),
+ ("glossary: the canal's words not beside S-4's question", "glossary.yaml",
+  'uk: "Корені, нижньощелепний канал і пазуха — не для проєктування хірургічних шаблонів"',
+  'uk: "Корені, нижньощелепний канал і пазуха"', LENSES),
+ ("glossary: the canal's words not beside I-2's question", "glossary.yaml",
+  'uk: "Сусідні корені: відстань до каналу й пазухи — не для проєктування хірургічних шаблонів"',
+  'uk: "Сусідні корені: відстань до каналу й пазухи"', LENSES),
+ ("glossary: the canal's words not beside I-1's question in English", "glossary.yaml",
+  'distance to the canal and the sinus floor — not for planning surgical guides"', 'distance to the canal and the sinus floor"',
+  LENSES),
+ ("page: the canal's words not shown beside S-4's question", "glossary.yaml",
+  'en: "Roots, the mandibular canal and the sinus — not for planning surgical guides"',
+  'en: "Roots, the mandibular canal and the sinus"', BS),
+ ("lens: the surgery lens not offered", LENS_PY,
+  'LENS_IDS = ("orthodontics", "aligners", "brackets", "implants", "prosthodontics", "endodontics", "surgery")',
+  'LENS_IDS = ("orthodontics", "aligners", "brackets", "implants", "prosthodontics", "endodontics")', LENSES + SERVE),
+ ("lenses: a third molar's angle standing with a borrowed plane", LENS_PY,
+  '"tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*")',
+  '"tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*",\n              "eruption:winter_angle_deg")', LENSES),
+ ("schema: a lens entry on the surgery lens refused by the case document", SCHEMA,
+  '"properties": {"lens": {"enum": ["orthodontics", "aligners", "brackets", "implants", "prosthodontics", "endodontics", "surgery"]}',
+  '"properties": {"lens": {"enum": ["orthodontics", "aligners", "brackets", "implants", "prosthodontics", "endodontics"]}',
+  LENSES),
+ ("build: a case of lens 6 not made again with this code", "build.py",
+  '"dental-case/0.12",\n                   "dental-case/0.13")', '"dental-case/0.12")', BUILD),
+ ("vocab: the case document named by lens 6's schema", "vocab.py", 'SCHEMA = "dental-case/0.14"\nSCHEMA_VERSION = "0.14.0"',
+  'SCHEMA = "dental-case/0.13"\nSCHEMA_VERSION = "0.13.0"', BUILD),
+]
+'''
+end = "\n]\n\nARGS = "
+assert t.count(end) == 1
+t = t.replace(end, NEW.rstrip("\n").rstrip("]").rstrip() + "\n]\n\nARGS = ", 1)
+p.write_text(t, encoding="utf-8")
+print("ok")

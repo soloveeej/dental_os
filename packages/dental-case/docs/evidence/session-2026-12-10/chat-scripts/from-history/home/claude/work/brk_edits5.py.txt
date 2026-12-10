@@ -1,0 +1,6 @@
+R = "registration.py"
+replace("section 6: tooth contradictions from a result a declaration contradiction withholds (second re-check 2)", R,
+        '        usable = p["cbct_result"] is not None and not set(sources) & set(held) \\\n',
+        '        usable = p["cbct_result"] is not None \\\n')
+replace("section 6: tooth contradictions from a result its module withholds whole (third check 6)", R,
+        '            and not any(res[s]["whole_result_blocked"] for s in sources)', '            and True')

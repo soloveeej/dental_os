@@ -1,0 +1,2 @@
+findings: a value from a CEJ dental-ct only estimates taken
+lens spec: the interalveolar distance not said

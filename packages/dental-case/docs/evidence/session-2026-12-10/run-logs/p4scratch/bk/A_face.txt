@@ -1,0 +1,45 @@
+start 02:21:57
+face: a coordinate that is not a finite number read | caught | 1 failed, 12 passed in 0.07s
+face: an index that is no vertex read | caught | 1 failed, 13 passed in 0.03s
+face: a file above the limits read | caught | 1 failed, 18 passed in 0.03s
+face: a file of another size taken as the package's own | caught | 1 failed, 22 passed in 0.04s
+face: an own surface whose face is no triangle read | caught | 1 failed, 25 passed in 0.05s
+face: the scale declared without a declaration | caught | 1 failed, 1 passed in 1.01s
+face: a study id that holds a date taken | caught | 1 failed, 16 passed in 0.39s
+face: a declaring id that holds a date taken | caught | 1 failed, 26 passed in 0.33s
+face: a state not one of the three taken | caught | 1 failed, 10 passed in 0.35s
+face: a surface that is not the document's loaded | caught | 1 failed, 41 passed in 0.85s
+face: teeth registered on a scan that shows none | caught | 1 failed, 16 passed in 117.33s (0:01:57)
+face: a region not named from a source taken | caught | 1 failed, 23 passed in 159.60s (0:02:39)
+face: the surface outside the region enters the fit | caught | 1 failed, 20 passed in 197.94s (0:03:17)
+face: a region marked on another surface taken | caught | 1 failed, 23 passed in 255.15s (0:04:15)
+face: pairs picked on other files taken | caught | 1 failed, 16 passed in 139.65s (0:02:19)
+face: the mirrored copy's fit not weighed | caught | 1 failed, 6 passed in 70.06s (0:01:10)
+face: a scale fitted between two face scans | caught | 1 failed, 20 passed in 155.84s (0:02:35)
+face: scans of two cases joined | caught | 1 failed, 23 passed in 229.25s (0:03:49)
+face: a refusal prints its detail | caught | 1 failed, 1 passed in 14.02s
+face: a copy whose fit did not settle loses | caught | 1 failed, 5 passed in 0.11s
+face: a calibration declared by a role that is not the clinician's taken | caught | 1 failed, 2 passed in 4.38s
+face: a calibration declared without the unit of the file taken | caught | 1 failed, 5 passed in 0.36s
+face: a declared unit that is not millimetres taken | caught | 1 failed, 7 passed in 0.34s
+face: an id of two numbers taken | caught | 1 failed, 17 passed in 0.34s
+face: a refusal over the tables prints its words whatever its code | caught | 1 failed, 9 passed in 8.11s
+face: an error nobody foresaw ends in a traceback | caught | 1 failed, 10 passed in 7.97s
+face: a scan that is not synthetic imported without the ID table | caught | 1 failed, 3 passed in 9.74s
+face: the two paths of the import mixed | caught | 1 failed, 4 passed in 8.32s
+face: an OBJ index too long for any mesh is no refusal of the reader | caught | 1 failed, 11 passed in 8.53s
+face: the region's share counted by its triangles' number | caught | 1 failed, 21 passed in 147.98s (0:02:27)
+face: a case registered under a new ID though the table holds its own | caught | 1 failed, 2 passed in 10.87s
+face: the day of the scan written beside it | caught | 1 failed in 7.54s
+face: a day after today taken | caught | 1 failed, 9 passed in 25.11s
+face: a day a century from the anchor taken | caught | 1 failed, 17 passed in 0.31s
+face: a case's name with two IDs imported | caught | 1 failed, 19 passed in 0.17s
+face: the clinic's tables inside the folder of imported scans | caught | 1 failed, 18 passed in 0.56s
+face: the anchor set at the day of this scan though an earlier one is known | NOT CAUGHT | 23 passed in 0.46s
+face: two anchors of one patient read as one | caught | 1 failed in 0.76s
+face: an anchor written at the same time by another run not noticed | caught | 1 failed, 15 passed in 4.80s
+face: the phantom's face scan holds the scan's own vertices | caught | 1 failed, 2 passed in 30.84s
+face: the phantom's face scan holds a given mesh's own vertices | caught | 1 failed, 2 passed in 6.65s
+40 of 41 caught
+exit 0
+end 02:49:27

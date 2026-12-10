@@ -1,0 +1,37 @@
+findings: a jaw with no plane at all said without its teeth's own reasons | caught | 1 failed, 24 passed in 9.61s
+st_a_jaw_whose_plane_dental_ct_borrows_has_no_transverse_table_and_it_says_why _
+
+    def test_a_jaw_whose_plane_dental_ct_borrows_has_no_transverse_table_and_it_says_why():
+        """RC7-03, RC7C-03, RC7C-04: dental-ct measures a jaw's transverse table in the jaw's own plane alone (its
+        structures.py transverse: `frames`): on its analysis whose lower jaw borrows the upper's plane, the lower jaw's
+        widths are said not given with its flag and why (`frame_borrowed=lower`, `measured_in=its_jaws_own_plane_alone`) -
+        the upper jaw's, its own plane but 26 missing, without them; a jaw it leaves out for another reason (its first molars
+        missing: `third_molars`) is said without them; with no plane at all (`no_plane`), each jaw's with the reasons its
+        teeth carry for a missing distance to a plane."""
+        def codes(variant):
+            found = made("dental-ct", "cbct_analysis", ct_fixture(variant))
+            out = {}
+            for f in found:
+                if f["quantity"].startswith("transverse:") and f["entity"].get("kind") == "jaw" and f["value"] is None:
+                    out.setdefault(f["entity"]["jaw"], set()).add(tuple(f["_nulls"]["value"]["codes"]))
+            return out
+        assert codes("borrowed") == {
+            "lower": {("transverse.lower=not_given", "frame_borrowed=lower", "measured_in=its_jaws_own_plane_alone")},
+            "upper": {("transverse.upper=not_given",)}}
+        assert codes("third_molars") == {"lower": {("transverse.lower=not_given",)}}            # the upper's given
+        plane = ("tip_to_occlusal_plane_mm=dependency:occlusal_plane", "tip_to_occlusal_plane_mm=param_pending:min_teeth_plane",
+                 "measured_in=its_jaws_own_plane_alone")
+>       assert codes("no_plane") == {jaw: {(f"transverse.{jaw}=not_given",) + plane} for jaw in ("upper", "lower")}
+E       AssertionError: assert {'upper': {('...lane_alone')}} == {'upper': {('...lane_alone')}}
+E         
+E         Differing items:
+E         {'upper': {('transverse.upper=not_given', 'tip_to_occlusal_plane_mm=dependency:occlusal_plane', 'measured_in=its_jaws_own_plane_alone')}} != {'upper': {('transverse.upper=not_given', 'tip_to_occlusal_plane_mm=dependency:occlusal_plane', 'tip_to_occlusal_plane_mm=param_pending:min_teeth_plane', 'measured_in=its_jaws_own_plane_alone')}}
+E         {'lower': {('transverse.lower=not_given', 'tip_to_occlusal_plane_mm=dependency:occlusal_plane', 'measured_in=its_jaws_own_plane_alone')}} != {'lower': {('transverse.lower=not_given', 'tip_to_occlusal_plane_mm=dependency:occl...
+E         
+E         ...Full output truncated, use '-vv' to show
+
+tests/test_findings.py:636: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_findings.py::test_a_jaw_whose_plane_dental_ct_borrows_has_no_transverse_table_and_it_says_why
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 24 passed in 9.61s

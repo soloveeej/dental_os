@@ -1,0 +1,55 @@
+"""Scratch experiment (not part of the repo): which --scan layouts dental-ct reads from dental-seg's outputs."""
+import json, shutil, subprocess, sys, hashlib
+from pathlib import Path
+import numpy as np
+import SimpleITK as sitk
+from alignerseg.canonical import estimate_frame
+from alignerseg.io import save_ply, load_mesh
+from dentalseg import pipeline as PL
+from dentalct import provenance as PV
+from dentalct.io import read_image, write_image, write_json
+from dentalct.qa import orientation as OQ
+from dentalct.ids import study_id_from_path
+from dentalct.synthetic import PhantomConfig, make_phantom, ios_crowns, random_rigid
+
+BIN = Path(sys.executable).parent
+W = Path(sys.argv[1]); W.mkdir(parents=True, exist_ok=True)
+
+class LabelsAsGiven:
+    def __init__(self, labels, V, F):
+        self.labels, self.frame = labels, estimate_frame(V, F)
+    def predict(self, V, F, jaw, name="scan", flip_occlusal=False, flip_anterior=False):
+        teeth = [{"fdi": int(c), "confidence": 0.99} for c in np.unique(self.labels) if c]
+        return {"labels": self.labels.copy(), "frame": self.frame,
+                "report": {"teeth": teeth, "auto_fixes": [], "flags": [], "orientation": dict(self.frame.quality)}}
+
+cfg = PhantomConfig(missing=(18, 28, 48, 46, 36, 25, 34))
+ph = make_phantom(cfg)
+ct = W / "ct"; ct.mkdir(exist_ok=True)
+vol, lab = ct / "phantom-asym_cbct.nii.gz", ct / "phantom-asym_cbct_labels.nii.gz"
+write_image(ph.raw(), vol); write_image(ph.labels, lab)
+write_json(OQ.phantom_record_path(vol), OQ.phantom_record(study_id_from_path(vol).study_id,
+           PV.image_digest(read_image(vol)), PV.image_digest(sitk.ReadImage(str(lab)))))
+T = random_rigid(np.random.default_rng(7), 25, 30)
+np.save(W / "T_cbct_to_scan.npy", T)
+crowns = ios_crowns(ph, transform=T)
+seg = W / "seg"
+for jaw, teeth in crowns.items():
+    Vs, Fs, labels, off = [], [], [], 0
+    for fdi, (V, F) in sorted(teeth.items()):
+        Vs.append(V); Fs.append(F + off); labels.append(np.full(len(V), fdi)); off += len(V)
+    V, F, labs = np.vstack(Vs), np.vstack(Fs), np.concatenate(labels)
+    mesh = W / "scans" / f"SYNTHPT1_{jaw}.ply"
+    save_ply(mesh, V, F)
+    doc = PL.predict_scan(LabelsAsGiven(labs, V, F), mesh, seg, crowns=True, dentition="permanent")
+    print(jaw, "status", doc["meta"]["status"], "n_vertices", doc["mesh"]["n_vertices"], "len labels", len(doc["labels"]),
+          "V", len(V), "welded", doc["mesh"]["welded"], "flags", [f["code"] for f in doc["quality"]["flags"]])
+    print("  provenance keys", sorted(doc["provenance"].keys()), json.dumps(doc["provenance"].get("input"))[:300])
+    # a ground-truth v1 labels file (what a labeller writes: no meta.status) -> import-v1 --status labeled
+    gt = W / "gt" / f"SYNTHPT1_{jaw}.json"; gt.parent.mkdir(exist_ok=True)
+    gt.write_text(json.dumps({"id_patient": "SYNTHPT1", "jaw": jaw, "labels": [int(x) for x in labs],
+                              "instances": [0] * len(labs)}))
+    r = subprocess.run([str(BIN / "dentalseg"), "import-v1", str(gt), "--mesh", str(mesh), "--out", str(W / "imp"),
+                        "--status", "labeled", "--scan-id", f"SYNTHPT1_{jaw}"], capture_output=True, text=True)
+    print("  import-v1:", r.returncode, r.stdout.strip()[-200:], r.stderr.strip()[-300:])
+print(sorted(p.name for p in seg.iterdir()))

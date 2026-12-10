@@ -1,0 +1,23 @@
+import ast, pathlib, sys
+root = pathlib.Path(sys.argv[1]); script = root / sys.argv[2]
+src = script.read_text(encoding="utf-8")
+tree = ast.parse(src)
+ns = {}
+# evaluate the module's constants without running its main part: exec up to "M = ["'s end
+code = src[:src.index("\nfor ")] if "\nfor " in src else src
+exec(compile(code.replace("ROOT = pathlib.Path(sys.argv[1])", f"ROOT = pathlib.Path({str(root)!r})"), "s", "exec"), ns)
+M = ns["M"]
+SRC = root / "packages/dental-case/src/dentalcase"
+bad = 0
+for e in M:
+    name, file, old, new = e[:4]
+    path = (root / file) if "/" in file else SRC / file
+    text = path.read_text(encoding="utf-8")
+    i = text.find(old)
+    if i < 0:
+        continue
+    if old[:1] in " \t" and i > 0 and text[i - 1] != "\n":
+        bad += 1
+        line = text[text.rfind("\n", 0, i) + 1: text.find("\n", i)]
+        print(f"MID-LINE: {name}\n   {line[:140]}")
+print(bad, "entries matched inside a deeper line")

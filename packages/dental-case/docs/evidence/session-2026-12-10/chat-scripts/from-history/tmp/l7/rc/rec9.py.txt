@@ -1,0 +1,25 @@
+import csv, io, pathlib
+def edit(path, reps):
+    p = pathlib.Path(path)
+    t = p.read_text(encoding="utf-8")
+    before = list(csv.reader(io.StringIO(t)))
+    for old, new in reps:
+        assert t.count(old) == 1, (path, t.count(old), old[:70])
+        assert '"' not in new.replace(old, "")
+        t = t.replace(old, new)
+    after = list(csv.reader(io.StringIO(t)))
+    assert len(before) == len(after) and all(len(a) == len(b) for a, b in zip(before, after))
+    p.write_text(t, encoding="utf-8")
+
+edit("docs/requirements.csv", [
+    ("a width or a third molar's class resting on a tooth whose number dental-ct withholds held back with it (Д-201, Д-205)",
+     "a width or a third molar's class resting on a tooth whose number dental-ct withholds held back with it (Д-201, Д-205); "
+     "the airway's level named with the plane it is measured against, against the lower jaw's plane held as an occlusal value (Д-269)"),
+    ("built (5; Д-256…Д-267; case document 0.14.0)", "built (5; Д-256…Д-271; case document 0.14.0)"),
+    ("Д-258, Д-260…Д-263, Д-265, Д-266; case document 0.14.0)", "Д-258, Д-260…Д-263, Д-265, Д-266, Д-269, Д-270; case document 0.14.0)"),
+])
+edit("docs/hazards.csv", [
+    ("and so does a jaw's transverse table a borrowed plane leaves out (Д-261, Д-266: test_lenses, on dental-ct's own analysis of its phantom with the lower jaw's plane borrowed, Д-264); breakages_phase5.py",
+     "and so does a jaw's transverse table a borrowed plane leaves out (Д-261, Д-266: test_lenses, on dental-ct's own analysis of its phantom with the lower jaw's plane borrowed, Д-264); the borrowed-plane and no-plane tests of lenses 5 and 6 on dental-ct's own analyses too, two that keep a planted flag saying so (Д-268); the airway's level against the lower jaw's plane - where the upper jaw has none - held as an occlusal value, its plane named (Д-269: test_findings, test_lenses); breakages_phase5.py"),
+])
+print("ok")

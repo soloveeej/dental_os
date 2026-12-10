@@ -1,0 +1,21 @@
+"""Run only the pulp variant of the fixture script and add its files to fixtures.json, keeping every other entry."""
+import importlib.util, json, sys, tempfile
+from pathlib import Path
+CASE = Path("/home/claude/dental_os/packages/dental-case")
+spec = importlib.util.spec_from_file_location("mmf", CASE / "scripts" / "make_module_fixtures.py")
+mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+index_path = mod.OUT / "fixtures.json"
+index = json.loads(index_path.read_text(encoding="utf-8"))
+made = []
+with tempfile.TemporaryDirectory(dir="/tmp/rc6") as tmp:
+    mod.made_out[0] = mod.OUT
+    mod.ct_pulp(made, Path(tmp))
+names = {m["file"] for m in made}
+files = [e for e in index["files"] if e["file"] not in names]
+# in the script's order: after the small field of view
+at = max(i for i, e in enumerate(files) if e["file"].startswith("dental-ct/")) + 1
+files[at:at] = made
+index["files"] = files
+index_path.write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+for m in made:
+    print(m["file"], (mod.OUT / m["file"]).stat().st_size, m["sha256"][:12])

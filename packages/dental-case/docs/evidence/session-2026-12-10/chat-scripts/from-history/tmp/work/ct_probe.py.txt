@@ -1,0 +1,19 @@
+import sys, json, time, numpy as np, SimpleITK as sitk
+from pathlib import Path
+from dentalct.synthetic import PhantomConfig, make_phantom, ios_crowns, random_rigid, write_ios_crowns
+from dentalct import cli
+out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
+t0 = time.time()
+ph = make_phantom(PhantomConfig(spacing=0.4))
+sitk.WriteImage(ph.hu, str(out / "phantom-probe_image.nii.gz"))
+sitk.WriteImage(ph.labels, str(out / "phantom-probe_labels.nii.gz"))
+T = random_rigid(np.random.default_rng(7), 25, 30)
+write_ios_crowns(ios_crowns(ph, transform=T), out / "scan", "PH")
+print("phantom", round(time.time() - t0, 1), "s")
+rc = cli.main(["analyze", "--study-id", "phantom:probe", "--image", str(out / "phantom-probe_image.nii.gz"),
+               "--labels", str(out / "phantom-probe_labels.nii.gz"), "--out", str(out / "res"),
+               "--scan", str(out / "scan"), "--no-figures", "--mode", "research"])
+print("rc", rc, "total", round(time.time() - t0, 1), "s")
+for p in sorted((out / "res").rglob("*")):
+    if p.is_file():
+        print(p.relative_to(out), p.stat().st_size)

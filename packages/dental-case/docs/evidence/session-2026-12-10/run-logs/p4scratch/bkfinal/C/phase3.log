@@ -1,0 +1,22 @@
+206 in the group, 0 done, 206 to run
+Traceback (most recent call last):
+  File "/tmp/p4scratch/resume_bk.py", line 49, in <module>
+    r = subprocess.run(["python3", "-I", f"packages/dental-case/scripts/{script}", ".", *todo], cwd=copy, env=env,
+                       stdout=fh, stderr=subprocess.STDOUT)
+  File "/usr/local/lib/python3.13/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 1215, in communicate
+    self.wait()
+    ~~~~~~~~~^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 1281, in wait
+    return self._wait(timeout=timeout)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 2086, in _wait
+    (pid, sts) = self._try_wait(0)
+                 ~~~~~~~~~~~~~~^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 2044, in _try_wait
+    (pid, sts) = os.waitpid(self.pid, wait_flags)
+                 ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+KeyboardInterrupt
+206 in the group, 184 done, 22 to run

@@ -1,0 +1,18 @@
+import json, sys, pathlib
+import numpy as np
+sys.path.insert(0, "tests")
+from alignerseg.canonical import estimate_frame
+from alignerseg.io import save_ply
+from dentalct.synthetic import PhantomConfig, ios_crowns, make_phantom, random_rigid, write_ios_crowns
+from dentalseg import pipeline as PL
+from test_seg_ct_fusion import LabelsAsGiven, _scan
+out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
+ph = make_phantom(PhantomConfig(spacing=0.5))
+T = random_rigid(np.random.default_rng(7), 25, 30)
+crowns = ios_crowns(ph, transform=T)
+for jaw, teeth in crowns.items():
+    V, F, labels = _scan(teeth)
+    mesh = out / "scans" / f"SYNTHPT1_{jaw}.ply"
+    save_ply(mesh, V, F)
+    doc = PL.predict_scan(LabelsAsGiven(labels, V, F), mesh, out / "seg", crowns=True)
+print(sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())[:12])

@@ -1,0 +1,14 @@
+R, C = "registration.py", "capabilities.py"
+add_after("capabilities: no tooth registered said before a pair that waits (third check 6)",
+          ("capabilities: a toothless jaw's level counts not for the notices (last check 1)", C,
+           '        return codes, levels | toothless_levels, None', '        return codes, levels, None', "REG"),
+          ("capabilities: the merge names a CBCT it does not rest on (last check 2)", C,
+           '''            if row.get("reads_tooth_map"):  # the tooth map holds the CBCT analyses' teeth beside the scans' (Д-38)''',
+           '''            if row.get("reads_links"):  # the tooth map holds the CBCT analyses' teeth beside the scans' (Д-38)''',
+           "REG"),
+          ("capabilities: the inventory names a registration that holds no tooth (last check 4)", C,
+           '        if reg["pairing"]["scan_result"] not in ids or not reg["teeth"]:',
+           '        if reg["pairing"]["scan_result"] not in ids:', "REG"),
+          ("section 6: a side contradiction waits for the CBCT's analysis (last check 3)", R,
+           '        if not p["scan_result"] or not reg["module_values"]["registered"]:',
+           '        if not (p["scan_result"] and p["cbct_result"]) or not reg["module_values"]["registered"]:', "REG"))

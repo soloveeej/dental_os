@@ -1,0 +1,12 @@
+#!/bin/sh
+# run.sh HALF COMMIT: run the names of /tmp/p4scratch/bk9/HALF.txt in a fresh copy of COMMIT
+half=$1
+commit=$2
+up=$(echo "$half" | tr a-z A-Z)
+python3 - "$half" "$up" "$commit" <<'PY'
+import subprocess, sys
+half, up, commit = sys.argv[1], sys.argv[2], sys.argv[3]
+names = [l.rstrip("\n") for l in open(f"/tmp/p4scratch/bk9/{half}.txt", encoding="utf-8") if l.strip()]
+subprocess.run(["python3", "-I", "/tmp/p4scratch/resume_bk.py", f"/tmp/bk9{up}", "breakages_phase5.py", commit,
+                f"/tmp/p4scratch/bk9/lens4_{half}.txt", "--", *names])
+PY

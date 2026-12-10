@@ -1,0 +1,73 @@
+def test_a_tooths_endodontic_values_wait_for_its_number_and_a_borrowed_plane_holds_all_but_its_pulp(tmp_path):
+    """E-3, E-5, E-6, E-7 hold as every question: a tooth dental-ct's numbering check marks (16) - its root filling, its
+    pulp, its root length and its apex held back, counted; and, from a CBCT not declared in habitual occlusion, the
+    lower jaw's plane borrowed as dental-ct writes it (its teeth.py: each lower tooth `frame_borrowed`, its values from
+    the plane limited `dependency:frame_lower` - read by the platform's own extraction, R6-11): a root filling (its
+    crown and root split at the CEJ) and the sign near the apex - a given one too: whether a tooth is looked at is
+    dental-ct's protective filter on its crown tip against the plane (Д-242) - wait, with the roots' lengths; the pulp,
+    the apex and the roots counted - its segmentation's own (FRAME_FREE) - stand."""
+    def with_endo(a):
+        # a root filling dental-ct finds on 16 and on 37, and a darker zone it finds at 33 and at 23 - as its code
+        # writes them
+        for k in ("16", "37"):
+            a["teeth"][k]["root_filling"] = {"kind": "root canal filling suspected", "extent_mm": 9.0,
+                                             "closest_to_apex_mm": 1.5}
+        for k in ("33", "23"):
+            a["teeth"][k]["periapical"] = {"relative_drop": 0.6}
+
+    base = pulp_case(tmp_path / "a", "research", with_endo)
+    rid = _ct_result(base)["result_id"]
+
+    def of(doc, quantity, fdi):
+        return next(f for f in doc["findings"] if f["result_id"] == rid and f["quantity"] == quantity
+                    and f["entity"].get("fdi") == fdi)
+
+    doc = copy.deepcopy(base)
+    _mark_tooth(doc, rid, 16, "limited.numbering=qa_limited:numbering_check")
+    next(r for r in doc["module_results"] if r["result_id"] == rid)["observations"]["numbering_withheld"] = [16]
+    v = endo(doc)
+    for qid, quantity in (("E-3", "root_filling"), ("E-3", "root_filling:extent_mm"), ("E-5", "pulp:volume_mm3"),
+                          ("E-6", "tooth:root_length_mm"), ("E-6", "tooth:apex")):
+        x = q(v, qid)
+        assert of(doc, quantity, 16)["finding_id"] not in _anywhere(x), (qid, quantity)
+        held = [r for r in x["not_assessed"] if r["reason"] == "module_blocked"]
+        assert held and "numbering_withheld=16" in held[0]["codes"], qid
+    assert of(doc, "root_filling", 37)["finding_id"] in q(v, "E-3")["findings"]
+    assert {of(doc, "periapical:relative_drop", f)["finding_id"] for f in (33, 23)} <= set(q(v, "E-7")["findings"])
+
+    from_plane = ("angulation_deg", "inclination_deg", "tilt_from_plane_normal_deg", "arc_mm", "tip_to_occlusal_plane_mm",
+                  "bone_margin_height_mm", "cej", "crest", "center_of_resistance", "root_length_mm", "crown_length_mm",
+                  "crown_root_ratio", "cej_to_crest_mm", "bone_support_pct")     # its teeth.py FROM_FRAME
+
+    def borrowed(a):
+        with_endo(a)
+        for k, t in a["teeth"].items():
+            if int(k) // 10 in (3, 4):
+                t["frame_borrowed"] = True
+                for key in from_plane:
+                    if t.get(key) is not None:
+                        t.setdefault("limited", {}).setdefault(key, []).extend(
+                            ["dependency:frame_lower", "param_pending:min_teeth_plane"])
+
+    doc = pulp_case(tmp_path / "b", "research", borrowed)
+    rid = _ct_result(doc)["result_id"]
+    assert next(s for s in doc["studies"] if s["study_key"] == _ct_result(doc)["study_key"])["mandible_state"] == \
+        "unknown"
+    assert "frame_borrowed=lower" in of(doc, "pulp:volume_mm3", 37)["source_status"]
+    v = endo(doc)
+    e3, e5, e6, e7 = q(v, "E-3"), q(v, "E-5"), q(v, "E-6"), q(v, "E-7")
+    for quantity in ("root_filling", "root_filling:extent_mm", "root_filling:closest_to_apex_mm"):
+        assert of(doc, quantity, 37)["finding_id"] not in _anywhere(e3), quantity
+        assert of(doc, quantity, 16)["finding_id"] in e3["findings"], quantity
+    gated = [r for r in e3["not_assessed"] if r["reason"] == "mandible_state_not_habitual"]
+    assert gated and "frame_borrowed=lower" in gated[0]["codes"] and gated[0]["held"] == 3
+    assert {of(doc, "pulp:volume_mm3", f)["finding_id"] for f in (31, 37, 47)} <= set(e5["findings"])
+    assert not [r for r in e5["not_assessed"] if r["reason"] == "mandible_state_not_habitual"]
+    assert not {of(doc, "tooth:root_length_mm", f)["finding_id"] for f in (31, 37, 47)} & _anywhere(e6)
+    assert {of(doc, quantity, f)["finding_id"] for quantity in ("tooth:apex", "tooth:n_roots")
+            for f in (31, 37, 47)} <= set(e6["findings"])
+    # the sign near the apex at 33 - given - waits with the jaw's no-entries: counted, never shown; the upper's stands
+    assert not {of(doc, "periapical:relative_drop", f)["finding_id"] for f in (31, 32, 33)} & _anywhere(e7)
+    gated = [r for r in e7["not_assessed"] if r["reason"] == "mandible_state_not_habitual"]
+    assert gated and gated[0]["held"] == 1 and gated[0].get("held_not_given", 0) >= 2
+    assert of(doc, "periapical:relative_drop", 23)["finding_id"] in e7["findings"]

@@ -1,0 +1,56 @@
+import json, sys, threading, time
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/src")
+from dentalcase import serve, roles, review, case as C
+from playwright.sync_api import sync_playwright
+server = serve.CaseServer("/tmp/p3ui/case", "/home/claude/dental_os/apps/patient-viewer/web",
+                          [roles.Actor("clinician", "dr-a")])
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = server.urls()[0][1]
+requests, console = [], []
+def wait_drawn(pg, n=1, timeout=120):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        v = pg.get_attribute("body", "data-drawn")
+        if v is not None and int(v) >= n: return int(v)
+        time.sleep(0.3)
+    return None
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    pg = b.new_page(viewport={"width": 1500, "height": 1000})
+    pg.on("request", lambda r: requests.append(r.url))
+    pg.on("console", lambda m: console.append((m.type, m.text)) if m.type in ("error",) else None)
+    pg.on("pageerror", lambda e: console.append(("pageerror", str(e))))
+    pg.goto(url)
+    print("drawn", wait_drawn(pg))
+    # the first pair item: show the evidence, answer same patient
+    item = pg.locator(".item", has_text="чи це один пацієнт").first
+    item.locator("button", has_text="показати докази").click()
+    item.locator(".evidence form").wait_for(timeout=30000)
+    print("evidence text sample:", item.locator(".evidence").inner_text()[:600].replace("\n", " | "))
+    item.locator("input[value=same_patient]").check()
+    item.locator("button[type=submit]").click()
+    time.sleep(4)
+    print("journal:", [ (e["kind"], e["answer"]) for e in review.read("/tmp/p3ui/case")])
+    pg.click("#tab-decisions")
+    print("decisions tab:", pg.inner_text("#pane-decisions")[:300].replace("\n", " | "))
+    pg.screenshot(path="/tmp/p3ui/shot2.png")
+    # open the report
+    pg.click("#tab-queue")
+    pg.locator("#caveats button", has_text="відкрити звіт модуля").first.click()
+    time.sleep(2)
+    frame = pg.frame_locator("#report-frame")
+    print("report heading:", frame.locator("h1").first.inner_text()[:80])
+    pg.screenshot(path="/tmp/p3ui/shot3.png")
+    pg.click("#report-close")
+    # english, a section
+    pg.click("#lang")
+    pg.select_option("#section-axis", "lr")
+    pg.fill("#section-pos", "500")
+    pg.locator("#section-pos").dispatch_event("input")
+    time.sleep(1)
+    pg.screenshot(path="/tmp/p3ui/shot4.png")
+    print("title en:", pg.inner_text("#title"), "| banner:", pg.inner_text("#banner"))
+    b.close()
+server.shutdown()
+print("hosts:", sorted({r.split("/")[2] for r in requests}), "requests:", len(requests))
+print("errors:", console[:10])

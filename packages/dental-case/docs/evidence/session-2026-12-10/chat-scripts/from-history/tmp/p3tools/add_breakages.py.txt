@@ -1,0 +1,172 @@
+"""Splice new and moved breakages into breakages_phase3.py: each old text is read from the source itself (by a unique
+anchor), so the literal in the script is exactly what the file holds; written with repr()."""
+import pathlib, re, sys
+
+ROOT = pathlib.Path("/home/claude/dental_os")
+SRC = ROOT / "packages/dental-case/src/dentalcase"
+SCRIPT = ROOT / "packages/dental-case/scripts/breakages_phase3.py"
+VIEWER = ROOT / "apps/patient-viewer/web/viewer.js"
+
+
+def text(f, start, end=None, *, line=False):
+    """The exact text of `f` from `start` (to the end of its line, or to `end` inclusive)."""
+    p = VIEWER if f.startswith("apps/") else SRC / f
+    s = p.read_text(encoding="utf-8")
+    assert s.count(start) == 1, (f, start)
+    i = s.index(start)
+    if end is None:
+        j = s.index("\n", i)
+        return s[i:j]
+    j = s.index(end, i) + len(end)
+    return s[i:j]
+
+
+def entry(name, f, old, new, tests):
+    p = VIEWER if f.startswith("apps/") else SRC / f
+    s = p.read_text(encoding="utf-8")
+    assert s.count(old) == 1, (name, old[:60])
+    if f.endswith(".py"):
+        compile(s.replace(old, new), f, "exec")
+    return f" ({name!r}, {f!r},\n  {old!r},\n  {new!r}, {tests}),\n"
+
+
+NEW = {}     # name of the breakage after which to insert -> entries
+REPLACE = {}  # name of an existing breakage -> its new entry
+
+# --- moved
+old = text("review.py", "        held = isinstance(c, int) and not isinstance(c, bool)", "            h.get(\"hash\")")
+REPLACE["journal: a stored version's head no longer held not found"] = entry(
+    "journal: a stored version's head no longer held not found", "review.py", old,
+    "        held = True", "REV")
+old = text("review.py", "    if adapters.suspect(note) or _HEXLIKE.search(note)", "_spaced_date(note):")
+REPLACE["review: a note screened only as a module's code is"] = entry(
+    "review: a note screened only as a module's code is", "review.py", old, "    if adapters.suspect(note):", "REV")
+old = text("review.py", '    r"|ноябр[ьяе]|декабр[ьяе])\\b"')
+REPLACE["review: a word that begins like a month taken for one"] = entry(
+    "review: a word that begins like a month taken for one", "review.py", old,
+    old.replace(')\\b"', '|трав)"'), "REV")
+old = text("serve.py", '            if v is None or v["sha256"] != sha256:', 'raise Refusal(409, "case_changed")')
+REPLACE["server: a view asked for by another sha256 served"] = entry(
+    "server: a view asked for by another sha256 served", "serve.py", old,
+    old.replace('if v is None or v["sha256"] != sha256:', 'if v is None:'), "SERVE")
+NEW["server: a view asked for by another sha256 served"] = [entry(
+    "server: an id the case does not name answered as not found", "serve.py", old,
+    '            if v is None:\n                raise Refusal(404, "view_not_found")\n' + old.replace("v is None or ", ""),
+    "SERVE")]
+old = text("serve.py", '            if v["role"] != role or not v["accepted"]:')
+REPLACE["server: a view the builder did not take served"] = entry(
+    "server: a view the builder did not take served", "serve.py", old, '            if v["role"] != role:', "SERVE")
+REPLACE["server: a report served as a surface"] = entry(
+    "server: a report served as a surface", "serve.py", old, '            if not v["accepted"]:', "SERVE")
+
+# --- the review layer: the note screen, the stops, the journal
+review_new = []
+old = text("review.py", '    r"|january|february|april|june|july|august|september|october|november|december"')
+review_new.append(entry("review: 'may' refused wherever it stands", "review.py", old,
+                        old.replace("april|june", "april|may|june"), "REV"))
+old = text("review.py", 'rf"(?<!\\d)\\d{{1,2}}\\s*(?:-?\\s*(?:го|ого|е|ге|ше|тє|й)|st|nd|rd|th)?\\s*(?:of\\s+)?{_AMBIGUOUS_MONTH}\\b"')
+review_new.append(entry("review: a day with its ordinal before a month missed", "review.py", old,
+                        'rf"(?<!\\d)\\d{{1,2}}\\s*{_AMBIGUOUS_MONTH}\\b"', "REV"))
+old = text("review.py", '        if not re.fullmatch(r"[1-8]\\.[1-8]", m.group()):', "            return True")
+review_new.append(entry("review: a day and a month without a year missed", "review.py", old,
+                        "        if False:\n            return True", "REV"))
+old = text("review.py", " or \\\n            _spaced_date(note):", " or \\\n            _spaced_date(note):")
+review_new.append(entry("review: a date written with spaces missed", "review.py", old, ":", "REV"))
+review_new.append(entry("review: a Roman month missed", "review.py", " or _ROMAN_MONTH.search(note) or", " or", "REV"))
+old = text("review.py", "    return any(_teeth(m.group()) is None for m in _DIGIT_RUN.finditer(note))")
+review_new.append(entry("review: a tooth list taken for a phone number", "review.py", old,
+                        "    return any(True for m in _DIGIT_RUN.finditer(note))", "REV"))
+review_new.append(entry("review: a note with half an emoji taken", "review.py", '        return "note_not_text"',
+                        "        pass", "REV"))
+old = text("review.py", '        any(d["answer"] in STOPS for k, d in pair.items() if k != kind)')
+review_new.append(entry("review: a stop of the other kind does not stop the pair", "review.py", old, "        False", "REV"))
+old = '(entries[c - 1].get("hash") if isinstance(entries[c - 1], dict) else None)'
+review_new.append(entry("journal: a line that is no object at a stored head crashes the check", "review.py", old,
+                        'entries[c - 1].get("hash")', "REV"))
+old = text("review.py", "        entries = read(case_dir, heads=stored_heads(case_dir))", "stored_heads(case_dir))")
+review_new.append(entry("journal: a decision appended to a journal cut back", "review.py", old,
+                        "        entries = read(case_dir)", "REV + SERVE"))
+old = text("review.py", '    return note_suspect(re.sub(r"[-_]", " ", key)) or len(runs) > 1')
+review_new.append(entry("intake: a study key with two numbers or a long one taken", "review.py", old,
+                        '    return note_suspect(re.sub(r"[-_]", " ", key))', '(T + "test_intake.py",)'))
+NEW["review: a side that disagrees does not stop the pair"] = review_new
+
+# --- the server
+server_new = []
+server_new.append(entry("server: a body that never comes whole answered 500", "serve.py",
+                        '                raise Refusal(408, "request_timeout") from None', "                raise", "SERVE"))
+old = text("serve.py", "                except (json.JSONDecodeError, RecursionError):", 'raise Refusal(400, "subject")')
+server_new.append(entry("server: JSON nested past the parser answered 500", "serve.py", old,
+                        old.replace("(json.JSONDecodeError, RecursionError)", "json.JSONDecodeError"), "SERVE"))
+old = text("serve.py", "            except Exception as exc:                       # noqa: BLE001 - logged and answered, never printed",
+           "                    self.close_connection = True\n")
+server_new.append(entry("server: an error of its own left unanswered", "serve.py", old, "", "SERVE"))
+old = "    def handle_error(self, request, client_address):\n        import sys\n"
+server_new.append(entry("server: what escapes a handler printed, not logged", "serve.py", old,
+                        old.replace("handle_error", "handle_error_kept"), "SERVE"))
+old = text("serve.py", "            except review.JournalError:", "                return\n")
+server_new.append(entry("server: a journal changed outside the layer answered 500", "serve.py", old, "", "SERVE"))
+old = "review.problems(server.case_dir, heads=review.stored_heads(server.case_dir))"
+server_new.append(entry("server: the logs read without the stored versions' heads", "serve.py", old,
+                        "review.problems(server.case_dir)", "SERVE"))
+old = text("serve.py", "                              if not (isinstance(v, list) and _holds_a_number(v))}")
+server_new.append(entry("server: a withheld registration's lists of tooth numbers in the evidence", "serve.py", old,
+                        "                              if True}", "SERVE"))
+old = text("serve.py", '                server.log.record(None, route_name(self.command, path), "host_or_origin", "refused")')
+server_new.append(entry("server: a HEAD refused for its Host logged as a GET", "serve.py", old,
+                        old.replace("self.command", "method"), "SERVE"))
+NEW["server: the evidence of a decision whose results left the case refused"] = server_new
+
+# --- the queue
+old = text("confirmations.py", "                     detail=f\"{s_['jaw']}:{s_['cbct_study']}:{d['kind']}\",")
+q_new = [entry("queue: two stale stops of one pair under one id", "confirmations.py", old,
+               old.replace(":{d['kind']}", ""), "REV")]
+old = text("confirmations.py", '        item["answers"] = [a for a in review.KINDS[d["kind"]]')
+q_new.append(entry("queue: a stale stop's answers not the layer's", "confirmations.py", old,
+                   '        item["answers"] = list(review.KINDS[d["kind"]])', "REV"))
+NEW["queue: a stale stop not asked again"] = q_new
+
+# --- the report screen
+old = text("views.py", 'rb"|@import|javascript:|\\bon[a-z]+\\s*=|url\\(')
+v_new = [entry("views: a report's outside url() taken", "views.py", old,
+               old.replace("(?:(?!data:)[a-z][a-z0-9+.-]*:|//)", "(?!data:)[a-z]+:"), "VIEWS")]
+v_new.append(entry("views: a report's event handler taken", "views.py", old, old.replace("|\\bon[a-z]+\\s*=", ""),
+                   "VIEWS"))
+old = text("views.py", 'rb"|\\b(?:src|href|action|formaction|poster|background|srcset)')
+v_new.append(entry("views: a report loading from elsewhere taken", "views.py", old, 'rb"|\\bzzz\\b",', "VIEWS"))
+NEW["views: a report's caveat block cut at its first inner element"] = v_new
+
+# --- the page
+F = "apps/patient-viewer/web/viewer.js"
+p_new = []
+old = text(F, '  return m ? t(`structure_${m[1]}_no_number`) : t("structure_" + structure);')
+p_new.append(entry("page: a refused surface named by its tooth's number", F, old, "  return structure;", "BROWSER"))
+p_new.append(entry("page: a late scene answer shown", F, "  if (asked !== state.sceneAsked) return;", "  void 0;",
+                   "BROWSER"))
+old = "  for (const g of ev.registrations) holder.append(registrationEvidence(g));"
+p_new.append(entry("page: the platform's checks among the modules' evidence", F, old,
+                   old.replace("registrationEvidence", "registrationOutcome"), "BROWSER"))
+old = text(F, '  const answers = what === "revoke" ? ["revoked"] : given || ANSWERS[what] || ANSWERS[kind];')
+p_new.append(entry("page: a stale stop's answers not the queue's", F, old, old.replace("given || ", ""), "BROWSER"))
+old = text(F, '      d.state === "stale" && STOPS.includes(d.answer) ? tag(t("viewer_stale_still_stops"), "stop") : null),')
+p_new.append(entry("page: a stale stop shown as no longer in force", F, old, "      null),", "BROWSER"))
+old = text(F, '  $("reload").addEventListener("click", () => reload());')
+p_new.append(entry("page: the reload button shows nothing again", F, old, "  void 0;", "BROWSER"))
+old = text(F, '      : r.mode === "clinical" ? tag(t("mode_clinical_in_file"), "warn") : tag(t("mode_not_given")));')
+p_new.append(entry("page: a result's mode not shown", F, old, "      : null);", "BROWSER"))
+NEW["page: the page not in the chosen language"] = p_new
+
+s = SCRIPT.read_text(encoding="utf-8")
+for name, new_entry in REPLACE.items():
+    m = re.search(r"^ \(" + re.escape(repr(name)) + r", .*?\),\n", s, re.S | re.M)
+    if m is None:
+        m = re.search(r'^ \("' + re.escape(name) + r'", .*?\),\n', s, re.S | re.M)
+    assert m, name
+    s = s[:m.start()] + new_entry + s[m.end():]
+for after, entries in NEW.items():
+    m = re.search(r'^ \("' + re.escape(after) + r'", .*?\),\n', s, re.S | re.M) or \
+        re.search(r"^ \(" + re.escape(repr(after)) + r", .*?\),\n", s, re.S | re.M)
+    assert m, after
+    s = s[:m.end()] + "".join(entries) + s[m.end():]
+SCRIPT.write_text(s, encoding="utf-8")
+print("written")

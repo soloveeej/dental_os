@@ -1,0 +1,33 @@
+"""Fill the phase 1 results into the phase 4 gate drafts (run once phase 1b ends with 51 of 51)."""
+import json, pathlib
+d = pathlib.Path("/tmp/p4scratch")
+f = d / "fill.json"
+fill = json.loads(f.read_text(encoding="utf-8"))
+P1B = ("51 of 51 caught (in six runs on two copies, each made anew from its commit: a time limit stopped the first; "
+       "the script's own limit of 900 s per entry stopped two on «PLT-RUN-01: every step runs again», which then ran "
+       "alone without it - 1651 s; the limit is 3600 s from the gate's commit)")
+fill["breakages_line"] = fill["breakages_line"].replace("phase 1b P1B_LINE, phase 1a P1A_LINE",
+                                                        "phase 1b 51 of 51, phase 1a 12 of 12")
+fill["bk_lines"] = fill["bk_lines"].replace("P1B_RESULT", P1B).replace("P1A_RESULT", "12 of 12 caught")
+fill["test_commit_paragraph"] = fill["test_commit_paragraph"].replace(
+    "those of phases 1b and 1a run the whole package suite and ran on `5fbd444` (1a on `0b34a71` too).",
+    "those of phases 1b and 1a run the whole package suite and ran on `5fbd444` (1a on `0b34a71` too). The suite "
+    "has grown from some 185 tests at phase 1b's gate to more than 500: one entry of phase 1b («PLT-RUN-01: every "
+    "step runs again») outlasts the script's own limit of 900 s per entry on this machine of two cores, so it ran "
+    "alone without that limit (1651 s), and both phase 1 scripts take 3600 s per entry from the gate's commit - a "
+    "limit, not a check: what each entry breaks and the tests it runs are unchanged.")
+fill["bk"] = ("the breakages of phase 4 286 of 286 (282 on `0b34a71`, the four others on `5fbd444`), of phase 3 206 of "
+              "206 and of phase 2 190 of 190 (on `7035873`), of 1b 51 of 51 and of 1a 12 of 12 (on `5fbd444`)")
+for k, v in fill.items():
+    for ph in ("P1B_", "P1A_", "PHASES_LINE"):
+        assert ph not in v, (k, ph)
+f.write_text(json.dumps(fill, ensure_ascii=False, indent=1), encoding="utf-8")
+dec = d / "decisions_gate4.md"
+s = dec.read_text(encoding="utf-8")
+assert s.count("PHASES_LINE") == 1
+s = s.replace("PHASES_LINE", "The earlier phases' breakages on the same code: phase 3 206 of 206 and phase 2 190 of "
+              "190 on `7035873`, phase 1b 51 of 51 and phase 1a 12 of 12 on `5fbd444` (one entry of 1b ran alone, "
+              "without the script's own limit of 900 s per entry, which the grown suite outlasts: the limit is now "
+              "3600 s).")
+dec.write_text(s, encoding="utf-8")
+print("filled")

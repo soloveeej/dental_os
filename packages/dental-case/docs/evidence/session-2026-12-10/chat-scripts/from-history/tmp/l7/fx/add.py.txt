@@ -1,0 +1,19 @@
+"""Make lens 7's dental-ct fixtures into the committed folder with the fixture script's own function, and add them to
+fixtures.json after the pulp's (where generate() writes them)."""
+import json, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/scripts")
+import make_module_fixtures as M
+
+made = []
+M.made_out[0] = M.OUT
+with tempfile.TemporaryDirectory(dir="/tmp/l7") as tmp:
+    M.ct_variants(made, Path(tmp))
+index = M.OUT / "fixtures.json"
+doc = json.loads(index.read_text(encoding="utf-8"))
+files = [f for f in doc["files"] if f["file"] not in {m["file"] for m in made}]
+at = max(i for i, f in enumerate(files) if f["file"].startswith("dental-ct/pulp/")) + 1
+doc["files"] = files[:at] + made + files[at:]
+index.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+for m in made:
+    print(m["file"], m["sha256"][:12], m["how"][:90])

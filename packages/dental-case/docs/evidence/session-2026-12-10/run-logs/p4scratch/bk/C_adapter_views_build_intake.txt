@@ -1,0 +1,20 @@
+start 02:49:43
+adapter: the id of who declared the calibration kept | caught | 1 failed, 2 passed in 1.07s
+adapter: a rigid fit read with a scale | caught | 1 failed, 17 passed in 0.95s
+adapter: a factor no two units of length differ by read | caught | 1 failed, 44 passed in 0.70s
+adapter: a matrix that is not rigid read | caught | 1 failed, 11 passed in 0.19s
+adapter: dental-face's advice on its quality left out | caught | 1 failed in 0.14s
+adapter: an unverified scale not among the module's limits | caught | 1 failed in 0.09s
+adapter: a face scan's result taken as reviewed | caught | 1 failed in 0.22s
+views: a face surface with a number that is not finite taken | caught | 1 failed, 58 passed in 1.09s
+views: a face surface with a face that is no triangle taken | caught | 1 failed, 58 passed in 1.82s
+views: a face surface of other counts than its result's taken | caught | 1 failed, 58 passed in 1.02s
+views: the face header not dental-face's own | caught | 1 failed, 2 passed in 1.25s
+build: a face surface shown whatever its problem | caught | 1 failed, 62 passed in 43.26s
+build: a face study's state not its result's | caught | 1 failed, 52 passed in 0.37s
+build: the stage and the age awaited of a face scan | caught | 1 failed, 59 passed in 7.14s
+build: a face study's mandible state said not to apply | caught | 1 failed, 59 passed in 6.26s
+build: the product profile takes a face scan | caught | 1 failed, 138 passed in 122.81s (0:02:02)
+intake: a raw mesh answered as a face scan taken | caught | 1 failed, 55 passed in 178.00s (0:02:58)
+resumed: 15 to run
+intake: a face surface taken without the result that names it | caught | 1 failed, 53 passed in 224.88s (0:03:44)

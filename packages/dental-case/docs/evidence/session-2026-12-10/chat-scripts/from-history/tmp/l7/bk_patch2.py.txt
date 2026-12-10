@@ -1,0 +1,49 @@
+"""Bring the 8 breakage entries the review's fixes moved to the code as it is now - each the same breakage."""
+import pathlib
+
+p = pathlib.Path("/home/claude/dental_os/packages/dental-case/scripts/breakages_phase5.py")
+t = p.read_text(encoding="utf-8")
+
+
+def sub(old, new):
+    global t
+    assert t.count(old) == 1, (old[:100], t.count(old))
+    t = t.replace(old, new)
+
+
+TAIL = '"pulp", "pulp:*",\\n              "eruption:winter_angle_deg", "eruption:verdict:winter", "eruption:verdict:pell_gregory_depth")'
+# the draft list's verdict: now with its question's words first
+sub("""  '      tag(t("lens_problem_module_verdict"), "warn"), ...byResult(v, [x.finding_id], byId)))));',
+  '      tag(t("lens_problem_module_verdict"), "warn"), " ", findingText(byId[x.finding_id])))));', BV),""",
+    """  '      t(termOf[x.question]), " ", tag(t("lens_problem_module_verdict"), "warn"), ...byResult(v, [x.finding_id], byId)))));',
+  '      t(termOf[x.question]), " ", tag(t("lens_problem_module_verdict"), "warn"), " ", findingText(byId[x.finding_id])))));', BV),""")
+# FRAME_FREE: its list now ends with a third molar's three values
+sub("""  'FRAME_FREE = ("inventory:*", "restoration", "restoration:*", "tooth:n_roots", "tooth:axis", "tooth:crown_tip",\\n'
+  '              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*")',
+  'FRAME_FREE = ()', LENSES),""",
+    """  'FRAME_FREE = ("inventory:*", "restoration", "restoration:*", "tooth:n_roots", "tooth:axis", "tooth:crown_tip",\\n'
+  '              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", """ + TAIL + """',
+  'FRAME_FREE = ()', LENSES),""")
+sub("""  '              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*")',
+  '              "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*")', LENSES),""",
+    """  '              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*",',
+  '              "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*",', LENSES),""")
+sub("""  '              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*")',
+  '              "tooth:apex", "pulp", "pulp:*")', LENSES),""",
+    """  '              "tooth:apex", "root_to_sinus:apex_distance_mm", "root_to_canal:apex_distance_mm", "pulp", "pulp:*",',
+  '              "tooth:apex", "pulp", "pulp:*",', LENSES),""")
+sub("""  '"root_to_canal:apex_distance_mm", "pulp", "pulp:*")', '"root_to_canal:apex_distance_mm")', LENSES),""",
+    """  '"root_to_canal:apex_distance_mm", "pulp", "pulp:*",', '"root_to_canal:apex_distance_mm",', LENSES),""")
+sub("""  '"pulp", "pulp:*")', '"pulp", "pulp:*", "root_filling", "root_filling:*")', LENSES),""",
+    """  '""" + TAIL + """',
+  '""" + TAIL[:-1] + """, "root_filling", "root_filling:*")', LENSES),""")
+sub("""  '"pulp", "pulp:*")', '"pulp", "pulp:*", "periapical:*")', LENSES),""",
+    """  '""" + TAIL + """',
+  '""" + TAIL[:-1] + """, "periapical:*")', LENSES),""")
+# the third molar the table does not list: its reasons now with why a borrowed plane leaves them out
+sub("""  '                              why=[code(f"eruption.{key}", "no_entry")] + na, numeric=unit is not None))',
+  '                              why=[code(f"eruption.{key}", "no_entry")], numeric=unit is not None))', FINDINGS),""",
+    """  '                              why=[code(f"eruption.{key}", "no_entry")] + na + _ct_third_molar_why(doc, key)))',
+  '                              why=[code(f"eruption.{key}", "no_entry")] + _ct_third_molar_why(doc, key)))', FINDINGS),""")
+p.write_text(t, encoding="utf-8")
+print("ok")

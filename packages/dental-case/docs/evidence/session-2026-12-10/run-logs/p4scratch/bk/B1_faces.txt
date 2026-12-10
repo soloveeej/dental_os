@@ -1,0 +1,33 @@
+start 02:22:00
+faces: a scale with no tolerance set confirmed | caught | 1 failed, 63 passed in 8.58s
+faces: a scale outside the tolerance not a mismatch | caught | 1 failed, 69 passed in 23.10s
+faces: a scale not estimated confirmed | caught | 1 failed, 88 passed in 46.45s
+faces: a declaration overrides the teeth's mismatch | caught | 1 failed, 71 passed in 24.67s
+faces: a declared calibration verified whatever the teeth leave unconfirmed | caught | 1 failed, 71 passed in 28.07s
+faces: a scale confirmed by the teeth whatever their fit | caught | 1 failed, 90 passed in 50.55s
+faces: a scale confirmed by teeth nobody confirmed as the patient's | caught | 1 failed, 65 passed in 15.54s
+faces: a scale read from the teeth of a scan of another state | caught | 1 failed, 78 passed in 42.02s
+faces: a scale read from a registration whose inputs do not hold | caught | 1 failed, 76 passed in 41.34s
+faces: a scale read from a pair that is stopped | caught | 1 failed, 74 passed in 42.96s
+faces: every face scan's scale verified | caught | 1 failed, 59 passed in 8.50s
+faces: the identity of two faces concluded from their fit | caught | 1 failed, 64 passed in 46.40s
+faces: a fit beyond its bounds no inconsistency | caught | 1 failed, 74 passed in 66.46s (0:01:06)
+faces: a face pair called consistent when its fit holds | caught | 1 failed, 65 passed in 33.26s
+faces: a face edge geometric whatever its checks | caught | 1 failed, 63 passed in 66.16s (0:01:06)
+faces: a registration that did not hold given a layer's level | caught | 1 failed, 118 passed in 139.99s (0:02:19)
+faces: a mirror that cannot tell agrees | caught | 1 failed, 64 passed in 19.61s
+faces: a mirrored copy that fits better is no conflict | caught | 1 failed, 64 passed in 26.09s
+faces: a mirrored copy that fits better passes the mirror check | caught | 1 failed, 64 passed in 76.98s (0:01:16)
+faces: a mirrored copy that fits better is no contradiction | caught | 1 failed, 73 passed in 31.47s
+faces: a face link above its scan's level | NOT CAUGHT | 142 passed in 121.44s (0:02:01)
+faces: a face link that forgets its scan's side | caught | 1 failed, 68 passed in 29.75s
+faces: a fit read in units that are not millimetres | caught | 1 failed, 75 passed in 53.61s
+faces: a fit that did not converge passes | caught | 1 failed, 90 passed in 85.63s (0:01:25)
+faces: a fit whose region lets the surfaces slide passes | caught | 1 failed, 94 passed in 91.94s (0:01:31)
+faces: a fit that used few of its near points passes | caught | 1 failed, 93 passed in 102.74s (0:01:42)
+faces: a fit with a bound unset passes | caught | 1 failed, 63 passed in 14.31s
+faces: a mirrored face scan's contradiction names the scan's own document | caught | 1 failed, 73 passed in 29.18s
+faces: a face scan placed though its scan's own jaw is not | caught | 1 failed, 63 passed in 8.05s
+28 of 29 caught
+exit 0
+end 02:45:07

@@ -1,0 +1,17 @@
+import copy, sys
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/tests")
+import os
+os.environ["DENTAL_CASE_PHASE2_CACHE"] = "/tmp/p2c3"
+import test_registration as T
+from pathlib import Path
+doc = T.rebuild(Path("/tmp/p2c3/tmp/fused-1/case"))
+r0 = doc["registrations"][0]
+print(r0["registration_id"], r0["side"], r0["marks"], r0["teeth"][0]["fdi"], r0["teeth"][0]["level"], r0["teeth"][0]["state"])
+edits = {
+ "side": lambda d: d["registrations"][0].update(side="agrees" if d["registrations"][0]["side"] != "agrees" else "laterality_not_cross_checked"),
+ "marks": lambda d: d["registrations"][0].update(marks=[] if d["registrations"][0]["marks"] else ["mirror_not_excluded"]),
+ "tooth": lambda d: d["registrations"][0]["teeth"][0].update(level="geometric" if d["registrations"][0]["teeth"][0]["level"] != "geometric" else "approximate"),
+}
+for name, e in edits.items():
+    d = copy.deepcopy(doc); e(d)
+    print(name, T.case.problems(d, params=T.TEST)[:3])

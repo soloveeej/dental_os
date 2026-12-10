@@ -1,0 +1,37 @@
+page: a clinician's entry in the draft list without its question's words | caught | 1 failed in 188.62s (0:03:08)
+] == []
+        pane, parts = _flat(report["lens_pane"]), report["lens_parts"]
+        # the withheld date: said so on its result, no day written there (the others keep theirs)
+        photo = next(r["result_id"] for r in doc["module_results"] if r["study_key"] == key["photo"])
+        header = _flat(report["lens_result_headers"][photo])
+        assert _word("lens_date_withheld") in header and _word("page_layers_day") not in header
+        assert _word("page_layers_day") in _flat(report["lens_result_headers"][next(
+            r["result_id"] for r in doc["module_results"] if r["study_key"] == key["cbct"])])
+        # the module's verdict in the draft list, with its value; no «немає затверджених правил»
+        by_id = {f["finding_id"]: f for f in doc["findings"]}
+        f = by_id[verdicts[0]["finding_id"]]
+        assert parts["lens-no-rules"] is None and parts["lens-no-verdict"] is None
+        assert _word("lens_problem_module_verdict") in _flat(parts["lens-verdicts"])
+        assert f["quantity"] in parts["lens-verdicts"] and "small_mcsa: enabled" in parts["lens-verdicts"]
+        # with its question's own words beside its code (R7-04: the canal's words would stand there too)
+        terms = {x["id"]: x["term"] for x in lenses.spec("orthodontics")["questions"]}
+        assert f"{verdicts[0]['question']} {_word(terms[verdicts[0]['question']])}" in _flat(parts["lens-verdicts"])
+        # under its result: which module, which study and day, «не валідовано» (brief 5.5; the re-check, RC5-12)
+        item = _flat(parts["lens-verdicts"])
+        ct = next(r for r in doc["module_results"] if r["result_id"] == f["result_id"])
+        assert f["result_id"] in item and ct["study_key"] in item and f"{_word('page_layers_day')} 0" in item
+        assert _word("not_validated_notice") in item
+        # the jaw dental-ct does not assess the missing teeth of, with its codes
+        assert _word("lens_inventory_missing_not_assessed") in pane
+        assert all(c in pane for n in inv["missing_not_assessed"] for c in n["codes"])
+        # the entry whose result a contradiction withholds: the stop, with the contradiction; still offered, to revoke
+        entries = _flat(parts["lens-entries"])
+        assert NOTE in entries and _word("lens_reason_result_withheld") in entries
+>       assert f"{entry['question']} {_word(terms[entry['question']])} {NOTE}" in entries
+E       AssertionError: assert 'O-1 Скелетне співвідношення щелеп (сагітальне) перевірити нахил коренів' in 'O-1 перевірити нахил коренів застосовано результат притримано суперечністю c1'
+
+../../apps/patient-viewer/tests/test_in_browser.py:805: AssertionError
+=========================== short test summary info ============================
+FAILED ../../apps/patient-viewer/tests/test_in_browser.py::test_a_lens_shows_a_verdict_its_module_enables_a_withheld_date_an_unassessed_jaw_and_a_withheld_entry
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed in 188.62s (0:03:08)

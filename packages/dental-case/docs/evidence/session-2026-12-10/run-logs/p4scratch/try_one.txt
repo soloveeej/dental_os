@@ -1,0 +1,24 @@
+lens: the bracket lens not offered | caught | 1 failed, 31 passed in 18.18s
+...............................F
+=================================== FAILURES ===================================
+_____ test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other ______
+
+    def test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other():
+        """The review of lens 2 (its server test): a clinician's entry on the aligner lens was taken by the review layer
+        and refused by the case document's schema, which named the first lens alone - the case could not be made again.
+        The schema's lenses are the platform's."""
+        s = json.loads((Path(case.__file__).parent / "schemas" / "case.schema.json").read_text(encoding="utf-8"))
+        subjects = s["$defs"]["decision"]["properties"]["subject"]["oneOf"]
+        lens = next(x for x in subjects if "lens" in x.get("properties", {}))
+>       assert lens["properties"]["lens"]["enum"] == list(lenses.LENS_IDS)
+E       AssertionError: assert ['orthodontic...osthodontics'] == ['orthodontic...osthodontics']
+E         
+E         At index 2 diff: 'brackets' != 'implants'
+E         Left contains one more item: 'prosthodontics'
+E         Use -v to get more diff
+
+tests/test_lenses.py:601: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_lenses.py::test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 31 passed in 18.18s

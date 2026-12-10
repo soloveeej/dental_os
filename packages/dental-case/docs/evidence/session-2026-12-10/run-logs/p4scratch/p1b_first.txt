@@ -1,0 +1,21 @@
+PLT-RUN-04: dental-seg runs without the declarations
+PLT-RUN-04: the stage does not reach dental-seg
+PLT-RUN-04: the age does not reach dental-ct
+PLT-RUN-04: one dentition stage read for every study
+PLT-RUN-04: dental-seg gets a scan name it does not take
+PLT-RUN-04: every visit of a case gets the same scan id
+PLT-RUN-01: every step runs again
+PLT-RUN-01: a step whose input changed after its run is kept
+PLT-RUN-01: a new version of a module does not run its step again
+PLT-RUN-01: one step's failure stops the run
+PLT-RUN-01: results of a step that no longer holds stay
+PLT-RUN-01: results the platform did not accept make a step done
+PLT-RUN-01: a kept step is not read again by the platform as it is now
+a run made from other inputs counts
+an input changed since the intake is run
+a record beside the result is taken as a result
+module messages kept without the privacy screen
+paths of the machine kept in module messages
+a module outside the profile runs
+two runs or writes of one case at once
+a write gives up at once instead of waiting for a short one

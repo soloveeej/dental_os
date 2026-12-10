@@ -1,0 +1,29 @@
+"""Run try_bk.py on the named entries (the review's new section and the entries brought up to it), one after another,
+appending each line to OUT; a page entry (its tests the browser's) is left to the breakage run."""
+import pathlib, subprocess, sys
+out = pathlib.Path(sys.argv[1])
+text = pathlib.Path("/home/claude/dental_os/packages/dental-case/scripts/breakages_phase5.py").read_text(encoding="utf-8")
+head = text[:text.index("\nARGS = ")]
+ns = {}
+saved = sys.argv
+sys.argv = ["x", "/tmp/try_bk_root"]
+exec(compile(head, "bk", "exec"), ns)
+sys.argv = saved
+names = [m[0] for m in ns["M"]]
+start = names.index("findings: a site said without the quadrant it rests on")
+end = names.index("glossary: what a lens does not assess without its words") + 1
+extra = ["lens: a number dental-ct withholds pointed at by its id", "lens: a tooth whose number dental-ct withholds shown by it",
+         "lens: a quadrant a fusion does not number holds back nothing", "findings: a site's suspicion carried on a value it measured",
+         "findings: a site's length said without its unit", "findings: a missing tooth with no site left out in silence",
+         "findings: a saddle said without dental-seg's own numbers", "lens spec: the neighbouring roots without the declarations",
+         "lens spec: the scan's space and antagonists without the declarations", "lens spec: the sinus without the declarations",
+         "lens spec: the roots' relation in no question", "lens spec: the scan's saddles in no question"]
+done = {l.split(" | ")[0] for l in out.read_text(encoding="utf-8").splitlines()} if out.exists() else set()
+for n in names[start:end] + extra:
+    if n in done:
+        continue
+    r = subprocess.run(["/home/claude/dental_os/.venv/bin/python", "/tmp/p4scratch/try_bk.py", n], capture_output=True, text=True)
+    line = (r.stdout.strip().splitlines() or [f"{n} | ERROR | {r.stderr[-300:]}"])[-1]
+    with out.open("a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+print("done", end - start + len(extra))

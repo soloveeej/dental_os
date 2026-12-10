@@ -1,0 +1,38 @@
+"""Probe dental-ct's fusion: the right scan, a mirrored scan, another phantom's scan, on symmetric and asymmetric phantoms."""
+import sys, pathlib, json
+import numpy as np
+from dentalct.fusion import fuse, rotation_deg, mirrored_scan
+from dentalct.qa import dentition as DQ, orientation as OQ
+from dentalct.synthetic import PhantomConfig, ios_crowns, make_phantom, random_rigid, write_ios_crowns
+out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
+
+def run(tag, cbct_cfg, scan_cfg, mirror=False):
+    ph = make_phantom(cbct_cfg)
+    src = ph if scan_cfg is None else make_phantom(scan_cfg)
+    T = random_rigid(np.random.default_rng(7), 25, 30)
+    crowns = ios_crowns(src, transform=T)
+    if mirror:
+        crowns = {j: mirrored_scan(t) for j, t in crowns.items()}
+    d = out / tag; write_ios_crowns(crowns, d / "scan", "PH")
+    qa = {"dentition": DQ.assess(ph.labels, "040Y"), "orientation": OQ.assess(ph.labels, study_kind="phantom", trust_phantom_id=True)}
+    r = fuse(ph.labels, [d / "scan"], d / "out", "PH", log=lambda *a: None, **qa)
+    for jaw in ("upper", "lower"):
+        j = r.get(jaw) or {}
+        h = j.get("handedness") or {}
+        flags = sorted({f for t in (j.get("teeth") or {}).values() for f in t.get("flags", [])})
+        err = None
+        if "transform_scan_to_cbct" in j:
+            E = np.array(j["transform_scan_to_cbct"]) @ T
+            err = (round(rotation_deg(E), 2), round(float(np.linalg.norm(E[:3, 3])), 2))
+        print(f"{tag:28s} {jaw:5s} reg={'transform_scan_to_cbct' in j} err={err} fit={j.get('crown_fit_median_mm')} "
+              f"common={len((j.get('initial') or {}).get('common_teeth') or [])} hand={h.get('state')} "
+              f"disagree={len(j.get('numbering_disagreements') or [])} flags={flags[:3]} error={j.get('error')}")
+
+base = PhantomConfig(spacing=0.5)
+asym = PhantomConfig(spacing=0.5, missing=(18, 28, 48, 46, 36, 25, 34))
+run("sym right", base, None)
+run("sym mirrored", base, None, mirror=True)
+run("asym right", asym, None)
+run("asym mirrored", asym, None, mirror=True)
+run("sym other seed", base, PhantomConfig(spacing=0.5, seed=5))
+run("sym other teeth", base, PhantomConfig(spacing=0.5, missing=(18, 28, 48, 46, 36, 15, 44)))

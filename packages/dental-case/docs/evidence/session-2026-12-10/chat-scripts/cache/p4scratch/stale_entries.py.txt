@@ -1,0 +1,18 @@
+"""List the entries of a breakage script whose old text is not found exactly once (all of them, not the first)."""
+import pathlib, runpy, sys
+root = pathlib.Path(sys.argv[1]); script = sys.argv[2]
+sys.argv = [script, str(root), "--check", "__no_entry_matches_this__"]
+ns = runpy.run_path(script, run_name="not_main") if False else None
+src = pathlib.Path(script).read_text(encoding="utf-8")
+cut = src.index("\nARGS = ")
+g = {"__name__": "x"}
+sys.argv = [script, str(root)]
+exec(compile(src[:cut], script, "exec"), g)
+bad = 0
+for name, f, old, new, tests in g["M"]:
+    p = root / f if "/" in f else g["SRC"] / f
+    n = p.read_text(encoding="utf-8").count(old)
+    if n != 1:
+        bad += 1
+        print(f"{n} | {name}")
+print(f"{bad} of {len(g['M'])} stale")

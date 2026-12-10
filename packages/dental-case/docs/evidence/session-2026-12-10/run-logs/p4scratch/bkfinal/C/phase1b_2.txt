@@ -1,0 +1,23 @@
+resumed: 20 to run
+any role may run | caught | 1 failed, 541 passed, 1 deselected in 514.16s (0:08:34)
+a damaged intake report is run | caught | 1 failed, 544 passed, 1 deselected in 467.85s (0:07:47)
+a damaged run state is read | caught | 1 failed, 543 passed, 1 deselected in 533.06s (0:08:53)
+PLT-ING-01: module inputs not known by their content | caught | 1 failed, 218 passed, 1 deselected in 117.35s (0:01:57)
+PLT-ING-01: a second intake starts the case anew | caught | 1 failed, 296 passed, 1 deselected in 22.35s
+a part of a study joins a study nobody named | caught | 1 failed, 499 passed, 1 deselected in 197.11s (0:03:17)
+the first file by name takes a contested study | caught | 1 failed, 500 passed, 1 deselected in 200.15s (0:03:20)
+PLT-ING-01: a settled question leaves pending/ before the report is stored | caught | 1 failed, 501 passed, 1 deselected in 251.47s (0:04:11)
+an answer that settles nothing is dropped | caught | 1 failed, 502 passed, 1 deselected in 264.66s (0:04:24)
+a file of identifiers is taken into the case | caught | 1 failed, 503 passed, 1 deselected in 240.58s (0:04:00)
+a result of a clinic study does not mark the case | caught | 1 failed, 507 passed, 1 deselected in 227.17s (0:03:47)
+an assistant's answer counts without the clinician | caught | 1 failed, 477 passed, 1 deselected in 221.93s (0:03:41)
+an assistant's declaration counts without the clinician | caught | 1 failed, 207 passed, 1 deselected in 46.01s
+an edited declarations file is read | caught | 1 failed, 227 passed, 1 deselected in 27.33s
+a declaration leaves the stored case as it was | caught | 1 failed, 218 passed, 1 deselected in 26.26s
+verify trusts a manifest its sources no longer say | caught | 1 failed, 234 passed, 1 deselected in 33.62s
+an actor id may be a name | caught | 1 failed, 232 passed, 1 deselected in 41.48s
+the page shows a case older than its folder | caught | 1 failed, 516 passed, 1 deselected in 353.83s (0:05:53)
+the page shows the case to anyone | caught | 1 failed, 516 passed, 1 deselected in 253.84s (0:04:13)
+the page shows a case its folder does not stand behind | caught | 1 failed, 234 passed, 1 deselected in 30.80s
+20 of 20 caught
+exit 0

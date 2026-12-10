@@ -1,0 +1,46 @@
+# Measurement for the gate record of phase 4 - put into a scratch copy only, never into the repository.
+import json
+import math
+
+from test_faces import (FACE_SLIDING, FACE_TEST, FR, RIGHT_UPPER, STUDY, add_faces, copy_of, decide, face_reg,  # noqa: F401
+                        face_studies, fresh, manifest, pair, scene, truth)
+
+
+def test_measure(fresh, heads, scans, fused, tmp_path):
+    out = []
+    case_dir, doc = fresh
+    f = face_studies(doc)
+    teeth = face_reg(doc, f["retractor"], STUDY["right"])
+    mv = teeth["module_values"]
+    edge = next(t for t in doc["transforms"] if t["transform_id"] == teeth["transform_id"])
+    kp = truth(heads)["known_points"]["teeth"]
+    m = FR.similarity(edge["matrix"], edge["scale"])
+    worst = max(math.dist(FR.apply(m, p), q) for p, q in zip(kp["retractor_file"], kp["scan"]))
+    out.append(f"teeth registration: scale {mv['scale']:.6f} median {mv['fit']['residual_median']:.6f} "
+               f"p95 {mv['fit']['residual_p95']:.6f}; planted teeth points face file -> scan: max {worst:.4f} mm")
+    doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_SLIDING)
+    doc = decide(case_dir, doc, "pair_identity", pair(doc, "retractor", STUDY["right"]), "same_patient",
+                 params=FACE_SLIDING)
+    for state in ("rest", "smile"):
+        subject = pair(doc, state, f["retractor"])
+        doc = decide(case_dir, doc, "pair_identity", subject, "same_patient", params=FACE_SLIDING)
+        doc = decide(case_dir, doc, "pair_side", subject, "side_agrees", params=FACE_SLIDING)
+    sc = scene.scene(doc, None, FACE_SLIDING)
+    placed = {p["study_key"]: p for p in sc["placed"]}
+    made = json.loads((scans / "made.json").read_text())
+    to_cbct = FR.inverse(made["variants"]["right"]["true_transform_cbct_to_scan"])
+    worst = max(math.dist(FR.apply(placed[f["retractor"]]["matrix"], p), FR.apply(to_cbct, q))
+                for p, q in zip(kp["retractor_file"], kp["scan"]))
+    out.append(f"planted teeth points through the fusion, against the CBCT's own: max {worst:.4f} mm")
+    up = truth(heads)["known_points"]["upper_face"]
+    for state in ("retractor", "rest", "smile"):
+        worst = max(math.dist(FR.apply(placed[f[state]]["matrix"], p), FR.apply(to_cbct, q))
+                    for p, q in zip(up[f"{state}_file"], up["scan"]))
+        out.append(f"upper face points of the {state} scan, placed, against the CBCT's own: max {worst:.4f} mm")
+    for head, planted in (("scaled", 1 / 1.05), ("cm", 10.0)):
+        c = copy_of(fused, tmp_path / head)
+        add_faces(c, tmp_path / head, heads, head, states=("retractor",), registrations=("teeth",))
+        d = manifest.refresh(c, params=FACE_TEST)
+        s = face_reg(d, face_studies(d)["retractor"])["module_values"]["scale"]
+        out.append(f"head {head}: factor {s:.6f} against the planted {planted:.6f} ({abs(s / planted - 1) * 100:.3f} %)")
+    print("\nMEASURED\n" + "\n".join(out))

@@ -1,0 +1,84 @@
+findings: a module's words that could carry a date pass the check
+lens: a number dental-ct withholds pointed at by its id
+lens: a value of a study not in habitual occlusion not counted
+lens: a tooth dental-ct says is missing in a segment whose numbers it withholds listed
+lens: the inventory's numbers held back not counted
+schema: a lens entry on the bracket lens refused by the case document
+lens: a pair of teeth with a number dental-ct withholds shown
+lens: the teeth shown in a scan's frame not given with their marks and move
+lens: a number the planner file names as withheld shown
+lens: the links a question's values rest on not named
+findings: a Kennedy class's words kept with no class shown
+findings: a landmark's geometry that is none refused as none given
+findings: the crown tip's sign not dental-ct's
+lens: the inventory lists a tooth dental-ct marks
+lens: the inventory lists an absence in a jaw left partly unnumbered
+lens: a jaw whose plane dental-ct borrows held only where it marks
+lens: a borrowed plane read from dental-ct's marks alone
+lens: a held value's tooth placed and its link named
+lens: a borrowed jaw's restorations held
+lens: a structure's distance at a borrowed jaw's apex held
+lens: a crowned tooth's values said beside its held crown
+lens: a crowned tooth's values held only where dental-ct leaves them out
+lens: a bridge's abutment's values said beside its held bridge
+lens: a crowned tooth's values held with its crown not counted
+lens: the inventory's hold of a checked jaw said without its jaw
+lens: the inventory's holds of a jaw and of a label said nowhere
+case: a schema problem repeats what it refuses
+findings: dental-ct's restorations not read
+findings: a tooth's crown, root or bone value said without what it is
+findings: a value from a CEJ dental-ct only estimates taken
+findings: a count of roots taken as a category
+findings: the bone support said as the root in bone over the root
+findings: a crown said by no tooth it sits on
+findings: the teeth a restoration touches not said
+findings: a restoration's ring that is no list read as empty
+findings: an implant's length and diameter not read
+findings: an implant's measurements not held with it
+findings: the restorations' own limits not said
+findings: a part of the restorations that is no list said as the module's null
+findings: dental-seg's prosthetic blocks not read
+findings: a Kennedy class's assumptions said in a code
+findings: a Kennedy class shown with assumptions it cannot read
+findings: a Kennedy class's own reason not read
+findings: the surveying's guide plane candidates not said
+findings: a table of undercut maps that is none taken as no map
+findings: a surveying part that is none taken as given
+findings: a denture landmark that is no entry left out
+findings: an empty list of denture landmarks said without its reason
+findings: the vibrating line not said
+findings: a vibrating line given said as none
+findings: a margin's segments not counted by their visibility
+findings: a margin segment of one point taken
+findings: a preparation's part said without its own reason
+lens: a restoration held back by the tooth it sits on alone
+lens: a bridge held back without the tooth it sits on
+lens: the inventory lists no absent third molar
+lens: a borrowed plane held without its jaw said
+lens: the crown meshes the platform did not ask for said as the module's
+lens spec: which teeth could bear a prosthesis not said
+lens spec: the target state not said
+lens spec: the restorations in no question of the defects
+lens spec: a site's state in no question of the defects
+lens spec: dental-seg's occlusal planes in no question
+lens spec: dental-seg's restorations in no question of the abutments
+lens spec: the defects' CBCT values without the declarations
+lens spec: the scan's occlusal planes without the declarations
+lens spec: the abutment teeth's values without the declarations
+lens spec: the preparations without the declarations
+lens spec: the defects say no jaw no scan covers
+lens spec: the crown tip's distance says no jaw the CBCT does not cover
+lens spec: the abutment teeth's scan values say no jaw no scan covers
+lens spec: the crown tip's distance in no question
+lens spec: the TMJ in no question of the lens
+contract: a Kennedy class dental-seg writes not listed
+contract: dental-seg's preparation margin no row of its own
+contract: a lens pattern that reads no row
+schema: a finding of the restorations table refused by the case document
+vocab: the case document named by lens 4's schema
+glossary: which teeth could bear a prosthesis without its words
+glossary: the occlusal plane's question without its words
+schema: a finding of the implant sites' table refused by the case document
+lens: the implant lens not offered
+lens: a site in a jaw dental-ct left partly unnumbered shown
+lens: a site's quadrant read from its code alone

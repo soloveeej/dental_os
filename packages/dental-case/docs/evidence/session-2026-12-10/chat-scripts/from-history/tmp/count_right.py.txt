@@ -1,0 +1,16 @@
+import sys
+sys.path.insert(0, "/tmp/final-m-54501b7/packages/dental-case/tests")
+sys.path.insert(0, "/tmp/final-m-54501b7/packages/dental-case/src")
+import dentalcase
+assert dentalcase.__file__.startswith("/tmp/final-m-54501b7/"), dentalcase.__file__
+import shutil, tempfile
+from pathlib import Path
+import test_registration as T
+d = Path(tempfile.mkdtemp()) / "case"
+shutil.copytree("/tmp/final-cache-54501b7/fused/case", d, symlinks=True)
+doc = T.rebuild(d)
+low = T.reg_of(doc, "right", "lower")
+from collections import Counter
+print(len(low["teeth"]), Counter((t["state"], t["level"]) for t in low["teeth"]), Counter(tuple(t["marks"]) for t in low["teeth"]))
+one = T.reg_of(doc, "lower_only", "lower")
+print("one jaw:", T.link(doc, f"scan:{T.STUDY['lower_only']}:lower")["level"])

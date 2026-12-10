@@ -1,0 +1,8 @@
+........................................................................ [  7%]
+........................................................................ [ 15%]
+...............................
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! KeyboardInterrupt !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+/home/claude/dental_os/.venv/lib/python3.13/site-packages/jsonschema/validators.py:295: KeyboardInterrupt
+(to show a full traceback on KeyboardInterrupt use --full-trace)
+175 passed in 2202.35s (0:36:42)
+exit=2

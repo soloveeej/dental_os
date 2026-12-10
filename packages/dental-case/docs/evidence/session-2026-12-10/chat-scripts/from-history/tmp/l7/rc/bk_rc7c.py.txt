@@ -1,0 +1,99 @@
+import pathlib
+p = pathlib.Path("scripts/breakages_phase5.py")
+t = p.read_text(encoding="utf-8")
+
+def rep(old, new):
+    global t
+    assert t.count(old) == 1, (t.count(old), old[:100])
+    t = t.replace(old, new)
+
+HELD_OLD = "'                                           *(f\"frame_borrowed={j}\" for j in jaws), study=k, held=occlusal))',"
+HELD_NEW = "'                                           *(f\"frame_borrowed={j}\" for j in jaws), *planes, study=k, held=occlusal))',"
+# the moved entries (each the same breakage)
+rep(''' ("lens: an occlusal value of another module ungated", LENS_PY,
+  '                occlusal = [f for f in fs if any(fnmatch.fnmatchcase(f["quantity"], p) for p in src.get("occlusal", ()))\\n                            or borrowed.get(f["finding_id"])]',
+  '                occlusal = [f for f in fs if f["quantity"] == "occlusion"\\n                            or borrowed.get(f["finding_id"])]', LENSES),''',
+''' ("lens: an occlusal value of another module ungated", LENS_PY,
+  '                occlusal = [f for f in fs if any(fnmatch.fnmatchcase(f["quantity"], p) for p in src.get("occlusal", ()))\\n                            or borrowed.get(f["finding_id"]) or set(f["source_status"]) & ON_THE_MANDIBLE]',
+  '                occlusal = [f for f in fs if f["quantity"] == "occlusion"\\n                            or borrowed.get(f["finding_id"]) or set(f["source_status"]) & ON_THE_MANDIBLE]', LENSES),''')
+rep(''' ("lens: a value of a study not in habitual occlusion pointed at by its id", LENS_PY,
+  '                                           *(f"frame_borrowed={j}" for j in jaws), study=k, held=occlusal))',
+  '                                           *(f"frame_borrowed={j}" for j in jaws), study=k, held=occlusal, findings=[f["finding_id"] for f in occlusal]))',''',
+''' ("lens: a value of a study not in habitual occlusion pointed at by its id", LENS_PY,
+  '                                           *(f"frame_borrowed={j}" for j in jaws), *planes, study=k, held=occlusal))',
+  '                                           *(f"frame_borrowed={j}" for j in jaws), *planes, study=k, held=occlusal, findings=[f["finding_id"] for f in occlusal]))',''')
+rep(''' ("lens: a value of a study not in habitual occlusion not counted", LENS_PY,
+  '                                           *(f"frame_borrowed={j}" for j in jaws), study=k, held=occlusal))',
+  '                                           *(f"frame_borrowed={j}" for j in jaws), study=k))', LENSES),''',
+''' ("lens: a value of a study not in habitual occlusion not counted", LENS_PY,
+  '                                           *(f"frame_borrowed={j}" for j in jaws), *planes, study=k, held=occlusal))',
+  '                                           *(f"frame_borrowed={j}" for j in jaws), *planes, study=k))', LENSES),''')
+rep(''' ("lens: a value against a borrowed plane shown from any mandible state", LENS_PY,
+  '                            or borrowed.get(f["finding_id"])]', '                            ]', LENSES),''',
+''' ("lens: a value against a borrowed plane shown from any mandible state", LENS_PY,
+  '                            or borrowed.get(f["finding_id"]) or set(f["source_status"]) & ON_THE_MANDIBLE]',
+  '                            or set(f["source_status"]) & ON_THE_MANDIBLE]', LENSES),''')
+rep(''' ("lens: a borrowed plane held without its jaw said", LENS_PY,
+  '                                           *(f"frame_borrowed={j}" for j in jaws), study=k, held=occlusal))',
+  '                                           study=k, held=occlusal))', LENSES),''',
+''' ("lens: a borrowed plane held without its jaw said", LENS_PY,
+  '                                           *(f"frame_borrowed={j}" for j in jaws), *planes, study=k, held=occlusal))',
+  '                                           *planes, study=k, held=occlusal))', LENSES),''')
+rep(''' ("contract: a third molar's angle without S-3", "findings.yaml",
+  "tooth's own reasons for a missing distance to its plane: Д-258)\\", lens: [O-11, S-3]}",
+  "tooth's own reasons for a missing distance to its plane: Д-258)\\", lens: [O-11]}", LENSES),''',
+''' ("contract: a third molar's angle without S-3", "findings.yaml",
+  "its flag of a borrowed plane: Д-258, Д-261)\\", lens: [O-11, S-3]}",
+  "its flag of a borrowed plane: Д-258, Д-261)\\", lens: [O-11]}", LENSES),''')
+rep(''' ("findings: a jaw whose plane dental-ct borrows said without why it has no transverse table", "findings.py",
+  '    return [code("frame_borrowed", jaw), CT_OWN_PLANE_ALONE] if _ct_jaw_borrows(doc, jaw) else []',
+  '    return []', FINDINGS),''',
+''' ("findings: a jaw whose plane dental-ct borrows said without why it has no transverse table", "findings.py",
+  '    if _ct_jaw_borrows(doc, jaw):\\n        return [code("frame_borrowed", jaw), CT_OWN_PLANE_ALONE]\\n', '', FINDINGS),''')
+rep(''' ("fixtures: dental-ct's variant with the lower jaw's plane borrowed made with a lower first molar - its own plane",
+  FIXTURES_PY, '"borrowed": ({"missing": (18, 28) + tuple(t for t in LOWER if t not in (37, 38)), "dehiscence": None}, False,',
+  '"borrowed": ({"missing": (18, 28) + tuple(t for t in LOWER if t not in (36, 37, 38)), "dehiscence": None}, False,',
+  REGEN),''',
+''' ("fixtures: dental-ct's variant with the lower jaw's plane borrowed made with a lower first molar - its own plane",
+  FIXTURES_PY, '"borrowed": ({"missing": (18, 26, 28) + tuple(t for t in LOWER if t not in (37, 38)), "dehiscence": None,',
+  '"borrowed": ({"missing": (18, 26, 28) + tuple(t for t in LOWER if t not in (36, 37, 38)), "dehiscence": None,',
+  REGEN),''')
+
+section = r'''
+ # ---- the third check of lens 7's fixes (RC7C-01…RC7C-06; Д-268…Д-271)
+ ("fixtures: dental-ct's variant with the lower jaw's plane borrowed made without its pulp labelled", FIXTURES_PY,
+  '                  "pulp_labels": True}, False,', '                  }, False,', REGEN),
+ ("fixtures: dental-ct's variant with the lower jaw's plane borrowed made with 26 - the upper jaw's table given",
+  FIXTURES_PY, '"borrowed": ({"missing": (18, 26, 28) + tuple(t for t in LOWER if t not in (37, 38)), "dehiscence": None,',
+  '"borrowed": ({"missing": (18, 28) + tuple(t for t in LOWER if t not in (37, 38)), "dehiscence": None,', REGEN),
+ ("findings: the airway's level without the plane it is measured against", "findings.py",
+  '            plane = [_ct_airway_plane(doc)] if q == "min_area_level_vs_occlusal_plane_mm" and q in air else []',
+  '            plane = []', FINDINGS),
+ ("findings: the airway's level said against the upper jaw's plane whatever its file's frames", "findings.py",
+  '        if isinstance(frames.get(jaw), dict):\n            return CT_AIRWAY_PLANE[jaw]',
+  '        if isinstance(frames.get(jaw), dict):\n            return CT_AIRWAY_PLANE["upper"]', FINDINGS),
+ ("findings: a result with no plane said without why it has no airway level", "findings.py",
+  '            if q == "min_area_level_vs_occlusal_plane_mm" and q not in air and _ct_no_plane_at_all(doc):',
+  '            if False:', FINDINGS),
+ ("lenses: the airway's level against the lower jaw's plane shown from any mandible state", LENS_PY,
+  ' or set(f["source_status"]) & ON_THE_MANDIBLE]', ']', LENSES),
+ ("lenses: the airway's level against a plane its file does not name shown from any mandible state", LENS_PY,
+  'ON_THE_MANDIBLE = {findings.CT_AIRWAY_PLANE["lower"], findings.CT_AIRWAY_PLANE_UNNAMED}',
+  'ON_THE_MANDIBLE = {findings.CT_AIRWAY_PLANE["lower"]}', LENSES),
+ ("lenses: the airway's level held without its plane said", LENS_PY,
+  '                                           *(f"frame_borrowed={j}" for j in jaws), *planes, study=k, held=occlusal))',
+  '                                           *(f"frame_borrowed={j}" for j in jaws), study=k, held=occlusal))', LENSES),
+ ("findings: a jaw with no plane at all said without why it has no transverse table", "findings.py",
+  '    if not isinstance(frames, dict) or jaw not in frames or frames[jaw] is not None:\n        return []\n',
+  '    return []\n', FINDINGS),
+ ("findings: a jaw with no plane at all said without its teeth's own reasons", "findings.py",
+  '            why += [c for c in _ct_marks(doc, ("teeth", k, "tip_to_occlusal_plane_mm"))[1] if c not in why]',
+  '            why += [c for c in _ct_marks(doc, ("teeth", k, "tip_to_occlusal_plane_mm"))[1][:1] if c not in why]',
+  FINDINGS),
+]
+'''
+end = "\n]\n\nARGS = "
+assert t.count(end) == 1
+t = t.replace(end, "\n" + section.strip("\n").rstrip("]").rstrip("\n") + "\n]\n\nARGS = ")
+p.write_text(t, encoding="utf-8")
+print("ok")

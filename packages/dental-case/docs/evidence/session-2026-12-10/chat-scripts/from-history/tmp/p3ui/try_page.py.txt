@@ -1,0 +1,29 @@
+import json, sys, threading, time
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/src")
+from dentalcase import serve, roles
+from playwright.sync_api import sync_playwright
+server = serve.CaseServer("/tmp/p3ui/case", "/home/claude/dental_os/apps/patient-viewer/web",
+                          [roles.Actor("clinician", "dr-a")])
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = server.urls()[0][1]
+requests, console = [], []
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    pg = b.new_page(viewport={"width": 1500, "height": 950})
+    pg.on("request", lambda r: requests.append(r.url))
+    pg.on("console", lambda m: console.append((m.type, m.text)))
+    pg.on("pageerror", lambda e: console.append(("pageerror", str(e))))
+    pg.goto(url)
+    try:
+        pg.wait_for_function("document.body.dataset.drawn && Number(document.body.dataset.drawn) > 0", timeout=120000)
+    except Exception as e:
+        print("wait failed", e)
+    time.sleep(2)
+    pg.screenshot(path="/tmp/p3ui/shot1.png")
+    print("drawn:", pg.evaluate("document.body.dataset.drawn"), "url now:", pg.url)
+    print("tab:", pg.inner_text("#tab-queue"))
+    b.close()
+server.shutdown()
+hosts = sorted({r.split("/")[2] for r in requests})
+print("hosts:", hosts, "requests:", len(requests))
+print("console:", console[:10])

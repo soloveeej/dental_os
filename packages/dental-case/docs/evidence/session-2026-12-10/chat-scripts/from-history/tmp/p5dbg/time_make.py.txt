@@ -1,0 +1,18 @@
+import sys, time, tempfile, shutil, pathlib
+root = sys.argv[1]
+sys.path.insert(0, root + "/packages/dental-case/src"); sys.path.insert(0, root + "/packages/dental-case/tests")
+from dentalcase import synthetic, case
+from test_combinations import check
+for combo in (("cbct",), ("intraoral_scan", "cbct", "ceph", "photo", "tmj_mri"), ("ceph",)):
+    ts = []
+    for i in range(3):
+        d = pathlib.Path(tempfile.mkdtemp(prefix="tm_", dir="/tmp"))
+        t = time.time()
+        doc = synthetic.make_case(d, combo, link=True, write=False)
+        t1 = time.time() - t
+        t = time.time()
+        check(doc, combo, {"clinical": "adult", "face_state": "smile"})
+        t2 = time.time() - t
+        shutil.rmtree(d)
+        ts.append((round(t1, 3), round(t2, 3)))
+    print(combo, ts)

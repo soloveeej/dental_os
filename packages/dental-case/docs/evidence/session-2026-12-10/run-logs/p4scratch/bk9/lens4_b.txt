@@ -1,0 +1,48 @@
+resumed: 45 to run
+lens: a tooth whose number dental-ct withholds shown by it | caught | 1 failed, 18 passed in 6.98s
+schema: a lens entry on the aligner lens refused by the case document | caught | 1 failed, 31 passed in 110.64s (0:01:50)
+schema: a finding of a mini-screw site refused by the case document | caught | 1 failed, 4 passed in 0.32s
+findings: the implant sites not read | caught | 1 failed, 4 passed in 0.93s
+findings: a site's state not taken as dental-ct writes it | caught | 1 failed, 72 passed in 17.84s
+findings: a site's distance read from the other jaw's structure | caught | 1 failed, 72 passed in 17.77s
+findings: a site's suspicion carried on a value it measured | caught | 1 failed, 72 passed in 16.94s
+findings: ridge widths that are no table said as the module's null | caught | 1 failed, 72 passed in 17.02s
+findings: a missing tooth with no site left out in silence | caught | 1 failed, 72 passed in 17.04s
+findings: a root's relation named by another structure | caught | 1 failed, 4 passed in 0.93s
+findings: a root's suspicion carried on a distance it measured | caught | 1 failed, 74 passed in 18.60s
+findings: a root dental-ct relates to nothing left without its relation | caught | 1 failed, 74 passed in 19.17s
+findings: a saddle said without dental-seg's own numbers | caught | 1 failed, 75 passed in 19.25s
+contract: a site's states not dental-ct's | caught | 1 failed, 72 passed in 17.02s
+contract: a site's available length flagged | caught | 1 failed, 67 passed in 72.26s (0:01:12)
+contract: the implant sites no row of dental-ct's | caught | 1 failed, 4 passed in 0.52s
+contract: a root's proximity at attention not flagged though dental-ct flags it | caught | 1 failed in 0.37s
+contract: a mini-screw site's borderline result flagged though dental-ct flags none | caught | 1 failed in 0.36s
+schema: a finding of the implant sites' table refused by the case document | caught | 1 failed, 4 passed in 0.15s
+findings: dental-ct's relation in its own words refused by the extractor | caught | 1 failed, 74 passed in 19.61s
+lens: the implant lens not offered | caught | 1 failed, 31 passed in 15.87s
+lens spec: a site's neighbours said nowhere | caught | 1 failed, 66 passed in 61.00s (0:01:00)
+lens spec: the sinus's septa, membrane and volume not said | caught | 1 failed, 66 passed in 68.64s (0:01:08)
+lens spec: the neighbouring roots without the declarations | caught | 1 failed, 74 passed in 90.20s (0:01:30)
+lens spec: the sinus without the declarations | caught | 1 failed, 74 passed in 109.44s (0:01:49)
+lens spec: the scan's saddles in no question | caught | 1 failed, 66 passed in 77.37s (0:01:17)
+findings: a site said without the quadrant it rests on | caught | 1 failed, 72 passed in 32.60s
+lens: a site held back by its own number alone | caught | 1 failed, 68 passed in 75.94s (0:01:15)
+lens: a jaw left partly unnumbered read from no finding | caught | 1 failed, 69 passed in 81.14s (0:01:21)
+findings: a root outside dental-ct's scope left in silence | caught | 1 failed, 4 passed in 1.08s
+lens spec: the roots outside dental-ct's scope in no question | caught | 1 failed, 66 passed in 83.18s (0:01:23)
+findings: an absent third molar with no site left in silence | caught | 1 failed, 72 passed in 43.39s
+findings: a site's length that is no number taken | caught | 1 failed, 72 passed in 31.58s
+findings: a ridge line that is no line taken as given | caught | 1 failed, 76 passed in 28.10s
+lens spec: the ridge in no question of augmentation | caught | 1 failed, 53 passed in 74.92s (0:01:14)
+findings: the marks above the sites' table not read | caught | 1 failed, 73 passed in 38.17s
+schema: a finding of the roots' table refused by the case document | caught | 1 failed, 4 passed in 0.30s
+lens spec: the neighbouring roots say no jaw the CBCT does not cover | caught | 1 failed, 53 passed in 66.54s (0:01:06)
+lens spec: the sinus says no jaw the CBCT does not cover | caught | 1 failed, 53 passed in 67.30s (0:01:07)
+page: what a lens does not assess said by its code alone | caught | 1 failed in 186.97s (0:03:06)
+lens: a numbering check's jaw held by the quadrant of its number alone | caught | 1 failed, 70 passed in 74.37s (0:01:14)
+lens: a jaw a numbering check holds said without it | caught | 1 failed, 70 passed in 62.30s (0:01:02)
+lens spec: the unnumbered teeth not said with the sites | caught | 1 failed, 70 passed in 64.17s (0:01:04)
+lens spec: the unnumbered teeth not said with the sinus | caught | 1 failed, 70 passed in 59.45s
+findings: a pair's suspicion of a contact not said | caught | 1 failed, 56 passed in 13.83s
+45 of 45 caught
+exit 0

@@ -1,0 +1,12 @@
+"""launch5.py COPY COMMIT OUT NAMES_FILE: run resume_bk on the exact names of NAMES_FILE (one per line) with
+breakages_phase5.py, in the background, the copy's own basetemp and a passed test's folder removed; the output
+appended to OUT."""
+import os, pathlib, subprocess, sys
+copy, commit, out, names_file = sys.argv[1:5]
+names = [n for n in pathlib.Path(names_file).read_text(encoding="utf-8").splitlines() if n]
+env = dict(os.environ, PYTEST_ADDOPTS=f"--basetemp={copy}_pt -o tmp_path_retention_policy=failed")
+log = open(out.replace(".txt", ".log"), "a")
+subprocess.Popen(["timeout", "-s", "INT", "16000", "python3", "-I", "/tmp/p4scratch/resume_bk.py", copy,
+                  "breakages_phase5.py", commit, out, "--", *names], env=env, stdout=log,
+                 stderr=subprocess.STDOUT, cwd="/tmp", start_new_session=True)
+print("launched", len(names))

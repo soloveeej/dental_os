@@ -1,0 +1,120 @@
+resumed: 116 to run
+faces: a scale with no tolerance set confirmed | caught | 1 failed, 70 passed in 13.75s
+faces: a scale outside the tolerance not a mismatch | caught | 1 failed, 77 passed in 48.35s
+faces: a scale not estimated confirmed | caught | 1 failed, 97 passed in 119.05s (0:01:59)
+faces: a declaration overrides the teeth's mismatch | caught | 1 failed, 79 passed in 68.02s (0:01:08)
+faces: a declared calibration verified whatever the teeth leave unconfirmed | caught | 1 failed, 79 passed in 32.31s
+faces: a scale confirmed by the teeth whatever their fit | caught | 1 failed, 104 passed in 89.54s (0:01:29)
+faces: a scale confirmed by teeth nobody confirmed as the patient's | caught | 1 failed, 72 passed in 57.86s
+faces: a scale read from the teeth of a scan of another state | NOT CAUGHT | 161 passed in 262.41s (0:04:22)
+faces: a scale read from a registration whose inputs do not hold | NOT CAUGHT | 161 passed in 370.42s (0:06:10)
+faces: a scale read from a pair that is stopped | caught | 1 failed, 83 passed in 79.44s (0:01:19)
+faces: every face scan's scale verified | caught | 1 failed, 66 passed in 27.13s
+faces: the identity of two faces concluded from their fit | caught | 66 passed, 1 error in 5.76s
+faces: a fit beyond its bounds no inconsistency | caught | 1 failed, 83 passed in 75.82s (0:01:15)
+faces: a face pair called consistent when its fit holds | caught | 72 passed, 1 error in 18.47s
+faces: a face registration that held said to be geometric | caught | 66 passed, 1 error in 5.69s
+faces: a registration that did not hold given a layer's level | caught | 1 failed, 131 passed in 85.35s (0:01:25)
+faces: a mirror that cannot tell agrees | caught | 1 failed, 70 passed in 126.73s (0:02:06)
+faces: a mirrored copy that fits better is no conflict | caught | 1 failed, 71 passed in 27.54s
+faces: a mirrored copy that fits better passes the mirror check | caught | 1 failed, 71 passed in 31.19s
+faces: a mirrored copy that fits better is no contradiction | caught | 1 failed, 82 passed in 53.52s
+faces: a pair that waits for the clinician placed | caught | 1 failed, 70 passed in 11.68s
+faces: an inconsistent pair placed | caught | 1 failed, 74 passed in 23.20s
+faces: a pair whose sides conflict placed | caught | 1 failed, 82 passed in 41.12s
+faces: a pair a contradiction withholds placed | caught | 1 failed, 82 passed in 42.36s
+faces: a face link above its scan's level | caught | 1 failed, 76 passed in 38.45s
+faces: a face link that forgets its scan's side | caught | 1 failed, 75 passed in 61.36s (0:01:01)
+faces: the lower jaw's scan taken as the teeth | caught | 1 failed, 113 passed in 126.12s (0:02:06)
+faces: a scan mesh of two studies taken | caught | 1 failed, 113 passed in 72.99s (0:01:12)
+faces: a fit read in units that are not millimetres | caught | 1 failed, 84 passed in 57.33s
+faces: a fit that did not converge passes | caught | 1 failed, 99 passed in 64.89s (0:01:04)
+faces: a fit whose region lets the surfaces slide passes | caught | 1 failed, 103 passed in 84.69s (0:01:24)
+faces: a fit that used few of its near points passes | caught | 1 failed, 102 passed in 122.78s (0:02:02)
+faces: a fit with a bound unset passes | caught | 1 failed, 70 passed in 55.22s
+faces: a region not known with its source passes | caught | 1 failed, 114 passed in 72.68s (0:01:12)
+faces: a scan that is no retractor scan passes its state | caught | 1 failed, 95 passed in 146.20s (0:02:26)
+faces: the days between a face scan and its scan not weighed | caught | 1 failed, 110 passed in 91.28s (0:01:31)
+faces: a study without a day passes the time check | caught | 1 failed, 111 passed in 104.83s (0:01:44)
+faces: a scan document the module withholds taken | caught | 1 failed, 90 passed in 100.66s (0:01:40)
+faces: a scan whose units are not millimetres taken | caught | 1 failed, 89 passed in 92.09s (0:01:32)
+faces: an edge of a registration that did not converge | caught | 1 failed, 131 passed in 138.58s (0:02:18)
+faces: the parser takes a face edge that is not its registration's | caught | 1 failed, 155 passed in 249.19s (0:04:09)
+faces: the parser takes a registration paired by hand | caught | 1 failed, 155 passed in 190.16s (0:03:10)
+scene: a face scan placed wherever its path ends | caught | 1 failed, 151 passed in 186.36s (0:03:06)
+scene: a face scan of another day placed | caught | 1 failed, 151 passed in 168.15s (0:02:48)
+scene: the scale left out of a placed face | caught | 1 failed, 151 passed in 162.78s (0:02:42)
+scene: an approximate face scan not named as shown on request | caught | 1 failed, 75 passed in 33.09s
+scene: a face offered to a role that is shown none | caught | 1 failed, 151 passed in 150.71s (0:02:30)
+queue: a face pair asked before its scan is placed | caught | 1 failed, 71 passed in 19.24s
+queue: a stopped face pair asked for a confirmation | caught | 1 failed, 71 passed in 14.63s
+queue: a registration nobody made not asked of dental-face | caught | 1 failed, 131 passed in 85.57s (0:01:25)
+queue: a registration that did not hold counts as made | caught | 1 failed, 132 passed in 94.83s (0:01:34)
+queue: a scan of another state tied to no face scan not asked of dental-face | caught | 1 failed, 140 passed in 116.25s (0:01:56)
+queue: a face pair's identity not asked | caught | 1 failed, 71 passed in 22.97s
+queue: a face pair's side not asked | caught | 1 failed, 71 passed in 11.37s
+queue: two stale stops of one face pair under one id | caught | 1 failed, 147 passed in 138.59s (0:02:18)
+queue: an inconsistent face pair's cause not asked | caught | 1 failed, 83 passed in 57.32s
+review: a confirmation taken on a face pair that is stopped | caught | 1 failed, 71 passed in 18.13s
+review: a face pair of one study with itself taken | caught | 1 failed, 145 passed in 139.43s (0:02:19)
+faces: a region of any size passes | caught | 1 failed, 116 passed in 83.77s (0:01:23)
+faces: a region's size passes with its bound unset | caught | 1 failed, 128 passed in 89.05s (0:01:29)
+faces: a residual bound that cannot fail passes | caught | 1 failed, 104 passed in 70.79s (0:01:10)
+faces: of two results that disagree on a state the first decides | caught | 1 failed, 87 passed in 56.07s
+faces: results that disagree on a surface's state are no contradiction | caught | 1 failed, 134 passed in 95.06s (0:01:35)
+faces: a mirrored face scan's contradiction names the scan's own document | caught | 1 failed, 82 passed in 47.04s
+faces: a moving surface the case does not hold passes its inputs | caught | 1 failed, 85 passed in 53.58s
+faces: a fixed face surface the case does not hold passes its inputs | caught | 1 failed, 122 passed in 79.75s (0:01:19)
+faces: a pair whose inputs do not hold not stopped by them | caught | 1 failed, 85 passed in 56.91s
+faces: an attempt that did not hold weighed on its pair's link | caught | 1 failed, 132 passed in 90.95s (0:01:30)
+faces: a face scan placed though its scan's own jaw is not | caught | 1 failed, 70 passed in 16.44s
+review: an attempt that did not hold weighed in a face pair's decision | caught | 1 failed, 132 passed in 88.60s (0:01:28)
+review: a confirmation taken on a face pair whose inputs do not hold | caught | 1 failed, 135 passed in 101.78s (0:01:41)
+queue: a face pair whose inputs do not hold asked for a confirmation | caught | 1 failed, 135 passed in 108.33s (0:01:48)
+queue: an attempt that did not hold makes its pair a question | caught | 1 failed, 132 passed in 99.64s (0:01:39)
+scene: a face study offered neither way listed without a word | caught | 1 failed, 68 passed in 15.12s
+scene: a face study of several surfaces said to hold none | caught | 1 failed, 68 passed in 8.20s
+scene: a face study without a surface said to hold several | caught | 1 failed, 135 passed in 101.66s (0:01:41)
+scene: a face study of several surfaces offered alone | caught | 1 failed, 68 passed in 18.12s
+faces: a calibration one of a surface's two results declares taken as declared | caught | 1 failed, 81 passed in 36.48s
+review: a pair that holds only an attempt that did not hold has no basis | caught | 1 failed, 131 passed in 90.75s (0:01:30)
+faces: an attempt that did not hold whose mirrored copy fitted made a contradiction | caught | 1 failed, 133 passed in 97.60s (0:01:37)
+queue: the reason of an attempt that did not hold not named to who registers again | caught | 1 failed, 131 passed in 91.92s (0:01:31)
+queue: an attempt's mirrored verdict not named to who registers again | caught | 1 failed, 133 passed in 99.67s (0:01:39)
+faces: a stopped pair's registration confirms a declaration | caught | 1 failed, 144 passed in 129.83s (0:02:09)
+resumed: 33 to run
+faces: a pair stopped by one of its registrations only | NOT CAUGHT | 161 passed in 184.85s (0:03:04)
+faces: a registration set aside confirms the declaration | caught | 1 failed, 144 passed in 143.55s (0:02:23)
+faces: a mismatch of the unit not shared | caught | 1 failed, 79 passed in 44.27s
+faces: an unconfirmed surface of the unit not shared | caught | 1 failed, 79 passed in 73.03s (0:01:13)
+faces: a tie that does not hold leaves the declarations confirmed | caught | 1 failed, 141 passed in 167.63s (0:02:47)
+faces: a declaration read from a withheld result | caught | 1 failed, 144 passed in 197.71s (0:03:17)
+faces: a pair of two face scans named in the order it was registered | caught | 1 failed, 142 passed in 188.65s (0:03:08)
+faces: a contradiction stops only the registration it names | caught | 1 failed, 142 passed in 120.15s (0:02:00)
+faces: a failed region stops nothing | caught | 1 failed, 114 passed in 92.44s (0:01:32)
+faces: a failed state stops nothing | caught | 1 failed, 87 passed in 117.27s (0:01:57)
+faces: a failed fit stops nothing | caught | 1 failed, 99 passed in 93.45s (0:01:33)
+faces: an inconsistent pair's fit stops it as a failed fit too | caught | 1 failed, 100 passed in 116.85s (0:01:56)
+faces: a link that ignores its pairs' failed checks | caught | 1 failed, 135 passed in 200.52s (0:03:20)
+faces: the side waived by dental-face's own ratio | caught | 1 failed, 70 passed in 52.81s
+faces: a cost ratio above the platform's bound passes | caught | 1 failed, 107 passed in 82.29s (0:01:22)
+faces: a side waived without the two costs | caught | 1 failed, 108 passed in 82.44s (0:01:22)
+faces: a surface in two studies taken as its registration's | caught | 1 failed, 119 passed in 147.41s (0:02:27)
+faces: a region whose surface is not the fixed scan's read | caught | 1 failed, 120 passed in 118.43s (0:01:58)
+faces: one surface in two studies no contradiction | caught | 1 failed, 143 passed in 175.23s (0:02:55)
+faces: two states of one surface in two studies no contradiction | caught | 1 failed, 143 passed in 171.49s (0:02:51)
+faces: a set-aside registration's surfaces not read | caught | 1 failed, 144 passed in 233.75s (0:03:53)
+faces: a registration that did not hold confirmed with its pair | caught | 1 failed, 132 passed in 152.39s (0:02:32)
+queue: a pair a check of its own stops asked | caught | 1 failed, 135 passed in 161.13s (0:02:41)
+queue: dental-face not asked again for a pair a check stops | caught | 1 failed, 140 passed in 189.09s (0:03:09)
+queue: a pair the clinician stopped offered to register again | caught | 1 failed, 131 passed in 146.66s (0:02:26)
+queue: the check that stopped a registration not named | caught | 1 failed, 140 passed in 191.35s (0:03:11)
+queue: a pair of two face scans keyed in the order registered | NOT CAUGHT | 161 passed in 268.13s (0:04:28)
+review: a face pair a check of its own stops asked | caught | 1 failed, 135 passed in 190.44s (0:03:10)
+review: a face pair's registrations by the order named | caught | 1 failed, 142 passed in 218.74s (0:03:38)
+scene: a withheld face scan offered alone | caught | 1 failed, 143 passed in 149.97s (0:02:29)
+scene: a withheld face study said to hold no surface | caught | 1 failed, 143 passed in 157.90s (0:02:37)
+faces: an attempt that did not register unties a pair | caught | 1 failed, 141 passed in 149.18s (0:02:29)
+faces: a registration that does not hold leaves a pair tied | caught | 1 failed, 141 passed in 153.58s (0:02:33)
+31 of 33 caught
+exit 0

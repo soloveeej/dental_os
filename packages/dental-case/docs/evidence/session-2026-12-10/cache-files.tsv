@@ -1,0 +1,385 @@
+kind	bytes	sha256	path_in_the_session	where_it_went
+journal	33790	bac64842a977826ff70038fe08604513e53369cd2c01c22a52825f265b211ae5	/tmp/p4scratch/PROGRESS.md	run-logs/PROGRESS-phase4-5.md
+snapshot	27425	7688b05ad825a04111095a294b9f76ec060be8278727e9b8a1c6e3f5f2819a46	/tmp/p4scratch/STATUS_before_phase5.md	the archive for the user
+script	1563	f82e946aa2b4e9b1a9abc7e6876e815d9a45e63f3b05ed0fda3b8b92affa2f66	/tmp/p4scratch/assemble_gate.py	chat-scripts/cache/p4scratch/assemble_gate.py.txt
+script	1612	9c1f91fc5b63910bbad5d978ca2832a1888161b527111c4faf96f67f6947b822	/tmp/p4scratch/assemble_gate2.py	chat-scripts/cache/p4scratch/assemble_gate2.py.txt
+run-log	3822	87eddeeab50c5dcf3b6201a93fe665ad41dd6c6bbc685282851ab28fbfc714b7	/tmp/p4scratch/bk/A_face.txt	run-logs/p4scratch/bk/A_face.txt
+run-log	2880	0958ba54507511d15e75d39c18bcfcbafd4c3273222023ad78f98e03fb3b33fe	/tmp/p4scratch/bk/B1_faces.txt	run-logs/p4scratch/bk/B1_faces.txt
+run-log	1184	6ab9c507946026484bdfbefd02897a279b16ebcae1f90e60d426224c96fdce58	/tmp/p4scratch/bk/B2_faces.txt	run-logs/p4scratch/bk/B2_faces.txt
+run-log	1692	3e560c6370b48869b482ed0b9c6527e2bdea151f3a6b1f36874c948d1628aa35	/tmp/p4scratch/bk/C_adapter_views_build_intake.txt	run-logs/p4scratch/bk/C_adapter_views_build_intake.txt
+run-log	35	035fedfe7214435ba55360c0397dd7276fa1d61f22fa5bafc369cc25e4c60bb8	/tmp/p4scratch/bk5/phase5_page.log	run-logs/p4scratch/bk5/phase5_page.log
+run-log	4764	19b2a54ede2f98d66868044d45d082e30c639617c7cb833859c36a70aed86f0c	/tmp/p4scratch/bk5/phase5_page.txt	run-logs/p4scratch/bk5/phase5_page.txt
+run-log	155	49e7a68150dbb972a39dd740701f4bf9dfb8315993e2c2c18c300755945d3eb6	/tmp/p4scratch/bk5/phase5_py.log	run-logs/p4scratch/bk5/phase5_py.log
+run-log	16261	2fc74a5c954246613112820cfa5b860132a2af1733496cbd0dacee2f9f6aa64e	/tmp/p4scratch/bk5/phase5_py.txt	run-logs/p4scratch/bk5/phase5_py.txt
+run-log	33	4a1de890051e153a99a316e72139fed50b0050c5be25aef51321d82f8654cab8	/tmp/p4scratch/bk5/phase5_py_c6e9ec1.log	run-logs/p4scratch/bk5/phase5_py_c6e9ec1.log
+run-log	178	4f996cb0058b0b1dd57a2a00f6756dba2128ee1b3e7440c1ce461fa91d768742	/tmp/p4scratch/bk5/phase5_py_c6e9ec1.txt	run-logs/p4scratch/bk5/phase5_py_c6e9ec1.txt
+snapshot	10022	5fe5595bf9a2af23da48e8a95b2e6dbe2796a1e5cc75702061eb5d545bd7c6bd	/tmp/p4scratch/bk5_head.py	the archive for the user
+run-log	35	52a876769ed6cd064a59965c2652bf38f50f41937dad700ab23724f51cf79d7c	/tmp/p4scratch/bk6/lens2_page.log	run-logs/p4scratch/bk6/lens2_page.log
+run-log	2365	f19e252f608ee2a04d6c8a3ed18952a6cd221707bb955df3cafa1cbabe714e34	/tmp/p4scratch/bk6/lens2_page.txt	run-logs/p4scratch/bk6/lens2_page.txt
+run-log	39	601d7be5a6450d93bcc9c44046bf65b98ae54bb7f03d093f89f9342c59680825	/tmp/p4scratch/bk6/lens2_py.log	run-logs/p4scratch/bk6/lens2_py.log
+run-log	26966	3b170f90e6b8200db1d55f6927edfb82aa358b8a88b1d7eb103f50a8c697a086	/tmp/p4scratch/bk6/lens2_py.txt	run-logs/p4scratch/bk6/lens2_py.txt
+run-log	35	49e9ac152f0081830b2e989086b76f35a7367143ab97a80c89ba15d087db47f1	/tmp/p4scratch/bk7/a.log	run-logs/p4scratch/bk7/a.log
+run-log	3363	3067fa4f073bf62d98294d55f88598c19215d345a155970ef50319ea89929dd9	/tmp/p4scratch/bk7/a.txt	run-logs/p4scratch/bk7/a.txt
+run-log	35	a3d3ed5e23a7cfc4b68b42e9dd48b5258262aede93e7f64f26fae079e009fa3c	/tmp/p4scratch/bk7/b.log	run-logs/p4scratch/bk7/b.log
+run-log	3104	cfd1ef90731495173ef63e30c6f11a3195a95d4b1700a6d6fc6a7175418b7ed9	/tmp/p4scratch/bk7/b.txt	run-logs/p4scratch/bk7/b.txt
+run-log	5808	a197d5fe5cfcc775bf3a65c549159139b4d23a6afc112067047939abdb63b721	/tmp/p4scratch/bk7/lens3_a.txt	run-logs/p4scratch/bk7/lens3_a.txt
+run-log	5544	ff323a05ed9afb5d471b0642f382c6d30dc81aebc88d5f67209515c5be85a8da	/tmp/p4scratch/bk7/lens3_b.txt	run-logs/p4scratch/bk7/lens3_b.txt
+script	520	f8cc3099b6f8aabaa953614dc3d8a2814b6afe9ce5966c98c948337978604175	/tmp/p4scratch/bk7/run.sh	chat-scripts/cache/p4scratch/bk7/run.sh.txt
+run-log	171	527fb2618062186e60b2c2a927c296b1c54137f74d18ed63357da1c0f07dd7a3	/tmp/p4scratch/bk8/browser_lens.log	run-logs/p4scratch/bk8/browser_lens.log
+run-log	1221	9a656d1e73c122de75e3aa04d2931895e6f34ce9fdb08a15695ddf8acd88b6f3	/tmp/p4scratch/bk8/final_a.log	run-logs/p4scratch/bk8/final_a.log
+run-log	181	db8fa3609a6852b8bb515048a0309306b73c0df4efeca8e0d336386f10c4bf50	/tmp/p4scratch/bk8/final_b.log	run-logs/p4scratch/bk8/final_b.log
+run-log	1120	0789f339ae2e04df6b6dca8fce55b6a242844de49bf22bf7911ce0ee2b470d08	/tmp/p4scratch/bk8/final_r.log	run-logs/p4scratch/bk8/final_r.log
+run-log	164	1e1632ba7e7ef9aad26067ce4bd5a6e6d6c75301a8e116b45397661037911b78	/tmp/p4scratch/bk8/final_v.log	run-logs/p4scratch/bk8/final_v.log
+run-log	8	ab4e192f77d4531e37c05be536154ecc9936e7ce1f11b8317f293007fb6ef708	/tmp/p4scratch/bk8/l4_try.log	run-logs/p4scratch/bk8/l4_try.log
+script	1101	a48959bf398bd4b3419a8d01d6b978094d99427ffed38bd822c6729c27860cd2	/tmp/p4scratch/bk8/l4_try.py	chat-scripts/cache/p4scratch/bk8/l4_try.py.txt
+script	2019	dadbe848a7dd2e10b57dea4425240c3a82eb985166dad100c8a320318bd354e0	/tmp/p4scratch/bk8/l4_try2.py	chat-scripts/cache/p4scratch/bk8/l4_try2.py.txt
+run-log	8	a7ad8db6a7aeb1b29358dad8e3ffef777677ae3f78a8819bbae1c613db9e2064	/tmp/p4scratch/bk8/l4_try3.log	run-logs/p4scratch/bk8/l4_try3.log
+run-log	8	4ed9e41817ef66a5b28286fb58e807d805d7c829c3458661cc164c2d072d48d8	/tmp/p4scratch/bk8/l4_try4.log	run-logs/p4scratch/bk8/l4_try4.log
+script	1453	5a954f9e43cdb0dce2c84a115275fbdda227c8fb71ddd2da74d102739b4258f8	/tmp/p4scratch/bk8/l4_try4.py	chat-scripts/cache/p4scratch/bk8/l4_try4.py.txt
+run-log	3734	24b9bc5e2b7a846ec9cb89078537e81a76288b7329a7b68e53f54b4061a5ca99	/tmp/p4scratch/bk8/lens4_try.txt	run-logs/p4scratch/bk8/lens4_try.txt
+run-log	497	dfd03b2415d708a18854c5e218cb0dd56a2d7e8227856e73d6d9773d57710e27	/tmp/p4scratch/bk8/lens4_try2.txt	run-logs/p4scratch/bk8/lens4_try2.txt
+run-log	3663	73deaa2f73763d698a3ac2fc4208b3a52abe00a1bd28ce2154be3747c53cefdc	/tmp/p4scratch/bk8/lens4_try3.txt	run-logs/p4scratch/bk8/lens4_try3.txt
+run-log	1263	2ffed7508e2f2af46e92f1618e0522037a6a6a61610aa4cda63014e36adaa950	/tmp/p4scratch/bk8/lens4_try4.txt	run-logs/p4scratch/bk8/lens4_try4.txt
+run-log	78	9f63b6ea8304fb88b2857096ff5ead47ec30c7327f7641f465b432bb6c7ad908	/tmp/p4scratch/bk8/pending_glossary.txt	run-logs/p4scratch/bk8/pending_glossary.txt
+run-log	3034	f05b4739f9067918110be0e2f659cd01527452f3af00a8d4134a7a7696c69589	/tmp/p4scratch/bk8/suite_l4.log	run-logs/p4scratch/bk8/suite_l4.log
+run-log	17586	a35a2bf1eaf8af66b2d53a57cfbbe584bcc7c1fe8e8039510abbd83d0df92e4e	/tmp/p4scratch/bk8/suite_l4b.log	run-logs/p4scratch/bk8/suite_l4b.log
+run-log	35	5330e626ceb4731e66b5af5b1cfa25cca5c102ee6857fcdbaa4aa4c290617147	/tmp/p4scratch/bk9/a.log	run-logs/p4scratch/bk9/a.log
+run-log	2583	6fc481f4c7eedb1dcbc7468dc95b51747bee09c56bad3e8121a82c1ff7e1bca2	/tmp/p4scratch/bk9/a.txt	run-logs/p4scratch/bk9/a.txt
+run-log	35	5330e626ceb4731e66b5af5b1cfa25cca5c102ee6857fcdbaa4aa4c290617147	/tmp/p4scratch/bk9/b.log	run-logs/p4scratch/bk9/b.log
+run-log	2609	ad472e864bb1fa35d956dd897d5f9b53ce6a30579de9f5ea1206d89ebeb3365c	/tmp/p4scratch/bk9/b.txt	run-logs/p4scratch/bk9/b.txt
+run-log	4601	b230fb930a37a1319a8bf86acf12019629adbac406d78740c16f80a6d53a0560	/tmp/p4scratch/bk9/lens4_a.txt	run-logs/p4scratch/bk9/lens4_a.txt
+run-log	4619	38691ab78292066e2c665fbacc8a1d2973816e3a122c4fd79aea0bd35971206a	/tmp/p4scratch/bk9/lens4_b.txt	run-logs/p4scratch/bk9/lens4_b.txt
+snapshot	106060	2fa9834f804e153ba61111d3d9c67dbb00845833a42f8b8ddd9dc4134e60f0f6	/tmp/p4scratch/bk9/old_script.py	the archive for the user
+run-log	57	4cd1242bafad93054e60b44f8cf39df9189eaa939ecbaef4b14bebfb5ed7cf0f	/tmp/p4scratch/bk9/page_names.txt	run-logs/p4scratch/bk9/page_names.txt
+run-log	5135	d2f4df83c00e977857b887967e5862debcf50c1df399da7c1ae61fd23dbbaafd	/tmp/p4scratch/bk9/py_names.txt	run-logs/p4scratch/bk9/py_names.txt
+script	564	69d3900e7d9442e6a862b15c781881a226a5d3fd326078cd0b48e0dab1a8c44b	/tmp/p4scratch/bk9/run.sh	chat-scripts/cache/p4scratch/bk9/run.sh.txt
+script	81592	edea82c5cf9de71cab8cbfed9fb5350cd90522b1e4a148dabff159e9a992b920	/tmp/p4scratch/bk_33e.py	chat-scripts/cache/p4scratch/bk_33e.py.txt
+run-log	1108	9d8241da708c4c318e63d6d77bd97690783b9335e8e244ef5f25102857f24318	/tmp/p4scratch/bkfinal/A/breakages_phase1a.py.txt	run-logs/p4scratch/bkfinal/A/breakages_phase1a.py.txt
+run-log	1776	86317c288bdc45093647559276d9f8729d551326e713fd09f3c2e29973f4046f	/tmp/p4scratch/bkfinal/A/breakages_phase1b.py.txt	run-logs/p4scratch/bkfinal/A/breakages_phase1b.py.txt
+run-log	1127	03c747385eaa4be166b2d2b6c1145e8d161b3220a3568d451f98e7f1595f8ef1	/tmp/p4scratch/bkfinal/B/phase4_a.log	run-logs/p4scratch/bkfinal/B/phase4_a.log
+run-log	16614	afbd18d258912a04f4d0602d368af4808f45ecd146b3cc2914d6fb901eaa3d93	/tmp/p4scratch/bkfinal/B/phase4_a.txt	run-logs/p4scratch/bkfinal/B/phase4_a.txt
+run-log	1127	7a459f6c6c4b7f3526e8cc8688f5fd84eff1721401acd57aa76ae1dc05fbacef	/tmp/p4scratch/bkfinal/B/phase4_b.log	run-logs/p4scratch/bkfinal/B/phase4_b.log
+run-log	12113	8403b4daadbd33e204f0ddc71902dfeb793cdf34010174cac329cba79e7188b8	/tmp/p4scratch/bkfinal/B/phase4_b.txt	run-logs/p4scratch/bkfinal/B/phase4_b.txt
+run-log	1181	ce3ea1eea8d5d945f8fe55acb2b12764dcf753656f76c15e14a525a2ef420d8b	/tmp/p4scratch/bkfinal/C/phase1a.log	run-logs/p4scratch/bkfinal/C/phase1a.log
+run-log	1118	82b11d0e29ac1229a7e13f727b3ae9e2a02b402f74c25021c8c4b64889dcec8c	/tmp/p4scratch/bkfinal/C/phase1a.txt	run-logs/p4scratch/bkfinal/C/phase1a.txt
+run-log	1193	f2dfcdbb0aa6946af9ac72985cc76b3e5b3c4bd9e3eff08792e62f36faa2de2b	/tmp/p4scratch/bkfinal/C/phase1b.log	run-logs/p4scratch/bkfinal/C/phase1b.log
+run-log	6364	44d2b5ffceddb9381299a144300f220c608e0d2bb834dec8f032d65f4c08b361	/tmp/p4scratch/bkfinal/C/phase1b.txt	run-logs/p4scratch/bkfinal/C/phase1b.txt
+run-log	35	fb37d9d9e89821e46e71612f6a662f7e5da3530a97c02c51fe006637d6d13848	/tmp/p4scratch/bkfinal/C/phase1b_2.log	run-logs/p4scratch/bkfinal/C/phase1b_2.log
+run-log	2187	bb1f1b88a5b33dcc760b111d096b8a79f764c63997fec109e3734b0178cb7c98	/tmp/p4scratch/bkfinal/C/phase1b_2.txt	run-logs/p4scratch/bkfinal/C/phase1b_2.txt
+run-log	102	74a550f4c03d812564c76fb9baf6872956a4d74c13c09adf928ecabb6397fbab	/tmp/p4scratch/bkfinal/C/phase1b_slow.log	run-logs/p4scratch/bkfinal/C/phase1b_slow.log
+run-log	154	c35ccc756e473d7c93377fa870ee5e8ed944ce5dbe541ee39a21693b332ab84f	/tmp/p4scratch/bkfinal/C/phase1b_slow.txt	run-logs/p4scratch/bkfinal/C/phase1b_slow.txt
+run-log	1127	d3f5135b1b8be8d1f7e1fe0f8e3863f2a8fd1f25faa58f438c8a63ad78545122	/tmp/p4scratch/bkfinal/C/phase2.log	run-logs/p4scratch/bkfinal/C/phase2.log
+run-log	20000	710a066e0883924d3c7f0341574468ec30637b04c73e8c990da8a9a6c520fd73	/tmp/p4scratch/bkfinal/C/phase2.txt	run-logs/p4scratch/bkfinal/C/phase2.txt
+run-log	1128	b74c7232552d763ba5043578ec8df7a61a4d2cfc63aaa853ca9b11ad4b8496ca	/tmp/p4scratch/bkfinal/C/phase3.log	run-logs/p4scratch/bkfinal/C/phase3.log
+run-log	18241	48ac0b538204b11e20576c03740b03bfa2802da33bb5fa4560a32fd1ff829cd3	/tmp/p4scratch/bkfinal/C/phase3.txt	run-logs/p4scratch/bkfinal/C/phase3.txt
+run-log	466	f81f36922e105a63bde3d7b8ebc38ab62afb19fa1380715733a5a8c0160ecee4	/tmp/p4scratch/bkfinal/on_5fbd444.txt	run-logs/p4scratch/bkfinal/on_5fbd444.txt
+run-log	352	0afc1d243ed9dcd428a38955ba58415c0d6f45ec8f17933757972a948e96ff1c	/tmp/p4scratch/bkfinal/on_7035873.txt	run-logs/p4scratch/bkfinal/on_7035873.txt
+run-log	116	97f0bdd6616d4a9fc8d87db33e9ba25d9595d76d7d945bb08234fcd437a8482d	/tmp/p4scratch/bkfinal/probe245.txt	run-logs/p4scratch/bkfinal/probe245.txt
+run-log	122	5e812daeeafcdc1cb9e7c57be969104c37deaad03692809078240275eb77393d	/tmp/p4scratch/bkfinal/probe245b.txt	run-logs/p4scratch/bkfinal/probe245b.txt
+run-log	994	78ab0ce8649673473d68512b88bfd5e489ee60af8be61682d5966497e24523f8	/tmp/p4scratch/bkfinal/probe_more.txt	run-logs/p4scratch/bkfinal/probe_more.txt
+run-log	129	8cb6eb24ade01f626f111b85236cc79327addf16092c4bf01494f9dfb70e9ac9	/tmp/p4scratch/bkfinal/probe_queue_order.txt	run-logs/p4scratch/bkfinal/probe_queue_order.txt
+run-log	243	4036fd94f2846cbb5975a9ddb2e5e54357459373364f83ea0cf7663b2f50598f	/tmp/p4scratch/bkfinal/rewritten.txt	run-logs/p4scratch/bkfinal/rewritten.txt
+draft	5019	862bd25840cc2a92cebe8e68e602843441a7d6abe8b23b1c17b8ba20f25e4bf3	/tmp/p4scratch/brackets_spec.md	the archive for the user
+snapshot	39070	66b137a08c4bb6b793f66dd93067f7f9a80c304df8a94d8bd7de2d0d2522fc18	/tmp/p4scratch/breakages_phase5_before_recheck.py	the archive for the user
+snapshot	19088	ce5dc26f7a85455ea685a702bf17310925c05b05da8a0f9530ba16d8039787c4	/tmp/p4scratch/breakages_phase5_before_review.py	the archive for the user
+run-log	126	5fd76d261d67a99339ccc5a76ccad38a6c9583f48380d300e07d8bd347a5df5a	/tmp/p4scratch/browser6.log	run-logs/p4scratch/browser6.log
+snapshot	28466	955ebcc36f140d10bc381d51da72d485ed94a46234efbb3a18a503470b43397d	/tmp/p4scratch/browser_check_before_recheck.py	the archive for the user
+run-log	887	f95504d196e95e3c29315347257dda6c92b1d220d63006e9892e5da1a3064fba	/tmp/p4scratch/case_1.txt	run-logs/p4scratch/case_1.txt
+run-log	919	e3f99f83515afe07fd6cdc47627cd5e2e16f95797ab5f157e9ec47910a1f3b72	/tmp/p4scratch/case_full.txt	run-logs/p4scratch/case_full.txt
+run-log	439	cec16952fb54d98c64ca8963411c87d233a96dd3e39d9f66ca4b302927250b5c	/tmp/p4scratch/case_part_2.txt	run-logs/p4scratch/case_part_2.txt
+run-log	8192	c7c95f6d7fb317e2c7a4edfb3059c2a215a77699044506509e968187f22f876d	/tmp/p4scratch/case_run1.out	run-logs/p4scratch/case_run1.out
+run-log	1013	e8ca444fea32da270f774195c6228b1f5eab1153d6d505023332e30966aae8e0	/tmp/p4scratch/case_run2.out	run-logs/p4scratch/case_run2.out
+run-log	2731	6122ce5c312b5652e1a2c9712b569efc565809e570b30876ad9b777c41bb64d0	/tmp/p4scratch/changed.txt	run-logs/p4scratch/changed.txt
+review	28428	e841e95e8f45f9e73a697d0d0f0c0defdfcb21116ac7668e05bf8a1c703ac14f	/tmp/p4scratch/check3_RC5G.md	reviews/check3_RC5G.md
+review	35110	7c0d11dcdda1c5e74363ba7d56d61d14f418d3ba424846ce954161a26adce3e9	/tmp/p4scratch/check3_RC6C.md	reviews/check3_RC6C.md
+review	23855	8b07414b91685a688ceb896b400699bdad70de46b4772f8286f09ac5b17e5038	/tmp/p4scratch/check3_RC7C.md	reviews/check3_RC7C.md
+review	25723	ee26c6c7f1302fb317ef6ee4bb3862ac6afd082db39105ce678369de0c46ffa3	/tmp/p4scratch/check5d.md	reviews/check5d.md
+review	7195	0a2d95feda1a879e61da2ff42b191b4bafc4613319f4b468ec1b1589212a0e20	/tmp/p4scratch/check5d_prompt.md	reviews/check5d_prompt.md
+review	7625	cf9f99af23666246c352f2fa63313e61cf0226f7d8484588bf2afdf641c32359	/tmp/p4scratch/check5d_prompt_base.md	reviews/check5d_prompt_base.md
+review	6635	baba8405adf699cf762be89c7c917afd79c93ea705762314bbbb059d15d30a2a	/tmp/p4scratch/check6c_prompt.md	reviews/check6c_prompt.md
+review	8786	9d2a47489474e3042f024e19cd13e86aaa87e45018b783d49a4ceedca13906c0	/tmp/p4scratch/check7c_prompt.md	reviews/check7c_prompt.md
+run-log	133	2c60f028ac1f5f0c03ebd81001b5c42d6cf6ec11907fed51cbcdbcc6ce2bfaf7	/tmp/p4scratch/combo_run1.out	run-logs/p4scratch/combo_run1.out
+draft	1248	8a72e97827901d5ac5dea75ce3baf80d893bb5c1cb4b7d74a07acf82e7af6663	/tmp/p4scratch/commands4.md	the archive for the user
+commit-message	3371	55c72996127709bc76ac57b1fc2a5372a354a521275ea6cd46566dbcffe73311	/tmp/p4scratch/commit/case.txt	the archive for the user
+commit-message	953	d7b4174da34c62c013cd475624a99222df0e2b59628caceadb1078b6a54ef82a	/tmp/p4scratch/commit/viewer.txt	the archive for the user
+commit-message	2132	44c4bff834456959aff1a1ee2ad6e1e16c5d013d921d1e4cfd93b66e95b163f8	/tmp/p4scratch/commit4/case.txt	the archive for the user
+commit-message	551	ec4a584f5e7d3c4c2c4b4f70e8e0849bf02acc31f14cdc04e71b3231219ec7b2	/tmp/p4scratch/commit4/root.txt	the archive for the user
+commit-message	789	243b1921116df424c46f53e1a8a3f6e9c389ffa9886b9190acdac32281181d59	/tmp/p4scratch/commit4/viewer.txt	the archive for the user
+script	1120	aaf5ff0fe322de2553b3173e984ead39b2f1e7df52f3c576ad99a5afbc93cba8	/tmp/p4scratch/dbg_lens.py	chat-scripts/cache/p4scratch/dbg_lens.py.txt
+script	740	bb9d354db97ae7a60549adf06c6e94f8d99b3d23781668a77e7bbc6aa9582e7b	/tmp/p4scratch/dbg_page.py	chat-scripts/cache/p4scratch/dbg_page.py.txt
+script	781	c13583a5f2f90dcf163320b78e4938e92146c6445551aeda36dc753097ae87e6	/tmp/p4scratch/dbg_page2.py	chat-scripts/cache/p4scratch/dbg_page2.py.txt
+draft	3793	fa9d801d8299810eb181430de07b2569dc9863580295956b7212ff7d3c8a23dd	/tmp/p4scratch/decisions_gate4.md	the archive for the user
+draft	3649	4ddf027800c35c1f93dec5c8251bcc135f57bd10643851c372881c7bb6827283	/tmp/p4scratch/decisions_lens2.md	the archive for the user
+draft	29087	3ee1e8ced7379df3b2c659046e21eedb62f067c342e5b33a9de39b05a1cabe4a	/tmp/p4scratch/decisions_phase5.md	the archive for the user
+run-log	185	29b9930ed9bb0c397e785573d5ee1f031997ef56d32ddfb24ebd2136bdd48271	/tmp/p4scratch/demo10.log	run-logs/p4scratch/demo10.log
+run-log	227	696deb8a3ff5701b66760075e70706695037f9aa6585d72bec88932e5f4c3136	/tmp/p4scratch/demo6.log	run-logs/p4scratch/demo6.log
+run-log	227	117009ea74cb937f24651cd43f5be7b911ec2700b4925e6a1b76a859493b23fc	/tmp/p4scratch/demo7.log	run-logs/p4scratch/demo7.log
+run-log	226	a0c5024f94effbeeacd2b6e7aac6cbc26b251b98bfb2b05b01347807b60be609	/tmp/p4scratch/demo8.log	run-logs/p4scratch/demo8.log
+run-log	227	7b21b05da17ab41f85b300af708c767281de2ec4da5ebbc88d2018c29b00e481	/tmp/p4scratch/demo9.log	run-logs/p4scratch/demo9.log
+run-log	279	f3f6acff563bf671caade9828f802a675c42b557927a688873e5d7a3533179c5	/tmp/p4scratch/df_suite.out	run-logs/p4scratch/df_suite.out
+run-log	359	30ee53afba3bcdaf108082c28e8923559a2490b8d3b7e31d6f02a574ae6be5b1	/tmp/p4scratch/df_suite2.out	run-logs/p4scratch/df_suite2.out
+script	1329	e9510128ea081e619aff55dd61f6023fbbdb503f14fc252694b08edf8988c2d3	/tmp/p4scratch/diff_entries.py	chat-scripts/cache/p4scratch/diff_entries.py.txt
+run-log	279	1f1678a0b96bb56ac5b6d474b1afef49477e46a62fdc9a88cb8546e8c4ddc277	/tmp/p4scratch/face_full.txt	run-logs/p4scratch/face_full.txt
+run-log	279	1fa8ffcf95736573191c0287c07818b55cd212757156d3681bedd977e525c802	/tmp/p4scratch/face_full2.txt	run-logs/p4scratch/face_full2.txt
+run-log	279	dff30900747692cc4af8eb52de83842bfd17c62d20de4e2afc837b2341412c5d	/tmp/p4scratch/face_suite_1.txt	run-logs/p4scratch/face_suite_1.txt
+run-log	65564	b8ed156bde40e7a2fd6a5b9fe27dd7c6068b99f7a84baf45c9a88f8ba7f5712e	/tmp/p4scratch/faces_1.txt	run-logs/p4scratch/faces_1.txt
+run-log	23621	51e536b1229e4e10785e8de889b14db1fb95bfd0f0e19869a68e26f840e7da20	/tmp/p4scratch/faces_2.txt	run-logs/p4scratch/faces_2.txt
+run-log	3497	54cdc58bfac283153fd2131e0e3fa8fda9084feb2695ab6de12da0d0d327c952	/tmp/p4scratch/faces_3.txt	run-logs/p4scratch/faces_3.txt
+run-log	167	58b647f6fa93918fee82e3700fd63804f2605e93cbb18db53d0fbc1d66a25a22	/tmp/p4scratch/faces_4.txt	run-logs/p4scratch/faces_4.txt
+snapshot	49400	8c074174dd293a6553c3eafdba755b03375ebb8a3263eee6c20eb4d6d2df4453	/tmp/p4scratch/faces_head.py	the archive for the user
+run-log	10235	e8106305ba7add6fef18e92a943ca1e14246cfaadca7f5b75e72e2cbc45b8ea7	/tmp/p4scratch/faces_run1.out	run-logs/p4scratch/faces_run1.out
+run-log	5106	10b2f95bc59223051e5c663820de500cd6a8e1b486222023349e4c71e02209b6	/tmp/p4scratch/faces_run2.out	run-logs/p4scratch/faces_run2.out
+run-log	14217	8183d7e20fdc8dc1e8f22ba0682c6c22b7cc5c6652316ed32e34ea76add5cd40	/tmp/p4scratch/faces_run3.out	run-logs/p4scratch/faces_run3.out
+run-log	6481	cfa6d33765bf9c9b474f95ded7bd710d2e959c8f06332be75022c4a6a1b9b2d7	/tmp/p4scratch/faces_run4.out	run-logs/p4scratch/faces_run4.out
+run-log	359	5a349cbe7b0096ef7cf2c763b728c128df53d3aa75348b6c7ee250bbf98ec4ce	/tmp/p4scratch/faces_run5.out	run-logs/p4scratch/faces_run5.out
+draft	7067	520f1f765ee40c16835f785c5f736b3c1644a6c202fbc36582347c26e947e497	/tmp/p4scratch/fill.json	the archive for the user
+script	2521	0514a54a97db33ec8184570d45b311f4e9c364ac88a8704da80397282c9e855e	/tmp/p4scratch/fill_p1.py	chat-scripts/cache/p4scratch/fill_p1.py.txt
+run-log	1000	080d1f43465f76afb80df8a12454e1daaafbfef1b82546e2adfded5a74ba6ffa	/tmp/p4scratch/final/case.txt	run-logs/p4scratch/final/case.txt
+run-log	9	7c0fbc73d716bed0deae3e3544326910f3371001dd2e402649eaefcf5d63319e	/tmp/p4scratch/final/done.txt	run-logs/p4scratch/final/done.txt
+run-log	359	81815e795eeeddb1e0561ab1ff89cec80a70b770b967da75e87423a4f6e3a5e4	/tmp/p4scratch/final/face.txt	run-logs/p4scratch/final/face.txt
+run-log	621	a558849f9bab77d9f691cbff83bc99c7867531c3c69d3af11cd92d15c8f46f2c	/tmp/p4scratch/final/measure.txt	run-logs/p4scratch/final/measure.txt
+run-log	1338	ea5ab77a8b63be9c46e563845bda7c5dc2f6fb8d32e247690a1edea4e3fed340	/tmp/p4scratch/final/repo.txt	run-logs/p4scratch/final/repo.txt
+run-log	1075	e9368b37bf7cfedb2fbfa289e0a7479d8645b3679dfdd3d303743ecb3c4ca8a3	/tmp/p4scratch/final/repo_wt.txt	run-logs/p4scratch/final/repo_wt.txt
+run-log	118	6657c3aff32fe70e93daf06d6ff15780e1282b8b5ae9b52f9218fa7da58c3383	/tmp/p4scratch/final/viewer.txt	run-logs/p4scratch/final/viewer.txt
+run-log	112	5ac84e6fbcc71b4341a33c56977cea65c9309c4601053d6d09548ba8f3c73153	/tmp/p4scratch/final/where.txt	run-logs/p4scratch/final/where.txt
+run-log	279	f505e81ccac995fe14879151b63814983e854de7963fae9b1e84c50e7be668bf	/tmp/p4scratch/final/wt_faces.txt	run-logs/p4scratch/final/wt_faces.txt
+run-log	279	987f6f11f2512e96ae655a01fb37f5fbd6c0b96626420086c4e749b89189b2df	/tmp/p4scratch/final/wt_faces2.txt	run-logs/p4scratch/final/wt_faces2.txt
+script	1119	adff28c254e3bee4d81012038b90be47b52e4f39968fa4d517d032e3c9360e51	/tmp/p4scratch/final_suites.sh	chat-scripts/cache/p4scratch/final_suites.sh.txt
+snapshot	31840	fcaa78273fdc19f331803be161d726246c44cb699b7b0deb2b62c7b39e4e72c1	/tmp/p4scratch/findings_before_recheck.py	the archive for the user
+snapshot	23462	6205af144e10b7a3db4de4a184f1c71b07224247a94e6ff97f22dc34b2af6cf6	/tmp/p4scratch/findings_before_review_fixes.py	the archive for the user
+snapshot	15503	c261238e2d9c67d7fab20be592f41eae938f47253a1019800f15ecafdfe2912f	/tmp/p4scratch/findings_v2.py	the archive for the user
+draft	11191	32521f6d9e2d07ed25dab5c669c7fac0ce72a1eef11205fada26a124a53442cd	/tmp/p4scratch/gate4.md	the archive for the user
+draft	3768	d6c7bfd1497baff5fd1971c44f47acd9f5b90051452bf5c4fc5549571e403d92	/tmp/p4scratch/gate4_draft.md	the archive for the user
+script	606	4ca359014bfc407214a173b9d4010b858ec642148a5a0f26ae7868b288b50720	/tmp/p4scratch/groups.py	chat-scripts/cache/p4scratch/groups.py.txt
+snapshot	20571	3f43320be318036f6d666aaa950d41ed4cb4659987d6513297f30666a8de34d0	/tmp/p4scratch/hazards_before_recheck.csv	the archive for the user
+script	1794	2bc5cca923dd2976336ef8ac61aa10a12687f526035f4aad8aaf72a1f325e76f	/tmp/p4scratch/heads.py	chat-scripts/cache/p4scratch/heads.py.txt
+run-log	1426	6807a765a384f9e94f0f974624d851420a07b82cdca3aa8a2b35e74e7448cf6a	/tmp/p4scratch/heads.txt	run-logs/p4scratch/heads.txt
+run-log	4794	b28b0c4c65e78cb99bb44e88706c1f4279ffa66ce931a5cc1dcaaad6049c600e	/tmp/p4scratch/l3_units1.txt	run-logs/p4scratch/l3_units1.txt
+run-log	359	0dfbf11ab38ac544efeab81187ff59a2de4e2ffdf878d0eb3daaa2fb6c275d32	/tmp/p4scratch/l3_units2.txt	run-logs/p4scratch/l3_units2.txt
+script	806	e058bac1d21b523790e33a3e3594ee8d8c05665b91be3889251c299682e46222	/tmp/p4scratch/launch_split.py	chat-scripts/cache/p4scratch/launch_split.py.txt
+run-log	895	029fe42ca8e98330da83ee486177e44492cec5b49bddad31f70f732b485364e4	/tmp/p4scratch/lens2_page_entries.txt	run-logs/p4scratch/lens2_page_entries.txt
+run-log	6789	aa233b0096f8f3e86d436f7fda88d90fb616ec62530eaa89bdec2d3df8ecd3d6	/tmp/p4scratch/lens2_py_entries.txt	run-logs/p4scratch/lens2_py_entries.txt
+run-log	1	01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b	/tmp/p4scratch/lens3_page_entries.txt	run-logs/p4scratch/lens3_page_entries.txt
+run-log	6467	d440f435e730ffb0d53a619e0d383af6319547beff2c20c71b5f79a38d462112	/tmp/p4scratch/lens3_py_entries.txt	run-logs/p4scratch/lens3_py_entries.txt
+draft	7018	cecc348e5107c7503efce380e41719cc47986872657ccb9996bd2115648f9bad	/tmp/p4scratch/lens4/implants.md	the archive for the user
+draft	6209	dc9df53fb2543d73535991cdfaaaefda654ebdc82707ee7db67d8837596109ad	/tmp/p4scratch/lens5/prosthodontics.md	the archive for the user
+draft	4151	3d7ed59940bd325caaeb8fc20382df5845bce73b85ee3bbdd9bafcce212689b6	/tmp/p4scratch/lens5/prosthodontics_draft.md	the archive for the user
+run-log	3963	f309c88380ca085248d68875a47b338c5a5ce974116503e68d2a61dca307735a	/tmp/p4scratch/lens5_names.txt	run-logs/p4scratch/lens5_names.txt
+run-log	3898	652ccfb828e37d2611f08f876e2b81e938bf031ea2be790e34993ac72da779bb	/tmp/p4scratch/lens5_py.txt	run-logs/p4scratch/lens5_py.txt
+run-log	107	e28f6c6e310629ac744d2ae2dd1feca57765eda446713a87c041f6de9ae570d3	/tmp/p4scratch/lens5_retry.txt	run-logs/p4scratch/lens5_retry.txt
+run-log	559	e132c20b25043cc665bb7342231135b8a2b0db40972d855f59e7cca1f4fbf670	/tmp/p4scratch/lens5_retry_out.txt	run-logs/p4scratch/lens5_retry_out.txt
+run-log	22786	5ee7b36559d6f621437bfa9155b633aa35840d0bf0dc5618aaa8db018632c4db	/tmp/p4scratch/lens5_try.txt	run-logs/p4scratch/lens5_try.txt
+run-log	6930	71a09abde4fe47ab8a687db2a7d769c3182f41ddce79dd6e4483fa06a7b4d138	/tmp/p4scratch/lens5b_names.txt	run-logs/p4scratch/lens5b_names.txt
+run-log	6865	2bee10109d18d19272ac424b495f9dc7e2f8c6986a9003db53048658b3f99c34	/tmp/p4scratch/lens5b_py.txt	run-logs/p4scratch/lens5b_py.txt
+run-log	25270	b7c3cda1b985f50695532fc866e5ab8e2f314a2bef940d0221bbacf3120cd756	/tmp/p4scratch/lens5b_try.txt	run-logs/p4scratch/lens5b_try.txt
+draft	3401	6f333a9e836376c4713765d7babc9f506902a91b376a8c4d5bc5cc24998eef70	/tmp/p4scratch/lens_aligners_draft.md	the archive for the user
+draft	4298	4324b519f748128adad6222b88913615e6330abba4554acc293cded99edc3b5f	/tmp/p4scratch/lens_aligners_spec.md	the archive for the user
+script	549	a23357f7becc14c3a0f30c8f75897ddfa4c94ee77ea153471eb241291b09ee82	/tmp/p4scratch/lens_summary.py	chat-scripts/cache/p4scratch/lens_summary.py.txt
+snapshot	24835	0f3e90dddc3e380fc5aa33b3b2908df647a3ecbc45f471f06a944ac41f31a224	/tmp/p4scratch/lenses_before_lens2.py	the archive for the user
+snapshot	19197	c890ab2ca95c4ca77e9f8d9ddfce9795cd12647dd1032246f848f94a78a5fe02	/tmp/p4scratch/lenses_before_no_result.py	the archive for the user
+snapshot	20920	08ee2783f6a2f69a5bc878b71c81975d2f12dd8422d05f61fbc9ff36e05b854c	/tmp/p4scratch/lenses_before_recheck.py	the archive for the user
+snapshot	13830	5b9ac71b576816488a5750f49f7a5bbe3428cb1cf64c41d9e5e6f32f4dde37e1	/tmp/p4scratch/lenses_before_review_fixes.py	the archive for the user
+snapshot	19144	9589fae17f900d7ad067e474499cbf44c8d9064c4de0dac679ac742a4d17ec73	/tmp/p4scratch/lenses_new.py	the archive for the user
+draft	3077	526bb4f8814ec5c88264a2ba9716223968a7bfbce0bf7534b18da8c55198424a	/tmp/p4scratch/limits4.md	the archive for the user
+commit-message	1844	8a65c2d4ee0ac38d19ca1e7d7dfe7f3f857bf959d9d3a0970ae597e0fcfa9f18	/tmp/p4scratch/msg_case.txt	the archive for the user
+commit-message	656	d4fee4299b7a0195875d3c40fabe3cf3599436ed323488fb4a08d5d53b87bf4e	/tmp/p4scratch/msg_case2.txt	the archive for the user
+commit-message	3111	23e540eee532bb0215c6f7eeefabab44e77283b4340d04feca4dae5a39dcf9ec	/tmp/p4scratch/msg_case_lens2.txt	the archive for the user
+commit-message	1514	8dd8e6e1d21fa58299b38c2cd9b2509e0199b839fcfc0128f8518f286f07d99b	/tmp/p4scratch/msg_viewer.txt	the archive for the user
+commit-message	1074	0a47b373b5a4ad467851757ad4f4738df092bee7e6a8b81286d4f5107458c1de	/tmp/p4scratch/msg_viewer_lens2.txt	the archive for the user
+commit-message	2694	b1d1a2b61fb5f2eb90972a57cf53d3918bca47196da4eb7b5cea1d6d63599ce0	/tmp/p4scratch/msgs/case.full.txt	the archive for the user
+commit-message	2564	cceadae8aabe3d25864b4e05d56f5bffcc512aebd0edeb5b90f625f563f6be68	/tmp/p4scratch/msgs/case.txt	the archive for the user
+commit-message	2502	5d12ed59520be30ac882d6b7c853073aaa75846f33ae2828394654cce5b95ccb	/tmp/p4scratch/msgs/case3.txt	the archive for the user
+commit-message	1448	5271bd51c852083c46a89d2f6764ece2d1a5b68fbdefb7f3200d2f07fe13597c	/tmp/p4scratch/msgs/case_gate_a.txt	the archive for the user
+commit-message	953	212f950040dabad4fc433b3392577780cdef7ebc45bf086996d012c5573e140d	/tmp/p4scratch/msgs/case_gate_b.txt	the archive for the user
+commit-message	1462	f7401b868ab26db7e74434d5bbed697a79d8374bd58b6ae0aad0a184650959be	/tmp/p4scratch/msgs/face.full.txt	the archive for the user
+commit-message	1332	5c297682257cb780198189e6f790a405ba99730dce7ed8477b031bef1ea0f39e	/tmp/p4scratch/msgs/face.txt	the archive for the user
+commit-message	1773	d8a3a44597c8cd75c49b991e0d022844144e4c2c9203c64b81b087cfa61e204e	/tmp/p4scratch/msgs/face2.txt	the archive for the user
+commit-message	1002	54a25007a2ba38493661758b7dc88f6e3cff2b5c14b2b0dd687c57c9eb0e7616	/tmp/p4scratch/msgs/root.full.txt	the archive for the user
+commit-message	872	d301ded75334b82f1e979d7084c7914e2b6bf4280646747d198d1ca8b73de1de	/tmp/p4scratch/msgs/root.txt	the archive for the user
+commit-message	1321	9cd8339aebc5141e9a298c0beb034e4ecda91e960d11a4d8d4d451c0972cd64d	/tmp/p4scratch/msgs/root2.txt	the archive for the user
+commit-message	130	cbf7a3db68c64f05bff79447c9fe2e8d27aeab8430ff9d412d803fd828da88b3	/tmp/p4scratch/msgs/trailer.txt	the archive for the user
+commit-message	1218	3dc6680d374e3d4535f28e33a4ddaee6bc66218f96dbc483710a1566d6afac5d	/tmp/p4scratch/msgs/viewer.full.txt	the archive for the user
+commit-message	1088	73dd1a86f430429b330ec4e03eb1c759703169d536c4987290c8664574c05c6a	/tmp/p4scratch/msgs/viewer.txt	the archive for the user
+commit-message	799	bd615e652b9abd100f1370a3859b870e7b464f4990f6f4e8601ccb1ec27b3c9a	/tmp/p4scratch/msgs/viewer2.txt	the archive for the user
+snapshot	33007	aabc9e2b0313125a04d06cd85efe52667233d268b5d91baed31c0cd021ffd470	/tmp/p4scratch/new_m.py	the archive for the user
+draft	16348	cf75f54f18dae3c9889dc9f489488bfaedde68d9b2ab4e9a7c049e555d997280	/tmp/p4scratch/note_avatar.md	the archive for the user
+draft	4419	dbb1da78c7c09033dbf2fd74933c382755738db969c7a97428977429e14eae85	/tmp/p4scratch/note_phase5.md	the archive for the user
+snapshot	29089	7fd5cf391fab7c3047cf81c6e5056abb8ab3a7c4acc1f3cede417e8049304237	/tmp/p4scratch/orig_build.py	the archive for the user
+snapshot	17982	a89f843ea91463bcc18e84e60bcfdcf8fa6e5034ab2232c01957f962df86a1dd	/tmp/p4scratch/orig_case.py	the archive for the user
+snapshot	8383	87383461b7ad9f5bfef016e9b540733f59532a8a6ab8a9df15e62b84fd235c59	/tmp/p4scratch/orthodontics_before_recheck.md	the archive for the user
+run-log	1061	4e967cb9cde6b65e11b63d9b4f039c29e9b5b4141de2c40662038b1193a456ef	/tmp/p4scratch/p1b_first.txt	run-logs/p4scratch/p1b_first.txt
+run-log	715	0afda9b33cbae430581541bb3d18bc63a7fa58e1ec82adbcff1dcd07b48244a5	/tmp/p4scratch/p1b_first_rest.txt	run-logs/p4scratch/p1b_first_rest.txt
+run-log	2536	0bf1f9cec23221866738bad96f1f22daa722fbefbe6bd16b05afe27607b6b846	/tmp/p4scratch/p1b_names.txt	run-logs/p4scratch/p1b_names.txt
+run-log	882	10a6fe3bcce1301bfba1342734efc54f85b87bab91005a9d85af8c51b31fa1ed	/tmp/p4scratch/p1b_second.txt	run-logs/p4scratch/p1b_second.txt
+run-log	132	70b50c9e26bd2ce72de4230591f8dc8248a3f381668b47f361fe8ce81bda858c	/tmp/p4scratch/p5_browser.txt	run-logs/p4scratch/p5_browser.txt
+run-log	5056	ec21fc5bc762a4fa29af7599bfc9fb9db54fe22cf6a03f3333169964f6e6bcff	/tmp/p4scratch/p5_browser2.txt	run-logs/p4scratch/p5_browser2.txt
+run-log	4942	8b38ea18fe22cdc9b8efe5d405942b8cf4e18c80f9f3b20e98dc619aecbe9302	/tmp/p4scratch/p5_browser3.txt	run-logs/p4scratch/p5_browser3.txt
+run-log	132	8519fbe364bca4b67c4365dc97b5aa64e6aa567001ccd8fe8a33744417a85c7e	/tmp/p4scratch/p5_browser4.txt	run-logs/p4scratch/p5_browser4.txt
+run-log	4174	051f2fd2ce8ca7cee8937e0a3380a5d1279c2907e92b5d82a567b97d21d4eaff	/tmp/p4scratch/p5_browser5.txt	run-logs/p4scratch/p5_browser5.txt
+run-log	117	311ecd65c0dede89497597723c692f38a78129a83673ca323ab7daed67e9703c	/tmp/p4scratch/p5_browser6.txt	run-logs/p4scratch/p5_browser6.txt
+run-log	7030	6e992525ae8d90ac6afe7fd29587d5f8cf07f585544f546671b4b6107aba7aa4	/tmp/p4scratch/p5_browser7.txt	run-logs/p4scratch/p5_browser7.txt
+run-log	117	d6f0ca06fa20ebccef022ec3a7bb378f9b3d9cf92940439d1855702f5e628b85	/tmp/p4scratch/p5_browser8.txt	run-logs/p4scratch/p5_browser8.txt
+run-log	1047	16ffe1f4028e01f78e54455d32ccb1d18a1d69a6866e56f4e5dd9780eac72815	/tmp/p4scratch/p5_browser_rc.txt	run-logs/p4scratch/p5_browser_rc.txt
+run-log	3496	babff3e23e7678d42f2abf260c1b1f8e398421c9b9921a3e82ba050d305f74d5	/tmp/p4scratch/p5_browser_rc2.txt	run-logs/p4scratch/p5_browser_rc2.txt
+run-log	132	8e38dea57947894d9ac9f2c1c97533d704cf5e9c6e75d36bd653442717a7827c	/tmp/p4scratch/p5_browser_rc3.txt	run-logs/p4scratch/p5_browser_rc3.txt
+run-log	188	5bf27835b2f659f433519f8fe84320e617bca60a35f76fafb237e94f6e9b6f7a	/tmp/p4scratch/p5_demo.txt	run-logs/p4scratch/p5_demo.txt
+run-log	190	431416c4ad85d9a0086b209696671b52366451685237311d8870e0b31da47429	/tmp/p4scratch/p5_demo2.txt	run-logs/p4scratch/p5_demo2.txt
+run-log	190	8d0c6263fe0c401cc6d2ef1c847ff22aa893d79e73aa4b90fa9e0e5de0e32333	/tmp/p4scratch/p5_demo3.txt	run-logs/p4scratch/p5_demo3.txt
+run-log	190	ff4a2013719565319e27fe3bf64d2598a1bb1f3120e26fd07acab697263582fa	/tmp/p4scratch/p5_demo4.txt	run-logs/p4scratch/p5_demo4.txt
+run-log	190	d2efa79506f1e5cd485714e327e451893cc7e01b0a5ee5a31501aa9510b1df12	/tmp/p4scratch/p5_demo5.txt	run-logs/p4scratch/p5_demo5.txt
+run-log	1080	dd729a4fb9980cd73d91ee6d880445a49241ef3f11b38b9066b285e35aba8254	/tmp/p4scratch/p5_full_case.txt	run-logs/p4scratch/p5_full_case.txt
+run-log	1080	2df42f309a8af2cf2551701cbf8e42e6c5c2c5c478620102c661171c70aa6572	/tmp/p4scratch/p5_full_case_rc.txt	run-logs/p4scratch/p5_full_case_rc.txt
+run-log	1036	777a5af5020bc1003411fab5537b805c44b14128f69a55ddc422ecc35cec5f78	/tmp/p4scratch/p5_lens_tests.txt	run-logs/p4scratch/p5_lens_tests.txt
+run-log	117	ee7efb22c74f5816b66dda85ee162f18649b9b3c3c759d3bde307a3e83f7985d	/tmp/p4scratch/p5_lu.txt	run-logs/p4scratch/p5_lu.txt
+run-log	268	cb509fc7f26d46a61cea6f38ea8c39a095d05ac336099eeb2c9e5ab07135bc07	/tmp/p4scratch/p5_mid.txt	run-logs/p4scratch/p5_mid.txt
+run-log	1080	41829f8f260757a650701021d631ee9f50ed0a9bf810df6560ca6fe1e9d618b9	/tmp/p4scratch/p5_pkg6.txt	run-logs/p4scratch/p5_pkg6.txt
+run-log	484	34fa4e9afa291d8cf0734a111d41c6c7971f89cdd92816be472f0230bca43797	/tmp/p4scratch/p5_pkg_lens2.txt	run-logs/p4scratch/p5_pkg_lens2.txt
+run-log	474	8c91c53f9de90c35128b7cf624589f3570fa4b14377fc4b8f76c3bdc54f4055f	/tmp/p4scratch/p5_pkg_r5a.txt	run-logs/p4scratch/p5_pkg_r5a.txt
+run-log	117	a9cd1456bda2efc95832b7900e0d9b7fe64abab66767c02121f1464f29628b73	/tmp/p4scratch/p5_race.txt	run-logs/p4scratch/p5_race.txt
+run-log	1075	417cc1b27395a26fc13bb2f87a4a67d1042079582f4c4b4ad1ce924eb6c412a3	/tmp/p4scratch/p5_root6.txt	run-logs/p4scratch/p5_root6.txt
+run-log	133	1cb8c31321d9d2264b3566f866c85e202ab874c323ffb8b66cf80c153a77b3f1	/tmp/p4scratch/p5_serve.txt	run-logs/p4scratch/p5_serve.txt
+run-log	359	236f008e761d718e99df39c8f375b36db7a9706c86d63912c2f34c99981f3912	/tmp/p4scratch/p5_units6.txt	run-logs/p4scratch/p5_units6.txt
+run-log	359	9502c27a6ff65b6e525cc8e7aa03ccb3325af150919d085d9d85f4f243dec637	/tmp/p4scratch/p5_units_r5a.txt	run-logs/p4scratch/p5_units_r5a.txt
+run-log	359	88cc9e06aeb23b27d902117448d3bfd35e15b6a88f09364195edf22f87ff71f1	/tmp/p4scratch/p5_units_rc5a.txt	run-logs/p4scratch/p5_units_rc5a.txt
+run-log	2115	6589249e0675333af321983c3eb25225cb1ba60b4016c6aa55d52210d135a9a2	/tmp/p4scratch/p5_viewer5.txt	run-logs/p4scratch/p5_viewer5.txt
+run-log	119	0b7ed290e6c0f0f671ad556e32e9c42136b046b79d29d308f1e218bf656f7aaf	/tmp/p4scratch/p5_viewer6.txt	run-logs/p4scratch/p5_viewer6.txt
+run-log	119	61e8c66a1568f7757ada3b2c8a975ab3d2d9cd9f9002af826547fcb077cc56e7	/tmp/p4scratch/p5_viewer_full.txt	run-logs/p4scratch/p5_viewer_full.txt
+run-log	133	5ae9a6109ee9954cef2cf4de12872e7a99c9d4efa04d4d05cf64c001777222f8	/tmp/p4scratch/p5_viewer_lens2.txt	run-logs/p4scratch/p5_viewer_lens2.txt
+run-log	133	77d6d83288efc7248c485b0d00a723a52625535b641405ee685b33e191054e32	/tmp/p4scratch/p5_viewer_lens3.txt	run-logs/p4scratch/p5_viewer_lens3.txt
+run-log	133	f9d231d52ec0aeb0ec2b60c0ea5b2323eb60723d2631478c997b2995d7d4828a	/tmp/p4scratch/p5_viewer_lens4.txt	run-logs/p4scratch/p5_viewer_lens4.txt
+run-log	4204	a6a319cf2466934c509c5dfd0efe800d4c617f6b0f705c4df4d646bc672ec835	/tmp/p4scratch/p5bk_run1.txt	run-logs/p4scratch/p5bk_run1.txt
+script	26427	3803f0b9ba99d79d95f547d7e8824e22f65d3157e7110329469bc8eeeb3c9f90	/tmp/p4scratch/patch_breakages4.py	chat-scripts/cache/p4scratch/patch_breakages4.py.txt
+script	4284	0e25c9b3629e9c12fdf0fda3cbbb881df753238c7687c4d65cf5195d83dde9e3	/tmp/p4scratch/patch_entries.py	chat-scripts/cache/p4scratch/patch_entries.py.txt
+draft	18487	f8339cb8e83493f71bf450ba4498763c3e06da604d47ee69a4afa2896ac5f6a6	/tmp/p4scratch/patient_avatar_note_new.md	the archive for the user
+draft	20950	cefe93b1cb35e569410f45424f9f9c2bbaa0ca2508be81fcf42cb7d2622ec655	/tmp/p4scratch/phase-4.preview.md	the archive for the user
+snapshot	24722	75312be58db7f94e082914eb8cf5b96017099cab78f14992d3a941fb7700ee39	/tmp/p4scratch/phase5_before_recheck.md	the archive for the user
+draft	3218	e335fff19b5120781b05a5d00b4652c2fd066fd7c418c24a2d1767708f84811f	/tmp/p4scratch/phase5_sec9.md	the archive for the user
+draft	4103	a941692cc160eab0e1189854ed350462c90bab50c648c59eec1a03a0ba744cae	/tmp/p4scratch/phase5_skeleton.md	the archive for the user
+script	471	b2019b43a1387e072d6c0d927b0371ac068fd2e92e3788a1b15a693091005488	/tmp/p4scratch/poll.sh	chat-scripts/cache/p4scratch/poll.sh.txt
+script	2117	c0169e3bcfcd7fbad858881d25caa58dec02f4cfc69f186c44ceb07ec4a58938	/tmp/p4scratch/quick_face_bk.py	chat-scripts/cache/p4scratch/quick_face_bk.py.txt
+run-log	6388	889b4341d1c31288df9c46bdd24d3661c97e4f7eff4c8d6abb86873735107e6b	/tmp/p4scratch/r5e_entries.txt	run-logs/p4scratch/r5e_entries.txt
+script	6708	adacd1d06e5e47c666062fd7fccbc238945eaf7b08f7eeae4985fc8441d2cd3b	/tmp/p4scratch/rc5e_fix_code.py	chat-scripts/cache/p4scratch/rc5e_fix_code.py.txt
+review	4247	962161b34509ad872664e0f5ebe6c3affcfb9c5fcfc0ceef170eb54c117624a2	/tmp/p4scratch/recheck5_report.md	reviews/recheck5_report.md
+review	30946	7aa40910b17c67f0b61e3c27b2a1361b18d34ffe36b5614f125c508e40d7a5be	/tmp/p4scratch/recheck5a.md	reviews/recheck5a.md
+review	5303	ad0052163b226ca6950c7e2d5fb5c21d8ee15ccd2475a7b0884fd85cf8ae1f0d	/tmp/p4scratch/recheck5a_prompt.md	reviews/recheck5a_prompt.md
+review	28994	6efe5126682ea48af87de63641603a9f838ba6bb7990f65eb5ff6c544b5920bd	/tmp/p4scratch/recheck5b.md	reviews/recheck5b.md
+review	5200	e04fcfcb3a4a9e329d142f369dd18ef041dee73708d023c689a85b6b1f0e2aee	/tmp/p4scratch/recheck5b_prompt.md	reviews/recheck5b_prompt.md
+review	23532	cf351dc7805e7ad8bcdd950aecbf35f15f22fc42b215cf85e8aa79dd9ddd7f5a	/tmp/p4scratch/recheck5c.md	reviews/recheck5c.md
+review	7630	59ea75419df8f5dad1e8c8e2c45cfd8c9490046ab1a6936d70b62f87815575a5	/tmp/p4scratch/recheck5c_prompt.md	reviews/recheck5c_prompt.md
+review	28084	43030600f538cdf8715ebf22a27f0d67b42eae699d9a401b4c59ee0f79346e08	/tmp/p4scratch/recheck5e.md	reviews/recheck5e.md
+review	6872	d23faba8a1734d7caf12212687683f51cf5c40594810da326b75469602a74056	/tmp/p4scratch/recheck5e_prompt.md	reviews/recheck5e_prompt.md
+review	7042	96ba7805f6dc0393785ac3e1fe160f130914929471f040361d28b796636f7ce6	/tmp/p4scratch/recheck6_prompt.md	reviews/recheck6_prompt.md
+review	29253	acdc1d8e00019dcd16d8d92632ac196aa456f5c222c06dfab62f3bfb47cf0dcb	/tmp/p4scratch/recheck_RC5F.md	reviews/recheck_RC5F.md
+review	33899	8ba2f9b36720e593a91b77017ab618fcbc6835123f1348326b8beb3a6874b1b9	/tmp/p4scratch/recheck_RC6.md	reviews/recheck_RC6.md
+review	10434	d290b956c6760a248049d4b6e0a7a13927aa0b3056dd49ff024de05c22eba786	/tmp/p4scratch/recheck_prompt.md	reviews/recheck_prompt.md
+script	1459	9bef1ec67c80c08d212f0bda5df11e3dc5e9f8f824f8b584062830c1ac639570	/tmp/p4scratch/regen_face_fixtures.py	chat-scripts/cache/p4scratch/regen_face_fixtures.py.txt
+run-log	117	5b1bd7f8145f23ef88332cdd4699154bd3105dc793ff016ee9b0f31cbaf56a9a	/tmp/p4scratch/repo_1.txt	run-logs/p4scratch/repo_1.txt
+run-log	1074	d01a6f2ec470f1aeb3a8876cfd698f457baec157d1b25bdc63ace869f15d5e2f	/tmp/p4scratch/repo_full.txt	run-logs/p4scratch/repo_full.txt
+run-log	1075	eb3836069ca3b1319b6b1632b7a155d53e971e0e6b5b2acde44ed08f9d062348	/tmp/p4scratch/repo_run1.out	run-logs/p4scratch/repo_run1.out
+draft	2018	3b82734c2c11941ab4be4993bafa3f72209fa95e74da665e98eb72e3849d8f17	/tmp/p4scratch/report_uk_draft.md	the archive for the user
+snapshot	27353	d00aa61289c052d3f5c5d7c2fe8946fa795e1a6cab0451cc5a877312dc7c4318	/tmp/p4scratch/requirements_before_recheck.csv	the archive for the user
+script	2651	fc3e1d7aaf29df543c3cd86db3e5bf7635fc69ae50b43115f4daf4402a4d1d63	/tmp/p4scratch/resume_bk.py	chat-scripts/cache/p4scratch/resume_bk.py.txt
+review	9647	cca6fd24cb22b3d1c77f1abceb1ea27e96932a5d4e2720e87e6a856b18821c3f	/tmp/p4scratch/review5_prompt.md	reviews/review5_prompt.md
+review	6508	da7c25fe8339fb1aef967e3bdb68e137d5f6352099e261dc65dc67310e6c86ef	/tmp/p4scratch/review5_report.md	reviews/review5_report.md
+review	30182	7fde14b2b39e25e91707a91142e0b91a1a7dbed3109981c089e457d1f8b2586b	/tmp/p4scratch/review5a.md	reviews/review5a.md
+review	7051	117596b8a490d3793163fc187a9e240d7ebe3c812695f4a76713c5264ece4b79	/tmp/p4scratch/review5a_prompt.md	reviews/review5a_prompt.md
+review	26344	71b4bc8eed46d6e3d9c2563b08e1e678a9f8fc85f9c78606d52563b6308e12f6	/tmp/p4scratch/review5c.md	reviews/review5c.md
+review	7465	87ad538b831c1b6e5e711c600fbda546783b9b4655a007771c7e6ca907e94b9e	/tmp/p4scratch/review5c_prompt.md	reviews/review5c_prompt.md
+review	29162	16293b801de684d16d7da242c8e06eb71d12705d66ee92566ba2927839c51a95	/tmp/p4scratch/review5e.md	reviews/review5e.md
+review	8646	d246543ab830f6be9b5c36a02c0652359142cf181805cfe4515c2d4cfdb68c4c	/tmp/p4scratch/review5e_prompt.md	reviews/review5e_prompt.md
+review	10260	57bb2548e0e7a34909304e3785740e8f3c45ea7e3ab42130b73b8bed142929ac	/tmp/p4scratch/review6_prompt.md	reviews/review6_prompt.md
+review	37456	96bc2722e47a39454476ea79443bae1caf762ab48844c750a4b30054aadddc75	/tmp/p4scratch/review_R5F.md	reviews/review_R5F.md
+review	34231	bc2dd15b54cc78441cf49f6e0cf9af6116c0ebb4f255281beeff60d633461752	/tmp/p4scratch/review_R6.md	reviews/review_R6.md
+snapshot	35164	243019a159323f9f265e73b323093a62555b47417c8212a47ebc2c3a9301e54e	/tmp/p4scratch/review_before_recheck.py	the archive for the user
+script	548	a7646d47d3541ffefcff4ffe3213ffa48a32e37c76d69ffe1a59f86bee237b22	/tmp/p4scratch/run_bk.sh	chat-scripts/cache/p4scratch/run_bk.sh.txt
+script	1832	a2c65b848947b2953b221b5bb230468fa2f6110ae555419ec4d499823cdd09ba	/tmp/p4scratch/run_one.py	chat-scripts/cache/p4scratch/run_one.py.txt
+script	972	34218b5f92a61c5b5c529580fdc52e99b8f5198a4307da50bffda4db7ab001e1	/tmp/p4scratch/run_seq.sh	chat-scripts/cache/p4scratch/run_seq.sh.txt
+script	534	dc8865f84c6f290dfb6ee7461f48bce567b97070594e83bd0c96c0c19d75b8b5	/tmp/p4scratch/run_try.sh	chat-scripts/cache/p4scratch/run_try.sh.txt
+generated-face	6923	6f96306f30f6da58eb8a6f54c4e9dcef3f0c57787fe84c8a43e0f00acacde183	/tmp/p4scratch/second_face/head/made.json	stays in the session (made again by a command)
+generated-face	984	702fef973553f50c14c5acbd7974d2bc6d2d40a2fe3411ee1977bdaa3139cc3b	/tmp/p4scratch/second_face/head/pairs_rest.json	stays in the session (made again by a command)
+generated-face	983	e657947057d8bdd7655b8218f1d2e4c9688990902d365e2b250075861d6a5632	/tmp/p4scratch/second_face/head/pairs_smile.json	stays in the session (made again by a command)
+generated-face	982	19f59f8de60d36904551c12ceea72a829101798d534bdafee13811ae2dfc31fc	/tmp/p4scratch/second_face/head/pairs_teeth.json	stays in the session (made again by a command)
+generated-face	502884	42dd2b6939077c6d4e5b8d4ef96fc3f1c49e0ab4f47e1876592275185292d48f	/tmp/p4scratch/second_face/head/raw/rest.ply	stays in the session (made again by a command)
+generated-face	909597	abd71930b9e9770c3d69c8ba88b9f47ce8dd2fd344979e78247e4c2fa357eb6f	/tmp/p4scratch/second_face/head/raw/retractor.obj	stays in the session (made again by a command)
+generated-face	687284	fe47c3c3a48599abc43a6815ec39994dd08a81b22ae58d34b523916aaa8e8283	/tmp/p4scratch/second_face/head/raw/smile.stl	stays in the session (made again by a command)
+generated-face	406	03c933e9d840abf2bee43577e92a7a0d80e5231b49897fea805875fcdb80aa9c	/tmp/p4scratch/second_face/head/region.json	stays in the session (made again by a command)
+generated-face	348171	999052fdabbb5d6a660911b9800559c4f87f3ff8ac6b2144e81e87f76b46341f	/tmp/p4scratch/second_face/head/rest/face.ply	stays in the session (made again by a command)
+generated-face	2917	e53d2f471310d2677958fdb7c6d169b42298b06c15cc0d49956a7cc66b7db9d7	/tmp/p4scratch/second_face/head/rest/face_scan.json	stays in the session (made again by a command)
+generated-face	461167	0c202809940d24b5e8c9ae4aff2bdceaec049e065ae931ce02f9fd98a43f3350	/tmp/p4scratch/second_face/head/retractor/face.ply	stays in the session (made again by a command)
+generated-face	3585	1c8553b87b0732e74e6caf0107af76090de2503ab53cadf5d39b7f7000de42ce	/tmp/p4scratch/second_face/head/retractor/face_scan.json	stays in the session (made again by a command)
+generated-face	461167	0c202809940d24b5e8c9ae4aff2bdceaec049e065ae931ce02f9fd98a43f3350	/tmp/p4scratch/second_face/head/second/face.ply	stays in the session (made again by a command)
+generated-face	3747	7715ee88956f1bbc4779a1bee8810a2f47bef05a2bf14602c74742740020c6b5	/tmp/p4scratch/second_face/head/second/face_scan.json	stays in the session (made again by a command)
+generated-face	3219	d3c2b36f79e9f8f7cc5d741d1b8b227e176edb1fef4ab7b5e9c2382fcc5d675e	/tmp/p4scratch/second_face/head/second_attempt/face_registration_teeth.json	stays in the session (made again by a command)
+generated-face	3534	d117be48f8d589095dffa21764567c603f658c44c551f5533b90f9b885a0b1b4	/tmp/p4scratch/second_face/head/second_teeth/face_registration_teeth.json	stays in the session (made again by a command)
+generated-face	348171	120275bd77eef8297bc5d0b9c02539c564305a190561b36c5bd2d8751cd0d1e0	/tmp/p4scratch/second_face/head/smile/face.ply	stays in the session (made again by a command)
+generated-face	2932	1131c2066741d6d309bcdc24e55ef7be2f21507157d7fdb6b3ba306e5e16c276	/tmp/p4scratch/second_face/head/smile/face_scan.json	stays in the session (made again by a command)
+script	903	93b5bb0eb17427f4a7329554a673429b2393e4ed5584e779faa6a9417f041d78	/tmp/p4scratch/stale.py	chat-scripts/cache/p4scratch/stale.py.txt
+script	763	f1a030956343c64a8d72d8ee5f4e916bedd364064207bcb08d0c156d5563a625	/tmp/p4scratch/stale_entries.py	chat-scripts/cache/p4scratch/stale_entries.py.txt
+script	5591	aad906450aa12b93f0c294fb8d0595143e86dbb770f136013df726960b1bd0bc	/tmp/p4scratch/status_edit.py	chat-scripts/cache/p4scratch/status_edit.py.txt
+draft	1901	d552df2de1b462004bfbc9e9cefa6c6f47aa72b4a7247f62ca3645cfb1196926	/tmp/p4scratch/status_lens2.md	the archive for the user
+script	3290	27dae9793a643993f8e9ecd8b6acf3259b6d2cf012aab46a551421114b2d6941	/tmp/p4scratch/status_patch.py	chat-scripts/cache/p4scratch/status_patch.py.txt
+draft	2789	7b86b5a3c6089355155f7d5116a23418f5499c8d3230e5215b751d739616d61a	/tmp/p4scratch/status_phase5.md	the archive for the user
+run-log	1167	4f1438946cc768c99b61a50a36ac1493755a17ea2e207ef19d685f8d8e939da4	/tmp/p4scratch/suite6a.log	run-logs/p4scratch/suite6a.log
+run-log	991	8054ea50df83e57f1c133468a670cb74b3ddd9272d2df00ade9f0c8728cf1953	/tmp/p4scratch/suite7.log	run-logs/p4scratch/suite7.log
+run-log	1182	d52627efc3e2d52855df4962cb732a360fe2bd28c3c0f4da16d4c312ba3082d4	/tmp/p4scratch/suite7b.log	run-logs/p4scratch/suite7b.log
+snapshot	183015	dc339c4e55a973b9d54c3e4fbb572ac40f932f1c7f7f6d39e88ac6ae8eb0be43	/tmp/p4scratch/test_faces_with_queue_test.py	the archive for the user
+snapshot	56592	093d4859f7ca616c8f1941861debb08c950c6103363a71579b18acd1f543ce01	/tmp/p4scratch/test_in_browser_before_recheck.py	the archive for the user
+snapshot	67314	fa7fcb3f28cae862beeb2f467c8bbad83307b579a63690e0f73091a092596e99	/tmp/p4scratch/test_in_browser_full.py	the archive for the user
+script	2952	112164cd64cbe147023903db8b133219159effe6c5fac168706b6f1af9ccaca7	/tmp/p4scratch/test_zz_measure_gate4.py	chat-scripts/cache/p4scratch/test_zz_measure_gate4.py.txt
+script	2101	b70fbb7c773a903ce9c401249685561c6f33438e33ae629602ec6da27a5b03d6	/tmp/p4scratch/try_bk.py	chat-scripts/cache/p4scratch/try_bk.py.txt
+run-log	1567	1dc2aac4af2923a2da6b0e85a896ab54318ca18d150d7d809aa3d856553db028	/tmp/p4scratch/try_one.txt	run-logs/p4scratch/try_one.txt
+run-log	112	1241ddd78f4b83b0c6850f69b5c7dc8e9fbebe141dc734b2f22f73e936ab644c	/tmp/p4scratch/viewer7.log	run-logs/p4scratch/viewer7.log
+snapshot	66831	722707fefc2bcfcae3aca387bed17ebc1e23559b8ac3c9cdb47900686c292a9f	/tmp/p4scratch/viewer_before_recheck.js	the archive for the user
+snapshot	62491	e01fb95437d56013e08b76ef238d7eb1989ed8f42e139290f5662a548a829d8a	/tmp/p4scratch/viewer_before_review_fixes.js	the archive for the user
+snapshot	53878	73022b3c11e5b1dd0d91af0aa788b27c5e9aea422c4b2eb62e100016f762a681	/tmp/p4scratch/viewer_check.mjs	the archive for the user
+run-log	118	d777b3e72dcedf284845e2ddf3e7893a6031ab83de738541a4bffa7fbe8a004d	/tmp/p4scratch/viewer_full.txt	run-logs/p4scratch/viewer_full.txt
+run-log	118	33254b3c97b7507ad4f7a50824070b97f6c377e8f4e283e1428381e6a62c6865	/tmp/p4scratch/viewer_full2.txt	run-logs/p4scratch/viewer_full2.txt
+script	1277	3dcfe4be1330442e31cd6ecc2a1e31f3fe90fac50a462cedc7a1337158f77a7b	/tmp/p4scratch/viewer_lens2_patch.py	chat-scripts/cache/p4scratch/viewer_lens2_patch.py.txt
+run-log	118	c730fb6b0855e3d2ad58e4182d0bdd99d248ddc3059a130e97a532a8ec025a56	/tmp/p4scratch/viewer_run1.out	run-logs/p4scratch/viewer_run1.out
+run-log	131	ccd87cbdf0163507eb5a35ea47a512c0bb14071d7e0abdba7ba7808fcf8e1858	/tmp/p4scratch/viewer_words_1.txt	run-logs/p4scratch/viewer_words_1.txt
+script	1496	89e64065071e7fcd3f89e495c4dfebb79cea5b78bcf519e4d45bf426194039cf	/tmp/p4scratch/why.py	chat-scripts/cache/p4scratch/why.py.txt
+run-log	9947	36b685060cb6ee7404400ab1bfe8f963f6fe71bdef028ed316683b5c1647fcd4	/tmp/rc5g/entries_all.txt	run-logs/rc5g/entries_all.txt
+run-log	65	eb489c326ea24080a3e6b91123fe544cf19a794ea38697bb1ce46386b8743369	/tmp/rc5g/entries_page.txt	run-logs/rc5g/entries_page.txt
+run-log	9856	8da1d6988b80007a99d9871945541fc991bd443cad90204beaa94b1b4c23dcde	/tmp/rc5g/entries_py.txt	run-logs/rc5g/entries_py.txt
+run-log	5063	28ab0679549b637e1f99e450969dee8ca58cb8e656e7691126ef51a1982469bb	/tmp/rc5g/half_a.txt	run-logs/rc5g/half_a.txt
+run-log	4858	a089a5bbfcbe24dfd42a6506791e9658a2cf253a3670648121634841330784f5	/tmp/rc5g/half_b.txt	run-logs/rc5g/half_b.txt
+script	946	be3b60397ff0966c9b0341ed6e32d8cb1a8e25c9e55c0cbffe1704db15cc9e36	/tmp/rc5g/indent_check.py	chat-scripts/cache/rc5g/indent_check.py.txt
+script	862	1e0fc2ea8fa7bf1bc45e97dbc5751875aeb3cf65051794a7c0c6abafa35e43ae	/tmp/rc5g/launch5.py	chat-scripts/cache/rc5g/launch5.py.txt
+commit-message	1562	e2669b076f2a0f6928cf29a2a7219e335a74cbb1379f7af985a865fae5723055	/tmp/rc5g/msg_case.txt	the archive for the user
+commit-message	532	41043d4b0b297e5a370666ff5195042693fce2546bf2d5a3113e0a12de10e8ee	/tmp/rc5g/msg_record.txt	the archive for the user
+commit-message	749	0a9199ac667da6ec1ac90881bbbcd2479137dcc032f8e833d7adb095d7ea8749	/tmp/rc5g/msg_viewer.txt	the archive for the user
+run-log	9856	8da1d6988b80007a99d9871945541fc991bd443cad90204beaa94b1b4c23dcde	/tmp/rc5g/names_py.txt	run-logs/rc5g/names_py.txt
+run-log	7592	40869b137ec4f8b761fd5338474d32e874b592a3ad039268428a9fd34cc3615a	/tmp/rc5g/names_rest.txt	run-logs/rc5g/names_rest.txt
+draft	18490	47d6c3c97a044507b761068e684d352542b6607e35aa073b4fe0f0948f935553	/tmp/rc5g/note_draft.md	the archive for the user
+draft	22624	2b6b2aa8995b7cc8e9678d27e080f6827cff54081c5deffa270157fa9ca42807	/tmp/rc5g/note_final.md	the archive for the user
+run-log	4731	356ef4a437d33f7fe7df70f3d5fdb4aaa8ab7f2ac12b9f6a39e2cd4b9d9eb36a	/tmp/rc5g/page_trial.txt	run-logs/rc5g/page_trial.txt
+script	876	df783eb259c91fcdb228f9fb67ba09ca25f94d1380d2b94eb9df0193d6806d1f	/tmp/rc5g/probe.py	chat-scripts/cache/rc5g/probe.py.txt
+script	1398	40caf85af26d20f035b1b76f7e5f83ad0c3e3e60344990a44b26e5057db5128b	/tmp/rc5g/probe_fused.py	chat-scripts/cache/rc5g/probe_fused.py.txt
+run-log	1075	f805fe52b7d1ae7d729d1469030d2c8393453b12660f4a78de83f68f08ade78f	/tmp/rc5g/root.txt	run-logs/rc5g/root.txt
+run-log	520	02b9b01b192a3756e76fccf0262a7fb40e1623b3d58cf343cb3ffcf2d0bc95b3	/tmp/rc5g/run1.txt	run-logs/rc5g/run1.txt
+run-log	35	8144a9cb47b74c6c4d37930a8d70b5f2d0b2a2523147e9d5a072176244669aca	/tmp/rc5g/run_a.log	run-logs/rc5g/run_a.log
+run-log	8903	207c8bbc041df4e4ca9b626a887d5258c977a5dd9b5d0b800f62f82c3c8cb85d	/tmp/rc5g/run_a.txt	run-logs/rc5g/run_a.txt
+run-log	35	1d40740c2ff4d7e332a6e770579267e9b568457d0807a2b2190cbf455ece33ab	/tmp/rc5g/run_b.log	run-logs/rc5g/run_b.log
+run-log	8625	8de00fa2bf791c850b3baa266553ae179cac3d59cc2e4a8846c227b2b8ae0b96	/tmp/rc5g/run_b.txt	run-logs/rc5g/run_b.txt
+run-log	1174	6ce2d115ba0ede70013d05e915b4de6f7c087292cd38bb5d0aab792b81b17376	/tmp/rc5g/suite1.txt	run-logs/rc5g/suite1.txt
+run-log	134	07a9ee37c5ebac5cd2a58e403c56e97fca0df0b724d2d1d85833f0fc6d5b9fca	/tmp/rc5g/suite2.txt	run-logs/rc5g/suite2.txt
+run-log	14544	1cf78a2bd717d0181a201c935c59bb284a99908ae6fe05c57d0603a375bf6f5a	/tmp/rc5g/trial1.txt	run-logs/rc5g/trial1.txt
+run-log	13214	33a397f94c0afbaa251577d39694842f066f81b4ca5b93bac3cd86593b9dff11	/tmp/rc5g/trial1_valid.txt	run-logs/rc5g/trial1_valid.txt
+run-log	46392	7cf8828eb39e1597d3106fe238d6a2753ba815b2128a01accb3d581ee89baf5c	/tmp/rc5g/trial2.txt	run-logs/rc5g/trial2.txt
+run-log	119	9f61c105e0a82eeaae8df99077ca9ebba8c40e382915ffaf6691f31354b5e581	/tmp/rc5g/viewer.txt	run-logs/rc5g/viewer.txt
+script	548	87b3060f207bc4a35700b83ed8feddf2842836cc8edae64580f7c364e34c4d52	/tmp/tools7/run_try6.sh	chat-scripts/cache/tools7/run_try6.sh.txt
+script	2131	0d4721e1812a5dd8b022dc1d7c513fcdc6b45b5fe7414d92ee19ad5b216deaa5	/tmp/tools7/try6.py	chat-scripts/cache/tools7/try6.py.txt
+run-log	3115	9d1a08eafdbc9d0b1b1eee6e291b1d73528febdfe539bd9d51d7b94831fe0757	/tmp/tools7/try_one_A.txt	run-logs/tools7/try_one_A.txt
+run-log	3123	105a53e1fc9839920d92024cad91a8046f901d9ad7b4f7fb7779b8bcb8b2aecd	/tmp/tools7/try_one_B.txt	run-logs/tools7/try_one_B.txt
+run-log	3277	afb1852b7211499e632f941562eff59b88fe2402407406f35f11a6cd7551357a	/tmp/tools7/try_one_P.txt	run-logs/tools7/try_one_P.txt
+tree-copy	26251305	-	/tmp/p4scratch/fresh_c0 (1266 files: a copy of the repository tree of 05.12)	not saved: git has every version
+the user's attachment	4364	1795c3cb69b4027763c8fcf8b71a1f48a5aeecced2f804b1d8928949cf69df9c	/mnt/user-data/uploads/435420b1-attachment.txt	see inventory.uk.md
+the user's attachment	14602	b2788926effb5cc5f6c218f081f2a9cbe89d30067b620966483e61e6e851d0fe	/mnt/user-data/uploads/86f65b03-attachment.txt	see inventory.uk.md
+the user's attachment	97525	34e4034156317b52dfd811d4670fae34ef095fb15f8d59bc984bc5c08d5b6180	/mnt/user-data/uploads/87eca3d2-attachment.txt	see inventory.uk.md
+the user's attachment	6777	16c920be9a0a629199c2b398cd11ad004c42570ecaff9c1e2a89d9e4f5307a33	/mnt/user-data/uploads/ca4b8cb8-attachment.txt	see inventory.uk.md
+a file the session sent or prepared	31906	ea857f8b7a04bc83187b119dd6f766b690afc8ea4f22db5b68dad946cbb463bd	/mnt/user-data/outputs/claude-index-1b.md	see inventory.uk.md
+a file the session sent or prepared	29505	ec6325b9df030e8e8bdc6788245ef4d7a379d51583fc9ac69baa67c2da20f56b	/mnt/user-data/outputs/claude-index-current.md	see inventory.uk.md
+a file the session sent or prepared	20055	3bec3a33a4ec9a86ed3eea4482a1436b2ef4d5e8a77eee52c4eefcae5e0756ab	/mnt/user-data/outputs/claude-index-updated.md	see inventory.uk.md
+a file the session sent or prepared	49792	cb0bb3fde31da696eb4bbdd0646aa08642841558cff63dfbe0f4c804bedaf26d	/mnt/user-data/outputs/patient-avatar-step0a.md	see inventory.uk.md
+a file the session sent or prepared	47260	594964ad87ff66ce1a4b1fe5e1019357cd92e1c45c3bebe336403161ce832b78	/mnt/user-data/outputs/patient-avatar-step0b.md	see inventory.uk.md
+a file the session sent or prepared	13784	f8d7fdd8c2f26dab09fa0f4da143cfdbad605afb3d1f9752638b0f30bd6056af	/mnt/user-data/outputs/patient-avatar.md	see inventory.uk.md

@@ -1,0 +1,932 @@
+.........................FF..FFF.FFFFFFFFFFFFFFFFFFFFF..........FFFF.... [ 86%]
+..FF.F.F..F                                                              [100%]
+=================================== FAILURES ===================================
+___ test_the_right_head_is_registered_with_the_teeth_within_the_test_bounds ____
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_the_right_head_is_registe0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+
+    def test_the_right_head_is_registered_with_the_teeth_within_the_test_bounds(fresh, heads):
+        _, doc = fresh
+        assert case.problems(doc, params=FACE_TEST) == []
+        f = face_studies(doc)
+        teeth = face_reg(doc, f["retractor"], STUDY["right"])
+>       assert set(checks(teeth).values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:428: AssertionError
+_ test_a_face_scan_is_placed_through_the_scans_upper_jaw_never_above_its_level _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_a_face_scan_is_placed_thr0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces'), scans = PosixPath('/tmp/p4cache/scans')
+
+    def test_a_face_scan_is_placed_through_the_scans_upper_jaw_never_above_its_level(fresh, heads, scans):
+        case_dir, doc = fresh
+        f = face_studies(doc)
+        doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+        scan_link = link(doc, f"scan:{STUDY['right']}:upper")
+        assert scan_link["level"] == "approximate" and scan_link["path"]           # a confirmation is never geometric
+        own = link(doc, f"face:{f['retractor']}")
+        teeth = face_reg(doc, f["retractor"], STUDY["right"])
+>       assert teeth["level"] == "geometric"                                       # its own edge holds every check
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert 'approximate' == 'geometric'
+E         
+E         - geometric
+E         + approximate
+
+tests/test_faces.py:462: AssertionError
+_ test_a_declared_calibration_verifies_the_scale_and_the_teeth_may_still_contradict_it _
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-162/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-162/test_a_declared_calibration_ve0')
+
+    def test_a_declared_calibration_verifies_the_scale_and_the_teeth_may_still_contradict_it(fused, heads, tmp_path):
+        case_dir = copy_of(fused, tmp_path / "a")
+        add_faces(case_dir, tmp_path / "a", heads, "declared", scans_from="declared")
+        doc = manifest.refresh(case_dir)                       # the shipped parameters: no bound is needed for this
+        f = face_studies(doc)
+        frames = {x["frame_id"]: x for x in doc["frames"]}
+        for key in f.values():
+>           assert (frames[f"face:{key}"]["scale"], frames[f"face:{key}"]["units"]) == ("verified", "mm")
+E           AssertionError: assert ('declared', 'as_exported') == ('verified', 'mm')
+E             
+E             At index 0 diff: 'declared' != 'verified'
+E             Use -v to get more diff
+
+tests/test_faces.py:515: AssertionError
+_________ test_a_mirrored_head_is_a_side_conflict_and_a_contradiction __________
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-162/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-162/test_a_mirrored_head_is_a_side0')
+
+    def test_a_mirrored_head_is_a_side_conflict_and_a_contradiction(fused, heads, tmp_path):
+        """Brief 5.4: a mirrored file blocks. dental-face fits the mirrored copy too; the platform reads its verdict."""
+        case_dir = copy_of(fused, tmp_path)
+        add_faces(case_dir, tmp_path, heads, "mirrored", states=("retractor",), registrations=("teeth",))
+        doc = manifest.refresh(case_dir, params=FACE_TEST)
+        key = face_studies(doc)["retractor"]
+        teeth = face_reg(doc, key)
+        assert teeth["module_values"]["mirror"]["verdict"] == "mirrored_copy_fits_better"
+        assert checks(teeth)["face_mirror"] == "failed" and "laterality_conflict" in codes(teeth, "face_mirror")
+        assert (teeth["side"], teeth["marks"], teeth["level"]) == ("laterality_conflict", ["mirror_not_excluded"],
+                                                                   "approximate")
+        found = [c for c in doc["contradictions"] if teeth["result_id"] in c["sources"]]
+        assert len(found) == 1 and (found[0]["topic"], found[0]["withholds"]) == ("laterality", "link")
+        scan_doc = next(r["result_id"] for r in doc["module_results"] if r["kind"] == "scan_segmentation"
+                        and r["study_key"] == STUDY["right"] and r["observations"]["jaw"] == "upper")
+>       assert set(found[0]["sources"]) == {teeth["result_id"], teeth["pairing"]["moving_result"], scan_doc}
+E       AssertionError: assert {'dental-face...ental-face:2'} == {'dental-face...dental-seg:7'}
+E         
+E         Extra items in the right set:
+E         'dental-seg:7'
+E         Use -v to get more diff
+
+tests/test_faces.py:543: AssertionError
+___________ test_the_teeth_of_another_arch_are_an_inconsistent_pair ____________
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-162/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces'), scans = PosixPath('/tmp/p4cache/scans')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-162/test_the_teeth_of_another_arch0')
+
+    def test_the_teeth_of_another_arch_are_an_inconsistent_pair(fused, heads, scans, tmp_path):
+        """The gate's «інша анатомія»: the right head against a scan of another arch form. With the test bounds the fit
+        is beyond them - an inconsistency the clinician names the cause of; with the shipped ones the pair waits."""
+        case_dir = copy_of(fused, tmp_path)
+        add_wide_scan(case_dir, tmp_path, scans)
+        add_faces(case_dir, tmp_path, heads, states=("retractor",), registrations=("teeth", "wide"))
+        doc = manifest.refresh(case_dir, params=FACE_TEST)
+        key = face_studies(doc)["retractor"]
+        right, wide = face_reg(doc, key, STUDY["right"]), face_reg(doc, key, WIDE)
+>       assert right["identity"] == "consistent" and set(checks(right).values()) == {"passed"}
+E       AssertionError: assert ('not_assessed' == 'consistent'
+E         
+E         - consistent
+E         + not_assessed)
+
+tests/test_faces.py:576: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_of_another_jaw-0] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _jaw_lower at 0x7fbbf3061ee0>, check = 'face_inputs'
+state = 'failed', code = 'scan_of_another_jaw', identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_units_not_mm-1] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati1/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _units_unknown at 0x7fbbf3061f80>, check = 'face_inputs'
+state = 'failed', code = 'scan_units_not_mm', identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_document_withheld-2] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati2/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _document_withheld at 0x7fbbf3062020>, check = 'face_inputs'
+state = 'failed', code = 'scan_document_withheld', identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_mesh_in_several_studies-3] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati3/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _mesh_in_two_studies at 0x7fbbf30620c0>
+check = 'face_inputs', state = 'failed', code = 'scan_mesh_in_several_studies'
+identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_frames_ambiguous-4] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati4/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _two_meshes_of_the_jaw at 0x7fbbf3062160>
+check = 'face_inputs', state = 'failed', code = 'scan_frames_ambiguous'
+identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_mesh_not_in_case-5] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati5/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _mesh_gone at 0x7fbbf3062200>, check = 'face_inputs'
+state = 'failed', code = 'scan_mesh_not_in_case', identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[moving_surface_not_in_its_study-6] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati6/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _surface_of_another_scan at 0x7fbbf30622a0>
+check = 'face_inputs', state = 'failed'
+code = 'moving_surface_not_in_its_study', identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[state_rest-7] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati7/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _a_rest_scan at 0x7fbbf3062340>, check = 'face_state'
+state = 'failed', code = 'state=rest', identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[registration_state_rest-8] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati8/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _values.<locals>.change at 0x7fbbf3062660>
+check = 'face_state', state = 'failed', code = 'registration_state=rest'
+identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scale_not_estimated-9] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati9/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _values.<locals>.change at 0x7fbbf3062700>
+check = 'face_scale', state = 'not_assessed', code = 'scale_not_estimated'
+identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scale_mismatch-10] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati10/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _values.<locals>.change at 0x7fbbf30627a0>
+check = 'face_scale', state = 'failed', code = 'scale_mismatch'
+identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[converged_false-11] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati11/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _values.<locals>.change at 0x7fbbf3062840>
+check = 'face_fit', state = 'failed', code = 'converged=false'
+identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[residual_median_above_bound-12] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati12/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _values.<locals>.change at 0x7fbbf30628e0>
+check = 'face_fit', state = 'failed', code = 'residual_median_above_bound'
+identity = 'pair_inconsistent'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[residual_p95_above_bound-13] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati13/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _values.<locals>.change at 0x7fbbf3062980>
+check = 'face_fit', state = 'failed', code = 'residual_p95_above_bound'
+identity = 'pair_inconsistent'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[used_fraction_below_bound-14] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati14/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _values.<locals>.change at 0x7fbbf3062a20>
+check = 'face_fit', state = 'failed', code = 'used_fraction_below_bound'
+identity = 'pair_inconsistent'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[stability_below_bound-15] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati15/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _values.<locals>.change at 0x7fbbf3062ac0>
+check = 'face_fit', state = 'failed', code = 'stability_below_bound'
+identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[mirror_not_excluded-16] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati16/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _values.<locals>.change at 0x7fbbf3062b60>
+check = 'face_mirror', state = 'failed', code = 'mirror_not_excluded'
+identity = 'consistent'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[laterality_conflict-17] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati17/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _values.<locals>.change at 0x7fbbf3062c00>
+check = 'face_mirror', state = 'failed', code = 'laterality_conflict'
+identity = 'consistent'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[gap_days_45-18] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati18/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _days_apart at 0x7fbbf3062480>, check = 'time'
+state = 'failed', code = 'gap_days=45', identity = 'consistent'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[undated-19] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati19/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _undated at 0x7fbbf3062520>, check = 'time'
+state = 'not_assessed', code = 'undated:', identity = 'consistent'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[date_withheld-20] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_each_rule_of_a_registrati20/case'), {'schema': 'dental-case/0.7', 'sch...version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _date_withheld at 0x7fbbf30625c0>, check = 'time'
+state = 'not_assessed', code = 'date_withheld:', identity = 'consistent'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_") + f"-{i}" for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level(fresh, change, check, state,
+                                                                                        code, identity):
+        """The right head's registration holds every check (the test above). One thing changed in what the case holds of
+        it - a document no builder makes, read by the rules themselves: the one check that sees it does not pass, with
+        its code; the pair is never geometric, and its identity is what the fit and the scale say - an inconsistency
+        only where the surfaces do not fit as one anatomy."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+>       assert set(before.values()) == {"passed"}
+E       AssertionError: assert {'not_assessed', 'passed'} == {'passed'}
+E         
+E         Extra items in the left set:
+E         'not_assessed'
+E         Use -v to get more diff
+
+tests/test_faces.py:728: AssertionError
+_ test_a_contradiction_on_a_face_scans_own_result_stops_its_pairs_and_the_merge _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_a_contradiction_on_a_face0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+
+    def test_a_contradiction_on_a_face_scans_own_result_stops_its_pairs_and_the_merge(fresh):
+        """No module's rule contradicts a face scan's result today (dental-face reads no stage, age or date). The rule is
+        there for the day one does: a contradiction that withholds a face result the pair rests on stops the pair's
+        link, and with no face scan placed the merge with the teeth is not shown - named as a contradiction. A document
+        no builder makes yet, derived by the rules themselves."""
+        case_dir, doc = fresh
+        doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+        f = face_studies(doc)
+>       assert link(doc, f"face:{f['retractor']}")["path"] and output(doc, "face_with_teeth")["assessment"] == "available"
+E       assert ([])
+
+tests/test_faces.py:860: AssertionError
+____ test_a_registration_that_did_not_hold_gives_no_edge_and_is_asked_again ____
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-162/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-162/test_a_registration_that_did_n0')
+
+    def test_a_registration_that_did_not_hold_gives_no_edge_and_is_asked_again(fused, heads, tmp_path):
+        """dental-face writes a fit that does not hold too, with `registered: false` and its reason (here: the two files
+        as they are, which nothing aligned). The case keeps it as what it is: no transform, the fit failed with the
+        module's reason, nothing of the scale, the mirror or the identity assessed, the face scan not placed - and the
+        queue asks dental-face for a registration again."""
+        case_dir = copy_of(fused, tmp_path)
+>       add_faces(case_dir, tmp_path, heads, states=("retractor",), registrations=("unaligned",))
+
+tests/test_faces.py:889: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/phantom_faces.py:182: in add_faces
+    intake.intake(inbox, case_dir, {"case_id": rep["case_id"], "synthetic": True, "answers": {}}, CLINICIAN)
+src/dentalcase/intake.py:499: in intake
+    manifest.refresh(case_dir)
+src/dentalcase/manifest.py:237: in refresh
+    return build.write(case_dir, build.build(m, case_dir, profile=profile, params=params))
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/dentalcase/build.py:336: in build
+    return case.validate(doc, derived=False, params=params)    # its derived parts were derived just above
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+doc = {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...}
+derived = False
+params = Params(values={'cycle_closure_mm': ('pending', None), 'scan_cbct_crown_fit_median_mm': ('pending', None), 'scan_cbct_c...ys': ('pending', None)}, origin='file', file_sha256='5bdd4f1864c2384f87b7501a36085edcd3d153a57aa2a8f984d7c16eae78cfca')
+
+    def validate(doc: Any, derived: bool = True, params=None) -> dict:
+        found = problems(doc, derived, params)
+        if found:
+>           raise CaseError(found)
+E           dentalcase.case.CaseError: schema: face_registrations/0/level: 'semantic' is not one of ['geometric', 'approximate']
+
+src/dentalcase/case.py:302: CaseError
+_ test_two_states_are_joined_within_the_named_region_and_their_identity_is_the_clinicians _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_two_states_are_joined_wit0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+
+    def test_two_states_are_joined_within_the_named_region_and_their_identity_is_the_clinicians(fresh):
+        case_dir, doc = fresh
+        f = face_studies(doc)
+        for state in ("rest", "smile"):
+            g = face_reg(doc, f[state], f["retractor"])
+            assert g["kind"] == "face_to_face" and g["module_values"]["region"]["name"] == "forehead_glabella"
+            assert g["module_values"]["scale"] == 1.0 and g["module_values"]["scale_estimated"] is False
+            c = checks(g)
+            assert (c["face_inputs"], c["face_region"], c["time"]) == ("passed", "passed", "passed")
+            # the scan of that state has no reference of its own scale: not assessed, never assumed from the other's
+>           assert c["face_scale"] == "not_assessed" and codes(g, "face_scale") == [f"scale_unverified:{f[state]}"]
+E           AssertionError: assert ('not_assessed' == 'not_assessed'
+E             
+E               not_assessed and ['scale_unver...:face-scan-3'] == ['scale_unver...:face-scan-1']
+E             
+E             Left contains one more item: 'scale_unverified:face-scan-3'
+E             Use -v to get more diff)
+
+tests/test_faces.py:945: AssertionError
+_ test_a_state_reaches_the_avatar_through_the_retractor_scan_once_the_clinician_confirms _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_a_state_reaches_the_avata0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces'), scans = PosixPath('/tmp/p4cache/scans')
+
+    def test_a_state_reaches_the_avatar_through_the_retractor_scan_once_the_clinician_confirms(fresh, heads, scans):
+        case_dir, doc = fresh
+        f = face_studies(doc)
+        subject = pair(doc, "rest", f["retractor"])
+        # asked only where it places a scan: the retractor scan is not placed yet
+        assert not [i for i in confirmations.items(doc) if i["what"].startswith("face_pair")]
+        doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+        asked = {(i["what"], i["study_key"]) for i in confirmations.items(doc) if i["what"].startswith("face_pair")}
+>       assert asked == {(w, f[s]) for w in ("face_pair_identity", "face_pair_side") for s in ("rest", "smile")}
+E       AssertionError: assert {('face_pair_...face-scan-3')} == {('face_pair_...face-scan-2')}
+E         
+E         Extra items in the left set:
+E         ('face_pair_identity', 'face-scan-3')
+E         Extra items in the right set:
+E         ('face_pair_side', 'face-scan-2')
+E         ('face_pair_identity', 'face-scan-1')
+E         ('face_pair_side', 'face-scan-1')
+E         ('face_pair_identity', 'face-scan-2')
+E         Use -v to get more diff
+
+tests/test_faces.py:971: AssertionError
+_ test_the_scene_places_a_face_scan_only_by_its_link_on_its_day_and_for_who_may_see_it _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-162/test_the_scene_places_a_face_s0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+
+    def test_the_scene_places_a_face_scan_only_by_its_link_on_its_day_and_for_who_may_see_it(fresh):
+        case_dir, doc = fresh
+        f = face_studies(doc)
+        doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees", params=FACE_TEST)
+        key = f["retractor"]
+        sc = scene.scene(doc, None, FACE_TEST)
+>       [p] = sc["placed"]
+        ^^^
+E       ValueError: not enough values to unpack (expected 1, got 0)
+
+tests/test_faces.py:1151: ValueError
+___ test_a_face_surface_is_served_by_its_view_id_to_the_treating_roles_only ____
+
+served = (<dentalcase.serve.CaseServer object at 0x7fbbf2b97b60>, PosixPath('/tmp/pytest-of-root/pytest-162/test_a_face_surface_is_served_0/case'))
+
+    def test_a_face_surface_is_served_by_its_view_id_to_the_treating_roles_only(served):
+        """A face is a biometric identifier (brief 10; PLT-SEC-03; decision Д-102): its surface goes to the clinician
+        and the assistant - as dental-photo's `image.read` - and to nobody else; an auditor reads the case and the
+        logs, and is offered no face scan."""
+        server, case_dir = served
+        doc = case.load(case_dir / "case.json")
+        f = face_studies(doc)
+        v = next(x for x in doc["views"] if x["structure"] == views.FACE_STRUCTURE and x["study_key"] == f["retractor"])
+        url = f"/api/views/{v['view_id']}/{v['sha256']}"
+        for actor in (CLIN, ASST):
+            status, headers, body = _call(server, "GET", url, actor)
+            assert status == 200 and headers["Content-Type"] == "application/octet-stream"
+            assert body == (case_dir / v["path"]).read_bytes() and hashlib.sha256(body).hexdigest() == v["sha256"]
+            assert views.face_surface_problem(body) is None
+            assert headers["Cache-Control"] == "no-store"                    # nothing of a face is kept by the browser
+            assert _js(_call(server, "GET", "/api/session", actor))["may_view_face"] is True
+        assert _call(server, "GET", url)[0] == 401                                           # no token
+        status, _, body = _call(server, "GET", url, AUD)
+        assert (status, json.loads(body)) == (403, {"error": "role"})
+        assert _js(_call(server, "GET", "/api/session", AUD))["may_view_face"] is False
+        # the auditor still gets a CBCT's surface, the case and its scene - with no face scan offered in it
+        ct_surface = next(x for x in doc["views"] if x["role"] == "surface" and x["structure"] != views.FACE_STRUCTURE)
+        assert _call(server, "GET", f"/api/views/{ct_surface['view_id']}/{ct_surface['sha256']}", AUD)[0] == 200
+        sc = _js(_call(server, "GET", "/api/scene", AUD))
+        assert sc["placed"] == [] and sc["alone"] == [] and sc["layers"]
+        assert {n["codes"][0] for n in sc["not_drawn"] if n["modality"] == "face_scan"} == {"face_not_shown_to_this_role"}
+>       assert [x["study_key"] for x in _js(_call(server, "GET", "/api/scene", CLIN))["placed"]] == [f["retractor"]]
+E       AssertionError: assert [] == ['face-scan-3']
+E         
+E         Right contains one more item: 'face-scan-3'
+E         Use -v to get more diff
+
+tests/test_faces.py:1254: AssertionError
+_____ test_the_evidence_of_a_face_pair_comes_before_its_decision_over_http _____
+
+served = (<dentalcase.serve.CaseServer object at 0x7fbbf2c0aad0>, PosixPath('/tmp/pytest-of-root/pytest-162/test_the_evidence_of_a_face_pa0/case'))
+
+    def test_the_evidence_of_a_face_pair_comes_before_its_decision_over_http(served):
+        server, case_dir = served
+        doc = case.load(case_dir / "case.json")
+        f = face_studies(doc)
+        subject = pair(doc, "rest", f["retractor"])
+        queue = _js(_call(server, "GET", "/api/queue", CLIN))["items"]
+>       item = next(i for i in queue if i["what"] == "face_pair_identity" and i["study_key"] == f["rest"])
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       StopIteration
+
+tests/test_faces.py:1286: StopIteration
+_________ test_a_cycle_through_a_face_frame_is_composed_with_the_scale _________
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-162/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+heads = PosixPath('/tmp/p4cache/faces'), scans = PosixPath('/tmp/p4cache/scans')
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-162/test_a_cycle_through_a_face_fr0')
+
+    def test_a_cycle_through_a_face_frame_is_composed_with_the_scale(fused, heads, scans, tmp_path):
+        """One head registered with two scan visits whose own edges reach the CBCT: a cycle of the cranium's graph. Its
+        closure is measured at the data's own points, each face edge applied with its scale; a cycle that does not close
+        within the bound leaves none of its edges geometric."""
+        case_dir = copy_of(fused, tmp_path)
+        add_wide_scan(case_dir, tmp_path, scans)
+        add_faces(case_dir, tmp_path, heads, states=("retractor",), registrations=("teeth", "wide"))
+        doc = manifest.refresh(case_dir, params=FACE_TEST)
+        key = face_studies(doc)["retractor"]
+        by_id = {t["transform_id"]: t for t in doc["transforms"]}
+        through_face = [c for c in doc["cycles"] if any(t.startswith("t-dental-face") for t in c["transforms"])]
+        assert through_face and all(c["body"] == "cranium" for c in through_face)
+        measured = [c for c in through_face if c["points"]]
+        assert measured, through_face
+        for c in measured:
+            # a face scan's frame holds no point of the data's own: measured at the scan it passes, in millimetres
+            assert c["from"] == f"face:{key}" and f"measured_at={c['to']}" in c["codes"] and c["to"].startswith("scan:")
+            assert c["state"] == "failed"                               # the wider arch is not this patient's
+            assert all(by_id[i]["level"] == "approximate" for i in c["transforms"])
+            edges = [by_id[i] for i in c["transforms"]]
+            assert {t["method"] for t in edges} >= {"dental-face_teeth"} and any(abs(t["scale"] - 1.0) > 0.01 for t in edges)
+        assert face_reg(doc, key, STUDY["right"])["level"] == "approximate"   # every check passed, its cycle is open
+        # with the wider arch's registration not used, no cycle is left and the right one is geometric again
+        wide = next(r for r in doc["module_results"] if r["result_id"] == face_reg(doc, key, WIDE)["result_id"])
+        doc = decide(case_dir, doc, "result_use", {"result_sha256": wide["sha256"]}, "not_used", "another arch form",
+                     params=FACE_TEST)
+        assert not [c for c in doc["cycles"] if any(t.startswith("t-dental-face") for t in c["transforms"])]
+>       assert face_reg(doc, key, STUDY["right"])["level"] == "geometric"
+E       AssertionError: assert 'approximate' == 'geometric'
+E         
+E         - geometric
+E         + approximate
+
+tests/test_faces.py:1392: AssertionError
+________________ test_the_face_vocabulary_is_closed_and_worded _________________
+
+    def test_the_face_vocabulary_is_closed_and_worded():
+        assert set(faces.METHOD.values()) | {"dental-ct_fusion"} == set(vocab.TRANSFORM_METHODS)
+        assert set(faces.UNITS.values()) == set(vocab.TRANSFORM_UNITS)
+>       assert set(faces.STOPS) <= set(vocab.LINK_REASONS) and set(faces.SCALE_WORST) == set(vocab.FACE_SCALE_STATES)
+E       AssertionError: assert ({'awaiting_cl...n_not_placed'} <= {'awaiting_cl...nalysis', ...}
+E         
+E         Extra items in the left set:
+E         'face_inputs_failed')
+
+tests/test_faces.py:1428: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_faces.py::test_the_right_head_is_registered_with_the_teeth_within_the_test_bounds
+FAILED tests/test_faces.py::test_a_face_scan_is_placed_through_the_scans_upper_jaw_never_above_its_level
+FAILED tests/test_faces.py::test_a_declared_calibration_verifies_the_scale_and_the_teeth_may_still_contradict_it
+FAILED tests/test_faces.py::test_a_mirrored_head_is_a_side_conflict_and_a_contradiction
+FAILED tests/test_faces.py::test_the_teeth_of_another_arch_are_an_inconsistent_pair
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_of_another_jaw-0]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_units_not_mm-1]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_document_withheld-2]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_mesh_in_several_studies-3]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_frames_ambiguous-4]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scan_mesh_not_in_case-5]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[moving_surface_not_in_its_study-6]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[state_rest-7]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[registration_state_rest-8]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scale_not_estimated-9]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[scale_mismatch-10]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[converged_false-11]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[residual_median_above_bound-12]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[residual_p95_above_bound-13]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[used_fraction_below_bound-14]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[stability_below_bound-15]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[mirror_not_excluded-16]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[laterality_conflict-17]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[gap_days_45-18]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[undated-19]
+FAILED tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth_keeps_it_from_the_geometric_level[date_withheld-20]
+FAILED tests/test_faces.py::test_a_contradiction_on_a_face_scans_own_result_stops_its_pairs_and_the_merge
+FAILED tests/test_faces.py::test_a_registration_that_did_not_hold_gives_no_edge_and_is_asked_again
+FAILED tests/test_faces.py::test_two_states_are_joined_within_the_named_region_and_their_identity_is_the_clinicians
+FAILED tests/test_faces.py::test_a_state_reaches_the_avatar_through_the_retractor_scan_once_the_clinician_confirms
+FAILED tests/test_faces.py::test_the_scene_places_a_face_scan_only_by_its_link_on_its_day_and_for_who_may_see_it
+FAILED tests/test_faces.py::test_a_face_surface_is_served_by_its_view_id_to_the_treating_roles_only
+FAILED tests/test_faces.py::test_the_evidence_of_a_face_pair_comes_before_its_decision_over_http
+FAILED tests/test_faces.py::test_a_cycle_through_a_face_frame_is_composed_with_the_scale
+FAILED tests/test_faces.py::test_the_face_vocabulary_is_closed_and_worded - A...
+exit 1

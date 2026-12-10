@@ -1,0 +1,27 @@
+import pathlib, sys
+src = pathlib.Path("packages/dental-case/scripts/breakages_phase3.py").read_text(encoding="utf-8")
+sys.argv = ["x", "."]
+ns = {}
+exec(compile(src[:src.index("ARGS = ")], "b3", "exec"), ns)
+M = ns["M"]
+root = pathlib.Path(".")
+bad, names = 0, set()
+for name, f, old, new, tests in M:
+    if name in names:
+        print("DUPLICATE NAME", name)
+    names.add(name)
+    p = root / f if f.startswith("apps/") else root / "packages/dental-case/src/dentalcase" / f
+    s = p.read_text(encoding="utf-8")
+    n = s.count(old)
+    if n != 1:
+        bad += 1; print(f"x{n}: {name}")
+        continue
+    if f.endswith(".py"):
+        try:
+            compile(s.replace(old, new), f, "exec")
+        except SyntaxError as e:
+            bad += 1; print("SYNTAX", name, e)
+    for t in tests:
+        if not (root / t).exists():
+            print("NO TEST FILE", t)
+print(len(M), "breakages,", bad, "problems")

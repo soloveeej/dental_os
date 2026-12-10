@@ -1,0 +1,15 @@
+import json, subprocess, sys, threading
+from pathlib import Path
+sys.path.insert(0, "/home/claude/dental_os/apps/patient-viewer/tests")
+from dentalcase import roles, serve
+APP = Path("/home/claude/dental_os/apps/patient-viewer")
+server = serve.CaseServer(Path("/tmp/p5race/case"), APP / "web",
+                          [roles.Actor("clinician", "dr-demo"), roles.Actor("clinician", "dr-other")])
+t = threading.Thread(target=server.serve_forever, daemon=True); t.start()
+urls = [u for _, u in server.urls()]
+r = subprocess.run(["python3", str(APP / "tests/browser_check.py"), urls[0], "/tmp/p5race/shots", "--lens", "orthodontics",
+                    "--lens-elsewhere", urls[1], "--chrome", "/usr/bin/google-chrome"], capture_output=True, text=True, timeout=900)
+server.shutdown()
+print("rc", r.returncode, r.stderr[-1500:])
+rep = json.loads(r.stdout.strip().splitlines()[-1])
+print(json.dumps({k: rep.get(k) for k in ("elsewhere", "reloads_after_lens", "case_line_before", "case_line_after", "notice_after_lens", "errors", "failed")}, ensure_ascii=False, indent=1))

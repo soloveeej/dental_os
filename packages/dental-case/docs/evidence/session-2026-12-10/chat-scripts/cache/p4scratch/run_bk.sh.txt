@@ -1,0 +1,11 @@
+#!/bin/bash
+# run_bk.sh COPY CACHE OUT SCRIPT [words...]: a breakages script in a copy of the tree, with the copy's own code
+COPY=$1; CACHE=$2; OUT=$3; SCRIPT=$4; shift 4
+cd "$COPY" || exit 9
+export PYTHONPATH="$COPY/packages/dental-case/src:$COPY/packages/dental-face/src"
+export DENTAL_CASE_PHASE2_CACHE="$CACHE"
+export UV_PROJECT_ENVIRONMENT=/home/claude/dental_os/.venv UV_NO_SYNC=1
+date +"start %H:%M:%S" >> "$OUT"
+python3 -I "packages/dental-case/scripts/$SCRIPT" . "$@" >> "$OUT" 2>&1
+echo "exit $?" >> "$OUT"
+date +"end %H:%M:%S" >> "$OUT"

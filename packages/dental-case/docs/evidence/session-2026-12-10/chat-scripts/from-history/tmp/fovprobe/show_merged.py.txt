@@ -1,0 +1,13 @@
+import json, shutil, sys, tempfile
+from pathlib import Path
+from dentalcase import build, params as P, manifest
+TEST = P.Params.for_test(scan_cbct_crown_fit_median_mm=0.5, scan_cbct_crown_fit_p95_mm=1.0, cycle_closure_mm=0.01,
+                         max_layer_age_days=30, scan_cbct_max_gap_days=30)
+tmp = Path(tempfile.mkdtemp()); shutil.copytree(sys.argv[1], tmp / "case", symlinks=True)
+manifest.refresh(tmp / "case")
+m = json.loads((tmp / "case" / "manifest.json").read_text())
+for prm in (TEST, P.load()):
+    doc = build.build(m, tmp / "case", params=prm)
+    for o in doc["outputs"]:
+        if o["output_id"] in ("roots_bone_merged_with_crowns", "teeth_inventory_across_modalities"):
+            print(json.dumps(o, ensure_ascii=False))

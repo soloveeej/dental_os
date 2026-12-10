@@ -1,0 +1,11 @@
+#!/bin/sh
+# run.sh HALF: run the names of /tmp/p4scratch/bk7/HALF.txt in a fresh copy of 24aff6e
+half=$1
+up=$(echo "$half" | tr a-z A-Z)
+python3 - "$half" "$up" <<'PY'
+import subprocess, sys
+half, up = sys.argv[1], sys.argv[2]
+names = [l.rstrip("\n") for l in open(f"/tmp/p4scratch/bk7/{half}.txt", encoding="utf-8") if l.strip()]
+subprocess.run(["python3", "-I", "/tmp/p4scratch/resume_bk.py", f"/tmp/bk7{up}", "breakages_phase5.py", "24aff6e",
+                f"/tmp/p4scratch/bk7/lens3_{half}.txt", "--", *names])
+PY

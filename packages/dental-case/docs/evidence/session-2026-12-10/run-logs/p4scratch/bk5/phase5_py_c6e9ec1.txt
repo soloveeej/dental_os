@@ -1,0 +1,4 @@
+resumed: 1 to run
+findings: a value the case could not hold passes the check (a number not finite, a text not taken) | caught | 1 failed, 14 passed in 1.67s
+1 of 1 caught
+exit 0

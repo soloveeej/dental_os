@@ -1,0 +1,59 @@
+resumed: 56 to run
+findings: dental-ct's verdicts on an eruption not read | caught | 1 failed, 4 passed in 0.90s
+parser: a value its module's contract does not take passes | caught | 1 failed, 44 passed in 9.47s
+findings: a value the case could not hold passes the check (a number not finite, a text not taken) | caught | 1 failed, 16 passed in 2.79s
+findings: an entry of a pair table that names no two teeth left out | caught | 1 failed, 55 passed in 12.04s
+findings: an entry of a pair table's own marks not read | caught | 1 failed, 55 passed in 11.58s
+findings: a pair table dental-ct does not give left out | caught | 1 failed, 4 passed in 0.88s
+findings: a point the planner file does not give said as given | caught | 1 failed, 61 passed in 13.91s
+findings: a planner tooth's root boundary not said with its root | caught | 1 failed, 54 passed in 11.37s
+findings: the planner envelope's reasons dropped | caught | 1 failed, 54 passed in 12.22s
+findings: an envelope level that holds a number nulled by the list of the others' reasons | caught | 1 failed, 54 passed in 11.58s
+schema: a lens entry on the aligner lens refused by the case document | caught | 1 failed, 31 passed in 119.46s (0:01:59)
+schema: a lens entry on the bracket lens refused by the case document | caught | 1 failed, 31 passed in 17.69s
+schema: a finding of a mini-screw site refused by the case document | caught | 1 failed, 4 passed in 0.19s
+build: a case of lens 1 not made again with this code | caught | 1 failed, 7 passed in 15.28s
+build: a case of lens 2 not made again with this code | caught | 1 failed, 8 passed in 15.95s
+lens: a pair of teeth with a number dental-ct withholds shown | caught | 1 failed, 39 passed in 41.79s
+lens: a quadrant a fusion does not number holds back nothing | caught | 1 failed, 42 passed in 61.56s (0:01:01)
+findings: an envelope level that is no number taken | caught | 1 failed, 61 passed in 32.64s
+findings: an envelope level that is no number said as the module's null | caught | 1 failed, 61 passed in 20.13s
+findings: a planner's envelope level that is no number taken | caught | 1 failed, 61 passed in 30.86s
+findings: a planner's root length that is no number taken | caught | 1 failed, 61 passed in 15.61s
+findings: a CBCT point that is no point said as the module's null | caught | 1 failed, 61 passed in 13.70s
+findings: a planner's point that is no point said given | caught | 1 failed, 61 passed in 13.68s
+findings: a planner's malformed point said as the module's null | caught | 1 failed, 61 passed in 14.51s
+findings: a planner's root that is no file said given | caught | 1 failed, 61 passed in 21.50s
+parser: a category stored where dental-ct writes a number taken | caught | 1 failed, 48 passed in 14.67s
+parser: a finding's unit not weighed | caught | 1 failed, 48 passed in 12.69s
+lens: a refused analysis of a planner file's study said as no result | caught | 1 failed, 53 passed in 64.11s (0:01:04)
+lens: the inventory says nothing of a jaw no scan covers | caught | 1 failed, 54 passed in 50.45s
+findings: a third molar's class it gives none for left out in silence | caught | 1 failed, 62 passed in 16.37s
+findings: a point's coordinates in a code | caught | 1 failed, 64 passed in 16.52s
+findings: a category or a truth value taken as a measured value | caught | 1 failed, 58 passed in 13.17s
+findings: a value of dental-ct's with a unit taken whatever it is | caught | 1 failed, 58 passed in 14.56s
+findings: a measured value of a pair table taken whatever it is | caught | 1 failed, 58 passed in 13.45s
+findings: a site's level taken whatever it is | caught | 1 failed, 58 passed in 14.98s
+findings: a site's suspicion said with a level left out for another reason | caught | 1 failed, 56 passed in 13.43s
+findings: the suspicion read from any reason a value has | caught | 1 failed, 56 passed in 13.15s
+findings: a third molar's class without the second molar it is measured against | caught | 1 failed, 63 passed in 21.65s
+lens: a third molar's class shown with its second molar's number withheld | caught | 1 failed, 59 passed in 72.43s (0:01:12)
+contract: a Winter class flagged | caught | 1 failed, 58 passed in 73.78s (0:01:13)
+contract: a Pell and Gregory depth flagged | caught | 1 failed, 58 passed in 61.87s (0:01:01)
+findings: a transverse width left out of a jaw it gives not said | caught | 1 failed, 64 passed in 18.95s
+findings: a difference of the jaws left out not said | caught | 1 failed, 64 passed in 19.82s
+findings: a difference of the jaws said left out where a jaw is not given | caught | 1 failed, 4 passed in 0.91s
+lens: a planner file's jaws not read from its study's analysis | caught | 1 failed, 36 passed in 48.33s
+lens: a planner file with no analysis of its study says nothing of its jaws | caught | 1 failed, 53 passed in 62.76s (0:01:02)
+lens: a planner file's jaws refused | caught | 1 failed, 5 passed in 6.89s
+lens spec: A-3 says no jaw the CBCT does not cover | caught | 1 failed, 53 passed in 64.52s (0:01:04)
+lens: a graded verdict's result its module does not flag enters the draft list | caught | 1 failed, 52 passed in 61.21s (0:01:01)
+findings: the results a row flags not read | caught | 1 failed, 52 passed in 67.33s (0:01:07)
+contract: root proximity's none flagged | caught | 1 failed, 52 passed in 75.35s (0:01:15)
+contract: the papilla's moderate risk flagged | caught | 1 failed, 52 passed in 64.81s (0:01:04)
+contract: a suitable mini-screw site flagged | caught | 1 failed, 52 passed in 56.77s
+lens: a jaw dental-ct says it does not assess not said | caught | 1 failed, 53 passed in 57.21s
+lens: a jaw dental-ct does not assess said without the jaw | caught | 1 failed, 53 passed in 48.89s
+lens: a jaw no scan result of the case covers not said | caught | 1 failed, 53 passed in 50.67s
+56 of 56 caught
+exit 0

@@ -1,0 +1,70 @@
+.....F................................F................................. [ 34%]
+........................................................................ [ 69%]
+...............................................................          [100%]
+=================================== FAILURES ===================================
+_ test_the_lens_command_prints_the_lenses_of_the_stored_case_and_says_a_failed_one _
+
+full_case = {'schema': 'dental-case/0.10', 'schema_version': '0.10.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...}
+tmp_path = PosixPath('/tmp/l3_pt2/test_the_lens_command_prints_t0')
+capsys = <_pytest.capture.CaptureFixture object at 0x7f17044242f0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f1704337950>
+
+    def test_the_lens_command_prints_the_lenses_of_the_stored_case_and_says_a_failed_one(full_case, tmp_path,
+                                                                                          capsys, monkeypatch):
+        from dentalcase import build, cli
+    
+        case_dir = tmp_path / "case"
+        case_dir.mkdir()
+        build.write(case_dir, copy.deepcopy(full_case))
+        assert cli.main(["lens", str(case_dir)]) == 0
+        assert json.loads(capsys.readouterr().out) == lenses.views(case.load(case_dir / "case.json"))
+        assert cli.main(["lens", str(case_dir), "--lens", "orthodontics"]) == 0
+        assert [v["lens"] for v in json.loads(capsys.readouterr().out)] == ["orthodontics"]
+        monkeypatch.setattr(lenses, "_answer", lambda *a: 1 / 0)
+        assert cli.main(["lens", str(case_dir)]) == 1
+        assert json.loads(capsys.readouterr().out) == [{"lens": i, "state": "lens_failed", "error": "ZeroDivisionError"}
+                                                        for i in lenses.LENS_IDS]
+>       with pytest.raises(SystemExit):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE SystemExit
+
+packages/dental-case/tests/test_lenses.py:128: Failed
+----------------------------- Captured stdout call -----------------------------
+[
+ {
+  "lens": "brackets",
+  "state": "lens_failed",
+  "error": "ZeroDivisionError"
+ }
+]
+_ test_a_pair_of_teeth_waits_for_the_declarations_even_in_a_source_that_does_not_ask_for_them _
+
+tmp_path = PosixPath('/tmp/l3_pt2/test_a_pair_of_teeth_waits_for0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f1704027460>
+
+    def test_a_pair_of_teeth_waits_for_the_declarations_even_in_a_source_that_does_not_ask_for_them(tmp_path, monkeypatch):
+        """R5A-05: the framework's own gate - a tooth, or a pair of teeth, by its numbers only with its study's declarations
+        (П-6, П-11) - holds whatever a specification says: a source without `needs_declarations` holds back its pairs of
+        teeth, counted, and shows what names no tooth."""
+        undeclared = synthetic.make_case(tmp_path, ("cbct",), clinical="stage_only")
+        real = lenses.spec
+        changed = copy.deepcopy(real("aligners"))
+        for src in next(x for x in changed["questions"] if x["id"] == "A-2")["sources"]:
+            src.pop("needs_declarations", None)
+        monkeypatch.setattr(lenses, "spec", lambda i: changed if i == "aligners" else real(i))
+        a2 = q(aligners(undeclared), "A-2")
+        ct = next(r for r in undeclared["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis")
+        pairs = [f for f in undeclared["findings"] if f["result_id"] == ct["result_id"] and f["entity"]["kind"] == "tooth_pair"]
+        by_id = {f["finding_id"]: f for f in undeclared["findings"]}
+        assert pairs and not [i for i in a2["findings"] + a2["verdicts"] if by_id[i]["entity"]["kind"] == "tooth_pair"]
+        held = next(r for r in a2["not_assessed"] if r["reason"] == "awaiting_clinician" and r.get("study_key") == "cbct")
+>       assert counted(held, pairs) and "findings" not in held
+E       AssertionError: assert (False)
+E        +  where False = counted({'reason': 'awaiting_clinician', 'codes': ['clinical_input.age_at_study.cbct=null'], 'study_key': 'cbct', 'held': 21, ...}, [{'finding_id': 'f800', 'result_id': 'dental-ct:1', 'entity': {'kind': 'tooth_pair', 'fdi': 17, 'fdi2': 16, 'namespace...oth_pair', 'fdi': 16, 'fdi2': 15, 'namespace': 'dental-ct'}, 'quantity': 'interdental:verdict:papilla_risk', ...}, ...])
+
+packages/dental-case/tests/test_lenses.py:776: AssertionError
+=========================== short test summary info ============================
+FAILED packages/dental-case/tests/test_lenses.py::test_the_lens_command_prints_the_lenses_of_the_stored_case_and_says_a_failed_one
+FAILED packages/dental-case/tests/test_lenses.py::test_a_pair_of_teeth_waits_for_the_declarations_even_in_a_source_that_does_not_ask_for_them
+2 failed, 205 passed in 571.38s (0:09:31)
+exit 1

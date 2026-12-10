@@ -1,0 +1,3 @@
+.                                                                        [100%]
+1 passed, 996 deselected in 6374.29s (1:46:14)
+EXIT 0

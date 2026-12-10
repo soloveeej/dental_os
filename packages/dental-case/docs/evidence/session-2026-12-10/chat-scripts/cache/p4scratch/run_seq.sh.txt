@@ -1,0 +1,21 @@
+#!/bin/bash
+# run_seq.sh COPY OUTDIR COMMIT script [script ...]: each breakages script in turn, in COPY restored anew from COMMIT
+# before each; its cache is COPY+"cache" (kept between scripts), its pytest temp COPY+"_pt" (one session at a time)
+COPY=$1; OUTDIR=$2; COMMIT=$3; shift 3
+REPO=/home/claude/dental_os
+mkdir -p "$OUTDIR"
+export PYTHONPATH="$COPY/packages/dental-case/src:$COPY/packages/dental-face/src"
+export DENTAL_CASE_PHASE2_CACHE="${COPY}cache"
+export UV_PROJECT_ENVIRONMENT=$REPO/.venv UV_NO_SYNC=1
+export PYTEST_ADDOPTS="--basetemp=${COPY}_pt"
+for S in "$@"; do
+  OUT="$OUTDIR/$S.txt"
+  rm -rf "$COPY" && mkdir "$COPY" && git -C $REPO archive "$COMMIT" | tar -x -C "$COPY" || { echo "copy failed" >> "$OUT"; exit 9; }
+  cd "$COPY" || exit 9
+  date +"start %H:%M:%S" >> "$OUT"
+  python3 -I "packages/dental-case/scripts/$S" . >> "$OUT" 2>&1
+  echo "exit $?" >> "$OUT"
+  date +"end %H:%M:%S" >> "$OUT"
+  cd /tmp
+done
+echo all-done >> "$OUTDIR/runner.done"

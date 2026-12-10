@@ -1,0 +1,19 @@
+import sys, time, subprocess
+from pathlib import Path
+import SimpleITK as sitk
+from dentalct import provenance as PV
+from dentalct.io import read_image, write_image, write_json
+from dentalct.qa import orientation as OQ
+from dentalct.ids import study_id_from_path
+from dentalct.synthetic import PhantomConfig, make_phantom
+sp = float(sys.argv[1]); W = Path(sys.argv[2]); W.mkdir(parents=True, exist_ok=True)
+t = time.time()
+ph = make_phantom(PhantomConfig(spacing=sp, missing=(18, 28, 48, 46, 36, 25, 34)))
+vol, lab = W / "phantom-c_cbct.nii.gz", W / "phantom-c_cbct_labels.nii.gz"
+write_image(ph.raw(), vol); write_image(ph.labels, lab)
+write_json(OQ.phantom_record_path(vol), OQ.phantom_record(study_id_from_path(vol).study_id,
+           PV.image_digest(read_image(vol)), PV.image_digest(sitk.ReadImage(str(lab)))))
+print("phantom", round(time.time() - t, 1))
+t = time.time()
+r = subprocess.run([str(Path(sys.executable).parent / "dentalct"), "analyze", "--image", str(vol), "--labels", str(lab), "--out", str(W / "out"), "--no-figures", "--mode", "research"], capture_output=True, text=True)
+print("analyze", r.returncode, round(time.time() - t, 1)); print(r.stdout[-600:])

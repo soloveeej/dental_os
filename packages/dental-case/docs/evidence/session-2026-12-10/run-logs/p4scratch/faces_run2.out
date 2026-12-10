@@ -1,0 +1,64 @@
+........................................................................ [ 47%]
+...............F
+=================================== FAILURES ===================================
+_ test_each_rule_of_a_registration_with_the_teeth[moving_surface_not_in_its_study-9] _
+
+fresh = (PosixPath('/tmp/pytest-of-root/pytest-184/test_each_rule_of_a_registrati9/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+change = <function _surface_of_another_scan at 0x7f9251d55800>
+check = 'face_inputs', state = 'failed'
+code = 'moving_surface_not_in_its_study', identity = 'not_assessed'
+
+    @pytest.mark.parametrize("change,check,state,code,identity", TEETH_RULES,
+                             ids=[r[3].rstrip(":").replace("=", "_").replace(":", "_") + f"-{i}"
+                                  for i, r in enumerate(TEETH_RULES)])
+    def test_each_rule_of_a_registration_with_the_teeth(fresh, change, check, state, code, identity):
+        """The right head's registration holds every check of the geometry (the test above; its identity is never the
+        platform's to pass). One thing changed in what the case holds of it - a document no builder makes, read by the
+        rules themselves: the one check that sees it does not pass, with its code; the pair is never geometric, and the
+        platform's own word on its identity is an inconsistency only where the surfaces do not fit as one anatomy -
+        otherwise «не оцінено». The scale is the teeth's to confirm only when the inputs, the state, the scale and the
+        fit all hold, the pair is not stopped, and the clinician confirmed whose teeth they are."""
+        _, stored = fresh
+        doc = copy.deepcopy(stored)
+        reg = face_reg(doc, face_studies(doc)["retractor"], STUDY["right"])
+        before = {c["check"]: c["state"] for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+        assert before.pop("face_identity") == "not_assessed" and set(before.values()) == {"passed"}
+        change(doc, reg)
+        found = {c["check"]: c for c in faces.teeth_checks(doc, reg, FACE_TEST)}
+        assert found[check]["state"] == state, found[check]
+        assert any(c.startswith(code) for c in found[check]["codes"]), found[check]
+        # nothing else that the change does not touch moves
+        untouched = {"face_inputs": ("face_state", "face_scale", "face_mirror", "time"),
+                     "face_state": ("face_inputs", "face_scale", "face_mirror", "face_fit", "time"),
+                     "face_scale": ("face_inputs", "face_state", "face_mirror", "face_fit", "time"),
+                     "face_fit": ("face_inputs", "face_state", "face_scale", "face_mirror", "time"),
+                     "face_mirror": ("face_inputs", "face_state", "face_scale", "face_fit", "time"),
+                     "time": ("face_inputs", "face_state", "face_scale", "face_mirror", "face_fit")}
+        if change is not _surface_of_another_scan:                # without its scan the state cannot be told either
+            assert all(found[k]["state"] == "passed" for k in untouched[check]), {k: found[k]["state"] for k in found}
+        assert found["face_identity"]["state"] == {"pair_inconsistent": "failed"}.get(identity, "not_assessed")
+        derived = faces.derive(doc, FACE_TEST, {})
+        at = [g["face_registration_id"] for g in doc["face_registrations"]].index(reg["face_registration_id"])
+        assert derived["registrations"][at]["level"] == "approximate"
+        assert derived["platform"][reg["face_registration_id"]][0] == identity
+        side = derived["platform"][reg["face_registration_id"]][1]
+        not_crossed = ("mirror_not_excluded", "cost_ratio_above_bound", "mirror_costs_not_given")
+        assert side == ("laterality_not_cross_checked" if code in not_crossed else
+                        "laterality_conflict" if code == "laterality_conflict" else "agrees")
+        # a check of its own that failed stops the pair whatever anybody answers (Д-133): the inputs, the state, a fit
+        # that failed without being the pair's inconsistency (which stops as that, its cause the clinician's to name)
+        want = {"face_inputs": ["face_inputs_failed"], "face_state": ["face_state_failed"]}.get(check, [])
+        if check == "face_fit" and state == "failed" and identity != "pair_inconsistent":
+            want = ["face_fit_failed"]
+>       assert faces.check_stops(list(found.values())) == want
+E       AssertionError: assert ['face_inputs...state_failed'] == ['face_inputs_failed']
+E         
+E         Left contains one more item: 'face_state_failed'
+E         Use -v to get more diff
+
+packages/dental-case/tests/test_faces.py:1197: AssertionError
+=========================== short test summary info ============================
+FAILED packages/dental-case/tests/test_faces.py::test_each_rule_of_a_registration_with_the_teeth[moving_surface_not_in_its_study-9]
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 87 passed in 137.37s (0:02:17)
+exit=1

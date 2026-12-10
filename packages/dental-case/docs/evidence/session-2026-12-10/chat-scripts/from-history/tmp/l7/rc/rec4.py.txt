@@ -1,0 +1,24 @@
+import pathlib
+p = pathlib.Path("docs/lenses/surgery.md")
+t = p.read_text(encoding="utf-8")
+
+def rep(old, new):
+    global t
+    assert t.count(old) == 1, old[:80]
+    t = t.replace(old, new)
+
+rep("A point is never a value. Changed after the independent review (R7, Д-260…Д-263).",
+    "A point is never a value. Changed after the independent review (R7, Д-260…Д-263) and its re-check (RC7, Д-264…Д-267).")
+rep("the smallest distance from its root below the crest and from its apex (`min_root_distance_mm`, `apex_distance_mm`; "
+    "below the resolution not determined, the tooth then marked a possible contact)",
+    "the smallest distance from its root below the crest and from its apex (`min_root_distance_mm`, `apex_distance_mm`; "
+    "below the resolution not determined, the tooth then marked a possible contact; from the whole tooth, crown "
+    "included, where dental-ct has no crest for it - none found, or no plane -, said beside the distance and its "
+    "relation, `measured_from=the_whole_tooth_no_crest`: Д-265)")
+rep("(B-2: the smallest distance between the two roots below their crests, where they come closest, the verdict "
+    "`proximity` - disabled until its parameters are approved)",
+    "(B-2: the smallest distance between the two roots below their crests, where they come closest, the verdict "
+    "`proximity` - disabled until its parameters are approved; from the whole of a tooth dental-ct has no crest for, "
+    "said per such tooth, `measured_from_the_whole_tooth=<n>`: Д-265)")
+p.write_text(t, encoding="utf-8")
+print("ok")

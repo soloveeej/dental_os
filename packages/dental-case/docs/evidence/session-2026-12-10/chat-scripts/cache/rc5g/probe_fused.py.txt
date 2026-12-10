@@ -1,0 +1,22 @@
+import copy, json, shutil, sys, tempfile
+from pathlib import Path
+from dentalcase import manifest
+root = Path(tempfile.mkdtemp(dir="/tmp/rc5g"))
+shutil.copytree("/tmp/p5cache/fused/case", root / "case", symlinks=True)
+doc = manifest.refresh(root / "case")
+json.dump(doc, open("/tmp/rc5g/fused.json", "w"))
+planners = [r for r in doc["module_results"] if r["accepted"] and r["kind"] == "cbct_planner_scan_frame"]
+print("planners", [(r["result_id"], r["study_key"]) for r in planners])
+analyses = [r for r in doc["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis"]
+print("analyses", [(r["result_id"], r["study_key"]) for r in analyses])
+for s in doc["studies"]:
+    print("study", s["study_key"], s["modality"], s.get("mandible_state"))
+regs = [(g["registration_id"], g["jaw"], g["scan_study"], g["pairing"]["scan_frame_result"], g["identity"], g["side"]) for g in doc["registrations"]]
+for x in regs: print("reg", x)
+p = planners[0]["result_id"]
+from collections import Counter
+print(Counter(f["quantity"] for f in doc["findings"] if f["result_id"] == p))
+for f in doc["findings"]:
+    if f["result_id"] == p and f["entity"].get("fdi") == 31:
+        i = doc["findings"].index(f)
+        print(f["quantity"], f["value"] if not isinstance(f["value"], (dict, list)) else type(f["value"]).__name__, f["source_status"], doc["null_reasons"].get(f"/findings/{i}/value", {}).get("codes"))

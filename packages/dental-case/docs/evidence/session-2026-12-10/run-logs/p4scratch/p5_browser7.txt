@@ -1,0 +1,87 @@
+..F                                                                      [100%]
+=================================== FAILURES ===================================
+____ test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing ____
+
+demo = PosixPath('/tmp/p5b_pt/demo0/case')
+tmp_path = PosixPath('/tmp/p5b_pt/test_a_lens_shows_its_three_pa0')
+
+    def test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing(demo, tmp_path):
+        """Phase 5 (brief 6; Д-142…Д-146; PLT-LENS-01…03): the lens is offered, chosen, and shows each question of its
+        specification - the findings as the modules gave them, with their verdicts as they stand, or why it is not
+        assessed - and a draft problem list that says «немає затверджених правил»; both languages from the glossary."""
+        from dentalcase import lenses
+    
+        clinician = roles.Actor("clinician", "dr-demo")
+        served = Served(demo, clinician)
+        try:
+            doc = case.load(demo / "case.json")
+            report = _check(served.url, tmp_path / "shots", "--lens", "orthodontics", "--lens-entry", NOTE,
+                            "--lens-revoke", "written on the wrong question")
+            after = case.load(demo / "case.json")
+        finally:
+            served.close()
+        assert report["errors"] == [] and {u.split("/")[2] for u in report["requests"]} == {
+            f"127.0.0.1:{served.server.port}"}
+        assert report["lens_options"] == ["", "orthodontics"] and report["tab_hidden_before"] is True
+        assert report["lens_requests_before"] and all(u.endswith("/api/lenses?ids=1") for u in report["lens_requests_before"])
+        assert report["tab_hidden_after"] is True and report["pane_hidden_after"] is True
+        view = lenses.view(doc, "orthodontics")
+        # the lens chooses the layers its questions look at; without it, every layer again (brief 6: «добір шарів»)
+        names = {_word("layer_" + n): n for n in scene.LAYERS}
+        drawn = {names[k] for k in report["layers_before"]}
+        assert drawn and all(report["layers_before"].values()) and all(report["layers_after"].values())
+        assert {names[k] for k, on in report["layers_with_lens"].items() if on} == drawn & set(view["layers"])
+        assert drawn - set(view["layers"]), "the demo case draws a layer the lens leaves off"
+        pane, pane_en = _flat(report["lens_pane"]), _flat(report["lens_pane_en"])
+        for word in ("lens_seen", "lens_not_assessed", "lens_problems", "lens_rules_none_approved", "not_validated_notice"):
+            assert _word(word) in pane and _word(word, "en") in pane_en, word
+        for q in view["questions"]:
+            assert _word(q["term"]) in pane and _word(q["term"], "en") in pane_en, q["id"]
+            for r in q["not_assessed"]:
+                assert _word("lens_reason_" + r["reason"]) in pane, (q["id"], r["reason"])
+                if r.get("findings"):              # each value the module did not give, named (H06)
+                    assert f"{_word('lens_values_not_given')}: {len(r['findings'])}" in pane, q["id"]
+        # a tooth dental-ct says is missing (the demo's CBCT says so of four), said as its module says it (O-16)
+        assert any(r["state"] == "missing" for r in next(x for x in view["questions"] if x["id"] == "O-16")["inventory"]["teeth"])
+        assert _word("lens_inventory_missing") in pane and _word("lens_inventory_missing", "en") in pane_en
+        # each result it takes findings from, with its study's day and the module's own words on the screen (5.5, 5.7)
+        assert _word("lens_results") in pane and _word("page_layers_day") in pane
+        results = {r["result_id"]: r for r in doc["module_results"]}
+        reports = {v["result_id"] for v in doc["views"] if v["role"] == "report" and v["accepted"]}
+        assert reports & {i for q in view["questions"] for i in q["results"]}
+        # a lens is computed when it is chosen, once (its evidence then): the page asked for it after the names
+        assert report["lens_requests_after"][-1].endswith("/api/lenses")
+        for rid in {i for q in view["questions"] for i in q["results"]}:
+            assert f"{rid} · {results[rid]['module']}" in pane, rid
+            assert report["lens_result_buttons"][rid] == (1 if rid in reports else 0), rid     # its report, one click
+            for n in results[rid]["module_notices"]:          # in the page's language where the module wrote it
+                assert all(_flat(line) in pane for line in (n["uk"] or n["en"])), (rid, n["source"])
+        # every finding a question shows, as the module gave it: its quantity and its value
+        by_id = {f["finding_id"]: f for f in doc["findings"]}
+        shown = [by_id[i] for q in view["questions"] for i in q["findings"]]
+        assert shown
+        js = _js
+    
+        for f in shown[:40]:
+            assert f["quantity"] in pane and js(f["value"]) in pane, f["finding_id"]
+            assert all(c in pane for c in f["source_status"]), f["finding_id"]      # the module's own status, verbatim
+            for v in f["verdicts"]:                  # its own verdicts as they stand, with what they rest on
+                assert f"{v['name']}: {v['state']}" in pane and all(c in pane for c in v["codes"]), f["finding_id"]
+                assert all(f"{k}={js(x)}" in pane for k, x in v["values"].items()), f["finding_id"]
+                assert all(_flat(line) in pane for line in v["text"]), f["finding_id"]
+            assert all(c in pane for c in f["evidence"]), f["finding_id"]          # its own evidence
+        assert all(_uncertainty_shown(f, pane) for f in shown)        # each uncertainty with its kind and numbers
+>       assert "[object" not in pane and "[object" not in pane_en                # no list written as text
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert ('[object' not in 'Ортодонтія:...сати рішення'
+E         
+E         '[object' is contained here:
+E         ?                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      ...
+E         
+E         ...Full output truncated, use '-vv' to show)
+
+apps/patient-viewer/tests/test_in_browser.py:836: AssertionError
+=========================== short test summary info ============================
+FAILED apps/patient-viewer/tests/test_in_browser.py::test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing
+1 failed, 2 passed, 16 deselected in 803.57s (0:13:23)
+exit=1

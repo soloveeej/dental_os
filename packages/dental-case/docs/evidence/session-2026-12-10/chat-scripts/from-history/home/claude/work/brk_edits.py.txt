@@ -1,0 +1,126 @@
+R, C, B, M_, O, P_, A = "registration.py", "capabilities.py", "build.py", "manifest.py", "orchestrate.py", "page.py", "adapters.py"
+T = "[T + 'test_registration.py']"
+replace("section 5: fewer than three common teeth pass", R,
+        '        out.append(_check("common_teeth", "passed" if n >= MIN_COMMON_TEETH else "failed", f"common_teeth={n}",',
+        '        out.append(_check("common_teeth", "passed", f"common_teeth={n}",')
+replace("section 5: dental-seg's and dental-ct's mirror flags ignored", R,
+        '    elif mv["handedness"] == "mirrored_copy_fits_better" or mv["dental_seg_flag"] or mv["possibly_mirrored"] \\\n'
+        '            or seg_flags or mv["seg_possibly_mirrored"]:\n'
+        '        out.append(_check("mirror_excluded", "failed", "laterality_conflict"',
+        '    elif mv["handedness"] == "mirrored_copy_fits_better":\n'
+        '        out.append(_check("mirror_excluded", "failed", "laterality_conflict"')
+replace("section 6: an analysis without what the comparison needs compared", R,
+        '               if k not in obs]\n    if missing:\n        return None, missing',
+        '               if k not in obs]\n    if False:\n        return None, missing')
+replace("section 7 (П-16): the patient frame from a CBCT whose side is not confirmed", R,
+        '                    and not r["whole_result_blocked"] and r["result_id"] not in held\n'
+        '                    and (r["laterality"] or {}).get("side_confirmed") is True})',
+        '                    and not r["whole_result_blocked"] and r["result_id"] not in held})')
+replace("links: a pair a contradiction withholds merged", R,
+        '                                             any(_stopped_by_contradiction(doc, g) for g, _ in pair)),',
+        '                                             False),')
+replace("links: a pair that waits for the clinician merged", R,
+        '                                            ("awaiting_clinician", side == "laterality_not_cross_checked"\n'
+        '                                             or ident == "not_assessed")) if hit]',
+        '                                            ("awaiting_clinician", False)) if hit]')
+replace("links: a contradiction of another visit stops every pair of the CBCT", R,
+        '        if reg["result_id"] in c["sources"] or (pair[0] is not None and pair in named):',
+        '        if reg["result_id"] in c["sources"] or set(c["sources"]) & own:')
+replace("links: the builder's links made before the contradictions", B,
+        '    doc["contradictions"] = capabilities.contradictions(doc)     # from what was observed, nothing derived\n'
+        '    registration.apply(doc, params)     # then everything derived: a contradiction stops, withholds what it names\n',
+        '    registration.apply(doc, params)\n    doc["contradictions"] = capabilities.contradictions(doc)\n',
+        new_name="links: the builder derives before it finds the contradictions")
+replace("links: every scan link said to agree", R,
+        '                link = {"link_id": here, "study_key": key, "jaw": jaw, "side": side, "identity": ident,',
+        '                link = {"link_id": here, "study_key": key, "jaw": jaw, "side": "agrees", "identity": ident,')
+# the re-check of 01.12: each fix and each gap it found
+add_after("section 5: fewer than three common teeth pass",
+          ("section 5: the common teeth counted with the numbers dental-ct withholds (re-check 1)", R,
+           '    n = sum(t not in withheld for t in mv["common_teeth"])', '    n = len(mv["common_teeth"])', "REG"),
+          ("section 5: the documents given not part of the hashes check (re-check gap 7)", R,
+           '    if not mv["given_scan_meshes_sha256"] and not mv["given_scan_documents_sha256"]:',
+           '    if not mv["given_scan_meshes_sha256"]:', "REG"))
+add_after("section 6: an analysis without what the comparison needs compared",
+          ("section 6: numbers compared without the clinician's stage and age (re-check 2)", R,
+           '    missing = undeclared(doc, (reg["scan_study"], reg["cbct_study"]))\n    if missing:\n        return None, missing',
+           '    missing = undeclared(doc, (reg["scan_study"], reg["cbct_study"]))\n    if False:\n        return None, missing',
+           "REG"),
+          ("section 6: nothing left to compare read as consistent (re-check 1)", R,
+           '    if not scan and not cbct:           # every number of the jaw withheld: nothing is compared, nothing agrees\n'
+           '        return None, ["teeth_compared=0"]',
+           '    if False:\n        return None, ["teeth_compared=0"]', "REG"),
+          ("section 6: a jaw that did not register is no cause (re-check gap 5)", R,
+           '        return (None, ["jaw_not_registered", *unseen]) if unseen else (["jaw_not_registered"], [])',
+           '        return (None, ["jaw_not_registered", *unseen]) if unseen else ([], [])', "REG"))
+add_after("section 7 (П-16): the patient frame from a CBCT whose side is not confirmed",
+          ("section 7 (П-16): the patient frame from an analysis its module withholds (re-check gap 3)", R,
+           '                    and not r["whole_result_blocked"] and r["result_id"] not in held\n',
+           '                    and r["result_id"] not in held\n', "REG"),
+          ("section 7 (П-16): the patient frame from an analysis a contradiction withholds (re-check 6)", R,
+           '    held = withheld_results(doc)\n    cands = sorted(', '    held = set()\n    cands = sorted(', "REG"),
+          ("section 7: one jaw's mirror sign of dental-seg given to both jaws (re-check 5)", R,
+           '                      any(d["seg_possibly_mirrored"] and d["jaw"] in (jaw, None) for d in entry["documents"])',
+           '                      any(d["seg_possibly_mirrored"] for d in entry["documents"])', "REG"),
+          ("section 7: a mirror warning of the scan path no document carries given to no jaw (re-check 5)", R,
+           '                      or ("seg_possibly_mirrored" in entry["warnings"]\n'
+           '                          and not any(d["seg_possibly_mirrored"] for d in entry["documents"]))),',
+           '                      ),', "REG"),
+          ("section 7: dental-seg's own mirror flags make no laterality contradiction (re-check gap 2)", R,
+           '        seg_flags = (res[p["scan_result"]]["observations"] or {}).get("mirror_flags") or []',
+           '        seg_flags = []', "REG"))
+add_after("links: a contradiction of another visit stops every pair of the CBCT",
+          ("links: a link contradiction through another fusion of the pair ignored (re-check 4)", R,
+           '        if reg["result_id"] in c["sources"] or (pair[0] is not None and pair in named):',
+           '        if reg["result_id"] in c["sources"]:', "REG"),
+          ("links: only the best edge's registration of the pair weighed (re-check 4)", R,
+           '                pair = [(r, by_reg[r["registration_id"]]) for r in doc["registrations"]   # with an edge or not\n'
+           '                        if r["scan_study"] == key and r["jaw"] == jaw and f"study:{r[\'cbct_study\']}" == patient]',
+           '                pair = [(reg, by_reg[reg["registration_id"]])]', "REG"),
+          ("links: a contradiction on the scan's own result does not stop its pair (re-check gap 1)", R,
+           '    own = {reg["result_id"], reg["pairing"]["scan_result"], reg["pairing"]["cbct_result"]} - {None}',
+           '    own = {reg["result_id"], reg["pairing"]["cbct_result"]} - {None}', "REG"),
+          ("links: a CBCT a contradiction withholds linked as one whose side is not confirmed (re-check 6)", R,
+           '            elif analyses and all(r["result_id"] in held for r in analyses):', '            elif False:', "REG"),
+          ("tooth map: the numbers of a study without its stage and age listed (re-check 2)", R,
+           '        if not r["accepted"] or r["whole_result_blocked"] or r["result_id"] in blocked \\\n'
+           '                or undeclared(doc, (r["study_key"],)):',
+           '        if not r["accepted"] or r["whole_result_blocked"] or r["result_id"] in blocked:', "REG"),
+          ("tooth map: the numbers of a result a contradiction withholds listed (re-check 6)", R,
+           '    blocked = withheld_results(doc)\n    held: dict = {}', '    blocked = set()\n    held: dict = {}', "REG"),
+          ("tooth map: a result its module withholds whole holds its numbers (re-check gap 4)", R,
+           '        if not r["accepted"] or r["whole_result_blocked"] or r["result_id"] in blocked \\\n',
+           '        if not r["accepted"] or r["result_id"] in blocked \\\n', "REG"),
+          ("tooth map: a registration without its studies' stage and age listed (re-check 2)", R,
+           '        if rests & blocked or undeclared(doc, (reg["scan_study"], reg["cbct_study"])):\n            continue',
+           '        if False:\n            continue', "REG"),
+          ("time: a layer on the very day of its study left out (re-check gap 6)", R,
+           '        before = [s for s in dated if s["days_from_anchor"] <= day]',
+           '        before = [s for s in dated if s["days_from_anchor"] < day]', "REG"),
+          ("registration: a planner file without points paired (re-check 7)", R,
+           '        lps, why_l = _one([r for r in lps_all if r["result_id"] in geometry])', '        lps, why_l = _one(lps_all)',
+           "REG"),
+          ("capabilities: a jaw placed with none of its teeth makes the merge (re-check 1)", C,
+           '        if not any(t["state"] == "placed" for t in reg["teeth"]):     # a jaw placed with none of its teeth',
+           '        if False:', "REG"),
+          ("capabilities: a merge without its scan visits' stage and age (re-check 2)", C,
+           '                keys |= {g["scan_study"] for g in doc["registrations"] if g["result_id"] in ids and g["scan_study"]}',
+           '                keys |= set()', "REG"),
+          ("orchestrator: a fusion run without the scan visit's stage and age (re-check 2)", O,
+           "            waiting = _missing(decl, sk)      # the scan's numbers rest on its visit's stage and age too (П-11)",
+           "            waiting = []", "REG"),
+          ("manifest: a failed run's files taken (re-check 3)", M_,
+           '                                  **({"run_failed": True} if step["state"] == "failed" else {})}',
+           '                                  }', "REG"),
+          ("build: a failed run's file taken (re-check 3)", B,
+           '            if read.accepted and spec.get("run_failed") and not refusal:', '            if False:', "REG"),
+          ("manifest: the intake's module files not part of what a run starts from (re-check 8)", M_,
+           '    results = sorted((e["study_key"], e.get("module"), e["path"], e["sha256"]) for e in rep["files"]\n'
+           '                     if e.get("fate") == "module_result")',
+           '    results = []', "REG"),
+          ("page: a document its parser refuses shown (re-check 9)", P_,
+           '    broken = case.problems(doc, params=params)      # an edited document is shown by nobody',
+           '    broken = []', "REG"),
+          ("page: the residuals not shown (re-check 10)", P_,
+           '''        fit += [f"{t('page_tooth_residuals')}: " + " · ".join(per_tooth)] if per_tooth else []''',
+           '        fit = []', "REG"))

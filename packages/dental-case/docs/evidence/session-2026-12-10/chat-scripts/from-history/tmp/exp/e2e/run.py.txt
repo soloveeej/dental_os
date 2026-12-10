@@ -1,0 +1,35 @@
+import json, sys, shutil, hashlib, time
+from pathlib import Path
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/src")
+from dentalcase import intake, declare, orchestrate, roles, manifest, case, build, params as P
+CLIN = roles.Actor("clinician", "clin-01")
+PS = Path(sys.argv[1]); W = Path(sys.argv[2])
+if W.exists(): shutil.rmtree(W)
+inbox, cd = W / "inbox", W / "case"
+made = json.loads((PS / "made.json").read_text())
+answers = {}
+def put(src, name, role, study):
+    raw = Path(src).read_bytes(); (inbox / name).parent.mkdir(parents=True, exist_ok=True); (inbox / name).write_bytes(raw)
+    answers[hashlib.sha256(raw).hexdigest()] = {k: v for k, v in (("role", role), ("study", study)) if v}
+put(PS / "cbct/phantom-asym_cbct.nii.gz", "ct/vol.nii.gz", "cbct", "cbct-a")
+put(PS / "cbct/phantom-asym_cbct_labels.nii.gz", "ct/lab.nii.gz", "cbct_labels", "cbct-a")
+put(PS / "cbct/phantom-asym_cbct_phantom.json", "ct/rec.json", "cbct_record", "cbct-a")
+variants = sys.argv[3].split(",")
+for v in variants:
+    for jaw, sid in made["variants"][v]["scan_ids"].items():
+        put(PS / f"scans/{v}/{sid}.ply", f"scans/{v}/{jaw}.ply", f"intraoral_scan_{jaw}", f"scan-{v.replace('_','-')}")
+        put(PS / f"scans/{v}/{sid}.json", f"scans/{v}/{jaw}.json", None, f"scan-{v.replace('_','-')}")
+intake.intake(inbox, cd, {"case_id": "SYNTHPT1", "synthetic": True, "answers": answers}, CLIN)
+studies = [k for k, (m, _) in manifest.study_modalities(cd).items() if m != "attachment"]
+declare.declare(cd, CLIN, dentition_stage={k: "permanent" for k in studies}, age_at_study={k: (29, "years") for k in studies},
+                days_from_anchor={k: 0 for k in studies}, sex="female")
+t = time.time()
+doc = orchestrate.run(cd, CLIN)
+print("run", round(time.time() - t, 1), "s")
+for s in orchestrate.load_state(cd)["steps"]:
+    print(s["step"], s["state"], s["reasons"], s["codes"][:4])
+for r in doc["registrations"]:
+    print(r["registration_id"], r["scan_study"], r["level"], r["side"], r["identity"], [(c["check"], c["state"]) for c in r["checks"] if c["state"] != "passed"])
+print([(l["link_id"], l["level"], l["side"], l["reasons"]) for l in doc["links"]])
+print([ (c["topic"], c["codes"][:3]) for c in doc["contradictions"]])
+print(case.problems(doc), build.verify(cd))

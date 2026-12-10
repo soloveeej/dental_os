@@ -1,0 +1,114 @@
+# the rows the extractor writes true where the module names what they are of (findings.py: dental-ct's inventory and
+# restorations, dental-seg's tooth without a number) - true or none, as those said given or not (RC6-03, RC6C-03)
+WRITTEN_TRUE = {("dental-ct", "cbct_analysis", "inventory:missing"),
+                ("dental-ct", "cbct_analysis", "inventory:third_molar_absent"),
+                ("dental-ct", "cbct_analysis", "inventory:unnumbered_teeth_left"),
+                ("dental-ct", "cbct_analysis", "restoration:crown"), ("dental-ct", "cbct_analysis", "restoration:bridge"),
+                ("dental-ct", "cbct_analysis", "restoration:implant"),
+                ("dental-seg", "scan_segmentation", "tooth:unnumbered")}
+# the rows of a part the module does not give - written with no value and its reasons alone (findings.py: `_ct_absent`,
+# the pairs' and the sites' tables, an implant site's ridge widths that are no table, the pulp, a tooth's relation
+# outside the module's scope, the planner file's tooth not assessed whole, dental-seg's empty saddles and denture
+# landmarks) - none alone (RC6-03, RC6C-02)
+WRITTEN_NONE = {("dental-ct", "cbct_analysis", q) for q in (
+    "pulp", "bone", "eruption", "transverse", "airway", "interdental", "parallelism", "root_proximity", "tad_sites",
+    "implant_site", "implant_site:ridge_width_mm", "sinus_canal", "root_to_sinus", "root_to_canal", "restoration")} | {
+    ("dental-ct", "cbct_planner_scan_frame", "tooth"), ("dental-seg", "scan_segmentation", "edentulous:saddles"),
+    ("dental-seg", "scan_segmentation", "edentulous:denture_landmarks")}
+# the rows of no form of their own and no listed values that take a value no committed fixture gives - a verdict its
+# module keeps disabled, a value its phantoms and examples do not give, one a test makes (MADE_BY_A_TEST): every other
+# such row shows a value in a fixture (RC6C-02: a row written in one form alone and left unmarked shows none, and is
+# not here)
+VALUE_NOT_SHOWN = {("dental-ceph", "ceph_analysis", q) for q in ("rule:vertical_type", "rule:incisors")} | {
+    ("dental-ct", "cbct_analysis", q) for q in (
+        "periapical:relative_drop", "tooth:verdict:short_root", "tooth:verdict:bone_loss", "bone:verdict:thin_bone",
+        "bone_envelope:*:*", "dehiscence_fenestration:*:verdict:*", "eruption:verdict:status",
+        "transverse:upper_minus_lower_furcation_mm", "transverse:upper_minus_lower_apical_mm", "airway",
+        "airway:verdict:*", "interdental:verdict:*", "implant_site:crest_to_sinus_floor_mm",
+        "implant_site:verdict:available_length_mm", "implant_site:verdict:*", "root_filling:extent_mm",
+        "root_filling:closest_to_apex_mm")} | {
+    ("dental-ct", "cbct_planner_scan_frame", "envelope:*:*")} | {
+    ("dental-seg", "scan_segmentation", q) for q in ("tooth:mesiodistal_width_mm", "tooth:crown_height_mm",
+                                                     "arch_width:*", "edentulous:saddle_length_mm", "contact:gap_mm")}
+
+
+def _every_fixtures_findings() -> dict:
+    """{(module, kind): [finding, ...]} of every committed module fixture the extractor reads."""
+    out = {}
+    for key, name in FIXTURES.items():
+        found = made(*key)
+        for extra in MORE_FIXTURES.get(key, ()):
+            found += FD.extract(*key, json.loads((MODULE_FIXTURES / extra).read_text(encoding="utf-8")))
+        out[key] = found
+    return out
+
+
+def test_a_listed_value_is_one_of_its_words_and_one_of_a_form_that_form_alone():
+    """R6-02, RC6-01, RC6-03, RC6C-03 (Д-240, Д-251, Д-254): a quantity whose values the contract lists takes one of them
+    as written and nothing else - a truth value or a number there is no value of it (a root filling's kind `true` would
+    read «treated: yes»), at intake and in a stored document. A row of a form of its own takes that form alone: `given`
+    - true or none - on every row whose source says it is given or not and on those written true where the module names
+    what they are of (`false` there would read «no crown»: dental-ct never says it); `truth` - true, false or none - on
+    dental-ct's whether it found the pulp alone; `none` on a part the module does not give. None of these takes a unit -
+    dental-ct's units asked after them."""
+    import re
+
+    given = re.compile(r"given( \([^)]*\))? or not")
+    rows = [(k["module"], k["kind"], q) for k in FD.contract()["kinds"] for q in k["quantities"]]
+    marked = {form: {(m, kind, q["pattern"]) for m, kind, q in rows if q.get(form) is True} for form in FD.FORMS}
+    assert set(FD.FORMS) == {"given", "truth", "none"}
+    assert marked["given"] == {(m, kind, q["pattern"]) for m, kind, q in rows if given.search(q["source"])} | WRITTEN_TRUE
+    assert marked["truth"] == {("dental-ct", "cbct_analysis", "pulp:detected")}
+    assert marked["none"] == WRITTEN_NONE
+    assert all(sum(q.get(form) is True for form in FD.FORMS) <= 1 for _, _, q in rows)
+    assert all(q.get(form) in (None, True) for _, _, q in rows for form in FD.FORMS)
+    takes = {"given": (True, None), "truth": (True, False, None), "none": (None,)}
+    for form, keys in marked.items():
+        for m, kind, pattern in keys:
+            quantity = pattern.replace("*", "x")
+            assert FD.value_form(m, kind, quantity) == form, pattern
+            for v in takes[form]:
+                assert FD.value_ok(m, kind, quantity, v), (pattern, v)
+            for v in {True, False, None} - set(takes[form]) | {"yes", "given", 3, 1, 0, 0.5}:
+                assert not FD.value_ok(m, kind, quantity, v), (pattern, v)
+            for v, unit in ((True, "mm"), (False, "mm"), (3.2, "mm"), (1, "ratio"), (None, "mm")):
+                assert not FD.value_ok(m, kind, quantity, v, unit), (pattern, v, unit)
+    listed = [(m, kind, q) for m, kind, q in rows if q.get("values")]
+    assert listed and not {(m, kind, q["pattern"]) for m, kind, q in listed} & set().union(*marked.values())
+    for m, kind, q in listed:
+        quantity = q["pattern"].replace("*", "x")
+        for v in q["values"]:
+            assert FD.value_ok(m, kind, quantity, v) and FD._value(v, tuple(q["values"])) == v, (q["pattern"], v)
+            assert not FD.value_ok(m, kind, quantity, v, "mm"), (q["pattern"], v)
+        for v in (True, False, 1, 0, 2.5, "not_one_of_them"):
+            assert not FD.value_ok(m, kind, quantity, v) and FD._value(v, tuple(q["values"])) is None, (q["pattern"], v)
+        for v in (1, 2.5):
+            assert not FD.value_ok(m, kind, quantity, v, "mm"), (q["pattern"], v)
+        assert FD.value_ok(m, kind, quantity, None)
+    # a quantity that lists none and has no form of its own: as before - a number, a truth value, a category; a value
+    # of dental-ct's with a unit a finite number
+    assert FD.value_ok("dental-ct", "cbct_analysis", "tooth:verdict:short_root", True)
+    assert FD.value_ok("dental-seg", "scan_segmentation", "edentulous:state", "partial")
+    assert FD.value_ok("dental-ct", "cbct_analysis", "tooth:root_length_mm", 12.4, "mm")
+    assert not FD.value_ok("dental-ct", "cbct_analysis", "tooth:root_length_mm", True, "mm")
+
+
+def test_every_row_of_the_contract_lists_its_values_has_a_form_or_shows_its_kind_of_value():
+    """RC6C-02 (Д-254): a row written in one form alone must say so - else the parser takes any value there. Every row
+    of the contract lists its values, has a form of its own, or shows a value of another kind in a committed fixture -
+    or is named among the rows whose value no fixture gives (`VALUE_NOT_SHOWN`, kept to those); and no row a fixture
+    shows only true (or none) for is left without the form `given`."""
+    found = _every_fixtures_findings()
+    rows = [(k["module"], k["kind"], q) for k in FD.contract()["kinds"] for q in k["quantities"]]
+    unclassed, true_only = [], []
+    for m, kind, q in rows:
+        if q.get("values") or any(q.get(form) for form in FD.FORMS):
+            assert (m, kind, q["pattern"]) not in VALUE_NOT_SHOWN, q["pattern"]
+            continue
+        values = [f["value"] for f in found[(m, kind)] if _matches(q["pattern"], f["quantity"]) and f["value"] is not None]
+        if not values:
+            unclassed.append((m, kind, q["pattern"]))
+        elif all(v is True for v in values):
+            true_only.append((m, kind, q["pattern"]))
+    assert set(unclassed) == VALUE_NOT_SHOWN
+    assert true_only == []

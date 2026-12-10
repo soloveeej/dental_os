@@ -1,0 +1,210 @@
+resumed: 206 to run
+views: a canal's surface taken | caught | 1 failed, 7 passed in 7.21s
+views: a surface whose header is not dental-ct's taken | caught | 1 failed, 9 passed in 6.50s
+views: a surface whose size is not its triangles' taken | caught | 1 failed, 11 passed in 8.15s
+views: a report with a script taken | caught | 1 failed, 15 passed in 8.29s
+views: a report that is not HTML taken | caught | 1 failed, 32 passed in 6.04s
+views: the report's lines not screened | caught | 1 failed, 2 passed in 4.58s
+views: dental-ct's report banners, disclaimers and warnings left out | caught | 1 failed, 3 passed in 4.75s
+views: a report's caveat block cut at its first inner element | caught | 1 failed, 3 passed in 4.68s
+views: a report's outside url() taken | caught | 1 failed, 25 passed in 4.97s
+views: a report's event handler taken | caught | 1 failed, 22 passed in 4.83s
+views: a report loading from elsewhere taken | caught | 1 failed, 21 passed in 4.87s
+build: a report's words taken from a report with active content | caught | 1 failed, 34 passed in 5.20s
+build: a withdrawn result's report dropped | caught | 1 failed, 30 passed in 38.15s
+build: the report's words not carried | caught | 1 failed, 1 passed in 44.35s
+build: a view taken whatever its problem | caught | 1 failed, 34 passed in 5.42s
+build: a result the clinician does not use still taken | caught | 1 failed, 30 passed in 48.70s
+build: a stored 0.5 version refused instead of kept | caught | 1 failed, 4 passed in 35.05s
+words: dental-ceph's disclaimer left out | caught | 1 failed, 98 passed in 0.84s
+words: dental-ceph's messages left out | caught | 1 failed, 98 passed in 0.74s
+words: dental-ceph's switched-off rules left out | caught | 1 failed, 98 passed in 0.72s
+words: dental-ceph's note on its planner limits left out | caught | 1 failed, 98 passed in 0.65s
+words: dental-ct's research-use notice left out | caught | 1 failed, 98 passed in 0.66s
+words: dental-ct's scan-frame note left out | caught | 1 failed, 98 passed in 0.66s
+words: dental-tmj-mri's intended use left out | caught | 1 failed, 98 passed in 0.70s
+words: dental-tmj-mri's three notices left out | caught | 1 failed, 98 passed in 0.73s
+words: dental-photo's warnings and reasons left out | caught | 1 failed, 98 passed in 0.70s
+words: dental-photo's language guessed without its summary | caught | 1 failed, 100 passed in 0.72s
+words: dental-seg's flag reasons in the wrong language | caught | 1 failed, 98 passed in 0.73s
+words: a line with a date or a long number kept | caught | 1 failed, 99 passed in 0.79s
+words: a line longer than the schema allows kept | caught | 1 failed, 99 passed in 0.75s
+quality: dental-ceph said to check by its own rules | caught | 1 failed, 101 passed in 0.79s
+quality: dental-ct's analysis said to check what it did not run | caught | 1 failed, 101 passed in 0.74s
+quality: a derived dental-ct file said to check by its own rules | caught | 1 failed, 101 passed in 0.75s
+quality: the MRI's headers-only check said to be its own rules | caught | 1 failed, 101 passed in 0.74s
+quality: dental-seg said not to check its scans | caught | 1 failed, 101 passed in 0.76s
+quality: dental-photo said not to check its photos | caught | 1 failed, 101 passed in 0.75s
+codes: the MRI study's limitations left out | caught | 1 failed, 102 passed in 0.78s
+codes: a poor photo's grade left out | caught | 1 failed, 102 passed in 0.80s
+codes: a photo's quality issues left out | caught | 1 failed, 102 passed in 0.90s
+orchestrator: dental-ct's surfaces not asked for | caught | 1 failed, 20 passed in 54.07s
+orchestrator: an error of dental-ct's surfaces fails the step | caught | 1 failed in 1.60s
+orchestrator: two files naming one structure taken | caught | 1 failed in 0.11s
+orchestrator: a file without dental-ct's header taken as a surface | caught | 1 failed in 0.08s
+orchestrator: a kept step whose views changed kept | caught | 1 failed in 87.79s (0:01:27)
+manifest: a run state's views read whatever their names | caught | 1 failed in 103.60s (0:01:43)
+parser: a view of a result not accepted held | caught | 1 failed, 36 passed in 12.09s
+parser: a view of a withdrawn result refused | caught | 1 failed, 36 passed in 12.50s
+parser: a view shown with a problem held | caught | 1 failed, 36 passed in 11.55s
+parser: a result refused as the clinician's without that decision held | caught | 1 failed, 39 passed in 48.29s
+parser: a result the clinician does not use held as accepted | caught | 1 failed, 39 passed in 95.32s (0:01:35)
+parser: two decisions on one subject held | caught | 1 failed, 39 passed in 50.90s
+journal: a broken chain not found | caught | 1 failed, 2 passed in 14.50s
+journal: an altered entry not found | caught | 1 failed, 2 passed in 9.44s
+journal: entries cut off the end not found | caught | 1 failed, 2 passed in 9.11s
+journal: a missing head not found | caught | 1 failed, 2 passed in 7.74s
+journal: a stored version's head no longer held not found | caught | 1 failed, 2 passed in 7.97s
+journal: an entry's actor not checked | caught | 1 failed, 2 passed in 8.75s
+review: a note with a date or a long number taken | caught | 1 failed, 8 passed in 16.61s
+review: a note screened only as a module's code is | caught | 1 failed, 34 passed in 54.63s
+review: a word that begins like a month taken for one | caught | 1 failed, 4 passed in 55.92s
+review: a long note taken | caught | 1 failed, 10 passed in 16.86s
+review: an answer without its note taken | caught | 1 failed, 5 passed in 16.95s
+review: anyone decides | caught | 1 failed, 20 passed in 22.67s
+review: a decision on a case no longer current taken | caught | 1 failed, 21 passed in 25.97s
+review: a decision before the case was made again taken | caught | 1 failed, 21 passed in 30.39s
+review: a revocation of nothing taken | caught | 1 failed, 18 passed in 23.49s
+review: a subject the case does not hold taken | caught | 1 failed, 15 passed in 43.83s
+review: the same decision written twice | caught | 1 failed, 21 passed in 53.36s
+review: an answer the case does not wait for taken | caught | 1 failed, 16 passed in 48.75s
+review: a confirmation asked where the identity is decided | caught | 1 failed, 33 passed in 42.50s
+review: a confirmation asked on a stopped pair | caught | 1 failed, 32 passed in 90.02s (0:01:30)
+review: the first decision on a subject wins | caught | 1 failed, 4 passed in 45.41s
+review: a revocation takes nothing back | caught | 1 failed, 3 passed in 10.44s
+review: a decision on changed results applied | caught | 1 failed, 31 passed in 35.01s
+review: a stop dropped when its results changed | caught | 1 failed, 35 passed in 59.40s
+journal: a stored version's head not looked for | caught | 1 failed, 3 passed in 56.17s
+review: a stale decision not shown as stale | caught | 1 failed, 31 passed in 49.62s
+review: the same patient confirms a pair the platform found inconsistent | caught | 1 failed, 38 passed in 54.23s
+review: a side agreed where it conflicts | caught | 1 failed, 38 passed in 81.46s (0:01:21)
+review: a cause named does not stop the pair | caught | 1 failed, 25 passed in 56.23s
+review: a side that disagrees does not stop the pair | caught | 1 failed, 28 passed in 41.39s
+review: 'may' refused wherever it stands | caught | 1 failed, 34 passed in 92.66s (0:01:32)
+review: a day with its ordinal before a month missed | caught | 1 failed, 34 passed in 44.20s
+review: a day and a month without a year missed | caught | 1 failed, 34 passed in 66.51s (0:01:06)
+review: a date written with spaces missed | caught | 1 failed, 34 passed in 70.33s (0:01:10)
+review: a Roman month missed | caught | 1 failed, 34 passed in 43.18s
+review: a tooth list taken for a phone number | caught | 1 failed, 34 passed in 71.81s (0:01:11)
+review: a note with half an emoji taken | caught | 1 failed, 34 passed in 70.13s (0:01:10)
+review: a stop of the other kind does not stop the pair | caught | 1 failed, 36 passed in 54.72s
+journal: a line that is no object at a stored head crashes the check | caught | 1 failed, 3 passed in 50.18s
+journal: a decision appended to a journal cut back | caught | 1 failed, 3 passed in 20.53s
+intake: a study key with two numbers or a long one taken | caught | 1 failed, 24 passed in 6.26s
+rows: a result the clinician does not use stops its row | caught | 1 failed, 40 passed in 51.72s
+link: a CBCT whose analysis its module withheld shown as not confirming its side | caught | 1 failed, 4 passed in 12.51s
+queue: dental-seg's labels not reviewed not asked | caught | 1 failed in 0.44s
+queue: a technician's labels taken as a clinician's review | caught | 1 failed, 28 passed in 7.07s
+queue: dental-seg's review said to have no tool | caught | 1 failed in 0.38s
+queue: a photo's view sent to the call its API refuses | caught | 1 failed in 0.35s
+queue: a stale stop not asked again | caught | 1 failed, 68 passed in 58.64s
+queue: two stale stops of one pair under one id | caught | 1 failed, 35 passed in 87.71s (0:01:27)
+queue: a stale stop's answers not the layer's | caught | 1 failed, 36 passed in 81.28s (0:01:21)
+queue: dental-ct's unconfirmed orientation not asked | caught | 1 failed, 9 passed in 8.09s
+queue: dental-ct's unsigned report not asked | caught | 1 failed in 0.34s
+queue: dental-ceph's landmarks not asked | caught | 1 failed in 0.33s
+queue: dental-ceph's profile side not asked | caught | 1 failed, 25 passed in 1.16s
+queue: the MRI's review not asked | caught | 1 failed in 0.38s
+queue: an MRI joint's side not asked | caught | 1 failed in 0.32s
+queue: the photos' review not asked | caught | 1 failed in 0.32s
+queue: a photo's view the model named not asked | caught | 1 failed, 25 passed in 1.14s
+queue: a photo's parity not asked | caught | 1 failed in 0.35s
+queue: a module's own tool not named | caught | 1 failed, 25 passed in 1.17s
+queue: a declaration the case awaits not asked | caught | 1 failed in 0.33s
+queue: a pair the platform found inconsistent not asked its cause | caught | 1 failed, 27 passed in 6.78s
+queue: a stopped pair asked its identity or side | caught | 1 failed, 27 passed in 6.60s
+queue: a pair's identity not asked | caught | 1 failed, 27 passed in 7.07s
+queue: a pair's side not asked | caught | 1 failed, 27 passed in 6.60s
+queue: an unresolved contradiction not asked | caught | 1 failed, 27 passed in 6.74s
+queue: the installation's decisions counted as the case's requests | caught | 1 failed, 50 passed in 34.38s
+scene: a surface the builder did not take drawn | caught | 1 failed, 3 passed in 26.94s
+scene: a surface of another result drawn | caught | 1 failed, 1 passed in 4.70s
+scene: a CBCT drawn on a day whose layer is another study | caught | 1 failed, 6 passed in 4.64s
+scene: tooth numbers shown without the declarations | caught | 1 failed, 5 passed in 5.08s
+scene: a CBCT drawn without a defined patient frame | caught | 1 failed, 2 passed in 8.22s
+scene: a study not drawn left out of the list | caught | 1 failed in 5.43s
+scene: the canal not marked | caught | 1 failed, 7 passed in 5.31s
+scene: the day's reason not given | caught | 1 failed, 6 passed in 5.44s
+server: binds every address | caught | 1 failed in 6.85s
+server: another Host or Origin taken | caught | 1 failed, 1 passed in 8.54s
+server: a request without a token answered | caught | 1 failed, 3 passed in 9.12s
+server: a token compared by its prefix | caught | 1 failed, 16 passed in 25.01s
+server: a role without the right decides | caught | 1 failed, 32 passed in 98.39s (0:01:38)
+server: a decision without its evidence taken | caught | 1 failed, 24 passed in 82.33s (0:01:22)
+server: a list of decisions taken | caught | 1 failed, 26 passed in 47.61s
+server: a decision on a case version not shown taken | caught | 1 failed, 32 passed in 94.65s (0:01:34)
+server: a file changed on disk served | caught | 1 failed, 19 passed in 44.99s
+server: a view read again after its check | caught | 1 failed, 21 passed in 41.59s
+server: a view the builder did not take served | caught | 1 failed, 20 passed in 72.94s (0:01:12)
+server: a report served as a surface | caught | 1 failed, 18 passed in 40.52s
+server: a ticket used twice | caught | 1 failed, 18 passed in 57.14s
+server: a ticket kept past its time | caught | 1 failed, 22 passed in 65.81s (0:01:05)
+server: a view asked for by another sha256 served | caught | 1 failed, 23 passed in 41.64s
+server: an id the case does not name answered as not found | caught | 1 failed, 23 passed in 73.69s (0:01:13)
+server: a ticket not bound to the file it was given for | caught | 1 failed, 23 passed in 62.61s (0:01:02)
+server: HEAD answered on the API and the tickets | caught | 1 failed, 24 passed in 37.30s
+server: a request's length not checked | caught | 1 failed, 25 passed in 68.51s (0:01:08)
+server: a decision's kind not checked for its type | caught | 1 failed, 25 passed in 73.49s (0:01:13)
+server: a stalled client holds a handler | caught | 1 failed, 25 passed in 69.17s (0:01:09)
+server: a request's path in the access log | caught | 1 failed, 36 passed in 77.05s (0:01:17)
+server: the page's files left out of the access log | caught | 1 failed, 36 passed in 73.06s (0:01:13)
+server: a path not found left out of the access log | caught | 1 failed, 36 passed in 97.31s (0:01:37)
+server: the standard library's refusals left out of the access log | caught | 1 failed, 36 passed in 88.57s (0:01:28)
+server: the evidence of a decision whose results left the case refused | caught | 1 failed, 29 passed in 87.45s (0:01:27)
+server: a body that never comes whole answered 500 | caught | 1 failed, 26 passed in 57.68s
+server: JSON nested past the parser answered 500 | caught | 1 failed, 26 passed in 67.34s (0:01:07)
+server: an error of its own left unanswered | caught | 1 failed, 27 passed in 63.40s (0:01:03)
+server: what escapes a handler printed, not logged | caught | 1 failed, 27 passed in 44.22s
+server: a journal changed outside the layer answered 500 | caught | 1 failed, 28 passed in 47.28s
+server: the logs read without the stored versions' heads | caught | 1 failed, 28 passed in 50.40s
+server: a withheld registration's lists of tooth numbers in the evidence | caught | 1 failed, 33 passed in 58.39s
+server: a HEAD refused for its Host logged as a GET | caught | 1 failed, 36 passed in 69.46s (0:01:09)
+server: a report without its sandbox | caught | 1 failed, 18 passed in 72.72s (0:01:12)
+server: the page's policy lets an outside script in | caught | 1 failed, 2 passed in 13.55s
+server: an invalid case shown | caught | 1 failed, 31 passed in 63.53s (0:01:03)
+server: a stale case shown | caught | 1 failed, 30 passed in 61.28s (0:01:01)
+server: a request left out of the access log | caught | 1 failed, 35 passed in 60.19s (0:01:00)
+server: a dotfile of the viewer served | caught | 1 failed, 2 passed in 12.57s
+server: the evidence shows a withheld registration's tooth numbers | caught | 1 failed, 33 passed in 54.01s
+access log: a broken chain not found | caught | 1 failed, 35 passed in 60.31s (0:01:00)
+access log: an altered entry not found | caught | 1 failed, 35 passed in 60.19s (0:01:00)
+access log: entries cut off the end not found | caught | 1 failed, 35 passed in 60.77s (0:01:00)
+page: a value of the case put as markup | caught | 1 failed, 3 passed in 0.10s
+page: an outside address in the page | caught | 1 failed, 1 passed in 0.07s
+page: an inline style | caught | 1 failed, 2 passed in 0.07s
+page: a word not in the glossary | caught | 1 failed, 5 passed in 0.19s
+page: the bundle changed | caught | 1 failed, 4 passed in 0.08s
+page: the token kept in the address bar | caught | 1 failed in 111.63s (0:01:51)
+page: the answers before the evidence | caught | 1 failed in 74.59s (0:01:14)
+page: a module's words left off the caveats panel | caught | 1 failed in 139.15s (0:02:19)
+page: how a module checked its input not shown | caught | 1 failed in 146.29s (0:02:26)
+page: the patient's sides swapped | caught | 1 failed in 133.11s (0:02:13)
+page: the patient seen from behind | caught | 1 failed in 131.64s (0:02:11)
+page: more surfaces drawn than the scene lists | caught | 1 failed in 167.61s (0:02:47)
+page: a surface asked for by its view id alone | caught | 1 failed in 238.43s (0:03:58)
+page: a partial scene drawn | caught | 1 failed, 2 passed in 329.01s (0:05:29)
+resumed: 22 to run
+page: the scene drawn mirrored | caught | 1 failed in 152.03s (0:02:32)
+page: the case not shown again after a refusal | caught | 1 failed in 512.21s (0:08:32)
+page: the case shown again in a loop | caught | 1 failed, 3 passed in 293.14s (0:04:53)
+page: a file changed on disk taken for a changed case | caught | 1 failed, 2 passed in 244.78s (0:04:04)
+page: the page not in the chosen language | caught | 1 failed in 206.33s (0:03:26)
+page: a refused surface named by its tooth's number | caught | 1 failed, 1 passed in 183.77s (0:03:03)
+page: a late scene answer shown | caught | 1 failed, 4 passed in 205.72s (0:03:25)
+page: the platform's checks among the modules' evidence | caught | 1 failed in 208.49s (0:03:28)
+page: a stale stop's answers not the queue's | caught | 1 failed, 5 passed in 275.64s (0:04:35)
+page: a stale stop shown as no longer in force | caught | 1 failed, 5 passed in 347.30s (0:05:47)
+page: the reload button shows nothing again | caught | 1 failed in 396.22s (0:06:36)
+page: a result's mode not shown | caught | 1 failed in 259.47s (0:04:19)
+page: a clinical mode in a module's file shown as no mode | caught | 1 failed, 6 passed in 368.48s (0:06:08)
+words: the MRI's red flags not assessed left out | caught | 1 failed, 98 passed in 6.83s
+words: the MRI's red-flag words not the module's | caught | 1 failed, 11 passed in 0.53s
+codes: dental-ct's renumbering proposal left out | caught | 1 failed, 97 passed in 1.28s
+codes: dental-ct's renumbering proposal taken whatever its numbers | caught | 1 failed, 97 passed in 1.09s
+codes: dental-ct's word on its validation left out | caught | 1 failed, 97 passed in 1.13s
+scene: a surface's sha256 not given | caught | 1 failed in 5.89s
+scene: a tooth number the module withholds shown | caught | 1 failed, 5 passed in 5.58s
+link: an unregistered jaw's inconsistent pair not named | caught | 1 failed, 28 passed in 10.43s
+intake: a study key like a date taken | caught | 1 failed, 19 passed in 2.56s
+22 of 22 caught
+exit 0

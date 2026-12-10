@@ -1,0 +1,74 @@
+resumed: 51 to run
+PLT-RUN-02: dental-ct commands made without --mode research | caught | 1 failed, 201 passed, 1 deselected in 22.33s
+PLT-RUN-02: the guard lets another mode start | caught | 1 failed, 527 passed, 1 deselected in 372.89s (0:06:12)
+PLT-RUN-02: the guard lets an option the platform does not use through | caught | 1 failed, 527 passed, 1 deselected in 492.85s (0:08:12)
+PLT-RUN-03: a study that may be the clinic's is planned to run | caught | 1 failed, 521 passed, 1 deselected in 404.12s (0:06:44)
+PLT-RUN-03: the anonymiser's sidecar in the study is not looked at | caught | 1 failed, 522 passed, 1 deselected in 385.03s (0:06:25)
+PLT-RUN-03: the clinic marks of the case are not looked at | caught | 1 failed, 522 passed, 1 deselected in 463.21s (0:07:43)
+PLT-RUN-03: a name of the anonymiser is not marked | caught | 1 failed, 484 passed, 1 deselected in 548.14s (0:09:08)
+PLT-RUN-03: the guard lets dental-ct run off a phantom | caught | 1 failed, 527 passed, 1 deselected in 615.04s (0:10:15)
+PLT-RUN-03: results of a phantom whose record did not hold are taken | caught | 1 failed, 509 passed, 1 deselected in 600.34s (0:10:00)
+PLT-RUN-04: dental-ct runs without the declarations | caught | 1 failed, 517 passed, 1 deselected in 703.15s (0:11:43)
+PLT-RUN-04: dental-seg runs without the declarations | caught | 1 failed, 519 passed, 1 deselected in 786.03s (0:13:06)
+PLT-RUN-04: the stage does not reach dental-seg | caught | 1 failed, 518 passed, 1 deselected in 456.78s (0:07:36)
+PLT-RUN-04: the age does not reach dental-ct | caught | 1 failed, 201 passed, 1 deselected in 86.26s (0:01:26)
+PLT-RUN-04: one dentition stage read for every study | caught | 1 failed, 150 passed, 1 deselected in 12.11s
+PLT-RUN-04: dental-seg gets a scan name it does not take | caught | 1 failed, 518 passed, 1 deselected in 317.06s (0:05:17)
+PLT-RUN-04: every visit of a case gets the same scan id | caught | 1 failed, 531 passed, 1 deselected in 367.61s (0:06:07)
+resumed: 15 to run
+Traceback (most recent call last):
+  File "/tmp/bkE/packages/dental-case/scripts/breakages_phase1b.py", line 149, in <module>
+    r = subprocess.run(["uv", "run", "pytest", "packages/dental-case/tests", "-q", "-x", "-p", "no:cacheprovider",
+                        "-k", "not every_combination"], cwd=ROOT, capture_output=True, text=True, timeout=900)
+  File "/usr/local/lib/python3.13/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 1223, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 2156, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 1270, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['uv', 'run', 'pytest', 'packages/dental-case/tests', '-q', '-x', '-p', 'no:cacheprovider', '-k', 'not every_combination']' timed out after 900 seconds
+exit 1
+resumed: 15 to run
+Traceback (most recent call last):
+  File "/tmp/bkE/packages/dental-case/scripts/breakages_phase1b.py", line 149, in <module>
+    r = subprocess.run(["uv", "run", "pytest", "packages/dental-case/tests", "-q", "-x", "-p", "no:cacheprovider",
+                        "-k", "not every_combination"], cwd=ROOT, capture_output=True, text=True, timeout=900)
+  File "/usr/local/lib/python3.13/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 1223, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 2156, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 1270, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['uv', 'run', 'pytest', 'packages/dental-case/tests', '-q', '-x', '-p', 'no:cacheprovider', '-k', 'not every_combination']' timed out after 900 seconds
+exit 1
+resumed: 14 to run
+PLT-RUN-01: a step whose input changed after its run is kept | caught | 1 failed, 545 passed, 1 deselected in 283.83s (0:04:43)
+PLT-RUN-01: a new version of a module does not run its step again | caught | 1 failed, 532 passed, 1 deselected in 298.74s (0:04:58)
+PLT-RUN-01: one step's failure stops the run | caught | 1 failed, 528 passed, 1 deselected in 315.46s (0:05:15)
+PLT-RUN-01: results of a step that no longer holds stay | caught | 1 failed, 534 passed, 1 deselected in 391.72s (0:06:31)
+PLT-RUN-01: results the platform did not accept make a step done | caught | 1 failed, 530 passed, 1 deselected in 454.64s (0:07:34)
+PLT-RUN-01: a kept step is not read again by the platform as it is now | caught | 1 failed, 530 passed, 1 deselected in 284.64s (0:04:44)
+a run made from other inputs counts | caught | 1 failed, 233 passed, 1 deselected in 68.91s (0:01:08)
+an input changed since the intake is run | caught | 1 failed, 538 passed, 1 deselected in 284.66s (0:04:44)
+a record beside the result is taken as a result | caught | 1 failed, 520 passed, 1 deselected in 298.77s (0:04:58)
+module messages kept without the privacy screen | caught | 1 failed, 539 passed, 1 deselected in 296.00s (0:04:56)
+paths of the machine kept in module messages | caught | 1 failed, 539 passed, 1 deselected in 392.13s (0:06:32)
+a module outside the profile runs | caught | 1 failed, 540 passed, 1 deselected in 296.46s (0:04:56)
+two runs or writes of one case at once | caught | 1 failed, 125 passed, 1 deselected in 14.42s
+a write gives up at once instead of waiting for a short one | caught | 1 failed, 125 passed, 1 deselected in 2.80s
+14 of 14 caught
+exit 0

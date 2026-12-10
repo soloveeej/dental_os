@@ -1,0 +1,45 @@
+lens: a number dental-ct withholds pointed at by its id
+lens: a quadrant a fusion does not number holds back nothing
+contract: a root's contact with the canal not flagged
+lens spec: bone density not said
+lens spec: the mucosa's thickness not said
+lens spec: the sites without the declarations
+lens spec: the scan's space and antagonists without the declarations
+lens spec: the sites say no jaw the CBCT does not cover
+lens spec: the roots' relation in no question
+lens: a site in a jaw dental-ct left partly unnumbered shown
+lens spec: the antagonists from a study not in habitual occlusion
+lens spec: the ridge in no question of the scan
+lens: a verdict two questions show listed twice
+lens spec: the scan's space and antagonists say no jaw the scans do not cover
+glossary: what a lens does not assess without its words
+lens: a numbering check's mark read from no finding
+lens: a site's quadrant read from its code alone
+lens spec: the unnumbered teeth not said with the neighbouring roots
+lens: the bracket lens not offered
+findings: an entry of a pair table's own marks not read
+schema: a lens entry on the bracket lens refused by the case document
+build: a case of lens 2 not made again with this code
+findings: the roots' relation to the sinus and the canal not read
+findings: a site's measurements read where an implant is present
+findings: a distance a site does not write said as the module's null
+findings: a ridge level not given said without a reason
+findings: a site's length said without its unit
+findings: an entry of the sites that names no tooth left out
+findings: an entry of a structure dental-ct does not name taken as its null
+findings: a root's closest point read
+findings: an empty list of saddles said without its reason
+findings: a saddle that names no two sites said as the module's null
+contract: a root's relations not dental-ct's
+contract: dental-seg's saddles no row of its own
+contract: a papilla's moderate risk flagged though dental-ct flags high alone
+schema: a lens entry on the implant lens refused by the case document
+schema: dental-ct's relation in its own words refused by the case document
+build: a case of lens 3 not made again with this code
+findings: a missing tooth with no site said without its quadrant
+findings: a root outside the scope said by the other jaw's structure
+findings: a site's share of the gap said as a measured space
+findings: dental-seg's ridge not read
+findings: dental-seg's own reason for an edentulous state dropped
+findings: the marks above the roots' table not read
+findings: the marks above a pair table not read

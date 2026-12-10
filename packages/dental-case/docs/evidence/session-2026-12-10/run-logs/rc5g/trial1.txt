@@ -1,0 +1,320 @@
+findings: a code that could be a date passes the check | caught | 1 failed, 16 passed in 3.56s
+FAILED tests/test_findings.py::test_the_check_of_a_results_findings_names_what_the_case_could_not_hold
+E           AssertionError: ({'source_status': ['note=2026-11-30']}, [])
+E           assert ([])
+--
+findings: a module's words that could carry a date pass the check | caught | 1 failed, 19 passed in 4.55s
+FAILED tests/test_findings.py::test_a_modules_codes_and_words_that_could_carry_a_date_or_a_number_are_redacted
+E       AssertionError: assert [] == ['0: words']
+E         
+--
+lens: an occlusal value of another module ungated | caught | 1 failed, 9 passed in 5.95s
+FAILED tests/test_lenses.py::test_the_clinicians_declarations_are_awaited_before_any_tooth_by_number
+E       AssertionError: assert {'module_cannot'} == {'mandible_st...not_habitual'}
+E         
+--
+lens: a number dental-ct withholds pointed at by its id | caught | 1 failed, 18 passed in 7.41s
+FAILED tests/test_lenses.py::test_a_tooth_whose_number_dental_ct_withholds_is_not_shown_by_that_number
+E       AssertionError: assert ('findings' not in {'reason': 'module_blocked', 'codes': ['numbering_withheld=11', 'numbering_withheld=21'], 'study_key': 'cbct', 'findings': ['f59', 'f60', 'f61', 'f73', 'f319', 'f320', ...], ...})
+--
+lens: a value of a study not in habitual occlusion pointed at by its id | caught | 1 failed, 13 passed in 5.90s
+FAILED tests/test_lenses.py::test_an_occlusal_value_of_any_module_comes_only_from_a_study_in_habitual_occlusion
+E       AssertionError: assert (['mandible_state=unknown'] == ['mandible_state=unknown']
+E         
+--
+lens: a value of a study not in habitual occlusion not counted | caught | 1 failed, 13 passed in 5.94s
+FAILED tests/test_lenses.py::test_an_occlusal_value_of_any_module_comes_only_from_a_study_in_habitual_occlusion
+E       KeyError: 'held'
+--
+lens: a tooth whose number dental-ct withholds shown by it | caught | 1 failed, 18 passed in 9.49s
+FAILED tests/test_lenses.py::test_a_tooth_whose_number_dental_ct_withholds_is_not_shown_by_that_number
+E       AssertionError: assert (['f59', 'f60', 'f61', 'f97', 'f98', 'f99', ...] and False)
+E        +  where False = <built-in method isdisjoint of set object at 0x7f415a3b0660>({11, 21})
+--
+lens: a tooth dental-ct says is missing in a segment whose numbers it withholds listed | caught | 1 failed, 24 passed in 19.06s
+FAILED tests/test_lenses.py::test_a_tooth_dental_ct_says_is_missing_in_a_segment_whose_numbers_it_withholds_is_held_back
+E       AssertionError: assert not [{'result_id': 'dental-ct:1', 'fdi': 46, 'state': 'missing', 'placed': [], ...}, {'result_id': 'dental-ct:1', 'fdi': 48, 'state': 'third_molar_absent', 'placed': [], ...}]
+--
+lens: an absence held back in the inventory not counted | caught | 1 failed, 24 passed in 21.75s
+FAILED tests/test_lenses.py::test_a_tooth_dental_ct_says_is_missing_in_a_segment_whose_numbers_it_withholds_is_held_back
+E       assert 6 == (6 + 2)
+E        +  where 6 = len(({11, 12, 13, 14, 15, 16, ...} & {41, 42, 43, 44, 45, 47}))
+--
+lens: the inventory's numbers held back not counted | caught | 1 failed, 24 passed in 19.20s
+FAILED tests/test_lenses.py::test_a_tooth_dental_ct_says_is_missing_in_a_segment_whose_numbers_it_withholds_is_held_back
+E       KeyError: 'held'
+--
+schema: a lens entry on the aligner lens refused by the case document | caught | 1 failed, 31 passed in 18.22s
+FAILED tests/test_lenses.py::test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other
+E       AssertionError: assert ['orthodontic...osthodontics'] == ['orthodontic...osthodontics']
+E         
+--
+schema: a lens entry on the bracket lens refused by the case document | caught | 1 failed, 31 passed in 18.10s
+FAILED tests/test_lenses.py::test_the_case_document_takes_an_entry_on_every_lens_and_on_no_other
+E       AssertionError: assert ['orthodontic...osthodontics'] == ['orthodontic...osthodontics']
+E         
+--
+build: a case of lens 2 not made again with this code | caught | 1 failed, 8 passed in 16.73s
+FAILED tests/test_build.py::test_a_stored_version_of_an_earlier_schema_is_kept_as_it_is_and_named[dental-case/0.9-0.9.0]
+E           dentalcase.case.CaseError: schema: schema: breaks its rule const; schema: schema_version: breaks its rule const
+--
+lens: a pair of teeth with a number dental-ct withholds shown | caught | 1 failed, 39 passed in 40.64s
+FAILED tests/test_lenses.py::test_a_pair_of_teeth_waits_for_the_declarations_and_never_shows_a_number_dental_ct_withholds
+E       AssertionError: assert ([{'kind': 'tooth_pair', 'fdi': 17, 'fdi2': 16, 'namespace': 'dental-ct'}, {'kind': 'tooth_pair', 'fdi': 16, 'fdi2': 15...2, 'fdi2': 11, 'namespace': 'dental-ct'}, {'kind': 'tooth_pair', 'fdi': 11, 'fdi2': 21, 'namespace': 'dental-ct'}, ...] and not [{'kind': 'tooth_pair', 'fdi': 17, 'fdi2': 16, 'namespace': 'dental-ct'}, {'kind': 'tooth_pair', 'fdi': 16, 'fdi2': 15...i': 17, 'fdi2': 16, 'namespace': 'dental-ct'}, {'kind': 'tooth_pair', 'fdi': 16, 'fdi2': 15, 'namespace': 'dental-ct'}])
+--
+lens: a quadrant a fusion does not number holds back nothing | caught | 1 failed, 42 passed in 40.76s
+FAILED tests/test_lenses.py::test_a_planner_files_teeth_in_a_quadrant_its_fusion_does_not_number_are_held_back
+E       assert {3, 4} == {3}
+E         
+--
+lens: the teeth shown in a scan's frame not given with their marks and move | caught | 1 failed, 40 passed in 40.80s
+FAILED tests/test_lenses.py::test_a_value_in_a_scans_frame_is_shown_only_where_that_scans_jaw_is_placed
+E       AssertionError: assert set() == {31, 32, 33, 37, 38, 41, ...}
+E         
+--
+lens: a number the planner file limits shown | caught | 1 failed, 47 passed in 44.78s
+FAILED tests/test_lenses.py::test_a_number_the_planner_file_marks_as_contradicting_its_place_is_never_shown
+E       AssertionError: assert (['f1661', 'f1662', 'f1663', 'f1665', 'f1666', 'f1667', ...] and 31 not in {31, 32, 33, 37, 38, 41, ...})
+--
+lens: a number the planner file names as withheld shown | caught | 1 failed, 45 passed in 46.51s
+FAILED tests/test_lenses.py::test_a_tooth_the_planner_file_names_by_a_withheld_number_is_never_shown_without_its_analysis
+E           AssertionError: A-3
+E           assert (not ({11, 12, 13, 14, 15, 16, ...} & {41, 42, 43, 44, 45, 47}))
+--
+lens: a value dental-seg was not asked for said as the module's | caught | 1 failed, 48 passed in 47.11s
+FAILED tests/test_lenses.py::test_a_crown_mesh_the_platform_did_not_ask_for_is_said_as_the_platforms
+E       assert ([])
+--
+lens: the links a question's values rest on not named | caught | 1 failed, 40 passed in 42.57s
+FAILED tests/test_lenses.py::test_a_value_in_a_scans_frame_is_shown_only_where_that_scans_jaw_is_placed
+E       AssertionError: assert (True and [] == ['scan:scan-lower-only:lower']
+E        +  where True = all(<generator object test_a_value_in_a_scans_frame_is_shown_only_where_that_scans_jaw_is_placed.<locals>.<genexpr> at 0x7fd065f0e5a0>)
+--
+findings: a bone value not written said without the tooth's bone reason | caught | 1 failed, 78 passed in 22.68s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth
+E           AssertionError: root_in_bone_mm
+E           assert ['root_in_bone_mm=no_entry'] == ['root_in_bon...ndency:crest']
+--
+findings: a Kennedy class's words kept with no class shown | caught | 1 failed, 81 passed in 23.52s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E           AssertionError: {'class': None, 'null_reasons': {'class': 'low_confidence'}}
+E           assert (None is None and ['kennedy.cla...w_confidence'] == ['kennedy.cla...w_confidence']
+--
+findings: a tooth's borrowed plane not said | caught | 1 failed, 78 passed in 22.96s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth
+E       AssertionError: assert ([{'entity': {'kind': 'tooth', 'fdi': 33, 'namespace': 'dental-ct'}, 'quantity': 'tooth:angulation_deg', 'value': 2.9, ...oth', 'fdi': 33, 'namespace': 'dental-ct'}, 'quantity': 'tooth:root_length_mm', 'value': 15.5, 'unit': 'mm', ...}, ...] and False)
+E        +  where False = all(<generator object test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth.<locals>.<genexpr> at 0x7fd9bfb8c860>)
+--
+findings: a landmark's geometry that is none refused as none given | caught | 1 failed, 81 passed in 22.93s
+FAILED tests/test_findings.py::test_dental_segs_kennedy_class_surveying_denture_landmarks_and_vibrating_line_are_said_as_given_or_not
+E       AssertionError: assert (None is None and {'reason': 'v...e_not_taken']} == {'reason': 'v...e_not_taken']}
+E         
+--
+findings: the root in bone said without what it is | caught | 1 failed, 80 passed in 23.16s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_definitions_hold_on_its_own_numbers
+E       AssertionError: assert {'bone_suppor...sal_plane_mm'} == {'bone_suppor...ngth_mm', ...}
+E         
+--
+findings: the crown tip's sign not dental-ct's | caught | 1 failed, 78 passed in 22.91s
+FAILED tests/test_findings.py::test_dental_cts_crown_root_and_bone_values_and_crown_tip_are_read_tooth_by_tooth
+E       AssertionError: assert ['sign=positi..._its_own_jaw'] == ['sign=positi...opposing_jaw']
+E         
+--
+lens: a number dental-ct marks held only where the question reads the tooth | caught | 1 failed, 86 passed in 78.53s (0:01:18)
+FAILED tests/test_lenses.py::test_a_number_dental_ct_marks_holds_what_rests_on_it_in_every_question
+E                   AssertionError: (16, True, False, 'P-1')
+E                   assert not ({'f1416'} & {'f10', 'f1057', 'f1058', 'f1061', 'f11', 'f12', ...})
+--
+lens: the inventory lists a tooth dental-ct marks | caught | 1 failed, 87 passed in 80.05s (0:01:20)
+FAILED tests/test_lenses.py::test_an_absence_waits_in_every_question_for_a_jaw_a_numbering_check_marks_or_left_partly_unnumbered
+E           AssertionError: O-16
+E           assert ('numbering_checked_jaw=lower' in ['numbering_checked_jaw=lower'] and 'numbering_withheld=31' in ['numbering_checked_jaw=lower'])
+--
+lens: the inventory lists an absence in a jaw a numbering check limits | caught | 1 failed, 87 passed in 78.52s (0:01:18)
+FAILED tests/test_lenses.py::test_an_absence_waits_in_every_question_for_a_jaw_a_numbering_check_marks_or_left_partly_unnumbered
+E       assert {18, 28} == {18, 28, 46, 48}
+E         
+--
+lens: the inventory lists an absence in a jaw left partly unnumbered | caught | 1 failed, 87 passed in 76.59s (0:01:16)
+FAILED tests/test_lenses.py::test_an_absence_waits_in_every_question_for_a_jaw_a_numbering_check_marks_or_left_partly_unnumbered
+E           AssertionError: lower
+E           assert {18, 28} == {18, 28, 36, 46, 48}
+--
+lens: a restoration of a jaw left partly unnumbered shown | caught | 1 failed, 87 passed in 80.16s (0:01:20)
+FAILED tests/test_lenses.py::test_an_absence_waits_in_every_question_for_a_jaw_a_numbering_check_marks_or_left_partly_unnumbered
+E           AssertionError: upper
+E           assert (['f1416'] == []
+--
+lens: a jaw whose plane dental-ct borrows held only where it marks | caught | 1 failed, 88 passed in 78.18s (0:01:18)
+FAILED tests/test_lenses.py::test_a_jaw_whose_plane_dental_ct_borrows_waits_for_habitual_occlusion_whatever_it_marks
+E                   AssertionError: P-4
+E                   assert (not ({'f669', 'f675'} & {'f102', 'f1024', 'f1025', 'f1026', 'f1027', 'f1028', ...}))
+--
+lens: what dental-ct takes from its segmentation alone held with a borrowed plane | caught | 1 failed, 88 passed in 76.99s (0:01:16)
+FAILED tests/test_lenses.py::test_a_jaw_whose_plane_dental_ct_borrows_waits_for_habitual_occlusion_whatever_it_marks
+E               AssertionError: ('unknown', 'P-4')
+E               assert {'f672'} <= {'f102', 'f10..., 'f107', ...}
+--
+lens: a borrowed plane read from dental-ct's marks alone | caught | 1 failed, 88 passed in 79.84s (0:01:19)
+FAILED tests/test_lenses.py::test_a_jaw_whose_plane_dental_ct_borrows_waits_for_habitual_occlusion_whatever_it_marks
+E                   AssertionError: P-4
+E                   assert (not ({'f669', 'f675'} & {'f102', 'f1024', 'f1025', 'f1026', 'f1027', 'f1028', ...}))
+--
+adapters: a tooth dental-ct's numbering check limits not withheld | caught | 1 failed in 0.73s
+FAILED tests/test_adapters.py::test_the_analysis_says_which_numbers_dental_ct_withholds_and_which_teeth_are_below_the_plane
+E       assert [11] == [11, 12]
+E         
+--
+lens: a held value's tooth placed and its link named | caught | 1 failed, 90 passed in 79.18s (0:01:19)
+FAILED tests/test_lenses.py::test_a_planner_file_waits_for_habitual_occlusion_with_its_analysis_jaw_and_places_no_tooth_it_holds
+E               AssertionError: assert ('f753' not in [] and [{'result_id'...di': 31, ...}] == []
+E                 
+--
+lens: a borrowed jaw's axis and crown tip held | caught | 1 failed, 88 passed in 82.11s (0:01:22)
+FAILED tests/test_lenses.py::test_a_jaw_whose_plane_dental_ct_borrows_waits_for_habitual_occlusion_whatever_it_marks
+E               AssertionError: ('unknown', 'B-1')
+E               assert {'f664', 'f665'} <= {'f100', 'f10..., 'f138', ...}
+--
+lens: a borrowed jaw's restorations held | caught | 1 failed, 65 passed in 58.85s
+FAILED tests/test_lenses.py::test_a_clinicians_entry_on_a_bracket_question_enters_its_draft_list_end_to_end
+E           OSError: [Errno 28] No space left on device: '/tmp/try_bk_pt/test_a_clinicians_entry_on_a_b0/case/review'
+--
+lens: a borrowed jaw's apex held | caught | 34 passed, 1 error in 33.30s
+ERROR tests/test_lenses.py::test_a_study_whose_result_is_not_in_the_case_says_so_never_as_missing_data
+--
+lens: a structure's distance at a borrowed jaw's apex held | caught | 33 passed, 1 error in 17.86s
+ERROR tests/test_lenses.py::test_the_clinicians_entry_enters_the_draft_list_and_goes_stale_with_its_results
+--
+lens: a planner file's jaw flagged by its analysis not read | caught | 1 error in 1.82s
+ERROR tests/test_lenses.py::test_every_question_of_the_specification_is_answered_in_order
+E               OSError: [Errno 28] No space left on device
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+done

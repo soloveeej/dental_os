@@ -1,0 +1,25 @@
+"""Scratch: regenerate only dental-face's fixtures of dental-case's tests, exactly as make_module_fixtures.face_scans
+does (`dentalface phantom --step 6 --case-id SYNTHPT1`), and update their sha256 in fixtures.json."""
+import hashlib, json, shutil, subprocess, sys, tempfile
+from pathlib import Path
+ROOT = Path("/home/claude/dental_os")
+OUT = ROOT / "packages/dental-case/tests/data/modules"
+BIN = Path(sys.executable).parent
+work = Path(tempfile.mkdtemp(prefix="p4fix_"))
+face = work / "face"
+subprocess.run([str(BIN / "dentalface"), "phantom", str(face), "--step", "6", "--case-id", "SYNTHPT1"], check=True, capture_output=True)
+index = json.loads((OUT / "fixtures.json").read_text(encoding="utf-8"))
+by_file = {m["file"]: m for m in index["files"]}
+for state in ("retractor", "rest", "smile"):
+    for name in ("face_scan.json", "face.ply"):
+        src, dst = face / state / name, OUT / "dental-face" / state / name
+        data = src.read_bytes()
+        if name.endswith(".json") and not data.endswith(b"\n"):
+            data += b"\n"
+        before = hashlib.sha256(dst.read_bytes()).hexdigest()
+        dst.write_bytes(data)
+        after = hashlib.sha256(data).hexdigest()
+        by_file[f"dental-face/{state}/{name}"]["sha256"] = after
+        print(state, name, "changed" if before != after else "same", len(data))
+(OUT / "fixtures.json").write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+shutil.rmtree(work)

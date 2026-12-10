@@ -1,0 +1,11 @@
+"""launch_split.py COPY COMMIT OUT NAMES_FILE [--done FILE...]: run resume_bk on the exact names of NAMES_FILE (one per
+line), in the background, with the copy's own basetemp; the output appended to OUT."""
+import os, pathlib, subprocess, sys
+copy, commit, out, names_file, *rest = sys.argv[1:]
+names = [n for n in pathlib.Path(names_file).read_text(encoding="utf-8").splitlines() if n]
+env = dict(os.environ, PYTEST_ADDOPTS=f"--basetemp={copy}_pt")
+log = open(out.replace(".txt", ".log"), "a")
+subprocess.Popen(["timeout", "-s", "INT", "7000", "python3", "-I", "/tmp/p4scratch/resume_bk.py", copy,
+                  "breakages_phase1b.py", commit, out, *rest, "--", *names], env=env, stdout=log,
+                 stderr=subprocess.STDOUT, cwd="/tmp", start_new_session=True)
+print("launched", len(names))

@@ -1,0 +1,45 @@
+lens: a tooth whose number dental-ct withholds shown by it
+contract: a site's available length flagged
+lens: the implant lens not offered
+lens spec: a site's neighbours said nowhere
+lens spec: the sinus's septa, membrane and volume not said
+lens spec: the neighbouring roots without the declarations
+lens spec: the sinus without the declarations
+lens spec: the scan's saddles in no question
+lens: a site held back by its own number alone
+lens: a jaw left partly unnumbered read from no finding
+lens spec: the roots outside dental-ct's scope in no question
+lens spec: the ridge in no question of augmentation
+lens spec: the neighbouring roots say no jaw the CBCT does not cover
+lens spec: the sinus says no jaw the CBCT does not cover
+lens: a numbering check's jaw held by the quadrant of its number alone
+lens: a jaw a numbering check holds said without it
+lens spec: the unnumbered teeth not said with the sites
+lens spec: the unnumbered teeth not said with the sinus
+schema: a lens entry on the aligner lens refused by the case document
+schema: a finding of a mini-screw site refused by the case document
+findings: the implant sites not read
+findings: a site's state not taken as dental-ct writes it
+findings: a site's distance read from the other jaw's structure
+findings: a site's suspicion carried on a value it measured
+findings: ridge widths that are no table said as the module's null
+findings: a missing tooth with no site left out in silence
+findings: a root's relation named by another structure
+findings: a root's suspicion carried on a distance it measured
+findings: a root dental-ct relates to nothing left without its relation
+findings: a saddle said without dental-seg's own numbers
+contract: a site's states not dental-ct's
+contract: the implant sites no row of dental-ct's
+contract: a root's proximity at attention not flagged though dental-ct flags it
+contract: a mini-screw site's borderline result flagged though dental-ct flags none
+schema: a finding of the implant sites' table refused by the case document
+findings: dental-ct's relation in its own words refused by the extractor
+findings: a site said without the quadrant it rests on
+findings: a root outside dental-ct's scope left in silence
+findings: an absent third molar with no site left in silence
+findings: a site's length that is no number taken
+findings: a ridge line that is no line taken as given
+findings: the marks above the sites' table not read
+schema: a finding of the roots' table refused by the case document
+findings: a pair's suspicion of a contact not said
+page: what a lens does not assess said by its code alone

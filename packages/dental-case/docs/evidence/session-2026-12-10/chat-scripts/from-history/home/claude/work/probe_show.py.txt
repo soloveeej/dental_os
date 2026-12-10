@@ -1,0 +1,37 @@
+import json, os, sys
+from pathlib import Path
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/tests")
+import test_registration as T
+from dentalcase import case
+for name in sys.argv[2:]:
+    case_dir = Path(sys.argv[1]) / name / "case"
+    doc = T.rebuild(case_dir)
+    print("=====", name, "problems:", case.problems(doc, params=T.TEST))
+    for r in doc["registrations"]:
+        print("REG", r["registration_id"], r["scan_study"], r["jaw"], r["level"], r["side"], r["marks"], r["identity"])
+        print("   ", {c["check"]: (c["state"], c["codes"]) for c in r["checks"] if c["state"] != "passed"})
+        mv = r["module_values"]
+        print("    hand", mv["handedness"], "pm", mv["possibly_mirrored"], "dsf", mv["dental_seg_flag"], "fit", mv["crown_fit_median_mm"], mv["crown_fit_p95_mm"],
+              "dis", mv["numbering_disagreements"], "wseg", mv["withheld_segments"], "warn", mv["scan_warnings"])
+        print("    ar", {k: v for k, v in (mv["arithmetic"] or {}).items()})
+        for t in r["teeth"]:
+            if t["state"] != "placed" or t["marks"]:
+                print("     tooth", t["fdi"], t["state"], t["reasons"], t["marks"], t["level"], t["flags"], t["limited"], t["moved_mm"], t["rotated_deg"])
+        print("    placed", sorted((t["fdi"], t["level"]) for t in r["teeth"] if t["state"] == "placed"))
+    for x in doc["links"]:
+        print("LINK", x["link_id"], x["level"], x["side"], x.get("identity"), x["reasons"], x["path"])
+    for c in doc["contradictions"]:
+        print("CONTRA", c["contradiction_id"], c["topic"], c["withholds"], c["sources"], c["codes"][:3])
+    for o in doc["outputs"]:
+        if o["output_id"] in ("roots_bone_merged_with_crowns", "teeth_inventory_across_modalities", "roots_bone_canal_sinus_airway"):
+            print("OUT", o["output_id"], o["assessment"], o.get("reason"), o.get("codes"), o.get("platform_blocks"), o.get("notices"))
+    for f in doc["frames"]:
+        if f["kind"] in ("canonical_arch", "patient"):
+            print("FRAME", f["frame_id"], f["state"])
+    ana = [r for r in doc["module_results"] if r["kind"] == "cbct_analysis"]
+    for a in ana:
+        print("ANA", a["result_id"], "below", a["observations"].get("teeth_below_plane"), "withheld", a["observations"].get("numbering_withheld"), "teeth", a["observations"].get("teeth"))
+    for r in doc["module_results"]:
+        if r["kind"] == "cbct_fusion":
+            print("FUS", r["result_id"], r["study_key"], r["observations"].get("jaws"), r["module_blocks"], r["whole_result_blocked"])
+    print("CYCLES", doc["cycles"])

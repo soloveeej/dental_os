@@ -1,0 +1,6 @@
+demo case: /tmp/p5demo6/case (version 3, 23 module results, 39 files for display)
+uv run dentalcase serve /tmp/p5demo6/case --viewer apps/patient-viewer/web --actor clinician:dr-demo
+
+real	0m47.934s
+user	0m44.423s
+sys	0m1.995s

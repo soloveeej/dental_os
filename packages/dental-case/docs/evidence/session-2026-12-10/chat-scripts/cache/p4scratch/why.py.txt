@@ -1,0 +1,30 @@
+"""why.py COPY SCRIPT NAME: apply one breakage in COPY, run its tests (-x) showing the first failure or error, restore."""
+import os, pathlib, subprocess, sys
+copy, script, name = sys.argv[1:4]
+copy = pathlib.Path(copy)
+text = (copy / "packages/dental-case/scripts" / script).read_text(encoding="utf-8")
+end = next(text.index(k) for k in ("\nARGS = ", "\nCHECK = ") if k in text)
+saved = sys.argv
+sys.argv = [script, str(copy)]
+ns = {}
+exec(compile(text[:end], script, "exec"), ns)
+sys.argv = saved
+m = next(x for x in ns["M"] if x[0] == name)
+f, old, new = m[1], m[2], m[3]
+tests = m[4] if len(m) > 4 else ("packages/dental-case/tests",)
+p = copy / f if "/" in f else ns["SRC"] / f
+orig = p.read_text(encoding="utf-8")
+assert orig.count(old) == 1
+env = dict(os.environ, PYTHONPATH=f"{copy}/packages/dental-case/src:{copy}/packages/dental-face/src",
+           DENTAL_CASE_PHASE2_CACHE=str(copy) + "cache")
+p.write_text(orig.replace(old, new), encoding="utf-8")
+try:
+    r = subprocess.run(["/home/claude/dental_os/.venv/bin/python", "-m", "pytest", *tests, "-x", "-q", "-p",
+                        "no:cacheprovider", "--basetemp", str(copy) + "_pt", "--tb=short"],
+                       cwd=copy, capture_output=True, text=True, env=env)
+finally:
+    p.write_text(orig, encoding="utf-8")
+out = r.stdout.splitlines()
+idx = next((i for i, l in enumerate(out) if l.startswith("_") or "ERROR at" in l or "FAILED" in l), 0)
+print("\n".join(out[idx:idx + 45]))
+print("...\n" + "\n".join(out[-4:]))

@@ -1,0 +1,23 @@
+from pathlib import Path
+v = Path("/home/claude/dental_os/apps/patient-viewer/web/viewer.js")
+s = v.read_text(encoding="utf-8")
+def rep(a, b):
+    global s
+    assert s.count(a) == 1, a[:90]
+    s = s.replace(a, b)
+rep('''  const who = e.kind === "tooth" ? `fdi=${e.fdi}` : e.kind === "joint" ? `side=${e.side}` :
+    e.jaw ? `jaw=${e.jaw}` : e.name || e.kind;''',
+'''  // a tooth, or a pair of neighbouring teeth, by its module's numbers (lens 2: dental-ct's interdental table)
+  const who = e.kind === "tooth" ? `fdi=${e.fdi}` : e.kind === "tooth_pair" ? `fdi=${e.fdi}-${e.fdi2}` :
+    e.kind === "joint" ? `side=${e.side}` : e.jaw ? `jaw=${e.jaw}` : e.name || e.kind;''')
+rep('''      if (q.module_blocks.length) {''',
+'''      // the scan links its values in a scan's frame rest on, each with its level and reasons (lens 2, A-3, A-4)
+      if ((q.links || []).length) {
+        body.push(el("div", { class: "muted lens-links" }, t("lens_links"), ...q.links.flatMap((id) => {
+          const x = (state.doc.links || []).find((l) => l.link_id === id);
+          return [" ", code(id), " ", x ? tag(`${t("link_level")}: ${t("level_" + x.level)}`) : null];
+        })));
+      }
+      if (q.module_blocks.length) {''')
+v.write_text(s, encoding="utf-8")
+print("viewer patched")

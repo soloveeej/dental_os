@@ -1,0 +1,30 @@
+start 00:53:30
+PLT-RUN-02: dental-ct commands made without --mode research | caught | 1 failed, 201 passed, 1 deselected in 21.18s
+PLT-RUN-02: the guard lets another mode start | caught | 1 failed, 525 passed, 1 deselected in 291.76s (0:04:51)
+PLT-RUN-02: the guard lets an option the platform does not use through | caught | 1 failed, 525 passed, 1 deselected in 356.83s (0:05:56)
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.13/subprocess.py", line 1223, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 2155, in _communicate
+    ready = selector.select(timeout)
+  File "/usr/local/lib/python3.13/selectors.py", line 398, in select
+    fd_event_list = self._selector.poll(timeout)
+KeyboardInterrupt
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/tmp/bkA/packages/dental-case/scripts/breakages_phase1b.py", line 149, in <module>
+    r = subprocess.run(["uv", "run", "pytest", "packages/dental-case/tests", "-q", "-x", "-p", "no:cacheprovider",
+                        "-k", "not every_combination"], cwd=ROOT, capture_output=True, text=True, timeout=900)
+  File "/usr/local/lib/python3.13/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 1234, in communicate
+    self._wait(timeout=sigint_timeout)
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/subprocess.py", line 2080, in _wait
+    time.sleep(delay)
+    ~~~~~~~~~~^^^^^^^
+KeyboardInterrupt

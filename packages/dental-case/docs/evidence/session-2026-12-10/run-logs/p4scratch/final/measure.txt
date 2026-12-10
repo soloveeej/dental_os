@@ -1,0 +1,12 @@
+
+MEASURED
+teeth registration: scale 0.999971 median 0.033860 p95 0.096681; planted teeth points face file -> scan: max 0.0077 mm
+planted teeth points through the fusion, against the CBCT's own: max 0.3898 mm
+upper face points of the retractor scan, placed, against the CBCT's own: max 0.7062 mm
+upper face points of the rest scan, placed, against the CBCT's own: max 0.7671 mm
+upper face points of the smile scan, placed, against the CBCT's own: max 0.6053 mm
+head scaled: factor 0.952353 against the planted 0.952381 (0.003 %)
+head cm: factor 9.999710 against the planted 10.000000 (0.003 %)
+.
+1 passed in 22.98s
+exit=0

@@ -1,0 +1,10 @@
+import json, sys
+from datetime import datetime, timezone
+from photoanalysis.pipeline.run import run_case
+from photoanalysis.testing import synthetic_case
+case, _ = synthetic_case("SYNTHPT1")
+case.images = []
+case.annotations.clear(); case.head_poses.clear()
+res = run_case(case, now=datetime(2090, 1, 1, 9, 0, tzinfo=timezone.utc))
+print("problems:", res.problems[:3])
+print("status:", res.result and res.result.get("status"), "| warnings:", res.result and [w["code"] for w in res.result.get("warnings", [])])

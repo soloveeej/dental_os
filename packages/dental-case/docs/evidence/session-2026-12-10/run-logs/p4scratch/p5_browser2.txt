@@ -1,0 +1,81 @@
+.F                                                                       [100%]
+=================================== FAILURES ===================================
+____ test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing ____
+
+demo = PosixPath('/tmp/p5b_pt/demo0/case')
+tmp_path = PosixPath('/tmp/p5b_pt/test_a_lens_shows_its_three_pa0')
+
+    def test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing(demo, tmp_path):
+        """Phase 5 (brief 6; Д-142…Д-146; PLT-LENS-01…03): the lens is offered, chosen, and shows each question of its
+        specification - the findings as the modules gave them, with their verdicts as they stand, or why it is not
+        assessed - and a draft problem list that says «немає затверджених правил»; both languages from the glossary."""
+        from dentalcase import lenses
+    
+        clinician = roles.Actor("clinician", "dr-demo")
+        served = Served(demo, clinician)
+        try:
+            doc = case.load(demo / "case.json")
+>           report = _check(served.url, tmp_path / "shots", "--lens", "orthodontics", "--lens-entry", NOTE,
+                            "--lens-revoke", "written on the wrong question")
+
+apps/patient-viewer/tests/test_in_browser.py:669: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+url = 'http://127.0.0.1:36161/#token=xnZgbGn5Qq6lwaDgb_JhAmU2a9I3vVDh1QHaOSPJg44'
+out = PosixPath('/tmp/p5b_pt/test_a_lens_shows_its_three_pa0/shots')
+flags = ('--lens', 'orthodontics', '--lens-entry', 'перевірити нахил коренів', '--lens-revoke', 'written on the wrong question')
+
+    def _check(url: str, out: Path, *flags: str) -> dict:
+        args = [PY, str(CHECK), url, str(out), *flags] + (["--chrome", CHROME] if CHROME else [])
+        r = subprocess.run(args, capture_output=True, text=True, timeout=900)
+        if r.returncode != 0 and "Executable doesn't exist" in r.stderr + r.stdout:
+            pytest.skip("no Chrome for Playwright (VIEWER_CHROME)")
+>       assert r.returncode == 0, r.stderr[-2000:]
+E       AssertionError: Traceback (most recent call last):
+E           File "/home/claude/dental_os/apps/patient-viewer/tests/browser_check.py", line 434, in <module>
+E             sys.exit(main())
+E                      ~~~~^^
+E           File "/home/claude/dental_os/apps/patient-viewer/tests/browser_check.py", line 294, in main
+E             page.wait_for_selector("#pane-lens:not([hidden]) h3", timeout=60000)
+E             ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/usr/local/lib/python3.13/site-packages/playwright/sync_api/_generated.py", line 9061, in wait_for_selector
+E             self._sync(
+E             ~~~~~~~~~~^
+E                 self._impl_obj.wait_for_selector(
+E                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             ...<4 lines>...
+E                 )
+E                 ^
+E             )
+E             ^
+E           File "/usr/local/lib/python3.13/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
+E             return task.result()
+E                    ~~~~~~~~~~~^^
+E           File "/usr/local/lib/python3.13/site-packages/playwright/_impl/_page.py", line 433, in wait_for_selector
+E             return await self._main_frame.wait_for_selector(**locals_to_params(locals()))
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/usr/local/lib/python3.13/site-packages/playwright/_impl/_frame.py", line 395, in wait_for_selector
+E             await self._channel.send(
+E                 "waitForSelector", self._timeout, locals_to_params(locals())
+E             )
+E           File "/usr/local/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 76, in send
+E             return await self._connection.wrap_api_call(
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             ...<3 lines>...
+E             )
+E             ^
+E           File "/usr/local/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 632, in wrap_api_call
+E             raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E         playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 60000ms exceeded.
+E         Call log:
+E           - waiting for locator("#pane-lens:not([hidden]) h3") to be visible
+E         
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/usr/local/bin/python3', '/home/claude/dental_os/apps/patient-viewer/tests/browser_check.py', ...ector: Timeout 60000ms exceeded.\nCall log:\n  - waiting for locator("#pane-lens:not([hidden]) h3") to be visible\n\n').returncode
+
+apps/patient-viewer/tests/test_in_browser.py:74: AssertionError
+=========================== short test summary info ============================
+FAILED apps/patient-viewer/tests/test_in_browser.py::test_a_lens_shows_its_three_parts_in_glossary_words_and_judges_nothing
+1 failed, 1 passed, 16 deselected in 389.25s (0:06:29)
+exit=1

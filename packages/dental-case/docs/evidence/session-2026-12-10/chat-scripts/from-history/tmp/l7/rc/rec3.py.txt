@@ -1,0 +1,53 @@
+import pathlib
+p = pathlib.Path("src/dentalcase/findings.yaml")
+t = p.read_text(encoding="utf-8")
+
+def rep(old, new, n=1):
+    global t
+    assert t.count(old) == n, (t.count(old), old[:80])
+    t = t.replace(old, new)
+
+# the transverse table: a jaw left out, and a jaw that borrows its plane (Д-266)
+old = ("a width it leaves out of a jaw it gives said (transverse.<jaw>.<key>=no_entry: no reason in its code, request "
+       "ЗК-30)\", lens: [O-12, B-4]}")
+new = ("a width it leaves out of a jaw it gives said (transverse.<jaw>.<key>=no_entry: no reason in its code, request "
+       "ЗК-30); a jaw it leaves out said for each (transverse.<jaw>=not_given), with its flag and why where the jaw "
+       "borrows its plane - it measures the table in a jaw's own plane alone (frame_borrowed=<jaw>, "
+       "measured_in=its_jaws_own_plane_alone: Д-266)\", lens: [O-12, B-4]}")
+rep(old, new, 3)
+# a third molar's three values with a borrowed plane (Д-261)
+rep("a third molar it gives none for said (eruption.winter_angle_deg=no_entry, ЗК-31), one its table does not list said",
+    "a third molar it gives none for said (eruption.winter_angle_deg=no_entry, ЗК-31; with its flag and why where its "
+    "jaw borrows its plane - frame_borrowed=<jaw>, measured_in=its_jaws_own_plane_alone: Д-261), one its table does not "
+    "list said")
+rep("a third molar it gives none for said (eruption.winter=no_entry: no reason in its code, request ЗК-31), one its table",
+    "a third molar it gives none for said (eruption.winter=no_entry: no reason in its code, request ЗК-31; with its flag "
+    "and why where its jaw borrows its plane, Д-261), one its table")
+rep("a third molar it gives none for said (eruption.pell_gregory_depth=no_entry, ЗК-31), one its table",
+    "a third molar it gives none for said (eruption.pell_gregory_depth=no_entry, ЗК-31; with its flag and why where its "
+    "jaw borrows its plane, Д-261), one its table")
+# the root's part below the crest - or the whole tooth (Д-265)
+rep("source: \"pairs.root_proximity[]: the smallest distance between the two roots below their crests; not_assessed",
+    "source: \"pairs.root_proximity[]: the smallest distance between the two roots below their crests - from the whole "
+    "of a tooth it has no crest for (its teeth table's crest null), said per such tooth "
+    "(measured_from_the_whole_tooth=<n>, with the value's reasons where it is not given: Д-265); not_assessed")
+rep("its height above the mean of the two apices along the pair's axis (its point: never its coordinates); said with it "
+    "(height_from=the_apices_mean_along_the_pairs_axis)\"",
+    "its height above the mean of the two apices along the pair's axis (its point: never its coordinates); said with it "
+    "(height_from=the_apices_mean_along_the_pairs_axis), and with measured_from_the_whole_tooth=<n> as the distance "
+    "(Д-265)\"")
+rep("{pattern: \"root_proximity:verdict:proximity\", source: \"pairs.root_proximity[].verdicts.proximity and its result "
+    "proximity\"",
+    "{pattern: \"root_proximity:verdict:proximity\", source: \"pairs.root_proximity[].verdicts.proximity and its result "
+    "proximity, with measured_from_the_whole_tooth=<n> as the distance it reads (Д-265)\"")
+rep("structure sinus): min_root_distance_mm and apex_distance_mm with their not_assessed",
+    "structure sinus): min_root_distance_mm - from the root below the crest, from the whole tooth where it has no crest "
+    "for it (its teeth table's crest null), said (measured_from=the_whole_tooth_no_crest, Д-265) - and apex_distance_mm "
+    "with their not_assessed")
+for s in ("sinus", "canal"):
+    rep(f"{{pattern: \"root_to_{s}:verdict:relation\", source: \"structures.sinus_canal.<fdi>.verdicts.relation and its "
+        "result relation\"",
+        f"{{pattern: \"root_to_{s}:verdict:relation\", source: \"structures.sinus_canal.<fdi>.verdicts.relation and its "
+        "result relation, with measured_from=the_whole_tooth_no_crest as the distance it reads (Д-265)\"")
+p.write_text(t, encoding="utf-8")
+print("ok")

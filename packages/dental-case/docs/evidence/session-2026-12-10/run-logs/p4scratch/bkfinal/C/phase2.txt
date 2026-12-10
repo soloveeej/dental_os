@@ -1,0 +1,194 @@
+resumed: 190 to run
+frames: a mirror (determinant -1) taken as rigid | caught | 1 failed, 15 passed in 0.08s
+frames: the orthonormality check off | caught | 1 failed, 13 passed in 0.04s
+frames: the last-row check off | caught | 1 failed, 2 passed in 0.03s
+frames: the finiteness check off | caught | 1 failed, 9 passed in 0.07s
+frames: the inverse made the transpose of the whole matrix | caught | 1 failed in 0.03s
+frames: a module's round trip given the forward matrix twice | caught | 1 failed, 89 passed in 1.14s
+frames: a path walks across the two bodies | caught | 1 failed, 19 passed in 0.08s
+params: a test value allowed in the shipped file | caught | 1 failed, 61 passed in 0.15s
+registration: an unset residual bound read as passed | caught | 1 failed, 2 passed in 7.11s
+registration: the closure check off | caught | 1 failed, 13 passed in 10.16s
+registration: a closure with its bound unset read as passed | caught | 1 failed, 13 passed in 10.07s
+registration: a cycle does not lower its registration (review C3) | caught | 1 failed, 13 passed in 7.80s
+registration: a cycle closed at the other body's teeth | caught | 1 failed, 48 passed in 23.14s
+registration: a level raised with a check missing | caught | 1 failed, 18 passed in 13.97s
+registration: a level written in the document is not compared | caught | 1 failed, 17 passed in 10.76s
+section 5: fewer than three common teeth pass | caught | 1 failed, 18 passed in 12.70s
+section 5: the common teeth counted with the numbers dental-ct withholds (re-check 1) | caught | 1 failed, 63 passed in 31.96s
+section 5: the documents given not part of the hashes check (re-check gap 7) | caught | 1 failed, 74 passed in 36.82s
+section 5: a fusion without the scan's document passes | caught | 1 failed, 30 passed in 25.41s
+section 5: a document nobody reviewed passes | caught | 1 failed, 6 passed in 8.83s
+section 5: a scan in other units passes | caught | 1 failed, 18 passed in 11.76s
+section 5: a warning of dental-ct the platform does not know passes | caught | 1 failed, 18 passed in 9.72s
+section 5: the scan files read are not compared with those given | caught | 1 failed, 18 passed in 9.81s
+section 5: the documents read are not compared with those given | caught | 1 failed, 18 passed in 10.24s
+section 5: a fusion the platform did not run passes its hashes | caught | 1 failed, 18 passed in 12.11s
+section 5: an undetermined mirror check passes | caught | 1 failed, 3 passed in 7.14s
+section 5: dental-ct's orientation warning ignored | caught | 1 failed, 18 passed in 12.91s
+section 5: dental-seg's and dental-ct's mirror flags ignored | caught | 1 failed, 18 passed in 11.47s
+section 5: dental-seg's flags not read pass the mirror check | caught | 1 failed, 18 passed in 9.52s
+section 5: an unconfirmed CBCT side passes | caught | 1 failed, 11 passed in 7.50s
+section 5: an analysis its module withholds arbitrates the side | caught | 1 failed, 97 passed in 40.90s
+section 5: a crown fit above its bound passes | caught | 1 failed, 7 passed in 18.48s
+section 5: an inconsistent pair passes its identity | caught | 1 failed, 4 passed in 7.49s
+section 5: the arithmetic's problems pass | caught | 1 failed, 28 passed in 18.41s
+section 5: a tooth the arithmetic did not check passes it | caught | 1 failed, 47 passed in 23.51s
+section 5: a point beyond the modules' rounding is not a problem | caught | 1 failed, 28 passed in 21.63s
+section 5: a scan-frame tooth missing from the fusion is not a problem | caught | 1 failed, 46 passed in 25.53s
+section 5: a point missing from the planner is not a problem | caught | 1 failed, 46 passed in 27.77s
+section 6: the tooth sets not compared | caught | 1 failed, 4 passed in 7.48s
+section 6: dental-ct's numbering disagreements ignored | caught | 1 failed, 45 passed in 23.01s
+section 6: a below-plane tooth counted as missing from the scan | caught | 1 failed, 19 passed in 18.14s
+section 6: a below-plane tooth missing from the scan read as consistent | caught | 1 failed, 19 passed in 12.89s
+section 6: a scan tooth whose absence dental-ct does not assess counted as a difference (Д-21) | caught | 1 failed, 61 passed in 30.01s
+section 6: a scan tooth dental-ct cannot see read as consistent (Д-21) | caught | 1 failed, 61 passed in 30.09s
+section 6: a jaw dental-ct cannot see read as a difference (Д-21) | caught | 1 failed, 60 passed in 26.98s
+section 6: an analysis without what the comparison needs compared | caught | 1 failed, 18 passed in 11.49s
+section 6: numbers compared without the clinician's stage and age (re-check 2) | caught | 1 failed, 77 passed in 32.46s
+section 6: nothing left to compare read as consistent (re-check 1) | caught | 1 failed, 63 passed in 29.98s
+section 6: a jaw that did not register is no cause (re-check gap 5) | caught | 1 failed, 60 passed in 27.29s
+section 6: the identity assessed without its crown fit (Д-31) | caught | 1 failed, 78 passed in 40.74s
+section 6: numbers nobody may use compared (second re-check 2) | caught | 1 failed, 76 passed in 39.49s
+section 6: a registration with no scan result or analysis compared (second re-check 2) | caught | 1 failed, 76 passed in 49.50s
+section 6: a result its module withholds whole compared (second re-check 3) | caught | 1 failed, 76 passed in 43.98s
+section 6: a result a contradiction withholds compared (second re-check 2) | caught | 1 failed, 76 passed in 39.73s
+section 5: the common teeth assessed on numbers nobody may use (second re-check 2) | caught | 1 failed, 76 passed in 40.98s
+section 6: tooth contradictions from a result a declaration contradiction withholds (second re-check 2) | caught | 1 failed, 77 passed in 43.41s
+section 6: the declarations' contradictions not passed to the registrations' (second re-check 2) | caught | 1 failed, 77 passed in 45.99s
+page: a registration's numbers shown while they are withheld (second re-check 1) | caught | 1 failed, 75 passed in 46.61s
+page: the residuals of the numbers dental-ct withholds shown (second re-check 1) | caught | 1 failed, 75 passed in 50.76s
+capabilities: no tooth registered said to be data missing (second re-check 5) | caught | 1 failed, 81 passed in 48.81s
+section 5: a withheld registration's arithmetic names its teeth (third check 1) | caught | 1 failed, 82 passed in 48.05s
+section 5: a jaw that did not register counts its common teeth while its numbers are withheld (third check 1) | caught | 1 failed, 84 passed in 43.66s
+section 6: tooth contradictions from a result its module withholds whole (third check 6) | caught | 1 failed, 83 passed in 43.65s
+section 6: a side contradiction dropped with the numbers (third check 2) | caught | 1 failed, 83 passed in 52.32s
+section 6: a jaw dental-ct could not register hidden by its fusion's withholding (third check 3) | caught | 1 failed, 84 passed in 48.76s
+section 5: a crown fit without its p95 assessed (third check 6) | caught | 1 failed, 89 passed in 41.97s
+section 5: a crown fit with one bound unset passes (third check 6) | caught | 1 failed, 89 passed in 41.89s
+page: the tooth map says nothing of a registration whose jaw is not placed (third check 4) | caught | 1 failed, 86 passed in 43.83s
+capabilities: the inventory lists a registration not placed without its link (third check 4) | caught | 1 failed, 86 passed in 41.99s
+capabilities: the inventory leaves a registration out without a word (third check 4) | caught | 1 failed, 87 passed in 42.13s
+capabilities: the inventory reads not the CBCT's declarations (third check 7) | caught | 1 failed, 87 passed in 43.37s
+capabilities: the inventory names not a CBCT analysis a contradiction withholds (third check 7) | caught | 1 failed, 87 passed in 45.68s
+capabilities: the inventory names not a CBCT analysis its module withholds (third check 7) | caught | 1 failed, 87 passed in 52.23s
+capabilities: a toothless jaw's level not named (third check 5) | caught | 1 failed, 88 passed in 62.47s (0:01:02)
+capabilities: no tooth registered said before a pair that waits (third check 6) | caught | 1 failed, 88 passed in 44.50s
+capabilities: a toothless jaw's level counts not for the notices (last check 1) | caught | 1 failed, 91 passed in 42.98s
+capabilities: the merge names a CBCT it does not rest on (last check 2) | caught | 1 failed, 92 passed in 41.31s
+capabilities: the inventory names a registration that holds no tooth (last check 4) | caught | 1 failed, 84 passed in 39.31s
+section 6: a side contradiction waits for the CBCT's analysis (last check 3) | caught | 1 failed, 93 passed in 43.36s
+capabilities: a toothless geometric jaw's level counts not for the notices (targeted re-check M1) | caught | 1 failed, 95 passed in 42.90s
+capabilities: the inventory leaves out a registration whose teeth are all not registered (targeted re-check M2) | caught | 1 failed, 96 passed in 42.75s
+section 6: a side contradiction of a jaw dental-ct could not register (targeted re-check 1) | caught | 1 failed, 84 passed in 40.15s
+section 6: the numbers dental-ct withholds compared (review C4) | caught | 1 failed, 38 passed in 24.66s
+section 6: a tooth difference merged without a contradiction | caught | 1 failed, 4 passed in 6.72s
+section 6: a numbering contradiction names neither study | caught | 1 failed, 45 passed in 22.33s
+section 6: a contradiction across a registration withholds the studies' own results | caught | 1 failed, 3 passed in 6.29s
+section 7: laterality_not_cross_checked read as agreed | caught | 1 failed, 3 passed in 6.40s
+section 7: a side derived from a cross-check arbitrates | caught | 1 failed, 11 passed in 7.21s
+section 7: a side mark on a set whose side is not confirmed | caught | 1 failed, 11 passed in 6.94s
+section 7 (П-16): the patient frame from a CBCT whose side is not confirmed | caught | 1 failed, 11 passed in 7.08s
+section 7 (П-16): the patient frame from an analysis its module withholds (re-check gap 3) | caught | 1 failed, 70 passed in 28.67s
+section 7 (П-16): the patient frame from an analysis a contradiction withholds (re-check 6) | caught | 1 failed, 70 passed in 32.34s
+section 7: one jaw's mirror sign of dental-seg given to both jaws (re-check 5) | caught | 1 failed, 69 passed in 32.19s
+section 7: a mirror warning of the scan path no document carries given to no jaw (re-check 5) | caught | 1 failed, 69 passed in 36.30s
+section 7: dental-seg's own mirror flags make no laterality contradiction (re-check gap 2) | caught | 1 failed, 74 passed in 58.66s
+section 7 (П-16): the first of two confirmed CBCTs taken | caught | 1 failed, 40 passed in 49.35s
+teeth: a tooth that is not registered drawn in place | caught | 1 failed, 5 passed in 21.36s
+teeth: a tooth above its jaw's level | caught | 1 failed, 13 passed in 10.35s
+teeth: a crown on another CBCT tooth placed | caught | 1 failed, 37 passed in 28.45s
+teeth: a crown on no CBCT tooth placed | caught | 1 failed, 37 passed in 43.83s
+teeth: a flag the platform does not know ignored | caught | 1 failed, 37 passed in 33.78s
+teeth: a crown fit dental-ct flags alone placed | caught | 1 failed, 37 passed in 35.70s
+teeth: a tooth dental-ct finds moved placed at its jaw's level | caught | 1 failed, 3 passed in 12.26s
+teeth: what dental-ct limits of a tooth read as nothing | caught | 1 failed, 3 passed in 9.01s
+teeth: a number dental-ct withholds placed | caught | 1 failed, 37 passed in 32.88s
+teeth: the quadrants of dental-ct's fusion not read | caught | 1 failed, 37 passed in 42.66s
+tooth map: the numbers dental-ct withholds listed | caught | 1 failed, 38 passed in 21.47s
+links: a stopped pair merged | caught | 1 failed, 3 passed in 7.52s
+links: a pair a contradiction withholds merged | caught | 1 failed, 5 passed in 6.80s
+links: a pair that waits for the clinician merged | caught | 1 failed, 3 passed in 6.75s
+links: a contradiction of another visit stops every pair of the CBCT | caught | 1 failed, 3 passed in 6.02s
+links: a link contradiction through another fusion of the pair ignored (re-check 4) | caught | 1 failed, 68 passed in 28.91s
+links: only the best edge's registration of the pair weighed (re-check 4) | caught | 1 failed, 68 passed in 32.19s
+links: a contradiction on the scan's own result does not stop its pair (re-check gap 1) | caught | 1 failed, 74 passed in 51.89s
+links: a CBCT a contradiction withholds linked as one whose side is not confirmed (re-check 6) | caught | 1 failed, 70 passed in 61.50s (0:01:01)
+tooth map: the numbers of a study without its stage and age listed (re-check 2) | caught | 1 failed, 66 passed in 66.38s (0:01:06)
+tooth map: the numbers of a result a contradiction withholds listed (re-check 6) | caught | 1 failed, 70 passed in 64.59s (0:01:04)
+tooth map: a result its module withholds whole holds its numbers (re-check gap 4) | caught | 1 failed, 74 passed in 67.27s (0:01:07)
+tooth map: a registration without its studies' stage and age listed (re-check 2) | caught | 1 failed, 66 passed in 39.63s
+time: a layer on the very day of its study left out (re-check gap 6) | caught | 1 failed, 74 passed in 39.98s
+registration: a planner file without points paired (re-check 7) | caught | 1 failed, 71 passed in 40.73s
+capabilities: a jaw placed with none of its teeth makes the merge (re-check 1) | caught | 1 failed, 64 passed in 39.26s
+capabilities: a merge without its scan visits' stage and age (re-check 2) | caught | 1 failed, 66 passed in 60.82s (0:01:00)
+orchestrator: a fusion run without the scan visit's stage and age (re-check 2) | caught | 1 failed, 65 passed in 207.55s (0:03:27)
+manifest: a failed run's files taken (re-check 3) | caught | 1 failed, 67 passed in 166.50s (0:02:46)
+build: a failed run's file taken (re-check 3) | caught | 1 failed, 67 passed in 29.77s
+manifest: the intake's module files not part of what a run starts from (re-check 8) | caught | 1 failed, 72 passed in 137.41s (0:02:17)
+page: a document its parser refuses shown (re-check 9) | caught | 1 failed, 73 passed in 33.42s
+page: the residuals not shown (re-check 10) | caught | 1 failed, 73 passed in 32.78s
+links: the builder derives before it finds the contradictions | caught | 1 error in 6.47s
+links: every scan link said to agree | caught | 1 failed, 5 passed in 6.78s
+links: an ambiguous scan frame placed | caught | 1 failed, 51 passed in 25.33s
+links: an approximate edge taken before a geometric one | caught | 1 failed, 39 passed in 22.47s
+links: a CBCT with no accepted result linked as one with a result | caught | 1 failed, 49 passed in 28.03s
+frames: a scan frame of two meshes defined | caught | 1 failed, 51 passed in 28.90s
+frames: dental-seg's unsettled orientation read as settled | caught | 1 failed, 50 passed in 43.29s
+pairing: another module version's analysis paired | caught | 1 failed, 52 passed in 38.25s
+pairing: a document of the other jaw paired | caught | 1 failed, 59 passed in 46.79s
+parser: a pairing of another volume let through | caught | 1 failed, 52 passed in 45.38s
+parser: a jaw of a fusion left out of the registrations | caught | 1 failed, 53 passed in 47.55s
+section 3: an edge across both bodies (the lower jaw on the cranium) | caught | 1 error in 14.32s
+section 3: the occlusion of a visit linked as geometric | caught | 1 failed, 8 passed in 15.27s
+section 3: the jaws placed as in the bite, not in the CBCT's own mandible state | caught | 1 failed, 3 passed in 12.91s
+section 8: the gap between a pair not bounded (review M8) | caught | 1 failed, 18 passed in 19.41s
+section 8: a date a contradiction withholds read | caught | 1 failed, 10 passed in 15.33s
+section 8: an undated study chosen for a day | caught | 1 failed, 9 passed in 13.02s
+section 8: a date a contradiction withholds still chosen for a layer | caught | 1 failed, 10 passed in 15.77s
+section 8: one of two studies of a day chosen silently | caught | 1 failed, 43 passed in 33.76s
+section 8: an undeclared day guessed | caught | 1 failed, 16 passed in 2.71s
+section 8: the photo's own day against the declaration not compared | caught | 1 failed, 17 passed in 1.70s
+section 9: a contradiction across a registration does not withhold what reads the links | caught | 1 failed, 3 passed in 6.40s
+section 9: the tooth inventory read without the link contradictions | caught | 1 failed, 36 passed in 20.60s
+section 9: a CBCT's age contradiction leaves its fusion shown | caught | 1 failed, 31 passed in 17.40s
+section 9: a jaw short of geometric not marked on the output | caught | 1 failed, 54 passed in 24.08s
+section 9: teeth capped below a geometric jaw not marked on the output | caught | 1 failed, 54 passed in 36.85s
+section 9: the merge shown with no jaw placed | caught | 1 failed, 2 passed in 4.38s
+parser: the structure of the registrations not checked | caught | 1 failed, 32 passed in 21.05s
+parser: other parameters not making a document stale | caught | 1 failed, 33 passed in 25.99s
+adapters: a transform that is not rigid read | caught | 1 failed, 86 passed in 10.00s
+adapters: dental-seg's two frames not compared | caught | 1 failed, 89 passed in 0.97s
+adapters: a tooth flag the platform does not know read as a move | caught | 1 failed, 90 passed in 0.87s
+adapters: the mesh a document labels not read | caught | 1 failed, 1 passed in 8.04s
+adapters: dental-seg's units not read | caught | 1 failed, 91 passed in 0.83s
+adapters: dental-seg's orientation always settled | caught | 1 failed, 91 passed in 0.84s
+adapters: dental-seg's mirror flags not read | caught | 1 failed, 91 passed in 0.95s
+adapters: dental-ct's dental_seg_flag not read | caught | 1 failed, 92 passed in 1.09s
+adapters: dental-ct's possibly_mirrored not read | caught | 1 failed, 92 passed in 1.24s
+adapters: dental-ct's inventory not read (Д-21) | caught | 1 failed, 96 passed in 1.07s
+adapters: an analysis without an inventory read as one that assesses both jaws (Д-21) | caught | 1 failed, 96 passed in 0.92s
+adapters: every tooth of the eruption record below the plane | caught | 1 failed, 95 passed in 0.98s
+adapters: the numbers dental-ct withholds not read | caught | 1 failed, 95 passed in 1.05s
+adapters: a warning of dental-ct copied as written | caught | 1 failed, 94 passed in 1.00s
+adapters: what dental-ct limits of a tooth not read | caught | 1 failed, 94 passed in 0.96s
+orchestrator: --renumber-from-scan let through | caught | 1 failed, 26 passed in 204.20s (0:03:24)
+orchestrator: the module's own document taken as a person's | caught | 1 failed, 23 passed in 171.71s (0:02:51)
+orchestrator: a document of another mesh staged | caught | 1 failed, 34 passed in 169.98s (0:02:49)
+orchestrator: a welded document staged | caught | 1 failed, 35 passed in 213.07s (0:03:33)
+orchestrator: a mesh of another format than PLY staged | caught | 1 failed, 56 passed in 174.16s (0:02:54)
+orchestrator: one of two meshes of a jaw taken | caught | 1 failed, 55 passed in 130.76s (0:02:10)
+orchestrator: a visit fused without every jaw's document | caught | 1 failed, 22 passed in 133.90s (0:02:13)
+orchestrator: the scan files given not recorded | caught | 1 failed in 141.30s (0:02:21)
+orchestrator: a fusion run's analysis not compared with the study's | caught | 1 failed, 27 passed in 203.02s (0:03:23)
+orchestrator: a fusion run keeps the study's analysis a second time | caught | 1 failed in 107.22s (0:01:47)
+orchestrator: the fusion runs before the study's own analysis is done | caught | 1 failed, 25 passed in 167.77s (0:02:47)
+orchestrator: a fusion run whose fusion is refused taken as done | caught | 1 failed, 57 passed in 248.28s (0:04:08)
+resumed: 5 to run
+manifest: a day or a mandible state declared after a run drops its results | caught | 1 failed, 58 passed in 179.88s (0:02:59)
+intake: a module's result joins a study of another modality | caught | 1 failed, 39 passed in 13.22s
+page: an approximate or geometric level shown without its mark | caught | 1 failed, 29 passed in 39.24s
+page: the patient frame's own CBCT marked as a registration | caught | 1 failed, 29 passed in 50.96s
+page: a stale case document shown | caught | 1 failed, 42 passed in 63.15s (0:01:03)
+5 of 5 caught
+exit 0

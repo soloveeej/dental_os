@@ -1,0 +1,19 @@
+import json, sys, tempfile, pathlib
+sys.path.insert(0, "/home/claude/dental_os/packages/dental-case/tests")
+from dentalcase import synthetic, lenses
+d = pathlib.Path(tempfile.mkdtemp(dir="/tmp/l7"))
+doc = synthetic.make_case(d / "full", synthetic.vocab.MODALITIES)
+v = lenses.view(doc, "surgery")
+print(v["state"], v.get("error"))
+by_id = {f["finding_id"]: f for f in doc["findings"]}
+for x in v["questions"]:
+    print("==", x["id"], x["state"])
+    if x.get("inventory"):
+        print("  inventory teeth:", len(x["inventory"]["teeth"]))
+        continue
+    for i in x["findings"]:
+        f = by_id[i]
+        print("  seen", f["result_id"].split(":")[0], f["quantity"], f["entity"].get("fdi"), f["value"], f["unit"], f["source_status"][:5])
+    for r in x["not_assessed"]:
+        print("  na", r["reason"], r["codes"][:6], len(r.get("findings") or []), r.get("held"), r.get("study_key"))
+print(v["problems"])

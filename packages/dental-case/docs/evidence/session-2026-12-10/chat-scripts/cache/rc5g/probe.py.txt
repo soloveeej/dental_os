@@ -1,0 +1,14 @@
+import sys, json, tempfile
+from pathlib import Path
+from dentalcase import synthetic
+d = synthetic.make_case(Path(tempfile.mkdtemp(dir="/tmp/rc5g")), synthetic.vocab.MODALITIES)
+json.dump(d, open("/tmp/rc5g/full.json", "w"))
+ct = [r for r in d["module_results"] if r["module"] == "dental-ct" and r["kind"] == "cbct_analysis"]
+print("ct results", [(r["result_id"], r["study_key"], r["accepted"]) for r in ct])
+rid = ct[0]["result_id"]
+st = next(s for s in d["studies"] if s["study_key"] == ct[0]["study_key"])
+print("mandible_state", st["mandible_state"])
+for i, f in enumerate(d["findings"]):
+    if f["result_id"] == rid and f["entity"].get("fdi") == 16:
+        nr = d["null_reasons"].get(f"/findings/{i}/value", {}).get("codes", [])
+        print(f["quantity"], f["value"] if not isinstance(f["value"], (list, dict)) else type(f["value"]).__name__, f["source_status"], nr)

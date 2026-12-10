@@ -1,0 +1,34 @@
+"""try_bk.py NAME [pytest args...]: apply one entry of breakages_phase5.py (by exact name) to a fresh copy of the
+working tree's dental-case package (src and tests) and run pytest there against the copy - the working tree untouched."""
+import os, pathlib, shutil, subprocess, sys
+name, args = sys.argv[1], sys.argv[2:]
+repo = pathlib.Path("/home/claude/dental_os")
+text = (repo / "packages/dental-case/scripts/breakages_phase5.py").read_text(encoding="utf-8")
+head = text[:text.index("\nARGS = ")]
+ns = {}
+saved = sys.argv
+sys.argv = ["x", os.environ["TRY_ROOT"]]
+exec(compile(head, "bk", "exec"), ns)
+sys.argv = saved
+entry = next(m for m in ns["M"] if m[0] == name) if name != "-" else ("-", "findings.py", "", "", ())
+_, f, old, new, tests = entry
+root = pathlib.Path(os.environ["TRY_ROOT"])
+shutil.rmtree(root, ignore_errors=True)
+for sub in ("packages/dental-case", "packages/dental-face", "apps/patient-viewer"):
+    shutil.copytree(repo / sub, root / sub, symlinks=True, ignore=shutil.ignore_patterns("__pycache__", ".venv"))
+p = root / f if "/" in f else root / "packages/dental-case/src/dentalcase" / f
+orig = p.read_text(encoding="utf-8")
+if name != "-":
+    assert orig.count(old) == 1, "text not found once"
+    p.write_text(orig.replace(old, new), encoding="utf-8")
+env = dict(os.environ, PYTHONPATH=f"{root}/packages/dental-case/src:{root}/packages/dental-face/src",
+           DENTAL_CASE_PHASE2_CACHE=os.environ["TRY_CACHE"])
+tests = args or [str(root / t) for t in tests]
+r = subprocess.run([str(repo / ".venv/bin/python"), "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider",
+                    "--basetemp=" + os.environ["TRY_PT"], "-o", "tmp_path_retention_policy=failed"], cwd=root / "packages/dental-case", env=env, capture_output=True, text=True)
+last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l or " error" in l]
+print(name, "|", "caught" if r.returncode else "NOT CAUGHT", "|", last[-1] if last else r.stdout[-300:])
+if os.environ.get("SHOW"):
+    print(r.stdout[-3000:])
+shutil.rmtree(root, ignore_errors=True)
+shutil.rmtree(os.environ["TRY_PT"], ignore_errors=True)

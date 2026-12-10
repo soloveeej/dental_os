@@ -1,0 +1,77 @@
+"""The gate's measured numbers on the final code (a work script, outside the repository).
+
+1. dental-ct's own error at the phantom's known transforms: the fusion's scan->CBCT matrix composed with the true
+   CBCT->scan one (made.json) should be the identity; measured at the CBCT crown centres of the jaw's own teeth that
+   did not move (made.json `moved_teeth_mm` lists the ones moved on purpose).
+2. The platform's own arithmetic on dental-ct's numbers, as the final code derives it (module_values.arithmetic of
+   every registration of the three cases): the worst point, round-trip rotation and translation.
+
+Usage: PYTHONPATH=<copy>/packages/dental-case/src python3 -I measure_final.py <cache copy>
+"""
+import glob
+import json
+import math
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+import dentalcase
+from dentalcase import build
+from dentalcase import params as P
+
+cache = Path(sys.argv[1])
+print("dentalcase from", dentalcase.__file__)
+made = json.loads((cache / "scans" / "made.json").read_text())
+cases = {"fused": ("cbct-a", ("right", "right_auto", "other", "lower_only")), "germ": ("cbct-g", ("germ_right",)),
+         "fov": ("cbct-f", ("right", "moved"))}
+print("\n1. dental-ct's own error at the known transforms")
+for name, (ct, variants) in cases.items():
+    case = cache / name / "case"
+    ana = json.loads((case / "modules" / ct / "dental-ct-run-1.json").read_text())
+    assert ana["schema_version"] == "ct_analysis.v0.2"
+    centres = {int(f): np.array(t["crown_center"]) for f, t in ana["teeth"].items() if t.get("crown_center")}
+    for v in variants:
+        sk = "scan-" + v.replace("_", "-")
+        fus = None
+        for p in glob.glob(str(case / "modules" / ct / f"with-{sk}" / "*.json")):
+            d = json.loads(Path(p).read_text())
+            if d.get("schema_version") == "ct_fusion.v0.2":
+                fus = d
+        T = np.array(made["variants"][v]["true_transform_cbct_to_scan"])
+        moved = {int(f) for f in (made["variants"][v].get("moved_teeth_mm") or {})}
+        for jaw in ("upper", "lower"):
+            if jaw not in fus or fus[jaw].get("transform_scan_to_cbct") is None:
+                print(f"{name:5s} {v:10s} {jaw:5s} no transform")
+                continue
+            E = np.array(fus[jaw]["transform_scan_to_cbct"]) @ T
+            R = E[:3, :3]
+            ang = math.degrees(math.acos(max(-1.0, min(1.0, (np.trace(R) - 1) / 2))))
+            quad = (1, 2) if jaw == "upper" else (3, 4)
+            pts = [p for f, p in centres.items() if f // 10 in quad and f not in moved]
+            err = [float(np.linalg.norm(R @ p + E[:3, 3] - p)) for p in pts]
+            print(f"{name:5s} {v:10s} {jaw:5s} turn {ang:.3f} deg  origin {np.linalg.norm(E[:3, 3]):.3f} mm  "
+                  f"crown centres: max {max(err):.3f} mm, median {float(np.median(err)):.3f} mm (n={len(err)}, "
+                  f"moved left out: {sorted(moved) or '-'})  fit median {fus[jaw]['crown_fit_median_mm']} "
+                  f"p95 {fus[jaw]['crown_fit_p95_mm']}")
+print("\n2. the platform's arithmetic on dental-ct's numbers (final code)")
+worst = {"worst_point_mm": 0.0, "worst_round_trip_rotation": 0.0, "worst_round_trip_translation_mm": 0.0}
+n_regs = n_teeth = 0
+for name in cases:
+    with tempfile.TemporaryDirectory() as td:
+        dst = Path(td) / "case"
+        shutil.copytree(cache / name / "case", dst)
+        m = json.loads((dst / "manifest.json").read_text(encoding="utf-8"))
+        doc = build.build(m, dst, params=P.load())
+    for r in doc["registrations"]:
+        ar = r["module_values"]["arithmetic"]
+        if ar is None:
+            continue
+        n_regs += 1
+        n_teeth += len(ar["teeth_checked"])
+        assert not ar["problems"], (name, r["registration_id"], ar["problems"])
+        for k in worst:
+            worst[k] = max(worst[k], ar[k])
+print(f"registrations checked {n_regs}, teeth checked {n_teeth}; worst: {worst}")

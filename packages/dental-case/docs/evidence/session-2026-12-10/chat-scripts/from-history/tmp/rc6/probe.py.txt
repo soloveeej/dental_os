@@ -1,0 +1,14 @@
+import json, tempfile, collections
+from pathlib import Path
+from dentalcase import synthetic, lenses, case
+d = synthetic.make_case(Path(tempfile.mkdtemp(dir="/tmp/rc6")), synthetic.vocab.MODALITIES)
+json.dump(d, open("/tmp/rc6/full.json", "w"))
+print("problems:", case.problems(d)[:5])
+rid = next(r["result_id"] for r in d["module_results"] if r["kind"] == "cbct_analysis")
+c = collections.Counter(f["quantity"] for f in d["findings"] if f["result_id"] == rid and f["quantity"].split(":")[0] in ("root_filling", "pulp", "periapical", "tooth"))
+print(c)
+for i, f in enumerate(d["findings"]):
+    if f["result_id"] == rid and f["entity"].get("fdi") == 16 and f["quantity"].split(":")[0] in ("root_filling", "pulp", "periapical") or (f["result_id"] == rid and f["entity"].get("fdi") == 16 and f["quantity"] == "tooth:apex"):
+        print(f["quantity"], f["value"], f["source_status"], d["null_reasons"].get(f"/findings/{i}/value", {}).get("codes"))
+v = lenses.view(d, "endodontics")
+print(v["state"], [(q["id"], q["state"], len(q["findings"]), [(r["reason"], r["codes"][:4]) for r in q["not_assessed"]][:4]) for q in v["questions"]])

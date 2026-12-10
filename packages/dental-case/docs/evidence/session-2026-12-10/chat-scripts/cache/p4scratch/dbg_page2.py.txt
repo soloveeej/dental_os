@@ -1,0 +1,19 @@
+import sys, time
+from playwright.sync_api import sync_playwright
+url = sys.argv[1]
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    page = b.new_page()
+    page.goto(url)
+    page.wait_for_selector("#lens:not([disabled])", timeout=120000)
+    page.select_option("#lens", "orthodontics")
+    page.wait_for_selector("#pane-lens:not([hidden]) h3", timeout=60000)
+    for d in page.locator("#pane-lens details").all():
+        d.evaluate("(x) => { x.open = true; }")
+    text = page.inner_text("#pane-lens")
+    flat = " ".join(text.split())
+    for w in ("measurement:ANB", "status=ok", "group=sagittal", "uncertainty=not_estimated", "threshold_confirmed=false"):
+        print(w, w in flat)
+    i = flat.find("measurement:ANB")
+    print(flat[i-200:i+300])
+    b.close()

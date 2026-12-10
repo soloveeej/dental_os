@@ -1,0 +1,101 @@
+........................................................................ [  9%]
+........................................................................ [ 18%]
+........................................................................ [ 27%]
+........................................................................ [ 36%]
+........................................................................ [ 45%]
+........................................................................ [ 54%]
+........................................................................ [ 63%]
+........................................................................ [ 72%]
+........................................................................ [ 81%]
+........................................................................ [ 90%]
+................EEEEEEEEEEEEEEEE.E..................................EE.E [ 99%]
+E....                                                                    [100%]
+==================================== ERRORS ====================================
+_____________ ERROR at setup of test_a_ticket_ends_after_its_time ______________
+
+fused = (PosixPath('/tmp/pytest-of-root/pytest-190/fused0/case'), {'schema': 'dental-case/0.7', 'schema_version': '0.7.0', 'intended_use': 'Research use only - not for clinical decision-making', 'case_id': 'SYNTHPT1', ...})
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0')
+
+    @pytest.fixture
+    def running(fused, tmp_path):
+        case_dir = tmp_path / "case"
+>       shutil.copytree(fused[0], case_dir, symlinks=True)
+
+packages/dental-case/tests/test_serve.py:35: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.13/shutil.py:593: in copytree
+    return _copytree(entries=entries, src=src, dst=dst, symlinks=symlinks,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+entries = [<DirEntry 'modules'>, <DirEntry 'intake_private_mapping.csv'>, <DirEntry 'views'>, <DirEntry 'case.json'>, <DirEntry 'run_state.json'>, <DirEntry 'case.lock'>, ...]
+src = PosixPath('/tmp/pytest-of-root/pytest-190/fused0/case')
+dst = PosixPath('/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0/case')
+symlinks = True, ignore = None
+copy_function = <function copy2 at 0x7f52617ade40>
+ignore_dangling_symlinks = False, dirs_exist_ok = False
+
+    def _copytree(entries, src, dst, symlinks, ignore, copy_function,
+                  ignore_dangling_symlinks, dirs_exist_ok=False):
+        if ignore is not None:
+            ignored_names = ignore(os.fspath(src), [x.name for x in entries])
+        else:
+            ignored_names = ()
+    
+        os.makedirs(dst, exist_ok=dirs_exist_ok)
+        errors = []
+        use_srcentry = copy_function is copy2 or copy_function is copy
+    
+        for srcentry in entries:
+            if srcentry.name in ignored_names:
+                continue
+            srcname = os.path.join(src, srcentry.name)
+            dstname = os.path.join(dst, srcentry.name)
+            srcobj = srcentry if use_srcentry else srcname
+            try:
+                is_symlink = srcentry.is_symlink()
+                if is_symlink and os.name == 'nt':
+                    # Special check for directory junctions, which appear as
+                    # symlinks but we want to recurse.
+                    lstat = srcentry.stat(follow_symlinks=False)
+                    if lstat.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT:
+                        is_symlink = False
+                if is_symlink:
+                    linkto = os.readlink(srcname)
+                    if symlinks:
+                        # We can't just leave it to `copy_function` because legacy
+                        # code with a custom `copy_function` may rely on copytree
+                        # doing the right thing.
+                        os.symlink(linkto, dstname)
+                        copystat(srcobj, dstname, follow_symlinks=not symlinks)
+                    else:
+                        # ignore dangling symlink if the flag is on
+                        if not os.path.exists(linkto) and ignore_dangling_symlinks:
+                            continue
+                        # otherwise let the copy occur. copy2 will raise an error
+                        if srcentry.is_dir():
+                            copytree(srcobj, dstname, symlinks, ignore,
+                                     copy_function, ignore_dangling_symlinks,
+                                     dirs_exist_ok)
+                        else:
+                            copy_function(srcobj, dstname)
+                elif srcentry.is_dir():
+                    copytree(srcobj, dstname, symlinks, ignore, copy_function,
+                             ignore_dangling_symlinks, dirs_exist_ok)
+                else:
+                    # Will raise a SpecialFileError for unsupported file types
+                    copy_function(srcobj, dstname)
+            # catch the Error from the recursive copytree so that we can
+            # continue with other files
+            except Error as err:
+                errors.extend(err.args[0])
+            except OSError as why:
+                errors.append((srcname, dstname, str(why)))
+        try:
+            copystat(src, dst)
+        except OSError as why:
+            # Copying file access times may fail on Windows
+            if getattr(why, 'winerror', None) is None:
+                errors.append((src, dst, str(why)))
+        if errors:
+>           raise Error(errors)
+E           shutil.Error: [('/tmp/pytest-of-root/pytest-190/fused0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_33_tooth_cbct.stl', '/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_33_tooth_cbct.stl', "[Errno 28] No space left on device: '/tmp/pytest-of-root/pytest-190/fused0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_33_tooth_cbct.stl' -> '/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_33_tooth_cbct.stl'"), ('/tmp/pytest-of-root/pytest-190/fused0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_44_tooth_cbct.stl', '/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_44_tooth_cbct.stl', "[Errno 28] No space left on device: '/tmp/pytest-of-root/pytest-190/fused0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_44_tooth_cbct.stl' -> '/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_44_tooth_cbct.stl'"), ('/tmp/pytest-of-root/pytest-190/fused0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_23_tooth_cbct.stl', '/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_23_tooth_cbct.stl', "[Errno 28] No space left on device: '/tmp/pytest-of-root/pytest-190/fused0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_23_tooth_cbct.stl' -> '/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_23_tooth_cbct.stl'"), ('/tmp/pytest-of-root/pytest-190/fused0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_42_root.stl', '/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_42_root.stl', "[Errno 28] No space left on device: '/tmp/pytest-of-root/pytest-190/fused0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_42_root.stl' -> '/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_42_root.stl'"), ('/tmp/pytest-of-root/pytest-190/fused0/case/runs/cbct-a/dental-ct-with-scan-right/out/fusion/phantom-cbct-a_45_tooth_cbct.stl', '/tmp/pytest-of-root/pytest-190/test_a_ticket_ends_after_its_t0/case/runs/cbct-a/dental-ct-w

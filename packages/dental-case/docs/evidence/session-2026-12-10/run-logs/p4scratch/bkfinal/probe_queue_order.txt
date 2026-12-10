@@ -1,0 +1,2 @@
+queue: a pair of two face scans keyed in the order registered | caught | 1 failed, 143 passed in 151.41s (0:02:31)
+1 of 1 caught

@@ -1,0 +1,7 @@
+#!/bin/bash
+# one line: time, caught counts per output file, NOT CAUGHT count, the probe's last line
+cd /tmp/p4scratch/bkfinal
+printf "%s " "$(date +%H:%M:%S)"
+for f in B/phase4_a.txt B/phase4_b.txt C/phase3.txt C/phase2.txt C/phase1b.txt "$@"; do [ -f "$f" ] && printf "%s:%s " "$(basename $f .txt)" "$(grep -c '| caught |' $f)"; done
+printf "NOT:%s " "$(cat B/*.txt A/*.txt C/*.txt 2>/dev/null | grep -c 'NOT CAUGHT')"
+tail -n 1 probe_more.txt 2>/dev/null | cut -c1-90
