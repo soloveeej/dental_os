@@ -1,0 +1,6 @@
+........................................................................ [ 56%]
+......................................................s                  [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_seg_photo_contract.py:128: dental-photo has no environment (CLAUDE.md rule 9)
+126 passed, 1 skipped in 239.80s (0:03:59)
+exit 0

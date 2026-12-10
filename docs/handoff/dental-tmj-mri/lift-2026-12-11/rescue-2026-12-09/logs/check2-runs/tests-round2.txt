@@ -1,0 +1,8 @@
+$ uv run --no-sync pytest packages/dental-tmj-mri/tests -q -p no:cacheprovider -rfEs
+656 passed in 128.73s (0:02:08)
+exit 0
+$ uv run --no-sync pytest tests -q -p no:cacheprovider -rfEs
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_seg_photo_contract.py:128: dental-photo has no environment (CLAUDE.md rule 9)
+126 passed, 1 skipped in 235.20s (0:03:55)
+exit 0

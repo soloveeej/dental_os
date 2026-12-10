@@ -1,0 +1,25 @@
+=== only P11 adr22-52 (scratch journal)
+$ uv run --no-sync python packages/dental-tmj-mri/tests/mutation/run.py --only P11 adr22-52 --journal /tmp/claude-0/-home-claude/b6ec9c8d-1b6d-562c-9d57-a2c65995a0bf/scratchpad/check2/runs/journal-copy.jsonl
+  baseline  the suite passes on the untouched copy  [139 s]
+    caught  adr22-52  page: the data cannot close its element  [2 s]
+    caught  P11       review1 #2: the salt is a random secret, not recomputable  [3 s]
+
+caught 610 of 611 (open 1, not caught 0, errors 0, not run 0)
+exit 0
+=== stale (scratch journal)
+$ uv run --no-sync python packages/dental-tmj-mri/tests/mutation/run.py --stale --journal /tmp/claude-0/-home-claude/b6ec9c8d-1b6d-562c-9d57-a2c65995a0bf/scratchpad/check2/runs/journal-copy.jsonl
+nothing to run: caught 610 of 611, open 1
+exit 0
+=== tests: a name that matches nothing (pytest exits 5)
+$ uv run --no-sync pytest packages/dental-tmj-mri/tests -q -p no:cacheprovider -rfEs -k no_such_test_name_xyz
+
+656 deselected in 2.04s
+exit 5
+=== root tests
+$ uv run --no-sync pytest tests -q -p no:cacheprovider -rfEs
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_seg_photo_contract.py:128: dental-photo has no environment (CLAUDE.md rule 9)
+126 passed, 1 skipped in 263.23s (0:04:23)
+exit 0
+=== journal of the repository untouched
+0

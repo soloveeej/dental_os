@@ -1,0 +1,34 @@
+README.md	опис цієї теки
+PROGRESS.md	робочі нотатки сесії 09–11.12: що знайдено, що вирішено, що запушено, у порядку подій; знімок на момент коміту
+cache-files-2026-12-11.sha256.txt	файли кешу сесії, яких немає в переліку від 09.12: sha256, розмір, шлях; для точних копій — шлях у репозиторії
+files.tsv	перелік файлів цієї теки з описами — вхід програми маніфесту
+tools/cache_inventory.py	програма, що склала перелік файлів кешу
+tools/request_compare.py	звіряє текст запиту від 11.12 із запитом від 10.12
+tools/report_update.py	програма, якою 10.12 після звірки оновлено `report-2026-12-10.md` і шаблон маніфесту
+logs/request-compare-output.txt	вивід звірки запитів: тексти однакові
+logs/root-tests-main-aa95b09-lift.txt	кореневі тести 10.12 перед комітом теки `lift-2026-12-10/` (`8766beb`)
+logs/checks-main-91f24b9.txt	перевірки 11.12 перед комітами третього запиту: тести пакета, gate, кореневі тести
+note/note-pairs-4.json	пари замін у нотатці `claude/tmj-mri.md`: 10.12, після звірки
+note/note-pairs-5.json	пари замін у нотатці `claude/tmj-mri.md`: 11.12
+rescue-2026-12-09/tools/build_evidence.py	одноразова програма рятування 09.12: склала `docs/evidence/` пакета з кешу сесії
+rescue-2026-12-09/tools/build_docs.py	одноразова програма рятування 09.12: покажчик доказів, відкриті питання українською, два посилання в пакеті
+rescue-2026-12-09/tools/gate_section.py	одноразова програма рятування 09.12: запис у gate-записі аудиту й одне речення в записі огляду
+rescue-2026-12-09/tools/compare_inputs.py	порівняння вкладень користувача з копіями в `docs/inputs/` пакета, 09.12
+rescue-2026-12-09/tools/inventory.py	програма, що склала перелік файлів кешу 09.12
+rescue-2026-12-09/tools/extract_project_doc.py	дістає текст нотатки Проєкту із запису сесії, 09.12
+rescue-2026-12-09/tools/extract_note.py	те саме, перша версія від 04.12 — для пакета перенесення
+rescue-2026-12-09/tools/index_pairs.py	пари замін для `claude/index.md`, 09.12
+rescue-2026-12-09/tools/index_pairs2.py	пари замін для `claude/index.md`, 10.12, друга версія
+rescue-2026-12-09/logs/rescue-runs/tmj-tests.txt	09.12: тести пакета, запущені без `.venv/bin` у PATH, — 640 passed, 16 skipped
+rescue-2026-12-09/logs/rescue-runs/tmj-tests-2.txt	09.12: тести пакета — 656 passed
+rescue-2026-12-09/logs/rescue-runs/root-tests.txt	09.12: кореневі тести до зміни `README.md` — 126 passed, 1 skipped
+rescue-2026-12-09/logs/rescue-runs/root-tests-2.txt	09.12: кореневі тести після першого ребейзу — 126 passed, 1 skipped
+rescue-2026-12-09/logs/rescue-runs/root-tests-3.txt	09.12: кореневі тести на `a67450f` — 126 passed, 1 skipped
+rescue-2026-12-09/logs/rescue-runs/quick-commands.txt	09.12: легкі команди пакета з кодами виходу
+rescue-2026-12-09/logs/check2-runs/tests.txt	10.12: тести пакета з виправленими скриптами скіла — 656 passed
+rescue-2026-12-09/logs/check2-runs/mutation-and-root.txt	10.12: дві поломки мутаційного набору (зловлено), порожній вибір тестів (код 5), кореневі тести — 126 passed, 1 skipped
+rescue-2026-12-09/logs/check2-runs/tests-round2.txt	10.12, після другого кола перевірки скілів: тести пакета — 656 passed, кореневі — 126 passed, 1 skipped
+rescue-2026-12-09/logs/check2-runs/root-before-commit.txt	10.12: кореневі тести перед комітом скілів — 126 passed, 1 skipped
+rescue-2026-12-09/logs/check2-runs/root-after-rebase.txt	10.12: кореневі тести після ребейзу — 126 passed, 1 skipped
+rescue-2026-12-09/logs/check2-runs/root-after-rebase-2.txt	10.12: кореневі тести після ребейзу на коміт чату сегментації — 144 passed, 1 skipped
+rescue-2026-12-09/logs/check2-runs/root-after-rebase-3.txt	10.12: кореневі тести після ще одного ребейзу — 144 passed, 1 skipped

@@ -76,6 +76,23 @@ assert lift_files == sorted(LIFT_WHAT), sorted(set(lift_files) ^ set(LIFT_WHAT))
 extra += [(f"{LIFT}/{rel}", LIFT_WHAT[rel]) for rel in lift_files]
 extra_rows = [f"| `{p}` | `{sha(repo / p)}` | {what} |" for p, what in extra]
 
+# what the third run of the request lifted on 2026-12-11: the evidence of the comparison of 2026-12-10 in the package,
+# the report of that run, and the folder lift-2026-12-11/ (its files and their descriptions are in its files.tsv)
+EV2 = f"{EVID}/session-2026-12-10"
+extra2 = [(f"{H}/report-2026-12-11.md", "звіт про третє виконання запиту (11.12.2026) і чинні готові рядки для спільних файлів — для зведеного кроку"),
+          (f"{EV2}/compare-notes.md", "робочі нотатки звірки документа «Відповіді на 7 питань» з модулем, 10.12.2026"),
+          (f"{EV2}/count_rows.py", "програма, що рахує рядки запису звірки за вердиктами"),
+          (f"{EV2}/count-rows-output.txt", "її вивід: 135 рядків — 90, 10, 30 і 5"),
+          (f"{EV2}/early_diff.py", "програма, що порівнює реченнями частину документа до «Уточнення 4» з копією від 03.11"),
+          (f"{EV2}/early-diff-output.txt", "її вивід: із 549 речень 526 ті самі"),
+          (f"{EV2}/checks-main-a54757c.txt", "журнал перевірок 10.12 перед комітом звірки (`5b66892`)")]
+LIFT2 = f"{H}/lift-2026-12-11"
+what2 = dict(line.split("\t", 1) for line in (repo / LIFT2 / "files.tsv").read_text(encoding="utf-8").splitlines() if line.strip())
+lift2_files = sorted(p.relative_to(repo / LIFT2).as_posix() for p in (repo / LIFT2).rglob("*") if p.is_file())
+assert lift2_files == sorted(what2), sorted(set(lift2_files) ^ set(what2))
+extra2 += [(f"{LIFT2}/{rel}", what2[rel]) for rel in lift2_files]
+extra2_rows = [f"| `{p}` | `{sha(repo / p)}` | {what} |" for p, what in extra2]
+
 outside_rows = []
 for line in pathlib.Path(outside_tsv).read_text(encoding="utf-8").splitlines():
     name, where, why = line.split("\t")
@@ -88,8 +105,9 @@ zip_sha, zip_size = sha(zip_path), f"{pathlib.Path(zip_path).stat().st_size:,}".
 text = (pathlib.Path(__file__).with_name("manifest_template.md").read_text(encoding="utf-8")
         .replace("{{ZIP_SHA}}", zip_sha).replace("{{ZIP_SIZE}}", zip_size).replace("{{BASE}}", base)
         .replace("{{ROWS}}", "\n".join(rows)).replace("{{EXTRA_ROWS}}", "\n".join(extra_rows))
+        .replace("{{EXTRA2_ROWS}}", "\n".join(extra2_rows))
         .replace("{{OUTSIDE_ROWS}}", "\n".join(outside_rows)))
 assert "{{" not in text, text[text.index("{{"):][:60]
 out = repo / H / "MANIFEST.md"
 out.write_text(text, encoding="utf-8")
-print(f"{out}: {len(text.encode())} bytes; rows {len(rows)} {counts}; extra {len(extra_rows)}; outside {len(outside_rows)}")
+print(f"{out}: {len(text.encode())} bytes; rows {len(rows)} {counts}; extra {len(extra_rows)} + {len(extra2_rows)}; outside {len(outside_rows)}")

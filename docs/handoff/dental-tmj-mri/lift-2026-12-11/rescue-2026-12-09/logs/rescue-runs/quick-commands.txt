@@ -1,0 +1,21 @@
+$ uv run --no-sync tmjmri rules-check
+provisional values: pb_line_landmark, angle_uncertainty_deg, angle_uncertainty_deg_aspect_assumed, cross_series_margin_min, cross_series_overlap_min_voxels, apex_tolerance_mm, translation_min_mm, disc_motion_min_mm, jma_tolerance_mm
+provisional rules: DCS-04, DCS-05, PD-01
+disabled rules: jma_comparison
+sha256: 2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b
+[exit 0]
+
+$ uv run --no-sync tmjmri dataset list
+ixi: IXI — brain MRI of healthy subjects [unverified_layout, open, face policy crop_to_joints]
+template_dicom_cohort: TEMPLATE — DICOM cohort with joint-level labels [template, dua, face policy check]
+template_image2d_cohort: TEMPLATE — 2D image cohort with image-level labels [template, dua, face policy check]
+template_nifti_masks: TEMPLATE — NIfTI volumes with segmentation masks [template, dua, face policy check]
+[exit 0]
+
+$ uv lock --check
+Resolved 150 packages in 3ms
+[exit 0]
+
+$ uv run --no-sync tmjmri validate findings packages/dental-tmj-mri/examples/tmj_findings.synthetic.json
+valid
+[exit 0]

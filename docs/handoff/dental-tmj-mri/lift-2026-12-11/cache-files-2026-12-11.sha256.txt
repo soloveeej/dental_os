@@ -1,0 +1,228 @@
+# Files of the session's cache that the inventory of 2026-12-09 (cache-files.sha256.txt) does not hold, or holds
+# with another content. Columns: sha256, bytes, path; `= <path>` names a file of the repository with the same
+# content (the commit that adds this list, on top of 69e41c2). A line that ends in [N files, …] is a whole
+# folder: the bytes of its files and the sha256 of its sorted `sha256  relative path` lines.
+# 214 files and 9 folders listed; 95 files stand unchanged in the inventory of 2026-12-09 and are not repeated.
+c86d28efce4df559498aab6e4df58b72fbf95fe3de84f57fba7d33184601d1ba        2305  attachments/.saved-uploads.jsonl
+4fe25c8647f2a2f32a311a5cf74b309aa1e0b17bc93b8a1ae2769e1e9e61e3ae        8028  attachments/923dd44a-attachment.txt
+4fe25c8647f2a2f32a311a5cf74b309aa1e0b17bc93b8a1ae2769e1e9e61e3ae        8028  attachments/dcac2263-attachment.txt
+9c29f4317ce1aadffa539ad80c869c339929c457a27f2c9e87693f3a3bf38857      175435  chat-history/mcp-Claude_Docs-export-1796859219906-tdcaai.txt
+a390e96dcca70f21de53a6ddccdbc96a51c9a925dfe1b05151e03cfcc75a3195      648932  chat-history/mcp-claude_ai-read_conversation-1796857380830-iextyy.txt
+6b41ae5f9215459e3eb5bed5b6143cb714e2d50e3e771beb3076fa2a584a15f8      237213  chat-history/mcp-claude_ai-read_conversation-1796857488738-h3hnm6.txt
+c7f4be3dd786dbdf61a30ab2a5ccdba25493e5bfb6230582ab70f0f3db32cbaf     1363357  subagents/agent-a08ec6682b6a0b901.jsonl
+79cef70494e87c8389733f100915874eeb36ee0295310b9357f5ea73f996d0e3         293  subagents/agent-a08ec6682b6a0b901.meta.json
+1c811ea1c6c8ffea2a9aab4cf69018e1d267028520e622afcf503613935397e0        8181  subagents/agent-a08ec6682b6a0b901.prefix.json
+247b32e51903901ca873ba47d878b2c5b7527ea9e880a82d8fb5919cf639032d     1219869  subagents/agent-a7e126f098e98e0c0.jsonl
+d37cb2453dd856ef91d75f59e4b746bb0bf1dddfe75b71f16593a8448022e27b         302  subagents/agent-a7e126f098e98e0c0.meta.json
+4c3fddd2c45b439e7ae2a1e6254a4b4198db4e5b62aafb45d67de173ae770753        7416  subagents/agent-a7e126f098e98e0c0.prefix.json
+217ae09d4ad5870bf13905511032bcf2ae031b6fb6a932e1610d48a9d32de8b5      158904  scratchpad/agent-check-1/skills/  [24 files, a folder of many files]
+d5354ed583f34bbb4483da1c7b529aca5f594504263bca4f8d2833f856e4a516      204117  scratchpad/agent-check-2/skills/  [25 files, a folder of many files]
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855           0  scratchpad/check2/mut_tmp/uv-dd9a3b3ec637c298.lock
+ab0cea0e4c3742009a2e957cba3731bd1ee47fde3056b0c7200dce10dbc10f97      116875  scratchpad/check2/runs/journal-copy.jsonl
+16bd6c19c2dd054d76b22e1746d1ac2a40ac535dccd268e203e797d18df47a16        3735  scratchpad/check2/runs/light-commands.txt
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855           0  scratchpad/check2/runs/light-commands.txt.tmp
+b057de11cb716da0b66f4416f0df99163e194d684c2bb1600fe46ca01de9c206        1355  scratchpad/check2/runs/mutation-and-root.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/check2-runs/mutation-and-root.txt
+62f51bf17a5f95f20d716114754fa211a7ea57944acb3c06281fa833f704a68d         293  scratchpad/check2/runs/root-after-rebase-2.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/check2-runs/root-after-rebase-2.txt
+7286159a578bf116a0e23a17b21c2d146817676ccadd895355c8a97f12cb0de3         293  scratchpad/check2/runs/root-after-rebase-3.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/check2-runs/root-after-rebase-3.txt
+72c35d7f0d0833c4a065ea5c601fec196a44b58fc14625b73305515ca1b145f3         293  scratchpad/check2/runs/root-after-rebase.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/check2-runs/root-after-rebase.txt
+5ffc611c1c9745cc4e6088a5d4c8ea94a741b73b469e4b64a6b8de85ab068358         293  scratchpad/check2/runs/root-before-commit.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/check2-runs/root-before-commit.txt
+82f4860f806b7e96609771a513173c6e75a3fa7878550a9be3640f2bcde94cee         417  scratchpad/check2/runs/tests-round2.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/check2-runs/tests-round2.txt
+d456029b00307965f5d1b3c28e4dbfd55d98ce689144270e53c8aa1ba0bb7ad7         124  scratchpad/check2/runs/tests.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/check2-runs/tests.txt
+46db21c948158d5687e302b653e67aab385a78196fe59c7425f63d042d14815b    77040338  scratchpad/check2/t/  [3581 files, a folder of many files]
+887bca341c748c7f44eca8981a2825338505ca6f0b8d1fa35768f361fcc5b2c3        3568  scratchpad/check2/checker-prompt-1.txt
+35b35e74c70422fdfe04631e3bcd193ec5f6287cc3b4e744cb675de96ee5fb92        2030  scratchpad/check2/decisions-vs-history.txt  = packages/dental-tmj-mri/docs/evidence/session-2026-12-09/decisions-vs-history-2026-12-10.txt
+6cdc2f8b17358ae09844d4dc2eab4f5ec01f00553c594b891a742d331e445a7a        8660  scratchpad/check2/index_pairs2.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/tools/index_pairs2.py
+d6826401f0befea576106a014b3640d6da050bb3e205b60ff2f3f77f7df473ae        3560  scratchpad/check2/msg-root-2.txt
+7559fb9a9fb2b729dc759e5dab830020b177a9d5329d6748711e927b730c7282        2405  scratchpad/check2/msg-root-3.txt
+d46865a787e92210c2e2a164b3d4c2896de4c8b623a9826952ad5a8bc53d8320         807  scratchpad/check2/msg-tmj-2.txt
+ec29d321b877988d80fb555264e9d9b89f5b23da608611547833380b7f33f02b         994  scratchpad/check2/msg-tmj-3.txt
+93f0c896f7d4e83e2dd3161b8d7717ed191700d34c3242de3b565661e611d771        6017  scratchpad/check2/my-files-final.txt
+83f9d18b1015cb3d4738d7ba5bea0b0e0a01a2a7c8c55767f7666d07157a198d        5802  scratchpad/check2/my-files.txt
+7fea04ac69ac74d899ce67a71b6ef28acc95f33f844031c5611b96ff272d7fac        1268  scratchpad/check2/pairs-decisions.tsv
+e2ed303d4cab35875eb5798c81cd72de411c0d10811291085bf9bdb12c1675e6       10675  scratchpad/check2/skill-check-2026-12-10.md
+9a7241c14b873174b5ecaa41d39240ab9309a888c5e7998cff4782080f8682fe         303  scratchpad/check2/skills-sha256-2.txt
+8e311ae8aca06b41d4f55ac776f56dc283cdc05f348e8438c3d29a4ffd96e76a         303  scratchpad/check2/skills-sha256.txt
+dc565a5127c78ea4ef945328b63e21afa1d1eb703f318f5d84502044381a8c29        2970  scratchpad/compare/audit-paragraph.md
+77d535b0adaac56879284607b4e2e91593c239d19d3599ff6a547b50d59015e1        1047  scratchpad/compare/checks-main-a54757c.txt  = packages/dental-tmj-mri/docs/evidence/session-2026-12-10/checks-main-a54757c.txt
+c376c89988ef8fceae226a6eed7102b002aee18ffcba62689a5a529f4ddc9f58        2096  scratchpad/compare/commit-a.txt
+11e9fe0c57dffe91fd6a6fc8c9c4e719465854ca1c03f4ccc333e0940f21112d        1662  scratchpad/compare/commit-b.txt
+664fc575ca6088bf3a4184e71982463f743e978626eb7a3826e969d168f6bfe2        1885  scratchpad/compare/early_diff.py  = packages/dental-tmj-mri/docs/evidence/session-2026-12-10/early_diff.py
+96164515b1f7e71c5c85b5cd78da3fed84852ce23d12fe518b509a65d83d8ea9        3802  scratchpad/compare/note-pairs-4.json
+10b984ec04c7cb2e93b124895c93371667e6e56f90c12e34c6097eabb42417ee       17633  scratchpad/compare/notes.md
+eb066f1ae6a620829da1569883b8de2a56451f9bcdd8857a584db033b7290e2e       23996  scratchpad/compare/questions.md
+eb096202cece1cefe685bdce20bcdae5655279914daacbf5ae8e5ab5dad5f130        6558  scratchpad/compare/report_update.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/tools/report_update.py
+d30dbf7467a3c84f54fbf6718bbd3d15bd5389c73ca756fba5b0ece09a79f707       11655  scratchpad/compare/tmj-mri.before-11.md
+daa13b9c6f0df4b41f4c992a78eb72cce80506e023cbb8858252236357fcae78      130624  scratchpad/handoff/claude-docs/answers-check.md
+daa13b9c6f0df4b41f4c992a78eb72cce80506e023cbb8858252236357fcae78      130624  scratchpad/handoff/claude-docs/answers-export.md
+8cff1d05b2ab30e387374ee1ce2c8a18b5f8d08b3d4aa0afb5a54e4748186223       30887  scratchpad/handoff/claude-docs/plan-export.md
+196537cff08a1860bccdfeffb6b10f605ad4deeb750123ea92a258f3de63c737        1434  scratchpad/handoff/msgs/1-tmj.txt
+c1dff0ed292ef034db88794de0e8325a5ac25d45643ad7b78f3847a356a69838        1095  scratchpad/handoff/msgs/2-root-handoff.txt
+50fc6b3f171570c9afa7ffe9fc5e3ea9ea09a360dc289cf5e2a892e5baba1998        1238  scratchpad/handoff/msgs/3-root-skills.txt
+6a17511170406f5736b20d520be19672f75b95f32d6913d0c19a409fab559e7c        1116  scratchpad/handoff/msgs/4-root-report.txt
+98c1830eb36c7ad47299bb123a2cc748e1fb539b492a915ce3e2142db7417b6b        1090  scratchpad/handoff/msgs/5-root-lift.txt
+b9631180736badea34aed37c07e9eb9900b394292300fe97377a37f5bdce31dc       45449  scratchpad/handoff/pack-probe/tmj-module.skill
+22b541193c74a706caa96fb252350351ed3b229243edeb552a1ac50c463dfaa7    35575140  scratchpad/handoff/probe/  [2106 files, a clone of the repository]
+5dc91e6d56b209f0ece88653b30e67ee347f9b250d3aef83a46f2479b916988c    36896475  scratchpad/handoff/probe-0753/  [2210 files, a clone of the repository]
+323418fc9c3c4c5a9eeef6cd8a832a63b9aa41abbd3740b454c0776ab181fbfa        1383  scratchpad/handoff/tools/last_export.py  = docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/last_export.py
+097c281ff205966ba6327405626bcd2c068d3b5c664d90e8c972b4a53dbefd14        3134  scratchpad/handoff/tools/make_inputs.py  = docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/make_inputs.py
+ffcf038cee475a81bc2444ebfcd548fbd6c415dbfca7a80723f9b65a9ec7edaa        5214  scratchpad/handoff/tools/make_manifest.night.py
+41d1a69dee904ef49925750901158b148224294860ae37e887e425d7e01e5fab        7627  scratchpad/handoff/tools/make_manifest.py
+e58b05fa1e29cfd79a856bb842526a6184ef433d34214348738ece98ca859ebd       10234  scratchpad/handoff/tools/manifest_template.md
+f5c56ab61211f49005e0cd15c2d2fb7add407183158964277b98aeca58392287        9481  scratchpad/handoff/tools/manifest_template.night.md
+2b67b143c52dd75c925a265e2fac8e1958da4dd701d430db79eb439a230f5287        6675  scratchpad/handoff/tools/note_pairs.py  = docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/note_pairs.py
+808933509a2a118647c8c4152642560c253566024de573ac122f317668f2ba24        7025  scratchpad/handoff/tools/outside.tsv  = docs/handoff/dental-tmj-mri/lift-2026-12-10/tools/outside.tsv
+1befdccfdec667c1d08f1b736137f69c7581fd600bb799f835964459a9f630d3        2091  scratchpad/handoff/tools/verify_manifest.py
+15a3fcbc983d13a7d084dce4c8587e90915ee64d6b30ec1a6074de4cc9596854      405240  scratchpad/handoff/unzip/  [37 files, a folder of many files]
+6128d37fad60f673f187ee1ce7ab1199709c2ecc47a77a2dc3f6801b679a4f98         898  scratchpad/handoff/checks-final.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/checks-main-08a6ec4.txt
+411e105da505c3ea61ced487df7d58146a64ae79b18b755786353eab4bf20423        1131  scratchpad/handoff/checks-on-31125f8.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/checks-main-31125f8.txt
+6128d37fad60f673f187ee1ce7ab1199709c2ecc47a77a2dc3f6801b679a4f98         898  scratchpad/handoff/checks-package-and-gate.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/checks-main-08a6ec4.txt
+b7bcfb91a5d834477ff17fb8f30984b1135b849abc14bf7c409ba81c221ee1fb         435  scratchpad/handoff/checks-root-aa95b09-lift.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/logs/root-tests-main-aa95b09-lift.txt
+651cecec686f10acfba7577781b6b7c78bd429a509324e90e466b5d4f6a41532         385  scratchpad/handoff/checks-root-bc268aa.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/root-tests-main-bc268aa.txt
+f2078841865f1dc88670e86df845004eeb2b1900be1bd95518239c6b9e9d2ba0         223  scratchpad/handoff/checks-root-final.txt
+c602f7843e3265f548dd3211931d505612a8a9177cd405062e61a65940dddcba        1678  scratchpad/handoff/doc-headings.txt
+a801146e7802964b8050507096e85fa9856b0ecc990bf11502bf8a96455172eb         348  scratchpad/handoff/env.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/env.txt
+eff82bc2fa5038c2ee11cdfe44f001c31bb1a89c0775ae39673d202004f9cd3c         719  scratchpad/handoff/lift-list.txt
+d9612663e39e928fabce3b86209a81c4a9f5127bbab19bb024ca44951d8d5162      194737  scratchpad/handoff/main-blobs.tsv
+8221d90ba848e40f0ba8b00762ad39d54cea483fa23e338e069b9a7516696a6d         721  scratchpad/handoff/note-pairs-2.json
+69632565da3dffebd1d1b24207990e60308cea5d8ebad9098f4fbb64f0e438b9        1566  scratchpad/handoff/note-pairs-3.json
+bbc0343bbda43591ab0002f7f2967c4e16431cfa066be0cca25b798abbf12b20        6349  scratchpad/handoff/note-pairs-trial.json
+32ec818125cdbe097bb2cf0155b242d126389e6c043f2bf7e93a280f4b7279c5        6480  scratchpad/handoff/note-pairs.json
+962ae52b854bc30276edc268ef53e7e3ff9cc3ec17d6299473101c15ce1b2d07       10937  scratchpad/handoff/note-step1.md
+42e9ca12eae4bef07f9d020448a3794d7694f927398b04d9161c6c5a5aeacd1e        8313  scratchpad/handoff/note-trial-in.md
+dace23224c2a219e5d7ff584897af3dad5854707d2ba4a529f928c1e2e20ce8f       10806  scratchpad/handoff/note-trial-out.md
+504a0f2ba8f3b60091737cb18e7ccac157a0894c162d7af31babc05c06fc11d8       16436  scratchpad/handoff/report-2026-12-10.md
+e9e68f95bc51dd7fd11d5eee3d03d95d1f72fdd3e5a44a899c49989907e77741         331  scratchpad/handoff/root-tests-baseline.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-10/logs/root-tests-main-08a6ec4-tree-in-flux.txt
+feccb665710eed561f26ccd7698db09430f70d4be65aa2b6874d606f5a7fddf4      471198  scratchpad/handoff/safety-staged-on-08a6ec4.patch
+9953512686263530e97e2a963e66219bf0ed91915ff14bd9e6c442ab5ad632cb        2369  scratchpad/handoff/staged-files.txt
+6386cd92c8363b0e534b820af6e7c353ced944b99f5feb60a7bafbaa32943696        2516  scratchpad/handoff/verify_from_main.py  = docs/handoff/dental-tmj-mri/verify_manifest.py
+5ce30f7f1f7c2e12e06c5f030df34e6856c1ff20455880738ee0afeb9a9fbf24        7576  scratchpad/lift3/README.md  = docs/handoff/dental-tmj-mri/lift-2026-12-11/README.md
+aea58e2dd0715ef8d82a559a888ee49912aa75d3f5a8d9822684ec7a6a7f608a       31894  scratchpad/lift3/cache-trial.txt
+fcf22f2bd9ec5810852569fbf57bfe99d339780de1fe7cd77ad021f9a6d73bf7        4823  scratchpad/lift3/cache_inventory.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/tools/cache_inventory.py
+fbbd86d001c2716742fa0613dad0404d89023f35d8d1550d9424cbef8b4d7b50        1065  scratchpad/lift3/checks-main-91f24b9.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/logs/checks-main-91f24b9.txt
+30cd96f11f6ca67ab551edaca57485ad7591ab4f07eff72101d64bdc658f51d6        1832  scratchpad/lift3/commit-a.txt
+27d33fe3b8cfb0ca7975b46675e6e9aa7fee43565f9075921a46aaecf74dd4b0        1053  scratchpad/lift3/commit-b.txt
+7247c1a924df653b8c892f092d2c0414f2edc1463f4d4dd20f7265c8fb178370        4999  scratchpad/lift3/files.tsv  = docs/handoff/dental-tmj-mri/lift-2026-12-11/files.tsv
+c6dc05dca695caf0c5960d41d2cf24cf126ada28f253c5b558dd7dcba684b75f        8622  scratchpad/lift3/manifest_changes.py
+59650d63a0cd4dbe7d885e56ce36a1f09532b38d4087261b98fa38a575a12df8        4114  scratchpad/lift3/note-pairs-5.json  = docs/handoff/dental-tmj-mri/lift-2026-12-11/note/note-pairs-5.json
+1ffc4b5d9a94df4321117b8d4d9db9d0a971aeb40853d6e6161e206fb6ff7c6d       19432  scratchpad/lift3/report-2026-12-11.md
+269e52cc847ab67ab7d1a296d72263d028c2418be42ad32f7edd0b8fb816e1c3         129  scratchpad/lift3/request-compare-output.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/logs/request-compare-output.txt
+e4fc3ab4bf4149b6f6a33746bc7d41257bd6f24704064bc0ce80424b9c6c59c7        1926  scratchpad/lift3/request_compare.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/tools/request_compare.py
+566aed02e97a1918d2e441cf2736c22af1392215518cdd05e5c380c6cd530446       13030  scratchpad/lift3/tmj-mri.trial.md
+246a4e11ecfd26c701e350cb8245d059146d69a18b704398a907d4259ae3d330        4311  scratchpad/rescue/agent-prompts/turn03-1-verify-tmj-literature-facts.txt
+43aad1af52ffa97755a4e324902c412ca7091cb1d535b2c85ffab82fd5fdc41a        2364  scratchpad/rescue/agent-prompts/turn03-2-verify-dataset-licences.txt
+7849e5bbd0f957e706341b5d2b98e5cf1eaf68f4ecd261df9dc0204f025ee0c2        3561  scratchpad/rescue/agent-prompts/turn05-1-independent-compliance-review-of-stage-0.txt
+dc517920e62a90f49d62d15e2d97bb647ccc0fb7f6fe2329c44fc25d7ad23331        2016  scratchpad/rescue/agent-prompts/turn08-1-extract-shaefer-2012-method-details.txt
+531a2876ac5bb8cfbbf11e6368d669582fffbe367452b9d4e16f6d2da2024cdf        2910  scratchpad/rescue/agent-prompts/turn15-1-review-stage-1-import-code.txt
+000e783ebe9c087d35e6ed84a1eda47bd48c7a5feef72f13d2f3684cd786298c        6173  scratchpad/rescue/agent-prompts/turn19-1-review-2026-11-01-decision-changes.txt
+3b6cb24bfb18a9c52f936e0bb8e115a8b3ef44faabb19f80a6b63b8b4c618258        4224  scratchpad/rescue/agent-prompts/turn24-1-independent-review-of-05-11-changes.txt
+3c213eaa2f114040249d0dd2f11788c9dd037ed66e9fe4d3387b6b4173ba8a76        2435  scratchpad/rescue/agent-prompts/turn60-1-review-adr-0012-0015.txt
+dbbd64b93c8603c65eb1e981005311f32035fb4839bc9fbe076f6aeaad06740b        2740  scratchpad/rescue/agent-prompts/turn60-2-review-adr-0016-0019.txt
+9c77ce6f2e7ca410537500198438e66277d845edc6e7fe9ad30cf67a0aa28708        3444  scratchpad/rescue/agent-prompts/turn60-3-review-adr-0020-0022.txt
+cbd520a88a004145998bd34e0a55173c90c5776577a5901010b8dc3efc12e3e4        3596  scratchpad/rescue/agent-prompts/turn60-4-review-adr-0023-0024.txt
+c61d03bbdc910443b8eb879aa178c7762d52f06074779bff64a7cadd60d3768c        9508  scratchpad/rescue/agent-prompts/turn60-BRIEF-1.md
+f819120de18ad714bef67510ef72a620ee1c0ce29e7845edf85ec5ad7bdc44a3        2130  scratchpad/rescue/agent-prompts/turn61-1-review-adr-0012-0015-resume.txt
+f198dafbaa0cc289976df45757ee6481a238d7e090c1d330b68785ed30ae7c65        2211  scratchpad/rescue/agent-prompts/turn61-2-review-adr-0016-0019-resume.txt
+dc11eb32f6dc9194db8d0cc42232666dec1d2a76f1fde1a6de394d3eef8f773e        2396  scratchpad/rescue/agent-prompts/turn61-3-review-adr-0020-0022-resume.txt
+fa08ec36e031be023f7a6f2b7dfca92e732dc37b337663b42a908a18179a0a5a        2527  scratchpad/rescue/agent-prompts/turn61-4-review-adr-0023-0024-resume.txt
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855           0  scratchpad/rescue/mut_tmp/uv-dd9a3b3ec637c298.lock
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855           0  scratchpad/rescue/mut_tmp2/uv-dd9a3b3ec637c298.lock
+b06c6f900e5be3b51929b60ad9a09d847ce3eec761fd853f99c855d63d3524da       12724  scratchpad/rescue/runs/commands-run.txt
+6650bb12e0b04c147a341eca92c93628d270a656d41f2518975b6032a731e3f2         403  scratchpad/rescue/runs/inputs-vs-attachments.txt  = packages/dental-tmj-mri/docs/evidence/session-2026-12-09/inputs-vs-attachments.txt
+be43ad1666b6fd7fdaf9cdb8d5f9cbaffc51abc7f616c5a886a454163fc01df6      116879  scratchpad/rescue/runs/mutation-journal-2026-12-09.jsonl
+5a0944cb241df1f3911df2b5f9e84a6e646d17810e3a66635f8ae32555789801       42413  scratchpad/rescue/runs/mutation-run.txt  = packages/dental-tmj-mri/docs/evidence/session-2026-12-09/mutation-run-2026-12-09.txt
+a47b3865e205c0c917c107c6129c4ed92c4a9a6b609b19ffb0efb783598290da        1079  scratchpad/rescue/runs/quick-commands.txt
+fbd696e2ddcb25d73e29752d951b5e1b71649ce5699df340a0f8a47ee976e5ab         392  scratchpad/rescue/runs/root-tests-2.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/rescue-runs/root-tests-2.txt
+86f8b5526bb5b41b1d85bc2d7a5c5b33b9d32df4514157f5b6170eb7ebd61263         392  scratchpad/rescue/runs/root-tests-3.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/rescue-runs/root-tests-3.txt
+2b87fd65ab4a9f95303482c866b5369d6e107108fed6628bd3e516bdac6b43b3         210  scratchpad/rescue/runs/root-tests.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/rescue-runs/root-tests.txt
+880c627ae2d1717a25152f47e3b7558ef09cd22a09b916099870c9e56291372f         975  scratchpad/rescue/runs/tmj-tests-2.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/rescue-runs/tmj-tests-2.txt
+318078465171e5971969acce21e79c64bb631628f61e00b684babe3923e60df4        2228  scratchpad/rescue/runs/tmj-tests.txt  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/logs/rescue-runs/tmj-tests.txt
+04af0052e72c59508ab496082587856fff3bfabd0c590046538a8ceefc40cfff   122502323  scratchpad/rescue/t/  [5247 files, a folder of many files]
+de8b0b7d6750739c0d6fc7d6feb5de982f57b7f71e6bb18deb9305e272fb13c1     6931084  scratchpad/rescue/turns/  [81 files, a folder of many files]
+fc0710ba81088ae4b442e5d588ced2d1639c2a86cbe56761bd194a11d05cfeb0       38064  scratchpad/rescue/PROGRESS.md  = docs/handoff/dental-tmj-mri/lift-2026-12-11/PROGRESS.md
+d7e23523fd9ea6b92da5ddaf135e816f3a5b947efb507fa5bd38d20d43b936f4        9514  scratchpad/rescue/build_docs.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/tools/build_docs.py
+803e5969120d8b45846c51447ce31b9e485cef9471c938176bd1e220dc0a5be7        5054  scratchpad/rescue/build_evidence.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/tools/build_evidence.py
+ec52179dc9867f6413ff3402182e986d50732055eb7e7e87233e88d972cb57eb       16312  scratchpad/rescue/cache-files.tsv
+5a84d721e566aaee1a145bf00ffa7c93325bbaa558c25cb4d04a5a0daf8e2ac8        1387  scratchpad/rescue/compare_inputs.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/tools/compare_inputs.py
+63d18e3247f8d835e8245498bfb4a88bc502977a893f847f4b93287d21853579        1159  scratchpad/rescue/extract_project_doc.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/tools/extract_project_doc.py
+627bd66d74988aaa86e3833a848b6276d337971bf3b3ef591a995d6c225e4d6d        4779  scratchpad/rescue/gate_section.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/tools/gate_section.py
+7086c2e0abb892cb4156d2d3a0cc32469d476464657805152b836f6c67fb2e07        2262  scratchpad/rescue/history_store.py
+248b43a7956ebc9e38bb6cc0f0eb0c064b517f3366a8498612709bf6ce4d1f80       55025  scratchpad/rescue/index-current.md
+0620c5ed41d53c58f3fe8d6468f77b746980eb468c22ec8f5e7adfe0001ee0fa        7168  scratchpad/rescue/index_pairs.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/tools/index_pairs.py
+b46f7e024dfcf42337e6320f51cebbecd1aebd81dfe6e89ade79a56f7be9a551         556  scratchpad/rescue/inventory.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/tools/inventory.py
+ce5722d10e8ae339fe40a2eed8183f062e0ca498abd99dc4b513bfc635ec9e3c       11708  scratchpad/rescue/inventory.uk.md
+ca1f03f3935d871390657682784b955710bc743f485ae4c25f53c5f87cbcd74e         492  scratchpad/rescue/main-patchids.txt
+57912669aadff37d8256c8f641ca9a3f9d24fed4612d7b9369c3cbc0bf54e70d        1892  scratchpad/rescue/msg-root.txt
+687552438421789a149bea51548f875b56f7a126adf64c6882221293323d4b1d        1909  scratchpad/rescue/msg-tmj.txt
+e682cde6d3ee6202302bf60f014b853fba4e311ba5e2155150efb2d937fc7c8c       94354  scratchpad/rescue/note-current-2026-12-09.md  = packages/dental-tmj-mri/docs/evidence/project-note-2026-11-25.uk.md
+0ff668ee85fdf6e3035cae97c2c659df0e12897853a68c1d02005a0622b0ace9         867  scratchpad/rescue/prose_digest.py
+6ba457cd0bbeff3eba0357f0a43d21c998ce07ce6df0536db7350a4ed284f0c0        7287  scratchpad/rescue/tmj-mri.new.md
+1976ee92a11de84c5258d63ad326de8967724964e46e1398f13426eda7948505        1249  scratchpad/rescue/tool_calls.py
+26cf4b1fea7bff71a24baeb7f6afa11826f80ff970a252584aaae0da41d2ec8e         492  scratchpad/rescue/zip-patchids.txt
+f0c76ed41498c89a6a4c3effab4d42701fb5c5a5b044cbf2545fbc58beb48313       36730  scratchpad/send/audit-evidence-dental-tmj-mri-2026-11-18.zip
+1560f9ba40ddb2a5b4f568613ff1237f93dcd779d3749c786256f23a9c78fe18       31143  scratchpad/skills-out/dental-os-handover.skill
+032a77a085f681339cca44bfb27957de1799b53cb6ec500b96f35b993674e426       16601  scratchpad/skills-out/dental-os-independent-review.skill
+ab42f3a00144c4f1154164da4a9a9c801346f6a9810ae133acab26de5b75d916       45054  scratchpad/skills-out/dental-os-tmj-mri.skill
+a0c77e304ff292e2fa51ff4a2f7ff4e43a695f2a843aab2cf2790ff265dbf50d       38867  scratchpad/skills-out-2/dental-os-handover.skill
+f5d2ef9b90db3aa26e1bed3bdca4f8df4e182403429b8dc8896401fec9c83086       33244  scratchpad/skills-out-2/dental-os-independent-review.skill
+ab42f3a00144c4f1154164da4a9a9c801346f6a9810ae133acab26de5b75d916       45054  scratchpad/skills-out-2/dental-os-tmj-mri.skill
+4d09b618726f6ce295807b90b5397e8c01e71eda383a7c421c0680698565ba70        3835  scratchpad/tmj-mri-paket-2026-12-04/03-skily/chat-extraction-package/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/chat-extraction-package/SKILL.md
+0dd6254896e3a3eebdd600534729c17a1b0a0bddcdce8d4576a50495bc0588cd        3932  scratchpad/tmj-mri-paket-2026-12-04/03-skily/tmj-audit-followup/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/tmj-audit-followup/SKILL.md
+1f8cd87369186804d6def25b71e17d0170f61e3ba50a6f61bfea3f92e286daa6        6017  scratchpad/tmj-mri-paket-2026-12-04/03-skily/tmj-clinician-decisions/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/tmj-clinician-decisions/SKILL.md
+837a19952f208d8f37689487b81376eced289bd27aa36e0609fa873e47882108        4197  scratchpad/tmj-mri-paket-2026-12-04/03-skily/tmj-cohort-import/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/tmj-cohort-import/SKILL.md
+e48f95068f1f1ae1ffd30875a63d32c87d90b8b4094c5f46661ce761cce7e49b        3761  scratchpad/tmj-mri-paket-2026-12-04/03-skily/tmj-independent-review/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/tmj-independent-review/SKILL.md
+8d3625833f932a90899c1927c130b2e0aaa197aeaa6e131e25b02e841b2b37e4        3190  scratchpad/tmj-mri-paket-2026-12-04/03-skily/tmj-literature-check/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/tmj-literature-check/SKILL.md
+93d8ac8dbed8bbc2fc933017c524e71ddd9d19df8a47ecb8308e3c6d1abff988        3751  scratchpad/tmj-mri-paket-2026-12-04/03-skily/tmj-mutation-safeguards/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/tmj-mutation-safeguards/SKILL.md
+ac72c7ddc2ea1aacc460dc466c475d999f6410408aee137713a57ca1d94d161d        2865  scratchpad/tmj-mri-paket-2026-12-04/03-skily/tmj-project-note-update/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/tmj-project-note-update/SKILL.md
+e20ebc61301c3a1dac18c201e8dfbce47b5b4058fb2055c8074c0d1d436f6469        3517  scratchpad/tmj-mri-paket-2026-12-04/03-skily/tmj-questions-to-clinician/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/tmj-questions-to-clinician/SKILL.md
+53b915fc2171b69874abacfe13d89cf562a2ed1132efd382aefe289df76998ad        4662  scratchpad/tmj-mri-paket-2026-12-04/03-skily/tmj-repo-session/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/tmj-repo-session/SKILL.md
+fbb53dbb75dd35d1e688fbe25ec2fe376598f49e60a326aaad03b935f907c9be        3492  scratchpad/tmj-mri-paket-2026-12-04/03-skily/tmj-result-vs-request-check/SKILL.md  = docs/handoff/dental-tmj-mri/03-skily/tmj-result-vs-request-check/SKILL.md
+f0f4b29c399ebdbd19b29c45ba3b094283914af398cbba5a94b98213bac4cbcb        1539  scratchpad/tmj-mri-paket-2026-12-04/03-skily/README.md  = docs/handoff/dental-tmj-mri/03-skily/README.md
+7cdb80dfc6e0926376d9bc950c56c0ad8520c12c4e5491c6b3b58fc637f61c04        3310  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/README.md  = docs/handoff/dental-tmj-mri/dodatky/istoriia-rishen/README.md
+60d0164dae371cf30af5334a37578f54e60378ccc03c2c36107a841fc906996e       19103  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-10-31.md  = packages/dental-tmj-mri/docs/inputs/decisions-2026-10-31.md
+fac2dae504fa68567e72bebba5ce1af799eaf740625c4b6faa3669503a37dc83        2521  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-01.md  = packages/dental-tmj-mri/docs/inputs/decisions-2026-11-01.md
+57f28bec7d71d4889bfa6cc14488707b5a445c0ed271483a84fb0a4450dc19e6         371  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-05.md  = packages/dental-tmj-mri/docs/inputs/decisions-2026-11-05.md
+84c8eb0fa6e6b8b0bd8bad5234767e26eb2c88548c7f7a1c5ddc692a32ec3474        2489  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-05b.md
+b026ef5e969360cdb451a4d8bbdb92489818e3304ac83def146cd341c726ba1c        2656  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-06.md  = packages/dental-tmj-mri/docs/inputs/decisions-2026-11-06.md
+82acabaa7474cb78b5e577ae8b3989c0eef5b227ad85ab3de2b43459baff30c6        2302  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-08.md  = packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08.md
+593d25ac5a0aa2048a3a39696f502eb2ed27ef6844e77bedb8b2183a45403046        2152  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-08b.md  = packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08b.md
+743f05754135a4117a2689738befb3205f979fe75dcd939c5611a59ef867bb77        2760  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-08c.md  = packages/dental-tmj-mri/docs/inputs/decisions-2026-11-08c.md
+97aa7be2207f3acdfb32b67f5bdce13c8a4ea78cb3c298d6c3b55b7896608427        2473  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-08d.md
+bb4fddb571e669828896d9bbc7ec97229112689a4139ef50c759b537d4d80e53        3775  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-09.md  = packages/dental-tmj-mri/docs/inputs/decisions-2026-11-09.md
+4e1c466fd20daaf92332493022bea2f81bf6b48ada16de47bc285665d9624770        3328  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-10.md  = packages/dental-tmj-mri/docs/inputs/decisions-2026-11-10.md
+03bda8d4a90ead1368ad173daff47dfcfe18ae46e8deaa114a41f36a863dc2d6        1382  scratchpad/tmj-mri-paket-2026-12-04/dodatky/istoriia-rishen/decisions-2026-11-12.md  = packages/dental-tmj-mri/docs/inputs/decisions-2026-11-12.md
+12714d3b8e12aa5d153999b4cb40fef755ff89982ebfd3be80e1db4695c0278c        1133  scratchpad/tmj-mri-paket-2026-12-04/dodatky/README.md  = docs/handoff/dental-tmj-mri/dodatky/README.md
+7b2895097614f0fe8c80602c1bd7d7ded6768364b1b2faea2badbc1a4969b36b       75751  scratchpad/tmj-mri-paket-2026-12-04/dodatky/answers-2026-11-03.md  = packages/dental-tmj-mri/docs/inputs/answers-2026-11-03.md
+e682cde6d3ee6202302bf60f014b853fba4e311ba5e2155150efb2d937fc7c8c       94354  scratchpad/tmj-mri-paket-2026-12-04/dodatky/claude-tmj-mri-2026-11-25.md  = packages/dental-tmj-mri/docs/evidence/project-note-2026-11-25.uk.md
+5bd005f4e86d9465028a2d34c1ae3048cf45f2cbcfe656539d085b857b8a1a20       33260  scratchpad/tmj-mri-paket-2026-12-04/dodatky/prompt-v1.md  = packages/dental-tmj-mri/docs/inputs/prompt-v1.md
+21923fbf415ad894a724ecd9866ca594b7bf0cafe280eefec98bf92bd673672e        6308  scratchpad/tmj-mri-paket-2026-12-04/00-zmist.md  = docs/handoff/dental-tmj-mri/00-zmist.md
+1042d81c0fb64e9273fb0f44fa0b7523a2e14d942fd40c5cce47b15ca984dd97       12077  scratchpad/tmj-mri-paket-2026-12-04/01-pasport.md  = docs/handoff/dental-tmj-mri/01-pasport.md
+618b278c6301d4f48b4dac50edbf5afade4a3630977029d842a8f461017a1974       10021  scratchpad/tmj-mri-paket-2026-12-04/02-instruktsii-proiektu.md  = docs/handoff/dental-tmj-mri/02-instruktsii-proiektu.md
+5dc9b751c1146cf3ee9ad04676887290139268e89d6553386bc887f43b0dda29       28690  scratchpad/tmj-mri-paket-2026-12-04/04-baza-znan.md  = docs/handoff/dental-tmj-mri/04-baza-znan.md
+55276ae7b6d7075b2898e53759bd41a6febbc19d0139429cccace2ea415f47f8       16411  scratchpad/tmj-mri-paket-2026-12-04/05-gotovi-materialy.md  = docs/handoff/dental-tmj-mri/05-gotovi-materialy.md
+506bebd9e4916f62fc8d68ba1807602f9a4cdcd38af0f45794421222605b5552        9543  scratchpad/tmj-mri-paket-2026-12-04/06-uroky.md  = docs/handoff/dental-tmj-mri/06-uroky.md
+167e2533e3ee37132c5249b9970498eca456245c9d04f19683b22891d5b7b427       22483  scratchpad/tmj-mri-paket-2026-12-04/07-vidkryti-pytannia.md  = docs/handoff/dental-tmj-mri/07-vidkryti-pytannia.md
+d8bd42bfc97aba38904ee5cab4bf1e5a3fbb2939d46fa2688a25467cecedb9c9        1829  scratchpad/tmj-mri-paket-2026-12-04/08-startove-povidomlennia.md  = docs/handoff/dental-tmj-mri/08-startove-povidomlennia.md
+c7f23d890ec6e3ebe743cd9ce62f3b692cdb2f090ba6113eb7bf1825dc996452       80459  scratchpad/unpacked/audit-evidence/  [24 files, a folder of many files]
+64a660744c97eda679e4a1422fd1d513f93cd6215c0dbdc2d2409190ee037d43      204868  scratchpad/unpacked/patches-1113b/0001-Stage-1-decisions-of-2026-11-06-ADR-0013.patch
+d814612ab32aef301c1cd1a7c7b70cbda782c0c01d56379da8080e8b56387016      193125  scratchpad/unpacked/patches-1113b/0002-Stage-1-decisions-of-2026-11-08-ADR-0014.patch
+49d27ae128b2a52aea3ca72e593c218b11bd2f1b94ad340135b5e569adaf02cf      134937  scratchpad/unpacked/patches-1113b/0003-Stage-1-decisions-of-2026-11-08-evening-ADR-0015.patch
+937942724378e235406a158b994566dc073cf2ad29356eebce863da0370bc640      151884  scratchpad/unpacked/patches-1113b/0004-Stage-1-decisions-of-2026-11-08-22-05-ADR-0016.patch
+640a0446631ce0607cd2910e9b2d46ddede55aaeb4ff06525248c077cb078bdf      136579  scratchpad/unpacked/patches-1113b/0005-Stage-1-decisions-of-2026-11-08-23-19-ADR-0017.patch
+3c5c593dc3add12dd8e32d90e13d7394bb5e22f3959924c9e3e120425c328fe0      163497  scratchpad/unpacked/patches-1113b/0006-Stage-1-decisions-of-2026-11-09-ADR-0018.patch
+5408399cee60504bf879f14b580f0bb92988e1a297a2f40f0769335e6b5f9cd7      136042  scratchpad/unpacked/patches-1113b/0007-Stage-1-decisions-of-2026-11-10-ADR-0019.patch
+790304ef572d91ded12c624c6829c5d6c18af19f1531a28d3dc71590b005b78a      370594  scratchpad/unpacked/patches-1113b/0008-Stage-R-report-generator-and-glossary-ADR-0020.patch
+16a0d28652c4f8bc1c7d1c165184df884d47d5beb22d33c9d4e524d771055c78      389283  scratchpad/unpacked/patches-1113b/0009-Stage-R-decisions-of-2026-11-12-ADR-0021.patch
+7cb95ff442c10837193295ce0da3d56263f6b949a0dcaf8f92cb2b8b3d1edd53      576077  scratchpad/unpacked/patches-1113b/0010-Stage-R-review-page-and-audit-log-ADR-0022.patch
+a1c98224dc8469deffc30fd730ea9f6b64e4cf50e4390c0fc81f31001ce7c8de      997187  scratchpad/unpacked/patches-1113b/0011-Stage-R-key-images-ADR-0023.patch
+39012458916e27de16e617c7fb305568859020f6fa870ae1ddbac775631e16ec       75433  scratchpad/unpacked/patches-1113b/0012-Stage-R-key-images-from-enhanced-MR-images-ADR-0024.patch
+d0df59af98e489cea23b4cdbf9dc74f7d03461761a9917f97dfba80df36371b9         885  scratchpad/extract_note.py  = docs/handoff/dental-tmj-mri/lift-2026-12-11/rescue-2026-12-09/tools/extract_note.py
+812682914db1c34413b102c79ba1b4d936eb9caebf4781b965800803db622b68      154521  scratchpad/tmj-mri-paket-2026-12-04.zip
+6ba457cd0bbeff3eba0357f0a43d21c998ce07ce6df0536db7350a4ed284f0c0        7287  notes-2026-12-09/tmj-mri.md
+64a0b22e7ad03bf18ee135b8197622f1537bd9e6cbb5667a250560522515e811       61514  notes-2026-12-10/index.md
+aba64ba6b0460614d338273902955ac6d40b08abd610a5e796dd06045383b2e9        3126  notes-2026-12-10/index.pairs-2.json
+7e2c53109f03119698139d75efc6b548bee638c880bfd6bc04eac5dc7fb75c9c        8224  notes-2026-12-10/index.pairs.json
+42e9ca12eae4bef07f9d020448a3794d7694f927398b04d9161c6c5a5aeacd1e        8313  notes-2026-12-10/tmj-mri.before-lift-2026-12-10.md
+7942763f4d0b3278c49dfd746f83e4415571dcab767c018d9d5fc6e5e15db630       12270  notes-2026-12-10/tmj-mri.md
+36abb90e10369848961436def5d0d8e17eebfb2d184e6808e2428ca13602f877       11258  notes-2026-12-10/tmj-mri.night-2026-12-10.md
+d98b4e7f018af67cef5bf7888d048f253fe0703333decfaee3c6bca2dcca45cd        1007  notes-2026-12-10/tmj-mri.pairs-2.json
+1e40514221726271ddf00e529791574687d05528d1372ac79f35897df430d6d6        3602  notes-2026-12-10/tmj-mri.pairs.json

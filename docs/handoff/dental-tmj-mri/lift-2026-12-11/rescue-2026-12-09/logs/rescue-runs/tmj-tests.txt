@@ -1,0 +1,27 @@
+........................................................................ [ 10%]
+........................................................................ [ 21%]
+......ss..............s....................s............s............... [ 32%]
+s...............ss.................s.......s................s........... [ 43%]
+........................................................................ [ 54%]
+.................................................s...................... [ 65%]
+...................................................sss.................. [ 76%]
+.................................................................s...... [ 87%]
+........................................................................ [ 98%]
+........                                                                 [100%]
+=========================== short test summary info ============================
+SKIPPED [1] packages/dental-tmj-mri/tests/test_datasets.py:523: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_datasets.py:543: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_datasets_provenance.py:88: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_datasets_review.py:55: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_datasets_review.py:238: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_decisions_1106.py:143: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_decisions_1108.py:261: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_decisions_1108.py:310: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_decisions_1108.py:729: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_decisions_1109.py:141: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_decisions_1110.py:191: dcm2niix not installed
+SKIPPED [1] packages/dental-tmj-mri/tests/test_phi_audit_and_cli.py:120: dcm2niix not installed
+SKIPPED [3] packages/dental-tmj-mri/tests/test_review_1118.py:171: needs the dcm2niix binary
+SKIPPED [1] packages/dental-tmj-mri/tests/test_review_1118.py:1360: dcm2niix not installed
+640 passed, 16 skipped in 135.49s (0:02:15)
+exit 0
