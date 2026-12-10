@@ -1,0 +1,73 @@
+"""Apply the dental-ceph rescue's lines to a FRESH copy of claude/index.md (read from the Project just before).
+
+usage: python3 edit_index.py FRESH_IN.md OUT.md VALUES.json
+VALUES.json: {"ceph": "<commit>", "root": "<commit>", "pages_sha": "...", "pack_sha": "...", "skills": {"name": "sha256", ...}}
+Every anchor is asserted: if another chat changed the place, the script stops and nothing is written.
+"""
+import json
+import pathlib
+import re
+import sys
+
+src, dst, vals = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), json.loads(pathlib.Path(sys.argv[3]).read_text())
+t = src.read_text(encoding="utf-8")
+lines = t.split("\n")
+
+# 1. the title's list of dates
+assert lines[0].startswith("# Карта проєкту") and lines[0].rstrip().endswith(")"), "title"
+lines[0] = lines[0].rstrip()[:-1] + "; 10.12 — ТРГ: чат урятовано — архів у репозиторії, скіли `dental-os-*`)"
+
+# 2. the line with the commits of main
+i = next(k for k, l in enumerate(lines) if l.startswith("Читати першим у новому чаті."))
+lines[i] = lines[i].rstrip()
+assert lines[i].endswith("."), "main line"
+lines[i] = lines[i][:-1] + f"; на 10.12 після порятунку чату ТРГ — `{vals['last']}`."
+
+# 3. the row of the module note
+i = next(k for k, l in enumerate(lines) if l.startswith("| `claude/ceph-analysis.md` |"))
+lines[i] = ("| `claude/ceph-analysis.md` | ТРГ: стан коротко (код 0.11.0.dev30 від 25.11), що чекає лікаря, де що лежить, як "
+            "продовжити; подробиці й повний текст попередньої нотатки — `packages/dental-ceph/docs/history/` | 10.12 |")
+
+t = "\n".join(lines)
+
+# 4. what changed
+sec = f"""## Що змінилося 09–10.12 (ТРГ: порятунок чату)
+- **Код dental-ceph не змінювався** (0.11.0.dev30 від 25.11). З чату «ТРГ» і кешу його сесії збережено все, що жило лише там.
+- **Архів чату в репозиторії** — `packages/dental-ceph/docs/history/` (`ceph:` {vals['ceph']}): опис «що було → куди пішло», ТЗ від 29.10, рішення лікаря серій А…Р дослівно з причинами, хроніка повідомлень, промпти всіх незалежних оглядів, 259 скриптів з тимчасової теки (як `.txt`, не запускались), тексти пакета перенесення 04.12, експорт плану, повна попередня нотатка; докази самого порятунку (журнал, прогін усіх команд скілів, звіти двох перевірок агентом, інструменти) — `rescue-2026-12-09/` там само.
+- **Скіли** — `skills/` у репозиторії (`root:` {vals['root']}; перелік — кореневий `README.md`, «Скіли Claude»): новий `dental-os-ceph` (робота з модулем ТРГ); розділами про dental-ceph доповнено `dental-os-audit-fix` (чат сегментації: де в ТРГ запис аудиту, тести, рішення, поломки; `audit_left.sh`), `dental-os-independent-review` (чат «мрт»: поломки списком замін, друга реалізація, промпти ТРГ) і `dental-os-handover` (чат «мрт»: читання історії, розкладання ходів, перевірка тек скілів). Файли `.skill` надіслано в чат «ТРГ»; підключає користувач.
+- **Нотатку `claude/ceph-analysis.md` скорочено** до покажчика; повний текст — в архіві.
+- **Не збереглося:** журнали прогонів і JSON покриття до 25.11, звіти рецензентів до 25.11 (тимчасова тека сесії зникла, історія чату результатів інструментів не віддає); їхні числа — у документах пакета.
+- **Ліміт читання історії чату** — 256 викликів на годину на всі чати: порятунок кількох чатів водночас зупиняє їх один за одним.
+- **Знайдено під час перевірки скілів:** `skills/dental-os-audit-fix/scripts/break_and_test.sh` казав CAUGHT і для нешкідливої заміни, коли серед вибраних тестів dental-ceph були ті, що читають корінь репозиторію (копія пакета лежить поза ним); чат сегментації того ж дня виправив скрипт (`d76f6c0`): тепер він спершу проганяє тести без поломки й зупиняється з кодом 2. Сторож у `run_tests.sh` скіла ТРГ не бачив файлів з кирилицею в назві — виправлено; `mutate.py` тепер повертає файли й після вбитого процесу (`--restore`).
+
+"""
+anchor = "## Що лежить поза репозиторієм і проєктом\n"
+assert t.count(anchor) == 1, "outside anchor"
+assert "(ТРГ: порятунок чату)" not in t, "already applied"
+t = t.replace(anchor, sec + anchor)
+
+# 5. outside the repository and the Project
+nxt = "\n## Відомі неточності\n"
+assert t.count(nxt) == 1, "known anchor"
+skills = "; ".join(f"`{k}.skill` — `{v[:16]}…`" for k, v in sorted(vals["skills"].items()))
+add = (f"- **ТРГ, 10.12:** `trg-chat-pages-2026-12-09.zip` — повні сторінки історії чату «ТРГ» з викликами інструментів (файл у чаті «ТРГ» "
+       f"від 10.12; sha256 `{vals['pages_sha']}`); файли скілів у тому самому чаті (sha256, початок): {skills} — вихідники в `skills/` "
+       f"репозиторію; `dental-ceph-paket-2026-12-04.zip` — пакет перенесення від 04.12 у чаті «ТРГ» (sha256 `{vals['pack_sha']}`), "
+       "його тексти — у `packages/dental-ceph/docs/history/handover-2026-12-04/`.\n")
+t = t.replace(nxt, "\n" + add.rstrip("\n") + nxt) if not t.split(nxt)[0].endswith("\n") else t.replace(nxt, add + nxt)
+
+# 6. known inaccuracies
+nxt = "\n## Відкриті рішення користувача\n"
+assert t.count(nxt) == 1, "open anchor"
+add = ("- 10.12: `claude/ceph-analysis.md` переписано коротко й звірено з `packages/dental-ceph/docs/audit_17_11.md`; рядки вище про те, "
+       "що нотатка ТРГ не знає про аудит 17.11, більше не діють. План ТРГ (Claude Docs) 09–10.12 не змінювався.\n")
+t = t.replace(nxt, add + nxt)
+
+# 7. the user's open decisions: the dental-ceph line
+m = re.search(r"^- ТРГ: [^\n]*$", t, re.M)
+assert m, "ceph open line"
+t = t.replace(m.group(0), "- ТРГ: РЛ-7, P2-01 з P3-04, P2-10, РЛ-6 (Р16), P3-03, РЛ-4, РЛ-5, РЛ-8, О1 (файл набору CL-Detection), Р10 (дані "
+              "апарата) — лікар; Ю-1…Ю-4 — юрист; РГ-1, РГ-2 — регуляторний консультант. Варіанти — "
+              "`packages/dental-ceph/docs/audit_17_11.md`, «Що лишилося»; коротко — `claude/ceph-analysis.md`.")
+dst.write_text(t, encoding="utf-8")
+print("index edited:", len(src.read_text(encoding='utf-8')), "->", len(t), "chars")

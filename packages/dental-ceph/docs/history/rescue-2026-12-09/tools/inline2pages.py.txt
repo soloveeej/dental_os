@@ -1,0 +1,29 @@
+"""Save read_conversation pages that came INLINE (present only in the session jsonl) into rescue/pages/.
+The jsonl is rewritten at context compaction, so run this after every batch of reads."""
+import json, re, pathlib, sys
+J = pathlib.Path("/root/.claude/projects/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5.jsonl")
+P = pathlib.Path(__file__).resolve().parents[1] / "pages"
+P.mkdir(exist_ok=True)
+def texts(o):
+    if isinstance(o, str):
+        yield o
+    elif isinstance(o, list):
+        for x in o: yield from texts(x)
+    elif isinstance(o, dict):
+        for v in o.values(): yield from texts(v)
+seen = set(); new = []
+for line in J.open(encoding="utf-8"):
+    try: d = json.loads(line)
+    except Exception: continue
+    if d.get("type") != "user": continue
+    for t in texts(d.get("message", {}).get("content")):
+        if not t.startswith("<chat url=") or "<turn n=" not in t or not t.rstrip().endswith("</chat>"): continue
+        m = re.search(r'turns="(\d+)-(\d+)"', t[:600])
+        if not m: continue
+        a, b = int(m.group(1)), int(m.group(2))
+        dst = P / f"turn_{a:03d}_{b:03d}.txt"
+        if (a, b) in seen: continue
+        seen.add((a, b))
+        if not dst.exists() or dst.stat().st_size < len(t.encode("utf-8")):
+            dst.write_text(t, encoding="utf-8"); new.append((a, b, len(t)))
+print("inline pages in jsonl:", sorted(seen)); print("written:", new)

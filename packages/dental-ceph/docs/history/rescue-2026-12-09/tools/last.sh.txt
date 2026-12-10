@@ -1,0 +1,6 @@
+#!/bin/bash
+# digest of the newest saved read_conversation page (either "exceeds maximum" or "persisted-output" form)
+S=/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/rescue
+D=/root/.claude/projects/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/tool-results
+F=$(ls -t $D/mcp-claude_ai-read_conversation-*.txt $D/toolu_*.txt 2>/dev/null | head -1)
+python3 $S/tools/page2.py "$F" "${1:-1500}"

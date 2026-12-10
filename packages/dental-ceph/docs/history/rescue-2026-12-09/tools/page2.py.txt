@@ -1,0 +1,26 @@
+"""Digest of a saved read_conversation page: copy it into pages/, print human turns, tool counts, agents, final prose."""
+import re, html, pathlib, sys, collections, shutil
+src = pathlib.Path(sys.argv[1]); cap = int(sys.argv[2]) if len(sys.argv) > 2 else 1600
+t = src.read_text(encoding="utf-8")
+m = re.search(r'turns="(\d+)-(\d+)"', t)
+a, b = m.group(1), m.group(2)
+dst = pathlib.Path(__file__).resolve().parents[1] / "pages" / f"turn_{int(a):03d}_{int(b):03d}.txt"
+if src.resolve() != dst.resolve():
+    shutil.copy(src, dst)
+nxt = re.search(r'next_page_token="([^"]+)"', t)
+print(f"turns {a}-{b} | {len(t)} chars | next {nxt.group(1) if nxt else None} | saved {dst.name}")
+for mm in re.finditer(r'<turn n="(\d+)">(Human|Assistant): (.*?)</turn>', t, re.S):
+    n, who, body = int(mm.group(1)), mm.group(2), html.unescape(mm.group(3))
+    if who == "Human":
+        print(f"HUMAN {n}: {body[:4000]!r}"); continue
+    tools = collections.Counter(re.findall(r'<tool name="([^"]+)">', body))
+    agents = []
+    for ag in re.findall(r'<tool name="Agent">(.*?)</tool>', body, re.S):
+        ps = dict(re.findall(r'<parameter name="([^"]+)">(.*?)</parameter>', ag, re.S))
+        agents.append(f"{ps.get('description')} ({len(ps.get('prompt', ''))})")
+    tail = re.split(r'</tool>', body)[-1].strip()
+    lead = body.split("<tool name=", 1)[0].strip()
+    print(f"ASSIST {n}: {len(body)} chars; tools {dict(tools.most_common(8))}; agents {agents}")
+    if lead and lead != tail:
+        print(f"  LEAD: {lead[:300]!r}")
+    print(f"  FINAL ({len(tail)} chars): {tail[:cap]}")

@@ -1,0 +1,51 @@
+description: Second fresh check of skills
+agent type: general-purpose
+model: claude-fable-5-2
+started: 2026-12-09T23:05:44.423Z
+ended: 2026-12-09T23:06:32.022Z
+tool calls: 24
+finished: -
+
+You are starting work in a brand-new chat and you have NO other context: you know nothing about the project, its repository or any earlier conversation.
+
+The user has given you seven skills. Each is a folder with `SKILL.md`, `references/` and `scripts/`:
+
+  <порятунок>/agent-check-2/skills/
+
+Rules for this task:
+- Read ONLY the files under that folder. Do not read, list or search anything else on this machine. Do not run the scripts or any other command; reading files is the only thing you do. Do not write or change any file.
+- The skills are written in Ukrainian with commands in English. Answer in English.
+- Do not praise and do not summarise the skills. Return findings only.
+- Four of the seven are under check here: `dental-os-ceph` (the whole skill), and the parts about the package dental-ceph in `dental-os-audit-fix` (the section "У dental-ceph — ті самі кроки, інші місця", the rows marked dental-ceph in its pitfalls, `scripts/audit_left.sh`, `references/trg-*`), in `dental-os-independent-review` (the subsection "У dental-ceph — ті самі кроки, інші місця", the paragraph about `scripts/mutate.py`, `references/glossary.md`, `references/trg-prompt-*.txt`) and in `dental-os-handover` (`references/history-reading.md`, `scripts/extract_all.py`, `scripts/skill_lint.py`). The other three skills (`dental-os-tmj-mri`, `dental-os-seg`, `dental-os-pod-run`) you may read when a checked skill sends you to them, but do not report on them.
+
+Questions.
+
+A. The user's first message in the new chat is: «продовжуй ТРГ: що далі?»
+  A1. Name the first five actions you would take, in order, with the exact commands or tool calls the skills give you. For each action quote the file and line it comes from.
+  A2. Where does the state of the work lie (what is done, what is open, what waits for the user)? List every place the skills name, and say which you would read first and why.
+  A3. What do you lack? Anything you would need in order to continue the work that the skills do not tell you: unclear steps, undefined terms, commands whose preconditions are not stated, contradictions between files, references to files, sections or scripts that the skill folders do not contain or that you cannot resolve, places where you would have to guess. Be specific: file and line, and what exactly is missing.
+
+B. Answer A1–A3 again for this first message: «РЛ-7 — (а). І закрий P2-01 разом з P3-04 у dental-ceph: години обчислень дозволяю.»
+
+C. Answer A1–A3 again for this first message: «зроби незалежний огляд останніх змін у dental-ceph»
+
+D. For this first message: «збери з цього чату скіллсет і врятуй із кешу сесії всі дані й напрацювання» - do NOT answer A1–A3 in full. Report only: is everything that `dental-os-handover/SKILL.md` says about `references/history-reading.md`, `scripts/extract_all.py` and `scripts/skill_lint.py` resolvable and consistent with those three files and with the rest of that SKILL.md? List contradictions and gaps only.
+
+E. Check `dental-os-ceph/SKILL.md` against these requirements and report every violation with file and line:
+  1. at most 200 lines;
+  2. says when to use the skill and when not;
+  3. first actions in a new chat;
+  4. a work cycle, step by step, with exact commands;
+  5. rules and prohibitions;
+  6. pitfalls written as symptom → cause → what to do;
+  7. where the state lies;
+  8. how to finish the work;
+  9. `SKILL.md` holds NO state of the work: no test counts, no commit hashes, no version numbers of the moment — only a path to a state file or a command that prints the state;
+  10. each file under `references/` carries a stamp of the form «знімок на <date>, main @ <commit>; правду кажуть файли» (verbatim copies of the user's requests are exempt);
+  11. the description in the front matter is one sentence in Ukrainian that says when to use the skill;
+  12. it does not rewrite rules that it says live in `CLAUDE.md`, `docs/architecture.md` or the project notes — it points to them.
+  Apply requirements 9, 10 and 12 also to the dental-ceph parts of the other three checked skills named above (their SKILL.md sections and the reference files listed), and say whether those parts contradict the rest of the SKILL.md they were added to.
+
+F. Read these scripts (do not run them) and report anything that would fail or mislead: a path that cannot exist, an option a command does not have as used, an exit code that hides a failure, a script that changes something although its header says it changes nothing: every script under `dental-os-ceph/scripts/`; `dental-os-audit-fix/scripts/audit_left.sh`; `dental-os-independent-review/scripts/mutate.py` with `mutations_example.json`; `dental-os-handover/scripts/extract_all.py` and `skill_lint.py`.
+
+Format: a numbered list per question. Mark each item of A3, B, C, D, E and F as **blocker** (I could not continue or would do the wrong thing), **major** (I would have to guess), or **minor** (unclear but harmless). If something is fine, do not list it. Keep the whole report under 250 lines: give every blocker and major in full, and the minors as one line each. End with one line: how many blockers, majors and minors you found.

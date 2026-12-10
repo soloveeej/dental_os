@@ -1,0 +1,306 @@
+Every command the skills name, run from the root of the clone on 10.12.2026, after the fixes that followed the second
+agent check (tree: main @ d76f6c0 plus the two commits this folder came with). Format: skill | what for | exit code (expected) | seconds, then the command and its output.
+<тека> is the scratch folder of that run, <порятунок> the rescue folder of the session. Long outputs keep their first 6
+and last 14 lines.
+
+====================================================================================================
+dental-os-ceph | перші дії в новому чаті | exit 0 (expected 0) | 0.8 s
+$ bash skills/dental-os-ceph/scripts/first_check.sh
+
+== репозиторій: /home/claude/dental_os
+## main...origin/main
+!! незакомічених чи неслідкованих файлів: 28 (показано до 8) — чужих змін не чіпай, спитай
+ M packages/dental-ceph/docs/history/README.md
+ M packages/dental-ceph/docs/history/chat-scripts/INDEX.md
+ M skills/dental-os-audit-fix/SKILL.md
+…
+fdd9b98 2026-11-25 ceph: audit 17.11 - what is left and who decides; README state refreshed
+f66ef73 2026-11-25 ceph: audit 17.11 - review of the batch fixed (0.11.0.dev30)
+0010a55 2026-11-25 ceph: audit 17.11 P3-01, P3-02 - the root README names the current version; Python and test dependencies as in the repository
+== файли стану (читати в такому порядку):
+CLAUDE.md
+docs/architecture.md
+packages/dental-ceph/README.md:8:## Стан: етап 1 з 5 завершено, етап 2 почато (25.11.2026)
+packages/dental-ceph/README.md:1115:## Відкриті питання
+packages/dental-ceph/README.md:1169:## Як продовжити в новому чаті
+packages/dental-ceph/docs/audit_17_11.md:634:## Що лишилося (25.11.2026)
+packages/dental-ceph/docs/stage2.md:434:## Питання до лікаря (поки немає
+== реєстр рішень (packages/dental-ceph/configs/decisions.yaml):
+рішень 69, без номера 5, відкритих питань 48
+== далі: нотатка Проєкту claude/ceph-analysis.md і claude/index.md (project_read)
+
+====================================================================================================
+dental-os-ceph | конфігурація | exit 0 (expected 0) | 3.7 s
+$ bash skills/dental-os-ceph/scripts/run_tests.sh config <тека>/logs
+
+Thu Dec 10 01:46:00 EET 2026
+[ok] конфігурація узгоджена: /home/claude/dental_os/packages/dental-ceph/configs
+     точок 42 (+ 7 обчислюваних; verify — 39), вимірів 42, у звіті MVP 42, наборів норм 3 (за замовчуванням: classic)
+     хеш конфігурації 98cd325ac88c454e…
+exit=0
+журнал: <тека>/logs/dental_ceph_config.log
+
+====================================================================================================
+dental-os-ceph | один файл тестів | exit 0 (expected 0) | 4.6 s
+$ bash skills/dental-os-ceph/scripts/run_tests.sh quick packages/dental-ceph/tests/test_cli_docs.py <тека>/logs
+
+Thu Dec 10 01:46:05 EET 2026
+.........                                                                [100%]
+9 passed in 3.46s
+exit=0
+журнал: <тека>/logs/dental_ceph_quick.log
+
+====================================================================================================
+dental-os-ceph | версія в чотирьох місцях | exit 0 (expected 0) | 0.0 s
+$ python3 skills/dental-os-ceph/scripts/version_check.py
+
+0.11.0.dev30       packages/dental-ceph/pyproject.toml
+0.11.0.dev30       packages/dental-ceph/src/dentalceph/__init__.py
+0.11.0.dev30       uv.lock
+0.11.0.dev30       README.md (рядок пакета)
+однакова: 0.11.0.dev30 у 4 місцях з 4
+
+====================================================================================================
+dental-os-ceph | повідомлення коміту | exit 0 (expected 0) | 0.0 s
+$ bash skills/dental-os-ceph/scripts/commit_check.sh <порятунок>/msg/ceph_history.txt ceph
+
+ok: ceph: docs/history - the development chat's archive (brief, decisions verbatim, prompts, scripts)
+
+====================================================================================================
+dental-os-ceph | документи з конфігурації (після правки реєстру рішень); дерево має лишитися без змін | exit 0 (expected 0) | 0.5 s
+$ (cd packages/dental-ceph && uv run dentalceph docs | tail -3) && git status --short -- packages | head -5
+
+[ok] docs/measurements.md
+[ok] docs/decisions.md
+[ok] README.md
+ M packages/dental-ceph/docs/history/README.md
+ M packages/dental-ceph/docs/history/chat-scripts/INDEX.md
+?? packages/dental-ceph/docs/history/rescue-2026-12-09/
+
+====================================================================================================
+dental-os-ceph | типовий цикл: фантом → вимір | exit 0 (expected 0) | 1.0 s
+$ uv run dentalceph phantom --out <тека>/PHANTOM1_landmarks.json --sex M --age 30 --pairs --rotation 4 --tilt 2 && uv run dentalceph measure <тека>/PHANTOM1_landmarks.json --out <тека>/cases/ | tail -4 && ls <тека>/cases/ceph/
+
+[ok] <тека>/PHANTOM1_landmarks.json
+[ok] <тека>/cases/ceph/PHANTOM1_ceph.json: показано 42 з 42 вимірів; інтервали — ні (sigma_not_set); перевірка лікарем — auto_unreviewed
+  ! Можлива ротація голови: ψ ≈ 4.0° (спільна підгонка за парами контурів Or, Po, Go, Co, U6, L6)
+  ! Двобічні точки з одним контуром (LPM, MT, UPM): котрого боку видимий контур, невідомо, а значення вимірів з ними пораховано з нього самого. У 11 вимірах поруч — значення для обох боків (середина — на половину передбаченого подвоєння в о
+PHANTOM1_ceph.json
+
+====================================================================================================
+dental-os-ceph | покриття частиною із замороженої копії (тут — 4 фантоми, щоб перевірити скрипт) | exit 0 (expected 0) | 2.3 s
+$ rm -rf <тека>/cov; bash skills/dental-os-ceph/scripts/coverage_chunk.sh HEAD T 4 0 <тека>/cov 1; rc=$?; git worktree remove --force <тека>/cov/frozen_$(git rev-parse --short HEAD); echo "копій після прибирання: $(git worktree list | wc -l)"; exit $rc
+
+- **1** — як вирішено (И1 б, И2, И4 г і б, И5; І1–І5; К1–К5; Л1–Л6; М1–М4; Н: до даних — рівномірне апріорне)
+exit=0 seconds=2 commit=d76f6c0 n=4 seed=0 variants=1
+копію коду прибрати після всіх частин: git worktree remove <тека>/cov/frozen_d76f6c0
+копій після прибирання: 1
+
+====================================================================================================
+dental-os-ceph | та сама частина покриття вдруге - відмова, код 2 (готову частину скрипт не перезаписує) | exit 2 (expected 2) | 0.0 s
+$ bash skills/dental-os-ceph/scripts/coverage_chunk.sh HEAD T 4 0 <тека>/cov 1
+
+частина T уже є: <тека>/cov/cov_T.json - дай іншу назву або прибери файл сам
+
+====================================================================================================
+dental-os-ceph | сторож приватності на змінених і нових файлах | exit 0 (expected 0) | 0.2 s
+$ bash skills/dental-os-ceph/scripts/run_tests.sh guard <тека>/logs
+
+Thu Dec 10 01:46:09 EET 2026
+перевірено файлів: 45
+exit=0
+журнал: <тека>/logs/dental_ceph_guard.log
+
+====================================================================================================
+dental-os-ceph | тести репозиторію | exit 0 (expected 0) | 255.5 s
+$ bash skills/dental-os-ceph/scripts/run_tests.sh root <тека>/logs
+
+  As an alternative, you can create a new view using np.reshape (with copy=False if needed).
+    faces.shape = -1, 3
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+167 passed, 1 skipped, 128 warnings in 254.85s (0:04:14)
+exit=0
+журнал: <тека>/logs/dental_ceph_root.log
+
+====================================================================================================
+dental-os-ceph | увесь набір пакета (у роботі — у фоні; чекати на рядок exit= у журналі) | exit 0 (expected 0) | 420.2 s
+$ bash skills/dental-os-ceph/scripts/run_tests.sh package <тека>/logs
+
+........................................................................ [ 82%]
+........................................................................ [ 88%]
+........................................................................ [ 94%]
+.........................................................                [100%]
+1137 passed in 419.73s (0:06:59)
+exit=0
+журнал: <тека>/logs/dental_ceph_package.log
+
+====================================================================================================
+dental-os-ceph | чи дійшов пуш | exit 0 (expected 0) | 0.6 s
+$ git fetch -q origin && git log origin/main -1 --format='%h %s' | cut -c1-80
+
+31125f8 root: skills of dental-ct - dental-os-ct-module, dental-os-stage-gate; t
+
+====================================================================================================
+dental-os-independent-review | навмисні поломки списком замін (приклад із двох) | exit 0 (expected 0) | 3.5 s
+$ python3 skills/dental-os-independent-review/scripts/mutate.py skills/dental-os-independent-review/scripts/mutations_example.json -- uv run pytest packages/dental-ceph/tests/test_audit_17_11.py -q -p no:cacheprovider -o addopts= --tb=no -x -k "p3_07 or review_b"
+
+базовий прогін: 8 passed, 203 deselected in 0.71s
+constant_time_again: CAUGHT 1 failed, 203 deselected in 0.65s
+atime_not_aligned: CAUGHT 1 failed, 203 deselected in 1.26s
+разом 2: зловлено 2, не зловлено 0, шаблон не знайдено 0, помилок запуску 0; файли відновлено: так
+
+====================================================================================================
+dental-os-independent-review | повернути файли після перерваного прогону поломок (тут повертати нічого) | exit 0 (expected 0) | 0.0 s
+$ python3 skills/dental-os-independent-review/scripts/mutate.py --restore
+
+перерваного прогону немає: повертати нічого
+
+====================================================================================================
+dental-os-independent-review | код пакета після поломок без змін | exit 0 (expected 0) | 0.0 s
+$ git status --short -- packages/dental-ceph/src packages/dental-ceph/configs | wc -l && git worktree list
+
+0
+/home/claude/dental_os  d76f6c0 [main]
+
+====================================================================================================
+dental-os-audit-fix | що лишилося з аудиту dental-ceph і чиє рішення | exit 0 (expected 0) | 0.0 s
+$ bash skills/dental-os-audit-fix/scripts/audit_left.sh packages/dental-ceph
+
+== записи аудиту в packages/dental-ceph:
+packages/dental-ceph/docs/audit_17_11.md
+packages/dental-ceph/docs/reviews/audit_17_11_batch_25_11.md
+packages/dental-ceph/docs/reviews/audit_17_11_p2_08_p2_03_p2_11.md
+== розділи packages/dental-ceph/docs/audit_17_11.md:
+19:## P1-02 — бік профілю (0.11.0.dev15, схема виходу 1.18)
+…
+| Знахідка чи питання | Що потрібно | Чиє рішення |
+| --- | --- | --- |
+| P1-04 — модуль перевірено лише на синтетиці | золоті випадки (РЛ-5); умови наборів з експертною розміткою — відповіді юриста Ю-3, Ю-4; знімки клініки — РЛ-4 і Ю-1, Ю-2 | лікар, юрист |
+| P2-01 — `docs/coverage.md` перебудувати на поточному коді, JSON прогонів зберегти | згода на ≈ 3,5 год обчислень у сесії (64 варіанти; процесор, не GPU) і місце для JSON прогонів поза git | лікар |
+| P3-04 — правило 2 % і смуга 1,08–1,16 — одне джерело в `geometry.yaml` | новий ключ з рішенням А1 у реєстрі зсуває хеш конфігурації й усі зерна Монте-Карло — раджу разом з P2-01 | лікар |
+| P2-10 — CI | згода на хвилини GitHub Actions приватного репозиторію | лікар |
+| P2-12 | РЛ-6 — підтвердити Р16 «(б)» (відповідь з іншої розмови 13.11) | лікар |
+| P3-03 — переписати `bilateral.analyse` і `measure.measure_case` | згода на велику переробку найризикованішого коду (розмір L) | лікар |
+| РЛ-7 | підтвердити (а): SNA, ANB, SN–GoGn і Wits — `verify`, доки немає сторінки джерела (діє тимчасово; z і статуси ті самі) | лікар |
+| РЛ-8 | результат без перегляду лікаря | лікар |
+| РГ-1, РГ-2 | статус і клас ПЗ, тяжкість і імовірність небезпек `docs/risks.md` | регуляторний консультант |
+| мої прочитання | `docs/assumptions.md`, п. 92–105 (`verify`) | лікар |
+
+Звіт HTML/PDF (крок 6 етапу 2) і нові правила для Ar з одним контуром відкладено рішенням 18.11.
+
+====================================================================================================
+dental-os-audit-fix | те саме для пакета, де запис аудиту — розділ файла стану | exit 0 (expected 0) | 0.0 s
+$ bash skills/dental-os-audit-fix/scripts/audit_left.sh packages/dental-seg
+
+у packages/dental-seg/docs окремого запису аудиту немає; заголовки файлів стану, де згадано аудит:
+packages/dental-seg/docs/STATUS.md:43:## The independent audit of 8.11.2026 (main @ eaad433): fixes from 12.11.2026
+
+====================================================================================================
+dental-os-audit-fix | пакет без запису аудиту й без заголовка про аудит - код 1 | exit 1 (expected 1) | 0.0 s
+$ bash skills/dental-os-audit-fix/scripts/audit_left.sh packages/dental-face
+
+у packages/dental-face/docs окремого запису аудиту немає; заголовки файлів стану, де згадано аудит:
+(жодного) - звіт аудиту лежить у Проєкті: claude/audit-<пакет>-<дата>.md
+
+====================================================================================================
+dental-os-audit-fix | поломка в копії пакета: лише тести знахідки - зловлено | exit 0 (expected 0) | 1.7 s
+$ PY=uv bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-ceph src/dentalceph/filetime.py '    return float(FIXED_MTIME) if prev is None else max(float(prev) + 1.0, float(FIXED_MTIME))' '    return float(FIXED_MTIME)' tests/test_audit_17_11.py -o addopts= -k p3_07
+
+before the breakage: 2 passed, 209 deselected in 0.69s
+=========================== short test summary info ============================
+FAILED tests/test_audit_17_11.py::test_p3_07_the_files_the_module_writes_carry_no_time_of_the_visit
+1 failed, 1 passed, 209 deselected in 0.43s
+CAUGHT: with '    return float(FIXED_MTIME) if prev is None else max(float(prev) + 1.0, float(FIXED_MTIME))' -> '    return float(FIXED_MTIME)' in src/dentalceph/filetime.py, pytest fails
+
+====================================================================================================
+dental-os-audit-fix | нешкідлива заміна (пробіл у кінці першого рядка файла), лише тести знахідки - не зловлено, код 1: на копії ці тести проходять | exit 1 (expected 1) | 1.6 s
+$ L=$(sed -n 1p packages/dental-ceph/src/dentalceph/filetime.py); PY=uv bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-ceph src/dentalceph/filetime.py "$L" "$L " tests/test_audit_17_11.py -o addopts= -k p3_07
+
+before the breakage: 2 passed, 209 deselected in 0.68s
+..                                                                       [100%]
+2 passed, 209 deselected in 0.40s
+NOT CAUGHT: with '"""Час файлів, які модуль пише в знеособлені теки, — без дати (аудит 17.11, P3-07; огляд 25.11, № 3, № 12–14).' -> '"""Час файлів, які модуль пише в знеособлені теки, — без дати (аудит 17.11, P3-07; огляд 25.11, № 3, № 12–
+
+====================================================================================================
+dental-os-audit-fix | ПАСТКА: та сама нешкідлива заміна, але весь файл тестів - код 2, висновку немає (три тести читають корінь репозиторію, а копія лежить поза ним; до 10.12.2026 скрипт тут казав хибне CAUGHT з кодом 0) | exit 2 (expected 2) | 72.9 s
+$ L=$(sed -n 1p packages/dental-ceph/src/dentalceph/filetime.py); PY=uv bash skills/dental-os-audit-fix/scripts/break_and_test.sh packages/dental-ceph src/dentalceph/filetime.py "$L" "$L " tests/test_audit_17_11.py -o addopts=
+
+FAILED tests/test_audit_17_11.py::test_p3_01_the_root_readme_names_the_current_version
+FAILED tests/test_audit_17_11.py::test_p3_02_python_and_test_dependencies_as_in_the_repository
+3 failed, 208 passed in 72.49s (0:01:12)
+BEFORE the breakage these tests do not pass, or none of them ran (exit 1): nothing can be concluded
+
+====================================================================================================
+dental-os-audit-fix | кілька поломок списком у робочому дереві (спершу прогін без поломок; файли відновлюються) | exit 0 (expected 0) | 3.0 s
+$ python3 skills/dental-os-independent-review/scripts/mutate.py skills/dental-os-independent-review/scripts/mutations_example.json -- uv run pytest packages/dental-ceph/tests/test_audit_17_11.py -q -p no:cacheprovider -o addopts= --tb=no -x -k "p3_07 or review_b"
+
+базовий прогін: 8 passed, 203 deselected in 0.82s
+constant_time_again: CAUGHT 1 failed, 203 deselected in 0.42s
+atime_not_aligned: CAUGHT 1 failed, 203 deselected in 0.59s
+разом 2: зловлено 2, не зловлено 0, шаблон не знайдено 0, помилок запуску 0; файли відновлено: так
+
+====================================================================================================
+dental-os-audit-fix | версія dental-ceph в усіх місцях | exit 0 (expected 0) | 0.0 s
+$ python3 skills/dental-os-ceph/scripts/version_check.py packages/dental-ceph
+
+0.11.0.dev30       packages/dental-ceph/pyproject.toml
+0.11.0.dev30       packages/dental-ceph/src/dentalceph/__init__.py
+0.11.0.dev30       uv.lock
+0.11.0.dev30       README.md (рядок пакета)
+однакова: 0.11.0.dev30 у 4 місцях з 4
+
+====================================================================================================
+dental-os-audit-fix | повідомлення коміту | exit 0 (expected 0) | 0.0 s
+$ bash skills/dental-os-ceph/scripts/commit_check.sh <порятунок>/msg/ceph_history.txt ceph
+
+ok: ceph: docs/history - the development chat's archive (brief, decisions verbatim, prompts, scripts)
+
+====================================================================================================
+dental-os-handover | сховище ходів з файлів і журналу сесії (скрипт чату «мрт») | exit 0 (expected 0) | 0.9 s
+$ python3 -I skills/dental-os-handover/scripts/history_store.py <тека>/turns | head -3
+
+chat 2a9e03eb-cee7-4d42-b1ee-f89fbede2ac4: the chat has 121 turns (numbers from 0)
+written: 0; left as they were (already as long): 36; in <тека>/turns: 74 turns
+missing: [0, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 18, 19, 21, 23, 25, 27, 28, 29, 30, 32, 33, 35, 38, 39, 42, 43, 45, 46, 47, 49, 50, 52, 53, 54, 56, 57, 113, 115, 116, 117, 118, 119, 120]
+
+====================================================================================================
+dental-os-handover | усе з ходів окремими файлами | exit 0 (expected 0) | 0.6 s
+$ python3 -I skills/dental-os-handover/scripts/extract_all.py <тека>/turns <тека>/out_all && ls <тека>/out_all
+
+turns on disk: 74; the last is 114; missing before it: [0, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 18, 19, 21, 23, 25, 27, 28, 29, 30, 32, 33, 35, 38, 39, 42, 43, 45, 46, 47, 49, 50, 52, 53, 54, 56, 57, 113]; turns after it are not kno
+{'human': 14, 'prose': 60, 'agents': 39, 'files': 849, 'bash': 48} commit lines 63 sent 9 writes 882 web 86
+Edit calls: 406 - the files under files/ are as first written, these edits are not applied (writes.tsv)
+INDEX.tsv
+agents
+bash
+commits.tsv
+files
+human
+prose
+said
+sent_files.tsv
+web.tsv
+writes.tsv
+
+====================================================================================================
+dental-os-handover | перевірка тек скілів | exit 0 (expected 0) | 0.0 s
+$ python3 skills/dental-os-handover/scripts/skill_lint.py skills/dental-os-*
+
+dental-os-audit-fix: 142 рядків; ок
+dental-os-ceph: 142 рядків; ок
+dental-os-clinic-archive: 133 рядків; ок
+dental-os-handover: 166 рядків; ок
+dental-os-independent-review: 163 рядків; ок
+dental-os-photo: 168 рядків; ок
+dental-os-photo-spec: 147 рядків; ок
+dental-os-pod-run: 155 рядків; ок
+dental-os-seg: 176 рядків; ок
+dental-os-tmj-mri: 174 рядків; ок
+
+====================================================================================================
+dental-os-handover | пакування скіла (скрипт чату «мрт») | exit 1 (expected 0) | 0.0 s
+$ python3 skills/dental-os-handover/scripts/pack_skill.py skills/dental-os-ceph <тека>/dist
+
+not packed:
+  <тека>/dist/dental-os-ceph.skill exists: choose another folder or pass --replace

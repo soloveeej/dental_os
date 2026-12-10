@@ -1,0 +1,221 @@
+"""Assemble packages/dental-ceph/docs/history/ from the rescued material (pages -> out/, attachments, 04.12 pack).
+
+usage: python3 build_history.py OUT_DIR SNAPSHOT_COMMIT
+Nothing here is written into the repository: the result is copied there by hand after the guard has read it.
+"""
+import hashlib
+import json
+import pathlib
+import re
+import shutil
+import sys
+
+R = pathlib.Path(__file__).resolve().parents[1]
+OUT = R / "out"
+ATT = pathlib.Path("/mnt/user-data/attachments/f9781be3-7903-530f-b662-2d4b2f3e22c5")
+PACK = R.parent / "export" / "pack" / "dental-ceph-paket"
+B = pathlib.Path(sys.argv[1])
+COMMIT = sys.argv[2]
+STAMP = f"Знімок на 09.12.2026, `main` @ `{COMMIT}`; правду кажуть файли пакета, не цей архів."
+if B.exists():
+    shutil.rmtree(B)
+B.mkdir(parents=True)
+
+
+def sha(p):
+    return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
+
+
+def write(rel, text):
+    p = B / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text.rstrip("\n") + "\n", encoding="utf-8")
+    return p
+
+
+# ---- 1. ТЗ ------------------------------------------------------------------------------------------------
+tz = ATT / "8d7109e0-attachment.txt"
+write("tz-2026-10-29.md",
+      "# ТЗ модуля dental-ceph (29.10.2026) — дослівно\n\n"
+      f"Перше повідомлення чату «ТРГ» (хід 0, вкладення). sha256 вихідного файлу: `{sha(tz)}`.\n"
+      "Текст нижче не змінено. Чинні правила — кореневий `CLAUDE.md`, `docs/architecture.md` і рішення в\n"
+      "`configs/decisions.yaml`; де ТЗ з ними розходиться, діють вони.\n\n---\n\n" + tz.read_text(encoding="utf-8"))
+
+# ---- 2. рішення лікаря дослівно ---------------------------------------------------------------------------
+DEC = [  # file, ids, turn, date, source ("att:<name>" | "turn")
+    ("a-v_2026-10-30.md", "А1, А2, А4, А6, Б1, Б2, Б6, Б9, Б10, В1", 9, "30.10.2026", "turn"),
+    ("zh_2026-10-30.md", "Ж1–Ж5", 21, "30.10.2026", "att:c42eee92-attachment.txt"),
+    ("z_2026-10-30.md", "З1–З8", 25, "30.10.2026", "att:f47426f0-attachment.txt"),
+    ("y_2026-10-30.md", "И1–И5", 30, "30.10.2026", "att:cd13d82e-attachment.txt"),
+    ("i_2026-10-31.md", "І1–І5", 33, "31.10.2026", "att:0013ecff-attachment.txt"),
+    ("k_2026-11-01.md", "К1–К5", 39, "01.11.2026", "att:80c426cf-attachment.txt"),
+    ("l_2026-11-01.md", "Л1–Л6", 47, "01.11.2026", "att:5721ab50-attachment.txt"),
+    ("m_2026-11-01.md", "М1–М4", 50, "01.11.2026", "att:0820f70f-attachment.txt"),
+    ("n_2026-11-03.md", "Н2–Н6", 54, "03.11.2026", "att:c83d2122-attachment.txt"),
+    ("o_2026-11-03.md", "О2–О3", 64, "03.11.2026", "att:45393691-attachment.txt"),
+    ("r13-r14_2026-11-09.md", "Р13, Р14", 93, "09.11.2026", "turn"),
+    ("r15_2026-11-11.md", "Р15", 96, "11.11.2026", "turn"),
+    ("r16-r18_2026-11-13.md", "Р16 (чекає підтвердження, РЛ-6), Р17, Р18", 102, "13.11.2026",
+     "att:4a0ab455-attachment.txt"),
+]
+dec_rows = []
+for name, ids, turn, date, src in DEC:
+    if src == "turn":
+        text = (OUT / "human" / f"turn_{turn:03d}.md").read_text(encoding="utf-8")
+        origin = "текст повідомлення"
+    else:
+        f = ATT / src[4:]
+        text = f.read_text(encoding="utf-8")
+        origin = f"вкладення, sha256 `{sha(f)[:16]}…`"
+    write(f"user-decisions/{name}",
+          f"# Рішення лікаря: {ids} ({date}) — дослівно\n\n"
+          f"Хід {turn} чату «ТРГ»; {origin}. Номер ходу для вкладень — за порядком повідомлень.\n"
+          "Що з цього в коді й що діє зараз — `configs/decisions.yaml` і `docs/decisions.md`.\n\n---\n\n" + text)
+    dec_rows.append((turn, date, ids, name))
+
+# ---- 3. повідомлення користувача --------------------------------------------------------------------------
+SHORT = {  # дослівні короткі повідомлення (ходи, сторінок яких на диску немає, — з підсумку сесії)
+    4: "Продовжуй з місця, де зупинився, спершу перевір, що вже зроблено",
+    6: "продовжу",
+    19: "Перевір результат проти мого початкового запиту: чи все виконано, чого бракує, і чи не продублювалось щось "
+        "після перерви через ліміт (файли, повідомлення, записи).",
+    28: "що робити з архівом?",
+    54: "h1 - де я маю його взяти?",
+    113: "продовжуй",
+}
+for f in sorted((OUT / "human").glob("turn_*.md")):
+    n = int(f.stem[-3:])
+    t = f.read_text(encoding="utf-8").strip()
+    if n not in {r[0] for r in dec_rows} and t:
+        SHORT[n] = t
+req = {115: ("request_2026-12-04.md", "63e240fe-attachment.txt", "04.12.2026"),
+       117: ("request_2026-12-09.md", "ffb2dab2-attachment.txt", "09.12.2026")}
+for n, (name, att, date) in req.items():
+    write(f"user-decisions/{name}", f"# Запит користувача {date} — дослівно\n\nХід {n} чату «ТРГ», вкладення.\n\n---\n\n"
+          + (ATT / att).read_text(encoding="utf-8"))
+lines = ["# Повідомлення користувача в чаті «ТРГ» (29.10–09.12.2026)", "", STAMP, "",
+         "Довгі відповіді — окремими файлами в `user-decisions/`, ТЗ — `tz-2026-10-29.md`. Ходи, яких тут немає, —",
+         "порожні повідомлення (продовження після перерви) або ходи асистента. Дати рішень — з `configs/decisions.yaml`.",
+         "", "| Хід | Дата | Що | Де |", "| --- | --- | --- | --- |",
+         "| 0 | 29.10.2026 | ТЗ модуля, розділи 0–16 | `tz-2026-10-29.md` |"]
+allrows = {t: (d, f"рішення {i}", f"`user-decisions/{nm}`") for t, d, i, nm in dec_rows}
+for n, t in SHORT.items():
+    if n in allrows:
+        d, what, where = allrows[n]
+        allrows[n] = (d, what + f"; текст повідомлення: «{t}»", where)
+    else:
+        allrows[n] = ("", "«" + t.replace("\n", " ⏎ ").replace("|", "\\|") + "»", "тут")
+for n, (name, att, date) in req.items():
+    allrows[n] = (date, "запит (пакет перенесення / порятунок чату й скіли)", f"`user-decisions/{name}`")
+allrows[66] = ("03.11.2026", "порожнє повідомлення з тим самим вкладенням О2–О3, що й у ході 64", "—")
+allrows[109] = allrows.get(109, ("", "", ""))
+for n in sorted(allrows):
+    d, what, where = allrows[n]
+    lines.append(f"| {n} | {d} | {what} | {where} |")
+lines += ["", "Хід 109 повторює хід 107 (запит аудиту 18.11 надіслано двічі)."]
+write("user-messages.md", "\n".join(lines))
+
+# ---- 4. хроніка: що асистент казав користувачеві ----------------------------------------------------------
+MISSING = {  # ходи, яких дослівно на диску немає: короткий зміст із підсумку сесії
+    2: "план розробки (таблиці), пошук наборів даних, незалежна звірка визначень — ходи 2–8, 29–30.10",
+    11: "файл другої реалізації `ref_measures.py` (окремий агент); тепер — `reference/`",
+    13: "тести другої реалізації `test_ref_selfcheck.py`; тепер — `reference/`",
+    15: "підсумок етапу 1 (153 тести), три припущення на підтвердження",
+    18: "повторна перевірка: ще 5 дрібних, 215 тестів; архів `dental-ceph-stage1.zip`; питання Ж1–Ж5",
+    29: "відповідь на «що робити з архівом?»: зберегти архів, наступний етап — у новому чаті",
+    43: "діагностика покриття (скрипти поза пакетом), чернетки питань Л",
+    45: "0.6.0 надіслано, 526 тестів, питання Л1–Л6",
+    46: "зупинено завислі фонові очікування (pgrep бачив власний рядок команди)",
+    53: "0.8.0 надіслано, 584 тести, питання Н1–Н6",
+    56: "коротке повідомлення про хід роботи", 57: "коротке повідомлення про хід роботи",
+}
+ch = ["# Хроніка чату «ТРГ»: що асистент повідомляв користувачеві (дослівно)", "", STAMP, "",
+      "Текст між викликами інструментів і повідомлення `SendUserMessage`, у порядку ходів. Результатів інструментів",
+      "(виводу команд, звітів рецензентів) історія чату не віддає — їх тут немає. Числа в цих повідомленнях — стан",
+      "на свій день; чинний стан — README пакета, розділ «Стан».", ""]
+have = {int(f.stem[-3:]): f for f in (OUT / "said").glob("turn_*.md")}
+for n in range(0, max(have) + 1):
+    if n in have:
+        t = have[n].read_text(encoding="utf-8").strip()
+        if t:
+            ch += [f"## Хід {n}", "", t, ""]
+    elif n in MISSING:
+        ch += [f"## Хід {n} (дослівно не збережено)", "", MISSING[n], ""]
+write("chronicle.md", "\n".join(ch))
+
+# ---- 5. промпти оглядів -----------------------------------------------------------------------------------
+rows = []
+for f in sorted((OUT / "agents").glob("*.md")):
+    t = f.read_text(encoding="utf-8")
+    first = t.splitlines()[0] if t else ""
+    desc = first.split(": ", 1)[1] if ": " in first else first
+    slug = re.sub(r"[^a-z0-9]+", "-", desc.lower().encode("ascii", "ignore").decode()).strip("-")[:48] or "message"
+    name = f"{f.stem}_{slug}.md"
+    write(f"review-prompts/{name}", t)
+    rows.append((int(f.stem.split("_")[1]), desc, len(t), name))
+idx = ["# Промпти окремих агентів (дослівно)", "", STAMP, "",
+       "Кожен файл — один виклик `Agent` (шапка — параметри виклику) або `SendMessage` (продовження тому самому",
+       "агентові). Звітів агентів тут немає: історія чату віддає лише виклики. Звіти 25.11 — `docs/reviews/`.", "",
+       "| Хід | Що | Знаків | Файл |", "| --- | --- | --- | --- |"]
+idx += [f"| {n} | {d} | {s} | `{nm}` |" for n, d, s, nm in rows]
+write("review-prompts/README.md", "\n".join(idx))
+
+# ---- 6. скрипти з тимчасової теки -------------------------------------------------------------------------
+descs = {}
+for f in (OUT / "bash").glob("turn_*.sh"):
+    n = int(f.stem[-3:])
+    for m in re.finditer(r"^# \[(\d+)\] (.*)$", f.read_text(encoding="utf-8"), re.M):
+        descs[(n, int(m.group(1)))] = m.group(2).strip()
+srows = []
+for line in (OUT / "writes.tsv").read_text(encoding="utf-8").splitlines():
+    if not line.strip():
+        continue
+    n, k, kind, p = line.split("\t")
+    n, k = int(n), int(k)
+    if kind == "project_write":
+        continue
+    scratch = ("scratchpad" in p or p.startswith("$") or p.startswith("/tmp"))
+    package = any(s in p for s in ("dental-ceph/", "dental_os/", "/outputs/", "refimpl")) and "scratchpad" not in p
+    if not scratch and (package or p.startswith(("src/", "tests/", "docs/", "configs/", "reference/", "packages/",
+                                                 "README", "pyproject"))):
+        continue
+    src = OUT / "files" / f"turn_{n:03d}_{k:03d}__{re.sub(r'[^A-Za-z0-9._-]+', '_', pathlib.PurePosixPath(p).name)[-80:]}"
+    if not src.exists():
+        continue
+    base = re.sub(r"[^A-Za-z0-9._-]+", "_", pathlib.PurePosixPath(p).name)[-60:]
+    rel = f"chat-scripts/turn_{n:03d}/{k:03d}_{base}.txt"
+    (B / rel).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(src, B / rel)
+    srows.append((n, k, kind, p.split("scratchpad/")[-1], (B / rel).stat().st_size, descs.get((n, k), ""), rel))
+idx = ["# Скрипти й чернетки з тимчасової теки сесії (відновлено з історії чату)", "", STAMP, "",
+       "Це файли, які асистент писав у тимчасову теку (`Write` чи heredoc у `Bash`): діагностика «поза пакетом», на яку",
+       "посилаються `docs/assumptions.md` і `docs/coverage.md`, скрипти навмисних поломок, запуск покриття частинами,",
+       "чернетки текстів і повідомлень комітів. Сама тека не збереглася. Кожен файл — як у виклику, з суфіксом `.txt`",
+       "(щоб pytest і лінтери їх не чіпали). Писані під код свого дня: **сьогодні не запускались** і без правок",
+       "можуть не працювати (шляхи тимчасової теки, старі назви). Виводу цих скриптів немає — числа з них записано в",
+       "документах пакета. `append` — дописаний шматок файлу, не весь файл.", "",
+       "| Хід | № | Вид | Файл у тимчасовій теці | Байтів | Для чого (опис виклику) |", "| --- | --- | --- | --- | --- | --- |"]
+idx += [f"| {n} | {k} | {kind} | `{p}` | {s} | {d.replace('|', '/')} |" for n, k, kind, p, s, d, _ in srows]
+write("chat-scripts/INDEX.md", "\n".join(idx))
+
+# ---- 7. пакет перенесення 04.12 (лише те, чого немає в репозиторії) ---------------------------------------
+for rel in ["00-zmist.md", "01-pasport.md", "02-instruktsii-proektu.md", "06-uroky.md", "07-vidkryti-pytannia-i-kroky.md",
+            "08-startove-povidomlennia.md", "04-baza-znan/04-baza-znan.md", "04-baza-znan/khronolohiia.md",
+            "04-baza-znan/neperevireni-chysla.md", "04-baza-znan/vidkryti-pytannia.md",
+            "05-hotovi-materialy/prompty.md"]:
+    src = PACK / rel
+    dst = B / "handover-2026-12-04" / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(src, dst)
+for d in sorted((PACK / "03-skily").iterdir()):
+    shutil.copytree(d, B / "handover-2026-12-04" / "03-skily" / d.name)
+shutil.copy(R.parent / "export" / "plan.md", B / "plan-export-2026-11-25.md")
+
+print("built", B)
+tot = 0
+for d in sorted(B.iterdir()):
+    n = sum(1 for _ in d.rglob("*") if _.is_file()) if d.is_dir() else 1
+    s = sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.is_dir() else d.stat().st_size
+    tot += s
+    print(f"  {d.name:36s} files {n:4d}  bytes {s}")
+print("total bytes", tot, "| scripts", len(srows), "| prompts", len(rows))

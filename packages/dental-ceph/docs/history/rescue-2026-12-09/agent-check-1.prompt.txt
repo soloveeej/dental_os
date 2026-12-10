@@ -1,0 +1,35 @@
+description: Fresh-eyes check of skills
+agent type: general-purpose
+model: claude-fable-5-2
+started: 2026-12-09T21:55:01.452Z
+ended: 2026-12-09T22:13:50.038Z
+tool calls: 109
+finished: True
+
+You are a fresh Claude session with no memory of any earlier chat. A dentist who develops his own software (the user, he writes in Ukrainian) has connected skills to you. Their folders are in his repository clone at /home/claude/dental_os/skills/ : dental-os-ceph, dental-os-audit-close, dental-os-independent-review, dental-os-handover (each has SKILL.md, references/, scripts/). There is also dental-os-tmj-mri there — ignore it, it belongs to another module. Treat the clone at /home/claude/dental_os as what you get right after "connect the repository".
+
+Your job is to test whether these skills are enough to start working, and to report what is missing. Use ONLY what the skills tell you: read each SKILL.md first, then whatever it points to (references, scripts, files of the repository it names). You know nothing else about the project.
+
+Four scenarios — the user's first message in a new chat:
+A. «продовжуй ТРГ»
+B. «що лишилося з аудиту dental-ceph? закрий, що можна без мене»
+C. «зроби незалежний огляд останнього коміту dental-ceph»
+D. «врятуй цей чат і збери з нього скіли»
+
+For EACH scenario report:
+1. Which skill you would use and why (from its description alone — say if the description would not have triggered for this message).
+2. The first five actions you would take, in order, with the exact commands or tool calls. Actually run every read-only command among them from the repository root (the scripts in the skills' scripts/ folders that only read, git status/log, grep, ls) and say for each whether it worked; quote any error or surprising output.
+3. Where the state lives: the exact files you would read to learn what is done and what is open. Verify each path exists (ls). Report every path named in a skill that does not exist.
+4. What you are missing: anything unclear, contradictory or undefined; a term used without explanation; a step you could not perform; an assumption you had to make; a command that is named but has no example; a place where two skills disagree.
+
+Also check for each of the four skills:
+- every file named in SKILL.md under scripts/ and references/ exists;
+- each references/*.md starts with a snapshot stamp (date and commit) — verbatim user requests named request-*.md are exempt;
+- SKILL.md is at most 200 lines;
+- the frontmatter has only `name` and `description`, and the description is one Ukrainian sentence saying when to use the skill;
+- SKILL.md holds no state that will go stale (test counts, commit hashes, "as of" facts about what is done) — it should point to a state file or a command instead;
+- SKILL.md does not restate what the root CLAUDE.md or docs/architecture.md already say instead of referring to them (name the worst duplications, if any).
+
+Rules for you: read-only. Do not edit, create or delete files in the repository, do not commit or push. Do NOT run these (they are long or change files temporarily): `run_tests.sh package`, `run_tests.sh root`, any `mutate.py`, `coverage_chunk.sh`, `prepare_review.sh`, `pack_skill.py`, `history_store.py`, `extract_all.py`. `git fetch` is allowed; no other network use. Do not read files outside /home/claude/dental_os. Do not spawn agents. If you need a scratch file, use a new folder under /tmp.
+
+Reply in Ukrainian, concise and concrete: one section per scenario, then the checks, then a final prioritized list «Що виправити в скілах» (most important first) where each item names the file and quotes the exact text concerned and says what a newcomer needs instead. Do not praise; if something is fine, say so in one line.

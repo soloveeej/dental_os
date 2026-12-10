@@ -1,0 +1,65 @@
+"""Build packages/dental-ceph/docs/history/rescue-2026-12-09/: the evidence of the chat's rescue itself.
+
+usage: python3 build_rescue_evidence.py REPO_ROOT
+Copies from the rescue folder (this file's parent's parent): the work log, the run of every skill command, the
+checking agents' prompts and reports, the one-off tools (with .txt added, so nothing collects or imports them) and
+the tails of the final test logs. Paths of the session are shortened. Writes only into that folder.
+"""
+import json
+import pathlib
+import sys
+
+repo = pathlib.Path(sys.argv[1])
+R = pathlib.Path(__file__).resolve().parents[1]
+D = repo / "packages/dental-ceph/docs/history/rescue-2026-12-09"
+(D / "tools").mkdir(parents=True, exist_ok=True)
+SCRATCH = str(R.parent)
+
+
+def short(text: str) -> str:
+    return (text.replace(str(R / "try"), "<тека>").replace(str(R), "<порятунок>").replace(SCRATCH, "<робоча тека сесії>"))
+
+
+def put(name: str, text: str) -> None:
+    (D / name).write_text(text.rstrip("\n") + "\n", encoding="utf-8")
+
+
+put("worklog.md", short((R / "WORKLOG.md").read_text(encoding="utf-8")))
+
+runs = json.loads((R / "logs/skill_commands4.json").read_text(encoding="utf-8"))
+L = ["Every command the skills name, run from the root of the clone on 10.12.2026, after the fixes that followed the second",
+     "agent check (tree: main @ d76f6c0 plus the two commits this folder came with). Format: skill | what for | exit code (expected) | seconds, then the command and its output.",
+     "<тека> is the scratch folder of that run, <порятунок> the rescue folder of the session. Long outputs keep their first 6",
+     "and last 14 lines.", ""]
+for o in runs:
+    out = [l[:240] for l in short(o["out"]).rstrip().splitlines() if "UV_NATIVE_TLS" not in l]
+    if len(out) > 22:
+        out = out[:6] + ["…"] + out[-14:]
+    L += ["=" * 100, f"{o['skill']} | {o['what']} | exit {o['rc']} (expected {o.get('want', 0)}) | {o['sec']} s", "$ " + short(o["cmd"]), ""]
+    L += out or ["(no output)"]
+    L += [""]
+put("skill-commands-run-2026-12-10.txt", "\n".join(L))
+
+for src in sorted((R / "agents_out").glob("*")):
+    n = src.name.split("-", 1)[0]
+    kind = "prompt.txt" if src.name.endswith(".prompt.txt") else "report.md" if src.name.endswith(".report.md") else None
+    if kind:
+        put(f"agent-check-{int(n)}.{kind}", short(src.read_text(encoding="utf-8")))
+
+for name in ("page2.py", "new.sh", "last.sh", "inline2pages.py", "extract.py", "build_history.py", "build_inventory.py",
+             "gen_refs.py", "run_skill_commands.py", "edit_index.py", "build_rescue_evidence.py"):
+    src = R / "tools" / name
+    if src.exists():
+        put(f"tools/{name}.txt", src.read_text(encoding="utf-8"))
+
+T = []
+for title, path in (("packages/dental-ceph, the whole set (skills/dental-os-ceph/scripts/run_tests.sh package)", R / "try/logs/dental_ceph_package.log"),
+                    ("tests of the repository (run_tests.sh root)", R / "try/logs/dental_ceph_root.log"),
+                    ("privacy guard on changed and new files (run_tests.sh guard)", R / "try/logs/dental_ceph_guard.log")):
+    if path.exists():
+        lines = [l[:200] for l in short(path.read_text(encoding="utf-8", errors="replace")).rstrip().splitlines() if "UV_NATIVE_TLS" not in l]
+        T += ["=" * 100, title, ""] + (lines if len(lines) <= 14 else lines[:3] + ["…"] + lines[-8:]) + [""]
+put("tests-2026-12-10.txt", "\n".join(T))
+for p in sorted(D.rglob("*")):
+    if p.is_file():
+        print(f"{p.stat().st_size:8d}  {p.relative_to(D)}")

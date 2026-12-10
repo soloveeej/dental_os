@@ -1,0 +1,11 @@
+#!/bin/bash
+# digest every saved read_conversation page not yet copied into pages/
+S=/tmp/claude-0/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/scratchpad/rescue
+D=/root/.claude/projects/-home-claude/f9781be3-7903-530f-b662-2d4b2f3e22c5/tool-results
+for F in $(ls -tr $D/mcp-claude_ai-read_conversation-*.txt $D/toolu_*.txt 2>/dev/null); do
+  R=$(grep -o -m1 'turns="[0-9]*-[0-9]*"' "$F" | head -1 | tr -dc '0-9-')
+  [ -z "$R" ] && continue
+  A=$(printf "%03d" ${R%-*}); B=$(printf "%03d" ${R#*-})
+  [ -f "$S/pages/turn_${A}_${B}.txt" ] && continue
+  python3 $S/tools/page2.py "$F" "${1:-1500}"; echo "-----"
+done
