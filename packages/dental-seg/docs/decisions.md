@@ -648,6 +648,10 @@ Consequences for every pod run:
     the pod archive.
   - A failed run is not stopped at once, because only the same pod can resume it.
 
+**Note, 18.12.2026.** The seed-43 replicate had been downloaded after all: `phase1-gate-run.zip` on the owner's Mac
+holds `model_seed43.pt` and the two training checkpoints (found when the owner asked for every weight file;
+registered in the repository's `models/registry.yaml`). Seed 44's weights were not found. K-26 says what this changes.
+
 ### G-42 The packaged jaw model and its fixture stay in git (user's answer, 8.11.2026)
 Bringing this chat's work into the monorepo met the repository's rule that datasets and weights stay outside git and
 test fixtures are synthetic. Two files break it: the packaged jaw model `src/dentalseg/data/jawcheck_v1.json` (4 KB;
@@ -1528,6 +1532,11 @@ P2-07. The user had not started the pod and chose the recommended option: a new 
 sha256, with the plan and the estimate of G-52 (≈ 3–4 h) unchanged. The archives of 12.11 and 13.11 are withdrawn. For
 the analysis: the pipeline's documents now carry the review flag of G-56 when `tidy_last_molars` changes the tooth
 count, so the share of scans sent to review is not comparable one to one with run 2-4; the labels are not affected.
+
+**Note, 18.12.2026.** `results_phase2_run5.zip` was found in the owner's `~/Downloads`: a complete run 2-5 (all 12
+steps, 12–13.11.2026) made from the code archive of 12.11 (commit `8d728b0`), which this decision withdrew. The chat
+had not received the archive, and it is not analysed. What to do with it is with the owner (`docs/STATUS.md`, Next
+step, item 8).
 
 ### D-83 The patient-clean counts name their list: 227 of the 600, 226 of the 591 (audit P2-08)
 - **Found (audit P2-08, X6):** G-25's check gave 226 patient-clean test scans, while `thresholds.md`, K-16 and the

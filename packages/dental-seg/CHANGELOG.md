@@ -20,6 +20,13 @@
   corrected; the package's files stay the ones the work follows.
 - **`docs/history/runs-2026-12-10/`:** the logs of the checks of 9–10.12.2026 that `docs/phase2/test_run.txt` records
   in words.
+- **18.12.2026, the weights collected for the owner; no change to the product.** Every weight file of the trainings,
+  ten in all, was found in archives on the owner's Mac and copied, checked by sha256, into one folder there. Four
+  were not registered and are in the repository's `models/registry.yaml` now: the seed-43 replicate of the Phase 1
+  gate with its two training checkpoints, and the self-training student of 30.10.2026. They are marked
+  `restore: on_request`, and the skill's `restore_models.py` puts them back only with `--all`. Two findings for the owner
+  are in `docs/STATUS.md` (Next step, item 8): the seed-43 weights, taken for lost in G-41 and K-26, exist; pod run
+  2-5 was run on 12–13.11.2026 from the archive of 12.11 and its results were never sent to the chat.
 - **G-62, G-63 (the user's answers of 10.12.2026):** the plan in Claude Docs got a note at its top (its revision 19:
   not updated after 6.11.2026, the plan in force is `docs/phase2/PLAN_uk.md`, its G-36 and G-37 are G-38 and G-39);
   the package's two skills stay in `skills/` until the repository's consolidated step.

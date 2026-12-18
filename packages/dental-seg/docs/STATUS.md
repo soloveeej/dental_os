@@ -459,7 +459,8 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    the doctor's review of the 30 scans (K-08); until then `--statuses reviewed labeled` is a trial of the tooling.
    Candidate C: not now (G-45); revisited after the clinic test.
 6. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
-   downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`).
+   downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`), and,
+   found on 18.12.2026 (item 8), the seed-43 replicate of the Phase 1 gate and the self-training student of 30.10.
 7. Nothing of the development chat lives only in its session any more (9.12.2026, D-92):
    - the pod code archive is built by `scripts/build_pod_archive.py` (commit of `main`, registered models, checks,
      `SHA256SUMS`, the code sha256 to expect in `env.txt`); until then the builder was a scratch file;
@@ -498,3 +499,22 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    - The new builder's archive was tried end to end: built at 9f96fc4, extracted, the run 2-5 script on synthetic
      data from it - all 12 steps, exit 0 (`docs/phase2/test_run.txt`). It is a trial archive; the one to run stays
      the archive of 18.11 named in item 1.
+8. 18.12.2026, the owner asked for every weight file of the trainings. All ten were found in archives in the owner's
+   `~/Downloads` and copied, each checked by sha256, into `~/Downloads/dental-seg-weights-2026-12-18/` (with
+   `SHA256SUMS.txt` and a README): the six registered files and four that were not registered - the seed-43
+   replicate of the Phase 1 gate (`model_seed43.pt` and its two training checkpoints, in `phase1-gate-run.zip`) and
+   the self-training student of 30.10.2026 (in `results_selftrain_20261030_0910.zip`). The repository's
+   `models/registry.yaml` has them now. By the runs' configurations and the registry no scan of the clinic is in
+   any of the ten. Nothing was trained and no product file changed. The four new entries carry `restore: on_request`:
+   `skills/dental-os-seg/scripts/restore_models.py` still puts back only the three models the code and the tests use,
+   and the research weights with `--all`. Two things found on the way, both for the owner:
+   - **The seed-43 weights exist.** G-41 and K-26 took the checkpoints of both replicates for lost. Seed 43's model
+     can be scored on the 600 with an inference run, without a new training; seed 44's was not found. P2-06 (new
+     replicates, or the margins kept with a note) can be decided with this in hand.
+   - **Pod run 2-5 was run on 12–13.11.2026.** `results_phase2_run5.zip` lies in the owner's `~/Downloads`
+     (8 479 463 bytes, sha256 `84ae441cb87ea6633bab0d8af0106fc50f1fdae6673299f513bd48207b2e985d`): all 12 steps,
+     507 tests passed on the pod, code commit `8d728b0` - the archive of 12.11, withdrawn since; G-61 was answered
+     on the understanding that the pod had not started. The chat never received the archive and has not analysed
+     it. To decide: analyse these results as a run of the code of 12.11, or run 2-5 again from the archive of
+     18.11 (`fd2188b`). That archive, `dental-seg-runpod-fd2188b.zip`, was not in the owner's `~/Downloads` on
+     18.12.2026.
