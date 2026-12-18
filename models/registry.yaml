@@ -81,6 +81,9 @@ models:
 #   files that were not registered - they are at the end of `models:` now.
 #   The ToothFairy3 CBCT run of dental-ct (model_ct_tf3_*.zip) - status to be confirmed by the owner; on 18.12.2026 no
 #   such archive lay in ~/Downloads (two levels deep), only results_ct_tf3_20261028_1741_FAILED.zip, which holds a log.
+#   The dental-ct chat's record of 30.10.2026 says why: that training finished, but the pod was stopped before its
+#   archives were downloaded and the container disk was wiped - dental-ct has no trained model file
+#   (packages/dental-ct/README.md, the state section). The log archive is the last entry of `archives:`.
 #   The dental-seg archives are under `archives:` below.
 
   # dental-seg Phase 2, pod run 2-3 (10.11.2026): candidate B, full training (4 h budget) on the candidate split.
@@ -298,3 +301,12 @@ archives:
     code: 76c8ffaf0ea87cf5
     lives_at:
     - ~/Downloads/results_phase2_run5.zip (the owner's Mac)
+  # dental-ct: the only pod archive there is (found in the owner's ~/Downloads on 18.12.2026; not sent in the chat).
+  - file: results_ct_tf3_20261028_1741_FAILED.zip
+    package: dental-ct
+    sha256: 30b4a783868df89abfcfdc12e4b3f5e993099a5471905ded89b0bd69882fa5c0
+    bytes: 1070
+    run: 'ToothFairy3 nnU-Net pod, the first attempt of 28.10.2026, stopped at step 3 (the dataset download): its run.log
+      only. The training that followed left no results or model archive (the note on training outputs above)'
+    lives_at:
+    - ~/Downloads/results_ct_tf3_20261028_1741_FAILED.zip (the owner's Mac)
