@@ -75,12 +75,13 @@ models:
     lives_at:
       - models_phase2_run2.zip:pilot_base/model.pt   # on the owner's Mac (download of run 2-2)
 
-# Training outputs still only on the owner's Mac (~/Downloads) and/or the pod volumes, not yet
-# registered here - add an entry with sha256 when a model file is extracted from them:
-#   results_main_20261028_1108.zip, results_teeth3ds_personal_20261028_0628.zip,
-#   results_selftrain_20261030_0910.zip, phase1-gate-run.zip (dental-seg, 3-5.11); the ToothFairy3 CBCT
-#   run of dental-ct (model_ct_tf3_*.zip) - status to be confirmed by the owner. The dental-seg results
-#   archives sent in the chat are under `archives:` below.
+# Training outputs on the owner's Mac (~/Downloads), opened on 18.12.2026:
+#   results_teeth3ds_personal_20261028_0628.zip and results_main_20261028_1108.zip hold the files registered above as
+#   teeth3ds_v1 and main_v1 (the same sha256); results_selftrain_20261030_0910.zip and phase1-gate-run.zip hold model
+#   files that were not registered - they are at the end of `models:` now.
+#   The ToothFairy3 CBCT run of dental-ct (model_ct_tf3_*.zip) - status to be confirmed by the owner; on 18.12.2026 no
+#   such archive lay in ~/Downloads (two levels deep), only results_ct_tf3_20261028_1741_FAILED.zip, which holds a log.
+#   The dental-seg archives are under `archives:` below.
 
   # dental-seg Phase 2, pod run 2-3 (10.11.2026): candidate B, full training (4 h budget) on the candidate split.
   # Research weights; it does not replace teeth3ds_v1 (D-59, packages/dental-seg/docs/phase2/run3_results_uk.md).
@@ -96,11 +97,70 @@ models:
     lives_at:
       - models_phase2_run3.zip:models_phase2_run3/cand_b/cand_b.pt   # on the owner's Mac (download of run 2-3)
 
+  # Found on 18.12.2026 in archives on the owner's Mac, when the owner asked for every weight file of the trainings.
+  # dental-seg Phase 1 gate, first pod run (3.11.2026): the training of teeth3ds_v1 repeated with seed 43.
+  # Research weights for the T-20 margins, not a product model. The replicate with seed 44 (second pod run,
+  # 5.11.2026) was not found: its results archive holds no model.
+  - id: dental-seg/phase1_gate_seed43
+    file: model_seed43.pt
+    restore: on_request   # not copied into packages/dental-seg/models/ unless asked (restore_models.py --all)
+    package: dental-seg
+    sha256: 87319ce5f2a7848036e27be163afd0a86e86acc06ac0235eda024145abebc408
+    bytes: 7220107
+    trained_on: Teeth3DS+ only (official split 1107/58; the recipe of teeth3ds_v1 with seed 43, 76 epochs)
+    role: seed replicate of teeth3ds_v1 for the T-20 margins (Phase 1 gate); not a product model
+    licence_note: Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, packages/dental-seg/docs/licenses.md); same note in the model metadata
+    lives_at:
+      - ~/Downloads/phase1-gate-run.zip:phase1-gate-run/model_seed43.pt   # on the owner's Mac (the run folder of 3.11)
+      - ~/Downloads/dental-seg-weights-2026-12-18/model_seed43.pt   # the owner's collection of 18.12
+
+  - id: dental-seg/phase1_gate_seed43_best
+    file: best.pt
+    restore: on_request   # not copied into packages/dental-seg/models/ unless asked (restore_models.py --all)
+    package: dental-seg
+    sha256: 5ab1012845b7665bd26f0b70f557de88b83458c7825201ac26e8d8cc4baf9d2a
+    bytes: 21562940
+    trained_on: Teeth3DS+ only (official split 1107/58; the recipe of teeth3ds_v1 with seed 43, 76 epochs)
+    role: training checkpoint of the seed-43 replicate, the one the training kept as best - the weights with the optimizer, scheduler and scaler state; for inspecting or resuming the training, not for inference
+    licence_note: Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, packages/dental-seg/docs/licenses.md)
+    lives_at:
+      - ~/Downloads/phase1-gate-run.zip:phase1-gate-run/train_seed43/best.pt   # on the owner's Mac
+      - ~/Downloads/dental-seg-weights-2026-12-18/train_seed43_best.pt   # the owner's collection of 18.12
+
+  - id: dental-seg/phase1_gate_seed43_last
+    file: last.pt
+    restore: on_request   # not copied into packages/dental-seg/models/ unless asked (restore_models.py --all)
+    package: dental-seg
+    sha256: bc363ee230f345e6feec705897f20fcf6cc71265e5ea09cee2c8e8efff015005
+    bytes: 21562940
+    trained_on: Teeth3DS+ only (official split 1107/58; the recipe of teeth3ds_v1 with seed 43, 76 epochs)
+    role: training checkpoint of the seed-43 replicate after its last epoch - the weights with the optimizer, scheduler and scaler state; for inspecting or resuming the training, not for inference
+    licence_note: Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, packages/dental-seg/docs/licenses.md)
+    lives_at:
+      - ~/Downloads/phase1-gate-run.zip:phase1-gate-run/train_seed43/last.pt   # on the owner's Mac
+      - ~/Downloads/dental-seg-weights-2026-12-18/train_seed43_last.pt   # the owner's collection of 18.12
+
+  # aligner-seg self-training (pod run of 30.10.2026, before dental-seg): the student, fine-tuned from teeth3ds_v1 on
+  # Teeth3DS+ and on the teacher's pseudo-labels. Research weights, never adopted by the product.
+  - id: dental-seg/selftrain_20261030
+    file: model.pt
+    restore: on_request   # not copied into packages/dental-seg/models/ unless asked (restore_models.py --all)
+    package: dental-seg
+    sha256: 328edbc86ae3b36427a9f41c913890ec8b24bb7f4d1147a625593fd6420a5a17
+    bytes: 7212235
+    trained_on: Teeth3DS+ (real labels) + pseudo-labels of teeth3ds_v1 on Bite2Text (940 of 1786 scans accepted) and Bits2Bites (79 of 359); fine-tuned from teeth3ds_v1, seed 42
+    role: self-training student of aligner-seg, compared with its teacher in the run's compare.md; not used by the product
+    licence_note: Teeth3DS+ (CC BY-NC-ND 4.0; Udini's permission) + Bite2Text and Bits2Bites (CC BY-NC-SA 4.0) - packages/dental-seg/docs/licenses.md says on what conditions these sources may be used; the model metadata carries no licence note
+    lives_at:
+      - ~/Downloads/results_selftrain_20261030_0910.zip:results_selftrain/model.pt   # on the owner's Mac
+      - ~/Downloads/dental-seg-weights-2026-12-18/selftrain_20261030.pt   # the owner's collection of 18.12
+
 # Archives downloaded from pods (dental-seg audit P1-04): sha256 and size, so that a copy can be checked with
 #   shasum -a 256 <file>
 # Names as the owner sent them in the chat. `code` is the code sha256 written in the
 # archive's env.txt. Results archives hold no models or scans; a models archive holds the weights registered
-# under `models:`. The weights of the Phase 1 seed replicates were never downloaded and are lost (K-26, G-41).
+# under `models:`. Of the Phase 1 seed replicates, the weights of seed 43 are in phase1-gate-run.zip (found on
+# 18.12.2026 and registered under `models:`); those of seed 44 were not found (K-26, G-41).
 archives:
   - file: results_phase1_gate.zip
     package: dental-seg
@@ -196,3 +256,45 @@ archives:
     code: 7cadc41747807b82
     lives_at:
     - ~/Downloads/results_phase2_run4.zip (the owner's Mac; sent in the chat)
+  # Found in the owner's ~/Downloads on 18.12.2026; none of them was sent in the chat.
+  - file: phase1-gate-run.zip
+    package: dental-seg
+    sha256: 33267e8bbb2345a4a2fdf68b1dba1ab35b1fec78bf6dd17ae988704f3e0a225e
+    bytes: 44852475
+    run: 'Phase 1 gate, first pod run (3.11.2026): the whole run folder, with the seed-43 replicate model and its two
+      training checkpoints (entries dental-seg/phase1_gate_seed43* above; their sha256 checked inside the archive)'
+    code: not recorded in its env.txt
+    lives_at:
+    - ~/Downloads/phase1-gate-run.zip (the owner's Mac)
+  - file: results_teeth3ds_personal_20261028_0628.zip
+    package: dental-seg
+    sha256: 5bf30f175b6ec8a888f4e15ff799f61dd68d5b7cccc7e4e808d5d7fef65ea7a2
+    bytes: 9447740
+    run: 'aligner-seg, the training of 28.10.2026 on Teeth3DS+: its model_teeth3ds_personal.pt is teeth3ds_v1 (the same
+      sha256)'
+    lives_at:
+    - ~/Downloads/results_teeth3ds_personal_20261028_0628.zip (the owner's Mac)
+  - file: results_main_20261028_1108.zip
+    package: dental-seg
+    sha256: d5d51273ca62781ff424c5c72b0a8de13c5f22f0ed00201216872fc14ec0f2a7
+    bytes: 12778705
+    run: 'aligner-seg, the training of 28.10.2026 on Teeth3DS+ and Poseidon3D: its model.pt is main_v1 (the same sha256)'
+    lives_at:
+    - ~/Downloads/results_main_20261028_1108.zip (the owner's Mac)
+  - file: results_selftrain_20261030_0910.zip
+    package: dental-seg
+    sha256: 1d09f3c244a376834b23ebf80ccc26ce9217e6a33896c70bd8de92a7876bcd28
+    bytes: 8939314
+    run: 'aligner-seg, the self-training run of 30.10.2026 (entry dental-seg/selftrain_20261030 above; its sha256 checked
+      inside the archive)'
+    lives_at:
+    - ~/Downloads/results_selftrain_20261030_0910.zip (the owner's Mac)
+  - file: results_phase2_run5.zip
+    package: dental-seg
+    sha256: 84ae441cb87ea6633bab0d8af0106fc50f1fdae6673299f513bd48207b2e985d
+    bytes: 8479463
+    run: 'Phase 2, pod run 2-5, run on 12-13.11.2026 from the code archive of 12.11 (withdrawn since, G-61): all 12 steps;
+      no models (the run trains nothing). Not analysed: what to do with it is with the owner (packages/dental-seg/docs/STATUS.md)'
+    code: 76c8ffaf0ea87cf5
+    lives_at:
+    - ~/Downloads/results_phase2_run5.zip (the owner's Mac)

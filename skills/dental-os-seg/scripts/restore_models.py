@@ -1,34 +1,46 @@
 """Put registered model files back where the package's scripts expect them (packages/dental-seg/models/, gitignored).
 
 Reads models/registry.yaml of the repository, looks for *.pt files inside the given zip archives or folders, and
-copies only those whose sha256 is registered for dental-seg, under the registry's file name (pilot models, all called
-model.pt, go to models/<id>.pt). Nothing else is extracted from an archive. Prints one line per model.
+copies only those whose sha256 is registered for dental-seg, under the registry's file name. Nothing else is
+extracted from an archive. Prints one line per model.
 
-  python3 -I restore_models.py <repo> <archive, folder or .pt file> [...] [--all]     (--all: the pilot models too)
+By default it wants the models the package's code and tests use. The research weights - the pilots of run 2-2 (all
+called model.pt) and every entry the registry marks `restore: on_request` (the seed replicate of the Phase 1 gate,
+the self-training student) - come only with --all; those with a name several files share (model.pt, best.pt,
+last.pt) go to models/<id>.pt.
+
+  python3 -I restore_models.py <repo> <archive, folder or .pt file> [...] [--all]     (--all: the research weights too)
 Exit code: 0 every wanted model is in place, 1 one is MISSING, 2 wrong arguments or a registry that cannot be read.
 """
 import hashlib, re, sys, zipfile
 from pathlib import Path
 
 
-def registered(repo: Path, pilots: bool = False) -> dict:
-    """sha256 -> target file name, for the dental-seg entries of the registry."""
-    out, cur = {}, {}
+SHARED_NAMES = {"model.pt", "best.pt", "last.pt"}          # names several model files carry: restored as <id>.pt
+
+
+def registered(repo: Path, research: bool = False) -> dict:
+    """sha256 -> target file name, for the dental-seg entries of the registry. Without ``research`` the pilots
+    (``file: model.pt``) and the entries marked ``restore: on_request`` are left out."""
+    entries, cur = [], None
     for line in (repo / "models" / "registry.yaml").read_text(encoding="utf-8").splitlines():
         if line.startswith("archives:"):
             break
         m = re.match(r"^\s+- id: (\S+)", line)
         if m:
             cur = {"id": m.group(1)}
+            entries.append(cur)
             continue
-        m = re.match(r"^\s+(file|sha256): (\S+)", line)
-        if m and cur:
+        m = re.match(r"^\s+(file|sha256|restore): (\S+)", line)
+        if m and cur is not None:
             cur[m.group(1)] = m.group(2)
-            if "file" in cur and "sha256" in cur and cur["id"].startswith("dental-seg/") and cur["file"].endswith(".pt"):
-                if cur["file"] == "model.pt" and not pilots:      # the one-hour pilots of run 2-2: only with --all
-                    continue
-                name = cur["file"] if cur["file"] != "model.pt" else cur["id"].split("/", 1)[1] + ".pt"
-                out[cur["sha256"]] = name
+    out = {}
+    for e in entries:
+        if not (e["id"].startswith("dental-seg/") and e.get("file", "").endswith(".pt") and "sha256" in e):
+            continue
+        if (e["file"] == "model.pt" or e.get("restore") == "on_request") and not research:
+            continue
+        out[e["sha256"]] = e["id"].split("/", 1)[1] + ".pt" if e["file"] in SHARED_NAMES else e["file"]
     return out
 
 
@@ -40,7 +52,7 @@ def sha256_of(fh) -> str:
 
 
 def main(argv) -> int:
-    pilots = "--all" in argv
+    research = "--all" in argv
     argv = [a for a in argv if a != "--all"]
     if len(argv) < 3:
         print(__doc__)
@@ -49,7 +61,7 @@ def main(argv) -> int:
     if not (repo / "models" / "registry.yaml").is_file():
         print(f"no models/registry.yaml under {repo}: give the path of the dental_os clone first")
         return 2
-    want = registered(repo, pilots)
+    want = registered(repo, research)
     if not want:
         print("no dental-seg model entries read from models/registry.yaml: its layout changed - fix registered() first")
         return 2
